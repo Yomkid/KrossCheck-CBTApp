@@ -63,8 +63,8 @@ export default function Home() {
             <div className="relative">
               <div className="absolute -top-6 -left-6 w-full h-full rounded-2xl bg-primary-100 -z-10"></div>
               <div className="relative rounded-2xl overflow-hidden shadow-xl border border-slate-200">
-                <img 
-                  src="/assets/img/dashboard-preview.png" 
+                <img
+                  src="/assets/img/dashboard-preview.png"
                   alt="KrossCheck Dashboard Preview"
                   className="w-full h-auto"
                 />
@@ -80,7 +80,7 @@ export default function Home() {
           <p className="text-center text-slate-500 mb-8">Trusted by educational institutions worldwide</p>
           <div className="flex flex-wrap justify-center items-center gap-8 md:gap-16">
             {['university1', 'university2', 'school1', 'academy1', 'institute1'].map((logo) => (
-              <img 
+              <img
                 key={logo}
                 src={`/logos/${logo}.png`}
                 alt={`${logo} logo`}
@@ -99,7 +99,7 @@ export default function Home() {
             Everything you need to create, manage, and analyze computer-based tests
           </p>
         </div>
-        
+
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
           {features.map((feature) => (
             <FeatureCard key={feature.title} {...feature} />
@@ -128,8 +128,7 @@ export default function Home() {
           <div className="grid md:grid-cols-4 gap-8">
             <div>
               <div className="flex items-center space-x-2 mb-4">
-                <Icons.logo className="h-6 w-6 text-primary-400" />
-                <span className="text-white font-bold">KrossCheck</span>
+                <img src="/assets/logos/logo.png" alt="KrossCheck Logo" width={32} height={32} className="h-8 w-auto" />
               </div>
               <p className="text-sm">
                 The modern computer-based testing platform for educators and institutions.
