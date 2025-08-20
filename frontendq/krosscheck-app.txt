@@ -1,0 +1,27 @@
+krosscheck-app/
+├── app/
+│   ├── (auth)/                   # Auth routes
+│   ├── (dashboard)/              # Authenticated routes
+│   │   ├── (admin)/              # Admin routes
+│   │   ├── (teacher)/            # Teacher routes
+│   │   ├── (student)/            # Student routes
+│   │   ├── exams/                # Exam management
+│   │   ├── content/              # Content management
+│   │   ├── settings/             # User/org settings
+│   │   └── layout.tsx            # Dashboard layout
+│   ├── api/                      # API routes
+│   └── landing/                  # Marketing pages
+├── components/
+│   ├── auth/                     # Auth components
+│   ├── dashboard/                # Shared dashboard components
+│   ├── exams/                    # Exam-specific components
+│   ├── ui/                       # UI primitives (buttons, cards, etc.)
+│   └── providers/                # Context providers
+├── lib/
+│   ├── auth.ts                   # Auth utilities
+│   ├── api/                      # API client
+│   ├── constants.ts              # App constants
+│   └── db.ts                     # Database utilities
+├── styles/                       # Global styles
+├── types/                        # TypeScript types
+└── public/                       # Static assets
