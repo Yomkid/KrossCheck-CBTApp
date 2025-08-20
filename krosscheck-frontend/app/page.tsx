@@ -114,7 +114,7 @@ export default function Home() {
           <p className="text-lg mb-8 max-w-2xl mx-auto opacity-90">
             Join thousands of educators using KrossCheck to save time and improve student outcomes.
           </p>
-          <Button size="lg" variant="secondary" asChild>
+          <Button size="lg" variant="default" asChild>
             <Link href="/signup">
               Get Started for Free <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
