@@ -1,38 +1,47 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import "./globals.css";
-import { DashboardNav } from "@/components/layout/nav";
-import { DashboardSidebar } from "@/components/layout/sidebar";
+// app/(dashboard)/layout.tsx
+'use client'
 
-const inter = Inter({ subsets: ["latin"] });
-
-export const metadata: Metadata = {
-  title: "KrossCheck | Dashboard",
-  description: "Elegant Computer-Based Testing Platform",
-};
+import { useState } from 'react'
+import { useAuth } from '@/contexts/AuthContext'
+import ProtectedRoute from '@/components/ProtectedRoute'
+import { DashboardSidebar } from '@/components/dashboard/sidebar'
+import { DashboardHeader } from '@/components/dashboard/header'
+import { MobileSidebar } from '@/components/dashboard/mobile-sidebar'
 
 export default function DashboardLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
-  return (
-    <html lang="en" className="h-full">
-      <body className={cn(inter.className, "h-full bg-slate-50")}>
-        <div className="flex h-full">
-          <DashboardSidebar />
-          <div className="flex-1 flex flex-col overflow-hidden">
-            <DashboardNav />
-            <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
-              <div className="max-w-7xl mx-auto">{children}</div>
-            </main>
-          </div>
-        </div>
-      </body>
-    </html>
-  );
-}
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const { user } = useAuth()
 
-function cn(...classes: string[]) {
-  return classes.filter(Boolean).join(" ");
+  return (
+    <ProtectedRoute>
+      <div className="min-h-screen bg-slate-50">
+        {/* Mobile Sidebar */}
+        <MobileSidebar 
+          isOpen={sidebarOpen} 
+          onClose={() => setSidebarOpen(false)} 
+        />
+        
+        {/* Desktop Sidebar */}
+        <DashboardSidebar />
+        
+        {/* Main Content */}
+        <div className="lg:pl-72">
+          <DashboardHeader 
+            onMenuClick={() => setSidebarOpen(true)} 
+            user={user}
+          />
+          
+          <main className="py-8">
+            <div className="px-4 sm:px-6 lg:px-8">
+              {children}
+            </div>
+          </main>
+        </div>
+      </div>
+    </ProtectedRoute>
+  )
 }

@@ -1,5 +1,5 @@
-import { 
-  BookText, 
+import {
+  BookText,
   ClipboardList,
   FileQuestion,
   LineChart,
@@ -8,17 +8,32 @@ import {
   User,
   ChevronDown,
   Menu,
-  X,
   Shield,
   Code,
   ArrowRight,
+  Loader2,
+  Clock,
+  CheckCircle,
+  FileText,
+  UserPlus,
+  AlertCircle,
+  TrendingUp,
+  Calendar,
+  Users,
+  X,
+  CreditCard,
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  BookOpen,
+  Flag
 } from "lucide-react"
 
 export const Icons = {
   logo: () => (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
-      <path d="M12 2L2 7v10l10 5 10-5V7L12 2z" />
-    </svg>
+    <div className="flex items-center space-x-2 mb-4">
+      <img src="/assets/logos/logo.png" alt="KrossCheck Logo" width={32} height={32} className="h-8 w-auto" />
+    </div>
   ),
   dashboard: LayoutDashboard,
   exam: ClipboardList,
@@ -33,4 +48,19 @@ export const Icons = {
   shield: Shield,
   code: Code,
   arrowRight: ArrowRight,
+  spinner: Loader2, // Add this
+  clock: Clock,
+  checkCircle: CheckCircle,
+  fileText: FileText,
+  userPlus: UserPlus,
+  alertCircle: AlertCircle,
+  trendingUp: TrendingUp,
+  calendar: Calendar,
+  users: Users,
+  creditCard: CreditCard,
+  bell: Bell,
+  chevronLeft: ChevronLeft,
+  chevronRight: ChevronRight,
+  bookOpen: BookOpen,
+  flag: Flag
 }
