@@ -1,0 +1,299 @@
+// src/auth/auth.service.ts
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+  BadRequestException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { RegisterDto, LoginDto } from './dto';
+import * as bcrypt from 'bcrypt';
+import { MailService } from '../mail/mail.service';
+import { Request } from 'express';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private prisma: PrismaService,
+    private jwt: JwtService,
+    private mail: MailService,
+    private auditLogsService: AuditLogsService,
+  ) {}
+
+  /** REGISTER */
+  async register(data: RegisterDto, req: Request) {
+    const existing = await this.prisma.user.findUnique({ where: { email: data.email } });
+    if (existing) throw new UnauthorizedException('Email already taken');
+
+    const hashed = await bcrypt.hash(data.password, 10);
+    const user = await this.prisma.user.create({
+      data: {
+        email: data.email,
+        password: hashed,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        emailVerified: false,
+      },
+    });
+
+    // create verification token (JWT)
+    const token = this.signToken(user.id, user.email, {
+      expiresIn: '24h',
+      purpose: 'email_verification',
+    });
+
+    await this.prisma.emailVerificationToken.create({
+      data: {
+        userId: user.id,
+        token,
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24),
+      },
+    });
+
+    // send verification mail (if configured)
+    await this.mail.sendEmailVerification(user.email, token, {
+      firstName: user.firstName ?? '',
+      lastName: user.lastName ?? '',
+    });
+
+    // audit: register
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'REGISTER',
+      entityType: 'User',
+      entityId: user.id,
+      entityName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+      metadata: { method: 'EMAIL_PASSWORD' },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: true,
+      mail: true,
+    });
+
+    // audit: verification sent
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'EMAIL_VERIFICATION_SENT',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { destination: user.email },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: false,
+      mail: false,
+    });
+
+    // return user (no password) and a friendly message
+    const { password, ...publicUser } = (user as any);
+    return { message: 'Registration successful. Verification email sent.', user: publicUser };
+  }
+
+  /** LOGIN */
+  async login(data: LoginDto, req: Request) {
+    try {
+      const user = await this.prisma.user.findUnique({ where: { email: data.email } });
+      if (!user) throw new UnauthorizedException('Invalid credentials');
+
+      const match = await bcrypt.compare(data.password, user.password);
+      if (!match) throw new UnauthorizedException('Invalid credentials');
+
+      if (!user.emailVerified) {
+        throw new UnauthorizedException('Please verify your email before logging in.');
+      }
+
+      const token = this.signToken(user.id, user.email, { expiresIn: '7d', purpose: 'access' });
+
+      await this.auditLogsService.log({
+        userId: user.id,
+        action: 'LOGIN_SUCCESS',
+        entityType: 'User',
+        entityId: user.id,
+        entityName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+        metadata: { method: 'EMAIL_PASSWORD' },
+        ipAddress: req?.ip,
+        userAgent: req?.headers?.['user-agent'] as string,
+        notify: false,
+        mail: false,
+      });
+
+      return { access_token: token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName } };
+    } catch (err) {
+      // log failure (do not reveal sensitive info)
+      await this.auditLogsService.log({
+        action: 'LOGIN_FAILED',
+        entityType: 'User',
+        metadata: { emailAttempted: data.email },
+        ipAddress: req?.ip,
+        userAgent: req?.headers?.['user-agent'] as string,
+        notify: false,
+        mail: false,
+      });
+      throw err;
+    }
+  }
+
+  /** VERIFY EMAIL */
+  async verifyEmail(token: string, req: Request) {
+    if (!token) throw new UnauthorizedException('Token is required');
+
+    let payload: any;
+    try {
+      payload = this.jwt.verify(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+
+    const record = await this.prisma.emailVerificationToken.findUnique({ where: { token } });
+    if (!record) throw new UnauthorizedException('Token not found or already used');
+    if (record.expiresAt < new Date()) {
+      await this.prisma.emailVerificationToken.delete({ where: { token } });
+      throw new UnauthorizedException('Token expired');
+    }
+
+    const user = await this.prisma.user.update({
+      where: { id: payload.sub },
+      data: { emailVerified: true },
+    });
+
+    await this.prisma.emailVerificationToken.delete({ where: { token } });
+
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'EMAIL_VERIFIED',
+      entityType: 'User',
+      entityId: user.id,
+      entityName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: true,
+      mail: true,
+    });
+
+    return { message: 'Email verified successfully', user: { id: user.id, email: user.email } };
+  }
+
+  /** RESEND VERIFICATION */
+  async resendVerificationEmail(email: string, req: Request) {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.emailVerified) return { message: 'Email already verified' };
+
+    const token = this.signToken(user.id, user.email, { expiresIn: '24h', purpose: 'email_verification' });
+
+    const existing = await this.prisma.emailVerificationToken.findFirst({ where: { userId: user.id } });
+    if (existing) {
+      await this.prisma.emailVerificationToken.update({ where: { id: existing.id }, data: { token, expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24) } });
+    } else {
+      await this.prisma.emailVerificationToken.create({ data: { userId: user.id, token, expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24) } });
+    }
+
+    await this.mail.sendEmailVerification(user.email, token, { firstName: user.firstName ?? '', lastName: user.lastName ?? '' });
+
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'RESEND_VERIFICATION_EMAIL',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { destination: email },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: false,
+      mail: false,
+    });
+
+    return { message: 'Verification email resent' };
+  }
+
+  /** SEND PASSWORD RESET TOKEN (generic response to avoid enumeration) */
+  async sendPasswordResetToken(email: string, req: Request) {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    if (user) {
+      const token = this.signToken(user.id, user.email, { expiresIn: '30m', purpose: 'password_reset' });
+      await this.mail.sendPasswordReset(user.email, token, { name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() });
+
+      await this.auditLogsService.log({
+        userId: user.id,
+        action: 'PASSWORD_RESET_REQUEST',
+        entityType: 'User',
+        entityId: user.id,
+        metadata: { destination: email },
+        ipAddress: req?.ip,
+        userAgent: req?.headers?.['user-agent'] as string,
+        notify: false,
+        mail: false,
+      });
+    } else {
+      // Log an attempted reset (no userId) — still do not reveal existence externally
+      await this.auditLogsService.log({
+        action: 'PASSWORD_RESET_REQUEST',
+        entityType: 'User',
+        metadata: { destinationAttempt: email },
+        ipAddress: req?.ip,
+        userAgent: req?.headers?.['user-agent'] as string,
+        notify: false,
+        mail: false,
+      });
+    }
+
+    return { message: 'If an account with that email exists, a reset link has been sent.' };
+  }
+
+  /** RESET PASSWORD */
+  async resetPassword(token: string, newPassword: string, req: Request) {
+    if (!token) throw new BadRequestException('Token is required');
+    let payload: any;
+    try {
+      payload = this.jwt.verify(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+
+    if (payload.purpose !== 'password_reset') throw new UnauthorizedException('Invalid token purpose');
+
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await this.prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
+
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'PASSWORD_RESET_SUCCESS',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: true,
+      mail: true,
+    });
+
+    return { message: 'Password reset successful' };
+  }
+
+  /** LOGOUT */
+  async logout(userId: string, req: Request) {
+    await this.auditLogsService.log({
+      userId,
+      action: 'LOGOUT',
+      entityType: 'User',
+      entityId: userId,
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: false,
+      mail: false,
+    });
+
+    return { message: 'Logged out successfully.' };
+  }
+
+  /** helper to sign tokens */
+  private signToken(userId: string, email: string, opts?: { expiresIn?: string; purpose?: string }): string {
+    const payload: any = { sub: userId, email };
+    if (opts?.purpose) payload.purpose = opts.purpose;
+    const signOptions = opts?.expiresIn ? { expiresIn: opts.expiresIn } : undefined;
+    return this.jwt.sign(payload, signOptions);
+  }
+}

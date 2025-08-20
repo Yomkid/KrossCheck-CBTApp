@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { SessionsModule } from './sessions/sessions.module';
+import { OrganizationsModule } from './organizations/organizations.module';
+import { ContentModule } from './content/content.module';
+import { ExamsModule } from './exams/exams.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { PlansModule } from './billing/plans/plans.module';
+import { SubscriptionsModule } from './billing/subscriptions/subscriptions.module';
+import { InvoicesModule } from './billing/invoices/invoices.module';
+import { PaymentsModule } from './billing/payments/payments.module';
+import { PrismaModule } from './prisma/prisma.module';
+
+@Module({
+  imports: [AuthModule, UsersModule, SessionsModule, OrganizationsModule, ContentModule, ExamsModule, NotificationsModule, AuditLogsModule, PlansModule, SubscriptionsModule, InvoicesModule, PaymentsModule, PrismaModule],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule { }

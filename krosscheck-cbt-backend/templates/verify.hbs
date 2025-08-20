@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify Your Email</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      background-color: #f8f9fa;
+      margin: 0;
+      padding: 0;
+      color: #333333;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 600px;
+      margin: 40px auto;
+      background-color: #ffffff;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      overflow: hidden;
+    }
+    .header {
+      background-color: #3f51b5;
+      padding: 20px;
+      text-align: center;
+    }
+    .logo {
+      max-height: 50px;
+      width: auto;
+    }
+    .content {
+      padding: 30px;
+    }
+    .greeting {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    .message {
+      margin-bottom: 25px;
+    }
+    .button-container {
+      text-align: center;
+      margin: 30px 0;
+    }
+    .button {
+      display: inline-block;
+      padding: 14px 28px;
+      background-color: #3f51b5;
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 16px;
+      transition: background-color 0.3s ease;
+    }
+    .button:hover {
+      background-color: #334296;
+    }
+    .footer {
+      border-top: 1px solid #eeeeee;
+      padding: 20px;
+      text-align: center;
+      font-size: 12px;
+      color: #888888;
+    }
+    .signature {
+      margin-top: 30px;
+      font-style: italic;
+    }
+    .disclaimer {
+      font-size: 12px;
+      color: #999999;
+      margin-top: 40px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <img src="https://krosscheck.com.ng/assets/img/logo.png" alt="KrossCheck Logo" class="logo">
+    </div>
+    
+    <div class="content">
+      <div class="greeting">Hello, {{firstName}}</div>
+      
+      <div class="message">
+        <p>Thank you for registering with KrossCheck. To complete your registration, please verify your email address by clicking the button below:</p>
+      </div>
+      
+      <div class="button-container">
+        <a href="{{verifyUrl}}" class="button">Verify Email Address</a>
+      </div>
+      
+      <div class="message">
+        <p>If you did not create an account with KrossCheck, please disregard this email. The verification link will expire in 24 hours.</p>
+      </div>
+      
+      <div class="signature">
+        <p>Best regards,</p>
+        <p><strong>The KrossCheck Team</strong></p>
+      </div>
+      
+      <div class="disclaimer">
+        <p>This is an automated message. Please do not reply directly to this email. If you have any questions, please contact our support team.</p>
+      </div>
+    </div>
+    
+    <div class="footer">
+      <p>&copy; 2023 KrossCheck. All rights reserved.</p>
+    </div>
+  </div>
+</body>
+</html>

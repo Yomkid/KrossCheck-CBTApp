@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+import { ExamsController } from './exams.controller';
+import { ExamsService } from './exams.service';
+import { QuestionsModule } from './questions/questions.module';
+import { ExamQuestionsModule } from './exam-questions/exam-questions.module';
+import { AttemptsModule } from './attempts/attempts.module';
+import { AnswersModule } from './answers/answers.module';
+import { ResultsModule } from './results/results.module';
+
+@Module({
+  controllers: [ExamsController],
+  providers: [ExamsService],
+  imports: [QuestionsModule, ExamQuestionsModule, AttemptsModule, AnswersModule, ResultsModule]
+})
+export class ExamsModule {}
