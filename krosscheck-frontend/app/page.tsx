@@ -13,13 +13,13 @@ export default function Home() {
           <img src="/assets/logos/logo.png" alt="KrossCheck Logo" width={32} height={32} className="h-8 w-auto" />
         </div>
         <div className="hidden md:flex items-center space-x-8">
-          <Link href="#features" className="text-slate-600 hover:text-primary-600 transition-colors">
+          <Link href="#features" className="text-slate-600 hover:text-blue-600 transition-colors">
             Features
           </Link>
-          <Link href="#pricing" className="text-slate-600 hover:text-primary-600 transition-colors">
+          <Link href="#pricing" className="text-slate-600 hover:text-blue-600 transition-colors">
             Pricing
           </Link>
-          <Link href="#testimonials" className="text-slate-600 hover:text-primary-600 transition-colors">
+          <Link href="#testimonials" className="text-slate-600 hover:text-blue-600 transition-colors">
             Testimonials
           </Link>
         </div>
@@ -40,7 +40,7 @@ export default function Home() {
         <div className="flex flex-col md:flex-row items-center">
           <div className="md:w-1/2 mb-12 md:mb-0">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-slate-800 leading-tight mb-6">
-              Modern Computer-Based Testing <span className="text-primary-600">Platform</span>
+              Modern Computer-Based Testing <span className="text-blue-600">Platform</span>
             </h1>
             <p className="text-lg text-slate-600 mb-8 max-w-lg">
               KrossCheck provides educators with powerful tools to create, administer, and analyze exams with ease.
@@ -61,7 +61,7 @@ export default function Home() {
           </div>
           <div className="md:w-1/2">
             <div className="relative">
-              <div className="absolute -top-6 -left-6 w-full h-full rounded-2xl bg-primary-100 -z-10"></div>
+              <div className="absolute -top-6 -left-6 w-full h-full rounded-2xl bg-blue-100 -z-10"></div>
               <div className="relative rounded-2xl overflow-hidden shadow-xl border border-slate-200">
                 <img
                   src="/assets/img/dashboard-preview.png"
@@ -108,7 +108,7 @@ export default function Home() {
       </section>
 
       {/* CTA Section */}
-      <section className="bg-primary-600 text-white py-20">
+      <section className="bg-blue-600 text-white py-20">
         <div className="container mx-auto px-6 text-center">
           <h2 className="text-3xl md:text-4xl font-bold mb-6">Ready to transform your testing process?</h2>
           <p className="text-lg mb-8 max-w-2xl mx-auto opacity-90">
@@ -177,32 +177,32 @@ const features = [
   {
     title: "Exam Creation",
     description: "Easily create tests with multiple question types including multiple choice, true/false, and essays.",
-    icon: <Icons.exam className="h-6 w-6 text-primary-600" />,
+    icon: <Icons.exam className="h-6 w-6 text-blue-600" />,
   },
   {
     title: "Question Bank",
     description: "Build a reusable library of questions to quickly assemble future exams.",
-    icon: <Icons.question className="h-6 w-6 text-primary-600" />,
+    icon: <Icons.question className="h-6 w-6 text-blue-600" />,
   },
   {
     title: "Auto-Grading",
     description: "Save time with automatic grading for objective questions and streamlined grading for essays.",
-    icon: <Icons.report className="h-6 w-6 text-primary-600" />,
+    icon: <Icons.report className="h-6 w-6 text-blue-600" />,
   },
   {
     title: "Analytics Dashboard",
     description: "Gain insights with detailed performance analytics at both individual and class levels.",
-    icon: <Icons.dashboard className="h-6 w-6 text-primary-600" />,
+    icon: <Icons.dashboard className="h-6 w-6 text-blue-600" />,
   },
   {
     title: "Secure Testing",
     description: "Browser lockdown and proctoring tools to maintain exam integrity.",
-    icon: <Icons.shield className="h-6 w-6 text-primary-600" />,
+    icon: <Icons.shield className="h-6 w-6 text-blue-600" />,
   },
   {
     title: "API Access",
     description: "Integrate with your existing systems using our developer-friendly API.",
-    icon: <Icons.code className="h-6 w-6 text-primary-600" />,
+    icon: <Icons.code className="h-6 w-6 text-blue-600" />,
   },
 ];
 
@@ -217,7 +217,7 @@ function FeatureCard({
 }) {
   return (
     <div className="bg-white p-6 rounded-xl shadow-sm hover:shadow-md transition-shadow border border-slate-100">
-      <div className="w-12 h-12 rounded-lg bg-primary-50 flex items-center justify-center mb-4">
+      <div className="w-12 h-12 rounded-lg bg-blue-50 flex items-center justify-center mb-4">
         {icon}
       </div>
       <h3 className="text-xl font-semibold text-slate-800 mb-2">{title}</h3>
