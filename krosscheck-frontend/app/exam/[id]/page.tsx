@@ -27,7 +27,7 @@ const examData = {
     subject: 'Physics 101',
     duration: 120, // minutes
     totalQuestions: 25,
-    questions: Array(25).fill(0).map((_, i) => ({
+    questions: Array(50).fill(0).map((_, i) => ({
         id: i + 1,
         text: `In computer architecture, what is the primary purpose of pipelining in a CPU, and how does it improve performance?`,
         options: [
@@ -208,9 +208,9 @@ export default function ExamPage() {
                     {/* Header */}
                     <div className="p-4 border-b border-slate-200 flex items-center justify-between">
                         <div className="flex items-center space-x-3">
-                            <Icons.logo />
+
                             {isSidebarOpen && (
-                                <span className="font-bold text-slate-800 text-lg">KrossCheck</span>
+                                <Icons.logo />
                             )}
                         </div>
 
@@ -494,7 +494,7 @@ export default function ExamPage() {
                             {/* Grid of Questions */}
                             <div>
                                 {/* <h3 className="font-semibold text-slate-800 mb-4">Questions</h3> */}
-                                <div className="grid grid-cols-5 gap-2">
+                                <div className="grid grid-cols-5 gap-1">
                                     {examData.questions.map((_, index) => (
                                         <button
                                             key={index}
