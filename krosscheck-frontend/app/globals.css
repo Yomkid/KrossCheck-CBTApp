@@ -50,3 +50,14 @@ body {
   background: rgba(14, 47, 233, 0.6);
   border-radius: 9999px;
 }
+
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-2px); }
+  40%, 80% { transform: translateX(2px); }
+}
+
+.animate-shake {
+  animation: shake 0.5s ease-in-out infinite;
+}
