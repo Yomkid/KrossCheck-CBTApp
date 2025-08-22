@@ -23,6 +23,8 @@ export interface AuthResponse {
 }
 
 export interface User {
+  image: any;
+  studentId: string;
   id: string;
   email: string;
   firstName: string;

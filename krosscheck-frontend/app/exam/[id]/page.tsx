@@ -23,11 +23,11 @@ import { useRequireAuth } from '@/hooks/useRequireAuth'
 // Mock data - replace with API call
 const examData = {
     id: '1',
-    title: 'Physics Final Examination',
-    subject: 'Physics 101',
-    duration: 120, // minutes
-    totalQuestions: 25,
-    questions: Array(50).fill(0).map((_, i) => ({
+    title: 'Introduction to Web Development & Computer Basics',
+    subject: 'Web Development',
+    duration: 5, // minutes
+    totalQuestions: 40,
+    questions: Array(40).fill(0).map((_, i) => ({
         id: i + 1,
         text: `In computer architecture, what is the primary purpose of pipelining in a CPU, and how does it improve performance?`,
         options: [
@@ -49,7 +49,10 @@ export default function ExamPage() {
     const [answers, setAnswers] = useState<Record<number, number | null>>({})
     const [flaggedQuestions, setFlaggedQuestions] = useState<Record<number, boolean>>({})
     const [timeRemaining, setTimeRemaining] = useState(examData.duration * 60)
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+    const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true)   // desktop rail (open by default)
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)   // mobile left sidebar
+    const [isGridDrawerOpen, setIsGridDrawerOpen] = useState(false)          // mobile question grid slide-over
+
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
 
 
@@ -101,7 +104,7 @@ export default function ExamPage() {
 
     const handleQuestionNavigation = (questionIndex: number) => {
         setCurrentQuestion(questionIndex)
-        setIsSidebarOpen(false) // Close sidebar on mobile after navigation
+        setIsMobileSidebarOpen(false) // Close sidebar on mobile after navigation
     }
 
     const handleAutoSubmit = () => {
@@ -172,95 +175,125 @@ export default function ExamPage() {
                     <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                        onClick={() => setIsMobileSidebarOpen((v) => !v)}
                     >
-                        {isSidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                        {isMobileSidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                     </Button>
                     <Icons.logo />
                 </div>
 
                 <div className="flex items-center space-x-2">
-                    {/* Right: Timer */}
                     <div
                         className={`shrink-0 text-sm font-semibold px-3 py-1 rounded-md
-    ${timeLeft <= 300
-                                ? "bg-red-100 text-red-700 animate-shake"
-                                : "bg-slate-100 text-slate-700"}
-  `}
+        ${timeLeft <= 300 ? "bg-red-100 text-red-700 animate-shake" : "bg-slate-100 text-slate-700"}`}
                     >
                         ⏳ {formatTime(timeLeft)}
                     </div>
                 </div>
             </div>
 
-            {/* Sidebar - Mobile Overlay / Desktop Static */}
-
+            {/* Sidebar - Mobile overlay + Desktop rail */}
             <div
                 className={`
-    fixed inset-0 z-50 bg-white transition-transform duration-300 ease-in-out
-    ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
+    fixed inset-0 z-50 bg-white shadow-sm transition-all duration-300 ease-in-out
+    ${isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"}
     lg:static lg:translate-x-0 lg:flex lg:flex-col lg:border-r lg:border-slate-200 lg:h-full
-    ${isSidebarOpen ? "lg:w-72" : "lg:w-20"}
+    ${isDesktopSidebarOpen ? "lg:w-72" : "lg:w-20"}
   `}
             >
-                {/* Sidebar Content */}
                 <div className="flex flex-col flex-1 overflow-hidden relative">
-                    {/* Header */}
-                    <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-
-                            {isSidebarOpen && (
+                    {/* Sidebar Header (logo always; text only when expanded) */}
+                    <div className="p-3 border-b border-slate-200 flex items-center justify-center">
+                        {isDesktopSidebarOpen ? (
+                            <>
+                                {/* Full Logo when expanded */}
                                 <Icons.logo />
-                            )}
-                        </div>
-
-                        {/* Toggle Button (Desktop only) */}
-                        <button
-                            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                            className="hidden lg:flex items-center justify-center h-8 w-8 rounded-full hover:bg-slate-100 transition"
-                        >
-                            {isSidebarOpen ? (
-                                <ChevronLeft className="h-5 w-5 text-slate-600" />
-                            ) : (
-                                <ChevronRight className="h-5 w-5 text-slate-600" />
-                            )}
-                        </button>
+                            </>
+                        ) : (
+                            /* Compact Icon when collapsed */
+                            <Icons.logoIcon />
+                        )}
                     </div>
+
 
                     {/* User Profile */}
                     <div className="p-4 border-b border-slate-200">
-                        <div className="flex items-center space-x-3 p-3 bg-slate-50 rounded-lg">
-                            <div className="h-10 w-10 rounded-full bg-gradient-to-r from-blue-600 to-blue-400 flex items-center justify-center">
-                                <span className="text-white font-medium">JD</span>
-                            </div>
-                            {isSidebarOpen && (
+                        <div
+                            className={`flex items-center bg-slate-50 rounded-lg p-3 shadow-sm transition-all duration-300
+      ${isDesktopSidebarOpen ? "space-x-3 justify-start" : "justify-center"}
+    `}
+                        >
+                            {/* Avatar */}
+                            {user?.image ? (
+                                <img
+                                    src={user.image}
+                                    alt={`${user.firstName} ${user.lastName}`}
+                                    className="h-10 w-10 rounded-full object-cover flex-shrink-0"
+                                />
+                            ) : (
+                                <div className="h-10 w-10 rounded-full bg-gradient-to-r from-blue-600 to-blue-400 flex items-center justify-center flex-shrink-0">
+                                    <span className="text-white font-medium">
+                                        {`${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase()}
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* User Info (only when sidebar expanded) */}
+                            {isDesktopSidebarOpen && (
                                 <div>
                                     <h3 className="font-semibold text-slate-800">
                                         {user?.firstName} {user?.lastName}
                                     </h3>
-                                    <p className="text-xs text-slate-600">Student ID: 123456</p>
+                                    <p className="text-xs text-slate-600">
+                                        Student ID: {user?.studentId ?? "N/A"}
+                                    </p>
                                 </div>
                             )}
                         </div>
                     </div>
 
+
+                    {/* Organization (if exists) */}
+                    {/* Organization Info */}
+                    <div className="p-4 border-b border-slate-200">
+                        <div className="flex items-center space-x-3 p-3 bg-violet-50 border border-violet-200 rounded-lg">
+                            <div className="h-10 w-10 rounded-lg bg-white flex items-center justify-center shadow">
+                                {/* Mock org logo placeholder */}
+                                <span className="text-violet-600 font-bold text-sm">ORG</span>
+                            </div>
+
+                            {isDesktopSidebarOpen && (
+                                <div>
+                                    <h3 className="font-semibold text-slate-800">StarLight Academy</h3>
+                                    <p className="text-xs text-slate-600">Organization ID: ORG-1234</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+
+
                     {/* Exam Info */}
                     <div className="p-4 border-b border-slate-200">
                         <div className="flex items-center space-x-2 text-slate-600 mb-2">
                             <BookOpen className="h-5 w-5" />
-                            {isSidebarOpen && <span className="font-medium">{examData.subject}</span>}
+                            {isDesktopSidebarOpen && <span className="font-medium">{examData.subject}</span>}
                         </div>
-                        {isSidebarOpen && (
+                        {isDesktopSidebarOpen && (
                             <h2 className="text-base font-bold text-slate-800">{examData.title}</h2>
                         )}
                     </div>
 
-                    {/* Flexible Spacer */}
+                    {/* Spacer */}
                     <div className="flex-1 overflow-y-auto">{/* nav items */}</div>
+                    <Button variant="outline" size="sm" onClick={() => router.back()}>
+                        <ChevronLeft className="h-4 w-4 mr-2" />
+                        Back to Dashboard
+                    </Button>
 
-                    {/* Footer */}
+                    {/* Footer pinned */}
                     <div className="p-4 border-t border-slate-200 text-xs text-slate-500">
-                        {isSidebarOpen ? (
+                        {isDesktopSidebarOpen ? (
                             <>
                                 <p>© 2025 KrossCheckApp</p>
                                 <p>Version 1.0.0</p>
@@ -274,34 +307,43 @@ export default function ExamPage() {
             </div>
 
 
+
             {/* Main Content */}
             <div className="flex-1 flex flex-col overflow-hidden">
                 {/* Desktop Header */}
                 <div className="hidden lg:flex bg-white border-b border-slate-200 p-4 items-center justify-between">
-                    <div className="flex items-center space-x-4">
-                        <Button variant="outline" size="sm" onClick={() => router.back()}>
-                            <ChevronLeft className="h-4 w-4 mr-2" />
-                            Back to Dashboard
+                    <div className="flex items-center space-x-2">
+                        {/* Desktop rail toggle */}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="mr-2"
+                            onClick={() => setIsDesktopSidebarOpen((v) => !v)}
+                            title={isDesktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+                        >
+                            {isDesktopSidebarOpen ? (
+                                <ChevronLeft className="h-5 w-5 text-slate-600" />
+                            ) : (
+                                <ChevronRight className="h-5 w-5 text-slate-600" />
+                            )}
                         </Button>
-                        <span className="text-sm text-slate-600">
+
+
+
+
+
+                        <span className="ml-3 text-sm text-slate-600">
                             Question {currentQuestion + 1} of {examData.totalQuestions}
                         </span>
                     </div>
 
-
-
-                    {/* Right: Timer */}
+                    {/* Timer */}
                     <div
-                        className={`shrink-0 text-sm font-semibold px-3 py-1 rounded-md
-    ${timeLeft <= 300
-                                ? "bg-red-100 text-red-700 animate-shake"
-                                : "bg-slate-100 text-slate-700"}
-  `}
+                        className={`shrink-0 text-shadow-xlg font-semibold px-3 py-1 rounded-md shadow-sm
+      ${timeLeft <= 300 ? "bg-red-100 text-red-700 animate-shake" : "bg-slate-100 text-slate-700"}`}
                     >
                         ⏳ {formatTime(timeLeft)}
                     </div>
-
-
 
                     <div className="flex items-center space-x-4">
                         <Button
@@ -316,13 +358,14 @@ export default function ExamPage() {
                     </div>
                 </div>
 
+
                 {/* Question & Grid side by side */}
                 <div className="flex-1 overflow-y-auto p-4 lg:p-6">
                     <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Left - Question Card */}
                         <div className="lg:col-span-2 flex flex-col space-y-6">
                             <div className="relative w-full flex-1 group overflow-hidden">
-                                {/* 🔥 overflow-hidden fixes mobile overflow */}
+                                {/* 🔥 Question Slide Area */}
                                 <AnimatePresence mode="wait" custom={direction}>
                                     <motion.div
                                         key={currentQuestion}
@@ -346,7 +389,7 @@ export default function ExamPage() {
                                         {/* Question Card */}
                                         <Card className="w-full">
                                             <CardHeader className="pb-4 space-y-3">
-                                                {/* 🔹 Question Number (Animated with glow + scale) */}
+                                                {/* 🔹 Question Number */}
                                                 <AnimatePresence mode="wait">
                                                     <motion.div
                                                         key={currentQuestion}
@@ -365,6 +408,7 @@ export default function ExamPage() {
                                                     {examData.questions[currentQuestion].text}
                                                 </CardTitle>
                                             </CardHeader>
+
                                             <CardContent className="space-y-3 lg:space-y-4">
                                                 {examData.questions[currentQuestion].options.map((option, i) => {
                                                     const isSelected = answers[currentQuestion] === i;
@@ -381,11 +425,12 @@ export default function ExamPage() {
                                                             }
                                                             transition={{ type: "spring", stiffness: 300, damping: 20 }}
                                                             className={`
-          p-4 border rounded-lg cursor-pointer transition-all
-          ${isSelected
+                  p-4 border rounded-lg cursor-pointer transition-all
+                  ${isSelected
                                                                     ? "border-blue-600 bg-blue-50 ring-2 ring-blue-100"
-                                                                    : "border-slate-300 hover:border-blue-400 hover:bg-slate-50"}
-        `}
+                                                                    : "border-slate-300 hover:border-blue-400 hover:bg-slate-50"
+                                                                }
+                `}
                                                         >
                                                             <div className="flex items-start">
                                                                 {/* ✅ Animated Letter Circle */}
@@ -410,8 +455,6 @@ export default function ExamPage() {
                                                     );
                                                 })}
                                             </CardContent>
-
-
                                         </Card>
                                     </motion.div>
                                 </AnimatePresence>
@@ -421,10 +464,10 @@ export default function ExamPage() {
                                     <button
                                         onClick={handlePrev}
                                         className="absolute left-2 top-1/2 -translate-y-1/2
-                     h-12 w-12 flex items-center justify-center rounded-full
-                     bg-slate-800/70 text-white shadow-lg
-                     hover:bg-slate-800/90
-                     transition md:opacity-0 md:group-hover:opacity-100"
+        h-12 w-12 flex items-center justify-center rounded-full
+        bg-slate-800/70 text-white shadow-lg
+        hover:bg-slate-800/90 transition
+        md:opacity-0 md:group-hover:opacity-100"
                                     >
                                         <ChevronLeft className="h-6 w-6" />
                                     </button>
@@ -435,11 +478,11 @@ export default function ExamPage() {
                                     <button
                                         onClick={handleNext}
                                         className="absolute right-2 top-1/2 -translate-y-1/2
-                     h-12 w-12 flex items-center justify-center rounded-full
-                     bg-blue-600/70 text-white shadow-lg
-                     hover:bg-blue-600/90
-                     transition md:opacity-0 md:group-hover:opacity-100
-                     animate-pulse md:animate-none"
+        h-12 w-12 flex items-center justify-center rounded-full
+        bg-blue-600/70 text-white shadow-lg
+        hover:bg-blue-600/90 transition
+        md:opacity-0 md:group-hover:opacity-100
+        animate-pulse md:animate-none"
                                     >
                                         <ChevronRight className="h-6 w-6" />
                                     </button>
@@ -472,8 +515,6 @@ export default function ExamPage() {
                                 </Button>
                             </div>
                         </div>
-
-
 
                         {/* Right - Progress + Grid (Desktop) */}
                         <div className="hidden lg:flex flex-col space-y-6 lg:sticky lg:top-0 self-start">
@@ -532,7 +573,7 @@ export default function ExamPage() {
             <div className="lg:hidden fixed bottom-6 right-6 z-50">
                 <Button
                     className="rounded-full h-14 w-14 shadow-lg bg-blue-600 hover:bg-blue-700"
-                    onClick={() => setIsSidebarOpen(true)}
+                    onClick={() => setIsGridDrawerOpen(true)}
                 >
                     <BookOpen className="h-6 w-6 text-white" />
                 </Button>
@@ -540,43 +581,38 @@ export default function ExamPage() {
 
             {/* Slide-over Drawer - Mobile Question Grid */}
             <div className={`fixed inset-0 z-50 transition-transform duration-300 lg:hidden
-  ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'}
-`}>
+  ${isGridDrawerOpen ? "translate-x-0" : "translate-x-full"}`}>
                 {/* Overlay */}
                 <div
                     className="absolute inset-0 bg-black bg-opacity-50"
-                    onClick={() => setIsSidebarOpen(false)}
+                    onClick={() => setIsGridDrawerOpen(false)}
                 />
-
                 {/* Drawer Panel */}
                 <div className="absolute right-0 top-0 h-full w-80 bg-white shadow-lg p-6 flex flex-col">
                     <div className="flex items-center justify-between mb-4">
                         <h3 className="font-semibold text-slate-800">Questions</h3>
-                        <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(false)}>
+                        <Button variant="ghost" size="icon" onClick={() => setIsGridDrawerOpen(false)}>
                             <X className="h-5 w-5" />
                         </Button>
                     </div>
 
-                    {/* Grid */}
                     <div className="flex-1 overflow-y-auto">
                         <div className="grid grid-cols-5 gap-2">
                             {examData.questions.map((_, index) => (
                                 <button
                                     key={index}
                                     onClick={() => {
-                                        handleQuestionNavigation(index)
-                                        setIsSidebarOpen(false)
+                                        handleQuestionNavigation(index);
+                                        setIsGridDrawerOpen(false);
                                     }}
                                     className={`
               h-10 w-10 rounded-lg flex items-center justify-center text-sm font-medium transition-all
               ${currentQuestion === index
-                                            ? 'bg-blue-600 text-white shadow-lg transform scale-105'
+                                            ? "bg-blue-600 text-white shadow-lg transform scale-105"
                                             : answers[index] !== undefined
-                                                ? 'bg-green-100 text-green-800 border border-green-300'
-                                                : 'bg-white text-slate-700 border border-slate-300 hover:border-blue-400'
-                                        }
-              ${flaggedQuestions[index] ? 'ring-2 ring-yellow-400' : ''}
-            `}
+                                                ? "bg-green-100 text-green-800 border border-green-300"
+                                                : "bg-white text-slate-700 border border-slate-300 hover:border-blue-400"}
+              ${flaggedQuestions[index] ? "ring-2 ring-yellow-400" : ""}`}
                                 >
                                     {index + 1}
                                 </button>
@@ -584,15 +620,12 @@ export default function ExamPage() {
                         </div>
                     </div>
 
-                    {/* Submit Button */}
-                    <Button
-                        className="mt-6 w-full bg-blue-600 hover:bg-red-700"
-                        onClick={handleSubmitExam}
-                    >
+                    <Button className="mt-6 w-full bg-blue-600 hover:bg-blue-700" onClick={handleSubmitExam}>
                         Submit Exam
                     </Button>
                 </div>
             </div>
+
 
 
             {/* Submit Confirmation Modal */}
@@ -625,13 +658,15 @@ export default function ExamPage() {
                 </div>
             )}
 
+
             {/* Mobile sidebar backdrop */}
-            {isSidebarOpen && (
+            {isMobileSidebarOpen && (
                 <div
                     className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-                    onClick={() => setIsSidebarOpen(false)}
+                    onClick={() => setIsMobileSidebarOpen(false)}
                 />
             )}
+
         </div>
     )
 }
