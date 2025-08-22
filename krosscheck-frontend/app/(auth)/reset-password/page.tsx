@@ -8,13 +8,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Icons } from '@/components/icons'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { authService } from '@/lib/services/auth.service'
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState('')
-  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'error' | 'success'>('idle')
   const [token, setToken] = useState('')
   const searchParams = useSearchParams()
 
@@ -47,26 +48,12 @@ export default function ResetPasswordPage() {
     setMessage('')
 
     try {
-      const response = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ token, password }),
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        setStatus('success')
-        setMessage('Password reset successfully! You can now login with your new password.')
-      } else {
-        setStatus('error')
-        setMessage(data.message || 'Failed to reset password')
-      }
-    } catch (error) {
+      const result = await authService.resetPassword(token, password)
+      setStatus('success')
+      setMessage(result.message || 'Password reset successfully! You can now login with your new password.')
+    } catch (error: any) {
       setStatus('error')
-      setMessage('An error occurred. Please try again.')
+      setMessage(error.message || 'Failed to reset password. The link may be expired or invalid.')
     } finally {
       setIsLoading(false)
     }
@@ -99,7 +86,7 @@ export default function ResetPasswordPage() {
                 <Icons.checkCircle className="h-6 w-6 text-green-600" />
               </div>
               <p className="text-green-600 font-medium">{message}</p>
-              <Button asChild className="w-full">
+              <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
                 <Link href="/login">Continue to Login</Link>
               </Button>
             </div>
@@ -110,12 +97,13 @@ export default function ResetPasswordPage() {
                 <Input
                   id="password"
                   type="password"
-                  placeholder="Enter new password"
+                  placeholder="Enter new password (min. 6 characters)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   disabled={isLoading}
                   minLength={6}
+                  className="border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 />
               </div>
 
@@ -130,14 +118,15 @@ export default function ResetPasswordPage() {
                   required
                   disabled={isLoading}
                   minLength={6}
+                  className="border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 />
               </div>
 
               {message && (
                 <div className={`p-3 rounded-md text-sm ${
                   status === 'success' 
-                    ? 'bg-green-100 text-green-700' 
-                    : 'bg-red-100 text-red-700'
+                    ? 'bg-green-100 text-green-700 border border-green-200' 
+                    : 'bg-red-100 text-red-700 border border-red-200'
                 }`}>
                   {message}
                 </div>
@@ -145,7 +134,7 @@ export default function ResetPasswordPage() {
 
               <Button 
                 type="submit" 
-                className="w-full" 
+                className="w-full bg-blue-600 hover:bg-blue-700" 
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -161,7 +150,7 @@ export default function ResetPasswordPage() {
           )}
 
           {status !== 'success' && (
-            <div className="text-center">
+            <div className="text-center pt-4 border-t border-slate-200">
               <Link 
                 href="/login" 
                 className="text-sm text-blue-600 hover:text-blue-700 hover:underline"

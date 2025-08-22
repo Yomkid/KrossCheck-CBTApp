@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Icons } from '@/components/icons'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { authService } from '@/lib/services/auth.service'
+import { handleApiError } from '@/lib/utils/error-handler'
 
 export default function ResendVerificationPage() {
   const [email, setEmail] = useState('')
@@ -21,26 +23,20 @@ export default function ResendVerificationPage() {
     setStatus('idle')
 
     try {
-      const response = await fetch('/api/auth/resend-verification', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email }),
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        setStatus('success')
-        setMessage('Verification email sent successfully! Please check your inbox.')
-      } else {
-        setStatus('error')
-        setMessage(data.message || 'Failed to send verification email')
-      }
-    } catch (error) {
+      // Use the authService instead of direct fetch
+      const result = await authService.resendVerificationEmail(email)
+      
+      setStatus('success')
+      setMessage(result.message || 'Verification email sent successfully! Please check your inbox.')
+    } catch (error: any) {
       setStatus('error')
-      setMessage('An error occurred. Please try again.')
+      
+      // Use the error handling utility
+      if (error instanceof Error) {
+        setMessage(error.message)
+      } else {
+        setMessage('Failed to send verification email. Please try again.')
+      }
     } finally {
       setIsLoading(false)
     }
@@ -70,14 +66,15 @@ export default function ResendVerificationPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={isLoading}
+                className="border-slate-300 focus:border-blue-500 focus:ring-blue-500"
               />
             </div>
 
             {message && (
               <div className={`p-3 rounded-md text-sm ${
                 status === 'success' 
-                  ? 'bg-green-100 text-green-700' 
-                  : 'bg-red-100 text-red-700'
+                  ? 'bg-green-100 text-green-700 border border-green-200' 
+                  : 'bg-red-100 text-red-700 border border-red-200'
               }`}>
                 {message}
               </div>
@@ -85,7 +82,7 @@ export default function ResendVerificationPage() {
 
             <Button 
               type="submit" 
-              className="w-full" 
+              className="w-full bg-blue-600 hover:bg-blue-700" 
               disabled={isLoading}
             >
               {isLoading ? (
@@ -99,7 +96,7 @@ export default function ResendVerificationPage() {
             </Button>
           </form>
 
-          <div className="text-center">
+          <div className="text-center pt-4 border-t border-slate-200">
             <Link 
               href="/login" 
               className="text-sm text-blue-600 hover:text-blue-700 hover:underline"

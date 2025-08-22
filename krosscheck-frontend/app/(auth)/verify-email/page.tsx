@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Icons } from '@/components/icons'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { authService } from '@/lib/services/auth.service'
 
 export default function VerifyEmailPage() {
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
@@ -24,22 +25,12 @@ export default function VerifyEmailPage() {
 
   const verifyEmail = async (token: string) => {
     try {
-      const response = await fetch(`/api/auth/verify-email?token=${token}`, {
-        method: 'GET',
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        setStatus('success')
-        setMessage(data.message || 'Email verified successfully!')
-      } else {
-        setStatus('error')
-        setMessage(data.message || 'Failed to verify email')
-      }
-    } catch (error) {
+      const result = await authService.verifyEmail(token)
+      setStatus('success')
+      setMessage(result.message || 'Email verified successfully!')
+    } catch (error: any) {
       setStatus('error')
-      setMessage('An error occurred while verifying your email')
+      setMessage(error.message || 'Failed to verify email. The link may be expired or invalid.')
     }
   }
 
@@ -52,7 +43,7 @@ export default function VerifyEmailPage() {
           </div>
           <CardTitle className="text-2xl">Email Verification</CardTitle>
           <CardDescription>
-            {status === 'loading' ? 'Verifying your email...' : ''}
+            {status === 'loading' ? 'Verifying your email...' : 'Email verification status'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -69,7 +60,7 @@ export default function VerifyEmailPage() {
                 <Icons.checkCircle className="h-6 w-6 text-green-600" />
               </div>
               <p className="text-green-600 font-medium">{message}</p>
-              <Button asChild className="w-full">
+              <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
                 <Link href="/login">Continue to Login</Link>
               </Button>
             </div>
@@ -85,7 +76,7 @@ export default function VerifyEmailPage() {
                 <Button asChild variant="outline" className="w-full">
                   <Link href="/resend-verification">Resend Verification Email</Link>
                 </Button>
-                <Button asChild className="w-full">
+                <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
                   <Link href="/login">Back to Login</Link>
                 </Button>
               </div>

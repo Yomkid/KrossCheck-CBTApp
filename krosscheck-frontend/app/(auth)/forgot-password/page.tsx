@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Icons } from '@/components/icons'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { authService } from '@/lib/services/auth.service'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -21,26 +22,12 @@ export default function ForgotPasswordPage() {
     setStatus('idle')
 
     try {
-      const response = await fetch('/api/auth/request-password-reset', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email }),
-      })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        setStatus('success')
-        setMessage('Password reset instructions have been sent to your email!')
-      } else {
-        setStatus('error')
-        setMessage(data.message || 'Failed to send reset instructions')
-      }
-    } catch (error) {
+      const result = await authService.requestPasswordReset(email)
+      setStatus('success')
+      setMessage(result.message || 'Password reset instructions have been sent to your email!')
+    } catch (error: any) {
       setStatus('error')
-      setMessage('An error occurred. Please try again.')
+      setMessage(error.message || 'Failed to send reset instructions. Please try again.')
     } finally {
       setIsLoading(false)
     }
@@ -70,14 +57,15 @@ export default function ForgotPasswordPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={isLoading}
+                className="border-slate-300 focus:border-blue-500 focus:ring-blue-500"
               />
             </div>
 
             {message && (
               <div className={`p-3 rounded-md text-sm ${
                 status === 'success' 
-                  ? 'bg-green-100 text-green-700' 
-                  : 'bg-red-100 text-red-700'
+                  ? 'bg-green-100 text-green-700 border border-green-200' 
+                  : 'bg-red-100 text-red-700 border border-red-200'
               }`}>
                 {message}
               </div>
@@ -85,7 +73,7 @@ export default function ForgotPasswordPage() {
 
             <Button 
               type="submit" 
-              className="w-full" 
+              className="w-full bg-blue-600 hover:bg-blue-700" 
               disabled={isLoading}
             >
               {isLoading ? (
@@ -99,7 +87,7 @@ export default function ForgotPasswordPage() {
             </Button>
           </form>
 
-          <div className="text-center space-y-2">
+          <div className="text-center space-y-2 pt-4 border-t border-slate-200">
             <Link 
               href="/login" 
               className="text-sm text-blue-600 hover:text-blue-700 hover:underline block"

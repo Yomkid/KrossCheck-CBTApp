@@ -14,6 +14,7 @@ export interface SignupRequest {
 export interface AuthResponse {
   access_token: string;
   user: {
+    image: string;
     id: string;
     email: string;
     firstName: string;

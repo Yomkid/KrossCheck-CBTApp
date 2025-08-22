@@ -1,9 +1,8 @@
-// app/(auth)/login/page.tsx
 'use client'
 
-import { useState, useEffect } from 'react'
-import Link from 'next/link'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,20 +11,11 @@ import { useAuth } from '@/contexts/AuthContext'
 
 export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
-  const [email, setEmail] = useState('demo@krosscheck.com')
-  const [password, setPassword] = useState('demo123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const { login, user } = useAuth()
+  const { login } = useAuth()
   const router = useRouter()
-
-  // Redirect if already logged in
-  useEffect(() => {
-    if (user) {
-      const redirectUrl = sessionStorage.getItem('redirectUrl') || '/dashboard'
-      sessionStorage.removeItem('redirectUrl')
-      router.push(redirectUrl)
-    }
-  }, [user, router])
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -34,24 +24,19 @@ export default function LoginPage() {
     
     try {
       await login(email, password)
-      // The useEffect will handle the redirect after login
+      // Redirect to dashboard or intended page
+      const redirectUrl = sessionStorage.getItem('redirectUrl') || '/dashboard'
+      sessionStorage.removeItem('redirectUrl')
+      router.push(redirectUrl)
     } catch (error: any) {
-      setError(error.message)
+      setError(error.message || 'Login failed. Please check your credentials.')
     } finally {
       setIsLoading(false)
     }
   }
 
-  if (user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Icons.spinner className="h-8 w-8 animate-spin text-blue-600" />
-      </div>
-    )
-  }
-
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12">
+    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100">
       <div className="max-w-md w-full space-y-8">
         {/* Header */}
         <div className="text-center">
@@ -88,6 +73,7 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 placeholder="Enter your email"
+                disabled={isLoading}
               />
             </div>
 
@@ -113,6 +99,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 placeholder="Enter your password"
+                disabled={isLoading}
               />
             </div>
           </div>
@@ -120,7 +107,7 @@ export default function LoginPage() {
           <Button
             type="submit"
             className="w-full bg-blue-600 hover:bg-blue-700"
-            loading={isLoading}
+            disabled={isLoading}
           >
             {isLoading ? (
               <>
@@ -136,7 +123,7 @@ export default function LoginPage() {
             <p className="text-sm text-slate-600">
               Don't have an account?{' '}
               <Link
-                href="/register"
+                href="/signup"
                 className="font-medium text-blue-600 hover:text-blue-500"
               >
                 Sign up
@@ -144,15 +131,6 @@ export default function LoginPage() {
             </p>
           </div>
         </form>
-
-        {/* Demo Credentials */}
-        <div className="mt-8 p-4 bg-slate-50 rounded-lg border border-slate-200">
-          <h3 className="text-sm font-medium text-slate-800 mb-2">Demo Credentials</h3>
-          <p className="text-xs text-slate-600">
-            Email: demo@krosscheck.com<br />
-            Password: demo123
-          </p>
-        </div>
       </div>
     </div>
   )
