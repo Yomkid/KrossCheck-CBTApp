@@ -1,6 +1,6 @@
 // components/dashboard/recent-activity.tsx
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Clock, CheckCircle, FileText, UserPlus, AlertCircle, TrendingUp } from 'lucide-react'
+import { CheckCircle, FileText, UserPlus, AlertCircle, TrendingUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const activities = [

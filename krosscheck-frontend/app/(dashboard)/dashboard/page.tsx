@@ -1,4 +1,5 @@
 // app/(dashboard)/page.tsx
+/* eslint-disable react/no-unescaped-entities */
 'use client'
 
 import { useAuth } from '@/contexts/AuthContext'

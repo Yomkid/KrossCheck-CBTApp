@@ -33,26 +33,30 @@ import {
   EyeOff,
 } from 'lucide-react'
 
+import Image from 'next/image'
+
 export const Icons = {
   logo: () => (
     <div className="flex items-center space-x-2 mb-4">
-      <img
+      <Image
         src="/assets/logos/logo.png"
         alt="KrossCheck Logo"
         width={32}
         height={32}
         className="h-8 w-auto"
+        priority
       />
     </div>
   ),
   logoIcon: () => (
     <div className="flex items-center space-x-2 mb-4">
-      <img
+      <Image
         src="/assets/logos/favicon.ico"
-        alt="KrossCheck Logo"
+        alt="KrossCheck Icon"
         width={32}
         height={32}
         className="h-8 w-auto"
+        priority
       />
     </div>
   ),
@@ -69,7 +73,7 @@ export const Icons = {
   shield: Shield,
   code: Code,
   arrowRight: ArrowRight,
-  spinner: Loader2, // Add this
+  spinner: Loader2,
   clock: Clock,
   checkCircle: CheckCircle,
   fileText: FileText,

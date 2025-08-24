@@ -2,7 +2,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Calendar, Clock, Users, AlertCircle } from 'lucide-react'
-import { cn } from '@/lib/utils'
 
 const upcomingExams = [
   {

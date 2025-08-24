@@ -1,3 +1,4 @@
+/* eslint-disable react/no-unescaped-entities */
 'use client'
 
 import React, { useState, useEffect } from 'react'
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react'
 
 import { useRequireAuth } from '@/hooks/useRequireAuth'
+
+import Image from 'next/image'
 
 // Mock data - replace with API call
 const examData = {
@@ -45,19 +48,36 @@ const examData = {
 
 export default function ExamPage() {
   const { user, isLoading } = useRequireAuth()
-  const params = useParams()
+  const _params = useParams()
   const router = useRouter()
+
+  // ----- ALL HOOKS FIRST -----
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number | null>>({})
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<number, boolean>>({})
-  const [timeRemaining, setTimeRemaining] = useState(examData.duration * 60)
-  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true) // desktop rail (open by default)
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false) // mobile left sidebar
-  const [isGridDrawerOpen, setIsGridDrawerOpen] = useState(false) // mobile question grid slide-over
-
+  const [timeLeft, setTimeLeft] = useState(examData.duration * 60)
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true)
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const [isGridDrawerOpen, setIsGridDrawerOpen] = useState(false)
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
+  const [direction, setDirection] = useState(0)
 
-  // Show loading state while checking authentication
+  // ----- EFFECTS -----
+  useEffect(() => {
+    if (timeLeft <= 0) {
+      handleSubmitExam() // auto-submit
+      return
+    }
+
+    const timer = setInterval(() => {
+      setTimeLeft(prev => (prev > 0 ? prev - 1 : 0))
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [timeLeft])
+
+  // -----------------------------
+  // Show loading if user not ready
   if (isLoading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -69,21 +89,9 @@ export default function ExamPage() {
     )
   }
 
+
   // Timer implementation
-  const [timeLeft, setTimeLeft] = useState(examData.duration * 60) // duration in seconds
-
-  useEffect(() => {
-    if (timeLeft <= 0) {
-      handleSubmitExam() // auto-submit when time runs out
-      return
-    }
-
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0))
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [timeLeft])
+  // (Removed duplicate timeLeft state and effect)
 
   const handleAnswerSelect = (optionIndex: number) => {
     setAnswers((prev) => ({
@@ -104,7 +112,7 @@ export default function ExamPage() {
     setIsMobileSidebarOpen(false) // Close sidebar on mobile after navigation
   }
 
-  const handleAutoSubmit = () => {
+  const _handleAutoSubmit = () => {
     // Implement auto-submit logic here
     console.log('Time is up! Auto-submitting exam...')
     // router.push('/dashboard/results')
@@ -130,7 +138,7 @@ export default function ExamPage() {
   const progress = (Object.keys(answers).length / examData.totalQuestions) * 100
 
   // ✅ State to track direction
-  const [direction, setDirection] = useState(0)
+  // (Removed duplicate direction state declaration)
 
   const handleNext = () => {
     if (currentQuestion < examData.totalQuestions - 1) {
@@ -178,7 +186,7 @@ export default function ExamPage() {
             className={`shrink-0 text-sm font-semibold px-3 py-1 rounded-md
         ${timeLeft <= 300 ? 'bg-red-100 text-red-700 animate-shake' : 'bg-slate-100 text-slate-700'}`}
           >
-            ⏳ {formatTime(timeLeft)}
+            <Clock /> {formatTime(timeLeft)}
           </div>
         </div>
       </div>
@@ -215,7 +223,7 @@ export default function ExamPage() {
             >
               {/* Avatar */}
               {user?.image ? (
-                <img
+                <Image
                   src={user.image}
                   alt={`${user.firstName} ${user.lastName}`}
                   className="h-10 w-10 rounded-full object-cover flex-shrink-0"
@@ -321,7 +329,7 @@ export default function ExamPage() {
             className={`shrink-0 text-shadow-xlg font-semibold px-3 py-1 rounded-md shadow-sm
       ${timeLeft <= 300 ? 'bg-red-100 text-red-700 animate-shake' : 'bg-slate-100 text-slate-700'}`}
           >
-            ⏳ {formatTime(timeLeft)}
+            <Clock /> {formatTime(timeLeft)}
           </div>
 
           <div className="flex items-center space-x-4">

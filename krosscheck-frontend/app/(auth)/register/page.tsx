@@ -24,9 +24,18 @@ export default function SignupPage() {
     organization: '',
   })
 
+  function handleInputChange(field: keyof typeof formData, value: string) {
+    setFormData((prev) => ({ ...prev, [field]: value }))
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
     setError('')
+
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters')
+      return
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match')
@@ -34,7 +43,6 @@ export default function SignupPage() {
     }
 
     setIsLoading(true)
-
     try {
       await signup({
         firstName: formData.firstName,
@@ -44,15 +52,13 @@ export default function SignupPage() {
         organization: formData.organization || undefined,
       })
       router.push('/dashboard')
-    } catch (error: any) {
-      setError(error.message || 'Signup failed. Please try again.')
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Signup failed. Please try again.'
+      setError(message)
     } finally {
       setIsLoading(false)
     }
-  }
-
-  function handleInputChange(field: string, value: string) {
-    setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
   return (
@@ -61,7 +67,8 @@ export default function SignupPage() {
         {/* Header */}
         <div className="text-center">
           <Link href="/" className="inline-flex items-center space-x-2 mb-8">
-            <Icons.logo />
+            <Icons.logo aria-hidden="true" />
+            <span className="sr-only">KrossCheck</span>
           </Link>
           <h2 className="text-3xl font-bold text-slate-800">Create your account</h2>
           <p className="mt-2 text-sm text-slate-600">
@@ -71,15 +78,20 @@ export default function SignupPage() {
 
         {/* Error Message */}
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md text-sm">
+          <div
+            className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-md text-sm"
+            role="alert"
+            aria-live="assertive"
+          >
             {error}
           </div>
         )}
 
         {/* Signup Form */}
-        <form onSubmit={onSubmit} className="mt-8 space-y-6">
+        <form onSubmit={onSubmit} className="mt-8 space-y-6" noValidate>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
+              {/* First Name */}
               <div>
                 <Label htmlFor="firstName" className="text-slate-700">
                   First name
@@ -97,6 +109,7 @@ export default function SignupPage() {
                 />
               </div>
 
+              {/* Last Name */}
               <div>
                 <Label htmlFor="lastName" className="text-slate-700">
                   Last name
@@ -115,6 +128,7 @@ export default function SignupPage() {
               </div>
             </div>
 
+            {/* Email */}
             <div>
               <Label htmlFor="email" className="text-slate-700">
                 Email address
@@ -130,9 +144,14 @@ export default function SignupPage() {
                 className="mt-1 border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 placeholder="Enter your email"
                 disabled={isLoading}
+                aria-describedby="email-note"
               />
+              <p id="email-note" className="text-xs text-slate-500 mt-1">
+                We&apos;ll never share your email.
+              </p>
             </div>
 
+            {/* Organization (Optional) */}
             <div>
               <Label htmlFor="organization" className="text-slate-700">
                 Organization (optional)
@@ -149,6 +168,7 @@ export default function SignupPage() {
               />
             </div>
 
+            {/* Password */}
             <div>
               <Label htmlFor="password" className="text-slate-700">
                 Password
@@ -158,6 +178,7 @@ export default function SignupPage() {
                 name="password"
                 type="password"
                 required
+                minLength={6}
                 value={formData.password}
                 onChange={(e) => handleInputChange('password', e.target.value)}
                 className="mt-1 border-slate-300 focus:border-blue-500 focus:ring-blue-500"
@@ -166,6 +187,7 @@ export default function SignupPage() {
               />
             </div>
 
+            {/* Confirm Password */}
             <div>
               <Label htmlFor="confirmPassword" className="text-slate-700">
                 Confirm password
@@ -175,6 +197,7 @@ export default function SignupPage() {
                 name="confirmPassword"
                 type="password"
                 required
+                minLength={6}
                 value={formData.confirmPassword}
                 onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
                 className="mt-1 border-slate-300 focus:border-blue-500 focus:ring-blue-500"
@@ -184,6 +207,7 @@ export default function SignupPage() {
             </div>
           </div>
 
+          {/* Terms Agreement */}
           <div className="flex items-center">
             <input
               id="terms"
@@ -205,14 +229,16 @@ export default function SignupPage() {
             </label>
           </div>
 
+          {/* Submit */}
           <Button
             type="submit"
             className="w-full bg-blue-600 hover:bg-blue-700"
             disabled={isLoading}
+            aria-busy={isLoading}
           >
             {isLoading ? (
               <>
-                <Icons.spinner className="mr-2 h-4 w-4 animate-spin" />
+                <Icons.spinner className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                 Creating account...
               </>
             ) : (
@@ -220,6 +246,7 @@ export default function SignupPage() {
             )}
           </Button>
 
+          {/* Redirect to Login */}
           <div className="text-center">
             <p className="text-sm text-slate-600">
               Already have an account?{' '}

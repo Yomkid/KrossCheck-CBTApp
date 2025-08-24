@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -10,27 +10,38 @@ import { Icons } from '@/components/icons'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { authService } from '@/lib/services/auth.service'
 
+type Status = 'idle' | 'success' | 'error'
+
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState('')
-  const [token, setToken] = useState('')
-  const searchParams = useSearchParams()
-  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
+  const [token, setToken] = useState<string | null>(null)
+  const [status, setStatus] = useState<Status>('idle')
+  const router = useRouter()
 
+  // ✅ get token client-side only
   useEffect(() => {
-    const tokenParam = searchParams.get('token')
-    if (tokenParam) {
-      setToken(tokenParam)
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const t = params.get('token')
+    if (t) {
+      setToken(t)
     } else {
       setStatus('error')
       setMessage('Invalid reset link')
     }
-  }, [searchParams])
+  }, [])
 
-  async function onSubmit(event: React.FormEvent) {
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    if (!token) {
+      setStatus('error')
+      setMessage('Invalid reset link')
+      return
+    }
 
     if (password !== confirmPassword) {
       setStatus('error')
@@ -53,9 +64,13 @@ export default function ResetPasswordPage() {
       setMessage(
         result.message || 'Password reset successfully! You can now login with your new password.'
       )
-    } catch (error: any) {
+    } catch (err: unknown) {
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : 'Failed to reset password. The link may be expired or invalid.'
       setStatus('error')
-      setMessage(error.message || 'Failed to reset password. The link may be expired or invalid.')
+      setMessage(errorMessage)
     } finally {
       setIsLoading(false)
     }
@@ -79,6 +94,7 @@ export default function ResetPasswordPage() {
           <CardTitle className="text-2xl">Reset Your Password</CardTitle>
           <CardDescription>Enter your new password below</CardDescription>
         </CardHeader>
+
         <CardContent className="space-y-4">
           {status === 'success' ? (
             <div className="text-center space-y-4">
@@ -91,7 +107,7 @@ export default function ResetPasswordPage() {
               </Button>
             </div>
           ) : (
-            <form onSubmit={onSubmit} className="space-y-4">
+            <form onSubmit={onSubmit} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="password">New Password</Label>
                 <Input
@@ -103,6 +119,9 @@ export default function ResetPasswordPage() {
                   required
                   disabled={isLoading}
                   minLength={6}
+                  autoComplete="new-password"
+                  aria-invalid={status === 'error'}
+                  aria-describedby={status === 'error' ? 'password-error' : undefined}
                   className="border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 />
               </div>
@@ -118,12 +137,16 @@ export default function ResetPasswordPage() {
                   required
                   disabled={isLoading}
                   minLength={6}
+                  autoComplete="new-password"
+                  aria-invalid={status === 'error'}
+                  aria-describedby={status === 'error' ? 'confirm-error' : undefined}
                   className="border-slate-300 focus:border-blue-500 focus:ring-blue-500"
                 />
               </div>
 
               {message && (
                 <div
+                  id="form-error"
                   className={`p-3 rounded-md text-sm ${
                     status === 'error'
                       ? 'bg-red-100 text-red-700 border border-red-200'
