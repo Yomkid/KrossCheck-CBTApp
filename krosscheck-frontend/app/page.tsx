@@ -10,13 +10,7 @@ export default function Home() {
       {/* Navigation */}
       <nav className="container mx-auto px-6 py-4 flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <Image
-            src="/assets/logos/logo.png"
-            alt="KrossCheck Logo"
-            width={32}
-            height={32}
-            className="h-8 w-auto"
-          />
+          <Icons.logo />
         </div>
         <div className="hidden md:flex items-center space-x-8">
           <Link href="#features" className="text-slate-600 hover:text-blue-600 transition-colors">
