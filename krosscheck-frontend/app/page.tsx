@@ -68,6 +68,8 @@ export default function Home() {
                   src="/assets/img/dashboard-preview.png"
                   alt="KrossCheck Dashboard Preview"
                   className="w-full h-auto"
+                  width={600}
+                  height={400}
                 />
               </div>
             </div>
@@ -88,6 +90,8 @@ export default function Home() {
                 src={`/logos/${logo}.png`}
                 alt={`${logo} logo`}
                 className="h-8 opacity-60 hover:opacity-100 transition-opacity"
+                width={120}
+                height={40}
               />
             ))}
           </div>
