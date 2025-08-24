@@ -10,7 +10,7 @@ const actions = [
     icon: Plus,
     action: '/dashboard/exams/create',
     color: 'text-blue-600',
-    bgColor: 'bg-blue-50'
+    bgColor: 'bg-blue-50',
   },
   {
     title: 'Add Questions',
@@ -18,7 +18,7 @@ const actions = [
     icon: FileText,
     action: '/dashboard/questions/create',
     color: 'text-green-600',
-    bgColor: 'bg-green-50'
+    bgColor: 'bg-green-50',
   },
   {
     title: 'Invite Students',
@@ -26,7 +26,7 @@ const actions = [
     icon: Users,
     action: '/dashboard/students/invite',
     color: 'text-purple-600',
-    bgColor: 'bg-purple-50'
+    bgColor: 'bg-purple-50',
   },
   {
     title: 'Import Data',
@@ -34,8 +34,8 @@ const actions = [
     icon: Upload,
     action: '/dashboard/import',
     color: 'text-orange-600',
-    bgColor: 'bg-orange-50'
-  }
+    bgColor: 'bg-orange-50',
+  },
 ]
 
 export function QuickActions() {

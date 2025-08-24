@@ -1,11 +1,11 @@
 /* app/globals.css */
-@import "tailwindcss";
+@import 'tailwindcss';
 
 :root {
   --background: #ffffff;
   --foreground: #171717;
   --primary: blue;
-  --secondary: 15, 23, 42;   /* #0f172a */
+  --secondary: 15, 23, 42; /* #0f172a */
 }
 
 @theme {
@@ -13,8 +13,8 @@
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-secondary: var(--secondary);
-  --font-sans: "Inter", sans-serif;
-  --font-mono: "Roboto Mono", monospace;
+  --font-sans: 'Inter', sans-serif;
+  --font-mono: 'Roboto Mono', monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,11 +51,19 @@ body {
   border-radius: 9999px;
 }
 
-
 @keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  20%, 60% { transform: translateX(-2px); }
-  40%, 80% { transform: translateX(2px); }
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-2px);
+  }
+  40%,
+  80% {
+    transform: translateX(2px);
+  }
 }
 
 .animate-shake {

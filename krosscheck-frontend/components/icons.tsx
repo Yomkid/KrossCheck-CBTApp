@@ -30,18 +30,30 @@ import {
   Mail,
   Lock,
   Eye,
-  EyeOff
-} from "lucide-react"
+  EyeOff,
+} from 'lucide-react'
 
 export const Icons = {
   logo: () => (
     <div className="flex items-center space-x-2 mb-4">
-      <img src="/assets/logos/logo.png" alt="KrossCheck Logo" width={32} height={32} className="h-8 w-auto" />
+      <img
+        src="/assets/logos/logo.png"
+        alt="KrossCheck Logo"
+        width={32}
+        height={32}
+        className="h-8 w-auto"
+      />
     </div>
   ),
   logoIcon: () => (
     <div className="flex items-center space-x-2 mb-4">
-      <img src="/assets/logos/favicon.ico" alt="KrossCheck Logo" width={32} height={32} className="h-8 w-auto" />
+      <img
+        src="/assets/logos/favicon.ico"
+        alt="KrossCheck Logo"
+        width={32}
+        height={32}
+        className="h-8 w-auto"
+      />
     </div>
   ),
   dashboard: LayoutDashboard,

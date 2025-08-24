@@ -1,15 +1,16 @@
 // components/dashboard/mobile-sidebar.tsx
 'use client'
 
-import { X, 
-  LayoutDashboard, 
-  ClipboardList, 
-  BookText, 
+import {
+  X,
+  LayoutDashboard,
+  ClipboardList,
+  BookText,
   FileQuestion,
   BarChart3,
   Users,
   Settings,
-  HelpCircle
+  HelpCircle,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -40,7 +41,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
     <div className="fixed inset-0 z-50 lg:hidden">
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black bg-opacity-25" onClick={onClose} />
-      
+
       {/* Sidebar */}
       <div className="fixed inset-y-0 left-0 w-full max-w-xs bg-white shadow-xl">
         <div className="flex h-full flex-col">

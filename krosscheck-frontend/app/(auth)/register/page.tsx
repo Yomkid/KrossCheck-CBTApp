@@ -14,7 +14,7 @@ export default function SignupPage() {
   const [error, setError] = useState('')
   const { signup } = useAuth()
   const router = useRouter()
-  
+
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -27,14 +27,14 @@ export default function SignupPage() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
     setError('')
-    
+
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match')
       return
     }
 
     setIsLoading(true)
-    
+
     try {
       await signup({
         firstName: formData.firstName,
@@ -52,7 +52,7 @@ export default function SignupPage() {
   }
 
   function handleInputChange(field: string, value: string) {
-    setFormData(prev => ({ ...prev, [field]: value }))
+    setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
   return (
@@ -223,10 +223,7 @@ export default function SignupPage() {
           <div className="text-center">
             <p className="text-sm text-slate-600">
               Already have an account?{' '}
-              <Link
-                href="/login"
-                className="font-medium text-blue-600 hover:text-blue-500"
-              >
+              <Link href="/login" className="font-medium text-blue-600 hover:text-blue-500">
                 Sign in
               </Link>
             </p>

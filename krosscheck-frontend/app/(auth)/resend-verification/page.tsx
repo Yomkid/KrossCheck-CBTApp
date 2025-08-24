@@ -25,12 +25,12 @@ export default function ResendVerificationPage() {
     try {
       // Use the authService instead of direct fetch
       const result = await authService.resendVerificationEmail(email)
-      
+
       setStatus('success')
       setMessage(result.message || 'Verification email sent successfully! Please check your inbox.')
     } catch (error: any) {
       setStatus('error')
-      
+
       // Use the error handling utility
       if (error instanceof Error) {
         setMessage(error.message)
@@ -71,18 +71,20 @@ export default function ResendVerificationPage() {
             </div>
 
             {message && (
-              <div className={`p-3 rounded-md text-sm ${
-                status === 'success' 
-                  ? 'bg-green-100 text-green-700 border border-green-200' 
-                  : 'bg-red-100 text-red-700 border border-red-200'
-              }`}>
+              <div
+                className={`p-3 rounded-md text-sm ${
+                  status === 'success'
+                    ? 'bg-green-100 text-green-700 border border-green-200'
+                    : 'bg-red-100 text-red-700 border border-red-200'
+                }`}
+              >
                 {message}
               </div>
             )}
 
-            <Button 
-              type="submit" 
-              className="w-full bg-blue-600 hover:bg-blue-700" 
+            <Button
+              type="submit"
+              className="w-full bg-blue-600 hover:bg-blue-700"
               disabled={isLoading}
             >
               {isLoading ? (
@@ -97,8 +99,8 @@ export default function ResendVerificationPage() {
           </form>
 
           <div className="text-center pt-4 border-t border-slate-200">
-            <Link 
-              href="/login" 
+            <Link
+              href="/login"
               className="text-sm text-blue-600 hover:text-blue-700 hover:underline"
             >
               Back to Login

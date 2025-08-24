@@ -16,11 +16,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
   return (
     <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-x-4 border-b border-slate-200 bg-white px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
       {/* Mobile menu button */}
-      <Button
-        variant="ghost"
-        className="-m-2.5 p-2.5 lg:hidden"
-        onClick={onMenuClick}
-      >
+      <Button variant="ghost" className="-m-2.5 p-2.5 lg:hidden" onClick={onMenuClick}>
         <Menu className="h-6 w-6" />
       </Button>
 

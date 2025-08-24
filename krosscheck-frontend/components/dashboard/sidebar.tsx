@@ -3,15 +3,15 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { 
-  LayoutDashboard, 
-  ClipboardList, 
-  BookText, 
+import {
+  LayoutDashboard,
+  ClipboardList,
+  BookText,
   FileQuestion,
   BarChart3,
   Users,
   Settings,
-  HelpCircle
+  HelpCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
@@ -70,7 +70,7 @@ export function DashboardSidebar() {
                 })}
               </ul>
             </li>
-            
+
             {/* Support section */}
             <li className="mt-auto">
               <ul role="list" className="-mx-2 space-y-1">

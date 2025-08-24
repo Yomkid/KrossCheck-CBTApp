@@ -8,11 +8,7 @@ import { DashboardSidebar } from '@/components/dashboard/sidebar'
 import { DashboardHeader } from '@/components/dashboard/header'
 import { MobileSidebar } from '@/components/dashboard/mobile-sidebar'
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { user } = useAuth()
 
@@ -20,25 +16,17 @@ export default function DashboardLayout({
     <ProtectedRoute>
       <div className="min-h-screen bg-slate-50">
         {/* Mobile Sidebar */}
-        <MobileSidebar 
-          isOpen={sidebarOpen} 
-          onClose={() => setSidebarOpen(false)} 
-        />
-        
+        <MobileSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
         {/* Desktop Sidebar */}
         <DashboardSidebar />
-        
+
         {/* Main Content */}
         <div className="lg:pl-72">
-          <DashboardHeader 
-            onMenuClick={() => setSidebarOpen(true)} 
-            user={user}
-          />
-          
+          <DashboardHeader onMenuClick={() => setSidebarOpen(true)} user={user} />
+
           <main className="py-8">
-            <div className="px-4 sm:px-6 lg:px-8">
-              {children}
-            </div>
+            <div className="px-4 sm:px-6 lg:px-8">{children}</div>
           </main>
         </div>
       </div>

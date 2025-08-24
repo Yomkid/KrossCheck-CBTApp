@@ -14,12 +14,8 @@ export default function DashboardPage() {
     <div className="space-y-8">
       {/* Welcome Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-800">
-          Welcome back, {user?.firstName}!
-        </h1>
-        <p className="text-slate-600 mt-2">
-          Here's what's happening with your exams today.
-        </p>
+        <h1 className="text-3xl font-bold text-slate-800">Welcome back, {user?.firstName}!</h1>
+        <p className="text-slate-600 mt-2">Here's what's happening with your exams today.</p>
       </div>
 
       {/* Stats Grid */}
@@ -31,7 +27,7 @@ export default function DashboardPage() {
         <div className="lg:col-span-2 space-y-8">
           {/* Quick Actions */}
           <QuickActions />
-          
+
           {/* Recent Activity */}
           <RecentActivity />
         </div>
@@ -40,12 +36,10 @@ export default function DashboardPage() {
         <div className="space-y-8">
           {/* Upcoming Exams */}
           <UpcomingExams />
-          
+
           {/* Performance Chart (placeholder) */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <h3 className="text-lg font-semibold text-slate-800 mb-4">
-              Performance Overview
-            </h3>
+            <h3 className="text-lg font-semibold text-slate-800 mb-4">Performance Overview</h3>
             <div className="h-64 bg-slate-50 rounded-lg flex items-center justify-center">
               <p className="text-slate-500">Performance chart will be displayed here</p>
             </div>

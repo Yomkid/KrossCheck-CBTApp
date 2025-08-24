@@ -15,7 +15,7 @@ export default function ForgotPasswordPage() {
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
 
-  async function onSubmit(event: React.FormEvent) {
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setIsLoading(true)
     setMessage('')
@@ -24,20 +24,24 @@ export default function ForgotPasswordPage() {
     try {
       const result = await authService.requestPasswordReset(email)
       setStatus('success')
-      setMessage(result.message || 'Password reset instructions have been sent to your email!')
-    } catch (error: any) {
+      setMessage(result.message ?? 'Password reset instructions have been sent to your email!')
+    } catch (error) {
+      if (error instanceof Error) {
+        setMessage(error.message)
+      } else {
+        setMessage('Failed to send reset instructions. Please try again.')
+      }
       setStatus('error')
-      setMessage(error.message || 'Failed to send reset instructions. Please try again.')
     } finally {
       setIsLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100 px-4 py-12">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="flex justify-center mb-4">
+          <div className="mb-4 flex justify-center">
             <Icons.logo />
           </div>
           <CardTitle className="text-2xl">Reset Your Password</CardTitle>
@@ -62,18 +66,20 @@ export default function ForgotPasswordPage() {
             </div>
 
             {message && (
-              <div className={`p-3 rounded-md text-sm ${
-                status === 'success' 
-                  ? 'bg-green-100 text-green-700 border border-green-200' 
-                  : 'bg-red-100 text-red-700 border border-red-200'
-              }`}>
+              <div
+                className={`rounded-md p-3 text-sm ${
+                  status === 'success'
+                    ? 'border border-green-200 bg-green-100 text-green-700'
+                    : 'border border-red-200 bg-red-100 text-red-700'
+                }`}
+              >
                 {message}
               </div>
             )}
 
-            <Button 
-              type="submit" 
-              className="w-full bg-blue-600 hover:bg-blue-700" 
+            <Button
+              type="submit"
+              className="w-full bg-blue-600 hover:bg-blue-700"
               disabled={isLoading}
             >
               {isLoading ? (
@@ -87,19 +93,16 @@ export default function ForgotPasswordPage() {
             </Button>
           </form>
 
-          <div className="text-center space-y-2 pt-4 border-t border-slate-200">
-            <Link 
-              href="/login" 
-              className="text-sm text-blue-600 hover:text-blue-700 hover:underline block"
+          <div className="space-y-2 border-t border-slate-200 pt-4 text-center">
+            <Link
+              href="/login"
+              className="block text-sm text-blue-600 hover:text-blue-700 hover:underline"
             >
               Back to Login
             </Link>
             <p className="text-sm text-slate-600">
-              Don't have an account?{' '}
-              <Link 
-                href="/signup" 
-                className="text-blue-600 hover:text-blue-700 hover:underline"
-              >
+              Don&apos;t have an account?{' '}
+              <Link href="/signup" className="text-blue-600 hover:text-blue-700 hover:underline">
                 Sign up
               </Link>
             </p>

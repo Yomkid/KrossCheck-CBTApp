@@ -9,7 +9,7 @@ const stats = [
     change: '+12%',
     icon: Users,
     color: 'text-blue-600',
-    bgColor: 'bg-blue-50'
+    bgColor: 'bg-blue-50',
   },
   {
     title: 'Active Exams',
@@ -17,7 +17,7 @@ const stats = [
     change: '+8%',
     icon: ClipboardList,
     color: 'text-green-600',
-    bgColor: 'bg-green-50'
+    bgColor: 'bg-green-50',
   },
   {
     title: 'Questions',
@@ -25,7 +25,7 @@ const stats = [
     change: '+23%',
     icon: FileQuestion,
     color: 'text-purple-600',
-    bgColor: 'bg-purple-50'
+    bgColor: 'bg-purple-50',
   },
   {
     title: 'Avg. Score',
@@ -33,8 +33,8 @@ const stats = [
     change: '+5%',
     icon: BarChart3,
     color: 'text-orange-600',
-    bgColor: 'bg-orange-50'
-  }
+    bgColor: 'bg-orange-50',
+  },
 ]
 
 export function StatCards() {
@@ -43,9 +43,7 @@ export function StatCards() {
       {stats.map((stat) => (
         <Card key={stat.title} className="hover:shadow-lg transition-shadow">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">
-              {stat.title}
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-slate-600">{stat.title}</CardTitle>
             <div className={`p-2 rounded-lg ${stat.bgColor}`}>
               <stat.icon className={`h-4 w-4 ${stat.color}`} />
             </div>

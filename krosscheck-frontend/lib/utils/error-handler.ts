@@ -4,8 +4,8 @@ export class ApiError extends Error {
     public status?: number,
     public code?: string
   ) {
-    super(message);
-    this.name = 'ApiError';
+    super(message)
+    this.name = 'ApiError'
   }
 }
 
@@ -17,12 +17,12 @@ export const handleApiError = (error: any): never => {
       error.response.data?.message || 'An error occurred',
       error.response.status,
       error.response.data?.code
-    );
+    )
   } else if (error.request) {
     // The request was made but no response was received
-    throw new ApiError('Network error. Please check your connection.');
+    throw new ApiError('Network error. Please check your connection.')
   } else {
     // Something happened in setting up the request that triggered an Error
-    throw new ApiError(error.message || 'An unexpected error occurred');
+    throw new ApiError(error.message || 'An unexpected error occurred')
   }
-};
+}

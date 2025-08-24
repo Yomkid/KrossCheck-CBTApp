@@ -4,15 +4,7 @@
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { 
-  User, 
-  Settings, 
-  LogOut, 
-  HelpCircle, 
-  ChevronDown,
-  CreditCard,
-  Bell
-} from 'lucide-react'
+import { User, Settings, LogOut, HelpCircle, ChevronDown, CreditCard, Bell } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { User as UserType } from '@/types/auth'
@@ -47,28 +39,28 @@ export function UserMenu({ user }: UserMenuProps) {
     {
       label: 'Profile',
       href: '/dashboard/profile',
-      icon: User
+      icon: User,
     },
     {
       label: 'Settings',
       href: '/dashboard/settings',
-      icon: Settings
+      icon: Settings,
     },
     {
       label: 'Billing',
       href: '/dashboard/billing',
-      icon: CreditCard
+      icon: CreditCard,
     },
     {
       label: 'Notifications',
       href: '/dashboard/notifications',
-      icon: Bell
+      icon: Bell,
     },
     {
       label: 'Help & Support',
       href: '/dashboard/help',
-      icon: HelpCircle
-    }
+      icon: HelpCircle,
+    },
   ]
 
   return (
@@ -81,7 +73,8 @@ export function UserMenu({ user }: UserMenuProps) {
         <div className="flex items-center space-x-2">
           <div className="h-8 w-8 rounded-full bg-gradient-to-r from-blue-600 to-blue-400 flex items-center justify-center">
             <span className="text-white text-sm font-medium">
-              {user?.firstName?.[0]}{user?.lastName?.[0]}
+              {user?.firstName?.[0]}
+              {user?.lastName?.[0]}
             </span>
           </div>
           <div className="hidden sm:block text-left">

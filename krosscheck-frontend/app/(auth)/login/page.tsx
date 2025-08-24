@@ -21,7 +21,7 @@ export default function LoginPage() {
     event.preventDefault()
     setError('')
     setIsLoading(true)
-    
+
     try {
       await login(email, password)
       // Redirect to dashboard or intended page
@@ -44,9 +44,7 @@ export default function LoginPage() {
             <Icons.logo />
           </Link>
           <h2 className="text-3xl font-bold text-slate-800">Welcome back</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Sign in to your account to continue
-          </p>
+          <p className="mt-2 text-sm text-slate-600">Sign in to your account to continue</p>
         </div>
 
         {/* Error Message */}
@@ -82,10 +80,7 @@ export default function LoginPage() {
                 <Label htmlFor="password" className="text-slate-700">
                   Password
                 </Label>
-                <Link
-                  href="/forgot-password"
-                  className="text-sm text-blue-600 hover:text-blue-500"
-                >
+                <Link href="/forgot-password" className="text-sm text-blue-600 hover:text-blue-500">
                   Forgot password?
                 </Link>
               </div>
@@ -122,10 +117,7 @@ export default function LoginPage() {
           <div className="text-center">
             <p className="text-sm text-slate-600">
               Don't have an account?{' '}
-              <Link
-                href="/signup"
-                className="font-medium text-blue-600 hover:text-blue-500"
-              >
+              <Link href="/signup" className="font-medium text-blue-600 hover:text-blue-500">
                 Sign up
               </Link>
             </p>

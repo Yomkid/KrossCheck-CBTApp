@@ -15,9 +15,9 @@ export default function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState('')
-  const [status, setStatus] = useState<'idle' | 'error' | 'success'>('idle')
   const [token, setToken] = useState('')
   const searchParams = useSearchParams()
+  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
 
   useEffect(() => {
     const tokenParam = searchParams.get('token')
@@ -31,7 +31,7 @@ export default function ResetPasswordPage() {
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
-    
+
     if (password !== confirmPassword) {
       setStatus('error')
       setMessage('Passwords do not match')
@@ -50,7 +50,9 @@ export default function ResetPasswordPage() {
     try {
       const result = await authService.resetPassword(token, password)
       setStatus('success')
-      setMessage(result.message || 'Password reset successfully! You can now login with your new password.')
+      setMessage(
+        result.message || 'Password reset successfully! You can now login with your new password.'
+      )
     } catch (error: any) {
       setStatus('error')
       setMessage(error.message || 'Failed to reset password. The link may be expired or invalid.')
@@ -75,9 +77,7 @@ export default function ResetPasswordPage() {
             <Icons.logo />
           </div>
           <CardTitle className="text-2xl">Reset Your Password</CardTitle>
-          <CardDescription>
-            Enter your new password below
-          </CardDescription>
+          <CardDescription>Enter your new password below</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {status === 'success' ? (
@@ -123,18 +123,20 @@ export default function ResetPasswordPage() {
               </div>
 
               {message && (
-                <div className={`p-3 rounded-md text-sm ${
-                  status === 'success' 
-                    ? 'bg-green-100 text-green-700 border border-green-200' 
-                    : 'bg-red-100 text-red-700 border border-red-200'
-                }`}>
+                <div
+                  className={`p-3 rounded-md text-sm ${
+                    status === 'error'
+                      ? 'bg-red-100 text-red-700 border border-red-200'
+                      : 'bg-green-100 text-green-700 border border-green-200'
+                  }`}
+                >
                   {message}
                 </div>
               )}
 
-              <Button 
-                type="submit" 
-                className="w-full bg-blue-600 hover:bg-blue-700" 
+              <Button
+                type="submit"
+                className="w-full bg-blue-600 hover:bg-blue-700"
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -149,10 +151,10 @@ export default function ResetPasswordPage() {
             </form>
           )}
 
-          {status !== 'success' && (
+          {(status === 'idle' || status === 'error') && (
             <div className="text-center pt-4 border-t border-slate-200">
-              <Link 
-                href="/login" 
+              <Link
+                href="/login"
                 className="text-sm text-blue-600 hover:text-blue-700 hover:underline"
               >
                 Back to Login
