@@ -10,14 +10,19 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
   const router = useRouter()
 
   useEffect(() => {
+    console.log('🛡️ ProtectedRoute check:')
+    console.log('   isLoading:', isLoading)
+    console.log('   user:', user ? user.email : 'null')
+    
     if (!isLoading && !user) {
-      // Store the intended destination
+      console.log('❌ No user, redirecting to login...')
       sessionStorage.setItem('redirectUrl', window.location.pathname)
       router.push('/login')
     }
   }, [user, isLoading, router])
 
   if (isLoading) {
+    console.log('⏳ ProtectedRoute loading...')
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
@@ -25,5 +30,6 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
     )
   }
 
+  console.log('✅ ProtectedRoute allowing access for:', user?.email)
   return user ? <>{children}</> : null
 }

@@ -1,8 +1,9 @@
+// contexts/AuthContext.tsx
 'use client'
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { authService } from '@/lib/services/auth.service'
-import { User, AuthResponse } from '@/types/auth'
+import { User } from '@/types/auth'
 
 interface AuthContextType {
   user: User | null
@@ -10,7 +11,6 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>
   signup: (userData: any) => Promise<void>
   logout: () => Promise<void>
-  refreshToken: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -19,54 +19,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  // contexts/AuthContext.tsx
   useEffect(() => {
-    // Try to restore user on first load with proper error handling
-    const initializeAuth = async () => {
+    const initializeAuth = () => {
+      console.log('🔄 AuthProvider initializing...')
       const token = localStorage.getItem('auth_token')
+      const userData = localStorage.getItem('user_data')
+      
+      console.log('📦 Stored token:', token ? 'Exists' : 'Missing')
+      console.log('📦 Stored user data:', userData ? 'Exists' : 'Missing')
 
-      if (!token) {
-        setIsLoading(false)
-        return
+      if (token && userData) {
+        try {
+          const parsedUser = JSON.parse(userData)
+          console.log('✅ Restoring user from storage:', parsedUser.email)
+          setUser(parsedUser)
+        } catch (error) {
+          console.error('❌ Error parsing user data:', error)
+          localStorage.removeItem('user_data')
+        }
+      } else if (token && !userData) {
+        console.log('⚠️ Token exists but no user data. User might need to re-login.')
       }
-
-      try {
-        // Verify token is still valid by making a simple API call
-        const response = await authService.refreshToken()
-        setUser({
-          ...response.user,
-          image: response.user.image ?? '',
-          studentId: response.user.studentId ?? '',
-        })
-        localStorage.setItem('auth_token', response.access_token)
-      } catch (err) {
-        console.warn('Token validation failed:', err)
-        // Clear invalid token
-        localStorage.removeItem('auth_token')
-        setUser(null)
-      } finally {
-        setIsLoading(false)
-      }
+      
+      setIsLoading(false)
+      console.log('🏁 Auth initialization complete')
     }
 
     initializeAuth()
   }, [])
 
-
   const login = async (email: string, password: string) => {
     try {
+      console.log('🔐 Attempting login for:', email)
       const response = await authService.login({ email, password })
+      
       setUser({
         ...response.user,
         image: response.user.image ?? '',
         studentId: response.user.studentId ?? '',
       })
+      
       localStorage.setItem('auth_token', response.access_token)
+      localStorage.setItem('user_data', JSON.stringify(response.user))
+      
+      console.log('✅ Login successful, token stored')
+      
     } catch (error) {
-      // Clear any existing token on login failure
+      console.error('❌ Login failed:', error)
       localStorage.removeItem('auth_token')
+      localStorage.removeItem('user_data')
       setUser(null)
-      throw error // Re-throw to handle in the login page
+      throw error
     }
   }
 
@@ -79,8 +82,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         studentId: response.user.studentId ?? '',
       })
       localStorage.setItem('auth_token', response.access_token)
+      localStorage.setItem('user_data', JSON.stringify(response.user))
     } catch (error) {
       localStorage.removeItem('auth_token')
+      localStorage.removeItem('user_data')
       setUser(null)
       throw error
     }
@@ -88,33 +93,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
+      console.log('🚪 Logging out...')
       if (user?.id) {
         await authService.logout(user.id)
       }
     } catch (error) {
       console.error('Logout error:', error)
     } finally {
-      // Always clear local state regardless of API call success
       setUser(null)
       localStorage.removeItem('auth_token')
-    }
-  }
-
-  const refreshToken = async () => {
-    try {
-      const response = await authService.refreshToken()
-      setUser({
-        ...response.user,
-        image: response.user.image ?? '',
-        studentId: response.user.studentId ?? '',
-      })
-      localStorage.setItem('auth_token', response.access_token)
-      // No return value to match Promise<void>
-    } catch (err) {
-      console.warn('Refresh token failed', err)
-      setUser(null)
-      localStorage.removeItem('auth_token')
-      throw err
+      localStorage.removeItem('user_data')
+      console.log('✅ Logout complete')
     }
   }
 
@@ -126,7 +115,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         logout,
-        refreshToken,
       }}
     >
       {children}
