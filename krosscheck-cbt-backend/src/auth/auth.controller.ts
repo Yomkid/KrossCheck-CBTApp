@@ -6,7 +6,7 @@ import { Request } from 'express';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(private auth: AuthService) { }
 
   @Post('register')
   register(@Body() dto: RegisterDto, @Req() req: Request) {
@@ -16,6 +16,12 @@ export class AuthController {
   @Post('login')
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.auth.login(dto, req);
+  }
+
+  // src/auth/auth.controller.ts
+  @Post('refresh')
+  refreshToken(@Req() req: Request) {
+    return this.auth.refreshToken(req);
   }
 
   @Get('verify-email')

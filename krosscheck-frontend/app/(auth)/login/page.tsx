@@ -162,18 +162,18 @@ export default function LoginPage() {
             {isLoading ? (
               <>
                 <Icons.spinner className="mr-2 h-4 w-4 animate-spin" />
-                Signing in...
+                Logging in...
               </>
             ) : (
-              'Sign in'
+              'Login'
             )}
           </Button>
 
           <div className="text-center">
             <p className="text-sm text-slate-600">
               Don&apos;t have an account?{' '}
-              <Link href="/signup" className="font-medium text-blue-600 hover:text-blue-500">
-                Sign up
+              <Link href="/register" className="font-medium text-blue-600 hover:text-blue-500">
+                Register
               </Link>
             </p>
           </div>

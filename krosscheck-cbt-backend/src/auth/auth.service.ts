@@ -20,7 +20,7 @@ export class AuthService {
     private jwt: JwtService,
     private mail: MailService,
     private auditLogsService: AuditLogsService,
-  ) {}
+  ) { }
 
   /** REGISTER */
   async register(data: RegisterDto, req: Request) {
@@ -287,6 +287,48 @@ export class AuthService {
     });
 
     return { message: 'Logged out successfully.' };
+  }
+
+  // src/auth/auth.service.ts
+  async refreshToken(req: Request) {
+    // Get the refresh token from cookies
+    const refreshToken = req.cookies?.refreshToken;
+
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token not found');
+    }
+
+    // Verify refresh token and get user
+    const payload = this.jwt.verify(refreshToken, {
+      secret: process.env.JWT_REFRESH_SECRET,
+    });
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    // Generate new access token
+    const accessToken = this.jwt.sign(
+      { sub: user.id, email: user.email },
+      {
+        secret: process.env.JWT_SECRET,
+        expiresIn: '15m', // Short-lived access token
+      }
+    );
+
+    return {
+      access_token: accessToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+        // include other user fields you need
+      },
+    };
   }
 
   /** helper to sign tokens */

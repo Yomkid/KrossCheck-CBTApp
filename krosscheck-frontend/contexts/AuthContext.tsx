@@ -19,15 +19,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
+  // contexts/AuthContext.tsx
   useEffect(() => {
-    checkAuthStatus()
-  }, [])
-
-  const checkAuthStatus = async () => {
-    try {
+    // Try to restore user on first load with proper error handling
+    const initializeAuth = async () => {
       const token = localStorage.getItem('auth_token')
-      if (token) {
-        // Verify token is still valid
+
+      if (!token) {
+        setIsLoading(false)
+        return
+      }
+
+      try {
+        // Verify token is still valid by making a simple API call
         const response = await authService.refreshToken()
         setUser({
           ...response.user,
@@ -35,40 +39,83 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           studentId: response.user.studentId ?? '',
         })
         localStorage.setItem('auth_token', response.access_token)
+      } catch (err) {
+        console.warn('Token validation failed:', err)
+        // Clear invalid token
+        localStorage.removeItem('auth_token')
+        setUser(null)
+      } finally {
+        setIsLoading(false)
       }
-    } catch (error) {
-      console.error('Auth check failed:', error)
-      localStorage.removeItem('auth_token')
-      setUser(null)
-    } finally {
-      setIsLoading(false)
     }
-  }
+
+    initializeAuth()
+  }, [])
+
 
   const login = async (email: string, password: string) => {
-    const response = await authService.login({ email, password })
-    setUser(response.user)
-    localStorage.setItem('auth_token', response.access_token)
+    try {
+      const response = await authService.login({ email, password })
+      setUser({
+        ...response.user,
+        image: response.user.image ?? '',
+        studentId: response.user.studentId ?? '',
+      })
+      localStorage.setItem('auth_token', response.access_token)
+    } catch (error) {
+      // Clear any existing token on login failure
+      localStorage.removeItem('auth_token')
+      setUser(null)
+      throw error // Re-throw to handle in the login page
+    }
   }
 
   const signup = async (userData: any) => {
-    const response = await authService.signup(userData)
-    setUser(response.user)
-    localStorage.setItem('auth_token', response.access_token)
+    try {
+      const response = await authService.signup(userData)
+      setUser({
+        ...response.user,
+        image: response.user.image ?? '',
+        studentId: response.user.studentId ?? '',
+      })
+      localStorage.setItem('auth_token', response.access_token)
+    } catch (error) {
+      localStorage.removeItem('auth_token')
+      setUser(null)
+      throw error
+    }
   }
 
   const logout = async () => {
-    if (user?.id) {
-      await authService.logout(user.id)
+    try {
+      if (user?.id) {
+        await authService.logout(user.id)
+      }
+    } catch (error) {
+      console.error('Logout error:', error)
+    } finally {
+      // Always clear local state regardless of API call success
+      setUser(null)
+      localStorage.removeItem('auth_token')
     }
-    setUser(null)
-    localStorage.removeItem('auth_token')
   }
 
   const refreshToken = async () => {
-    const response = await authService.refreshToken()
-    setUser(response.user)
-    localStorage.setItem('auth_token', response.access_token)
+    try {
+      const response = await authService.refreshToken()
+      setUser({
+        ...response.user,
+        image: response.user.image ?? '',
+        studentId: response.user.studentId ?? '',
+      })
+      localStorage.setItem('auth_token', response.access_token)
+      // No return value to match Promise<void>
+    } catch (err) {
+      console.warn('Refresh token failed', err)
+      setUser(null)
+      localStorage.removeItem('auth_token')
+      throw err
+    }
   }
 
   return (
@@ -89,8 +136,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
+  if (!context) throw new Error('useAuth must be used within AuthProvider')
   return context
 }
