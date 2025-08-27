@@ -1,0 +1,46 @@
+// src/guards/org-context.guard.ts
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+  ForbiddenException,
+} from '@nestjs/common';
+// Update the import path to the correct location of PrismaService
+import { PrismaService } from '../../prisma/prisma.service';
+
+@Injectable()
+export class OrgContextGuard implements CanActivate {
+  constructor(private prisma: PrismaService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    const user = req.user;
+
+    if (!user?.id) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    // Check if user has a default org membership
+    const membership = await this.prisma.membership.findFirst({
+      where: {
+        userId: user.id,
+        isDefault: true,
+      },
+      include: {
+        org: true,
+        role: true,
+      },
+    });
+
+    if (!membership) {
+      throw new ForbiddenException('User does not belong to any organization');
+    }
+
+    // Attach active org + role to request for later usage
+    req.activeOrg = membership.org;
+    req.activeRole = membership.role;
+
+    return true;
+  }
+}

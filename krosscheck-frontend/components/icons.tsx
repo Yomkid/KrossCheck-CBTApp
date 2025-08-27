@@ -37,17 +37,22 @@ import Image from 'next/image'
 
 export const Icons = {
   logo: () => (
-    <div className="flex items-center space-x-2 mb-4">
-      <Image
-        src="/assets/logos/logo.png"
-        alt="KrossCheck Logo"
-        width={32}
-        height={32}
-        className="h-8 w-auto"
-        priority
-        unoptimized
-      />
-
+    <div className="relative inline-block">
+      <div className="flex items-center space-x-2 mb-4">
+        <Image
+          src="/assets/logos/logo.png"
+          alt="KrossCheck Logo"
+          width={32}
+          height={32}
+          className="h-8 w-auto"
+          priority
+          unoptimized
+        />
+      </div>
+      {/* Beta badge positioned at bottom right of logo */}
+      <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
+      BETA
+    </div>
     </div>
   ),
   logoIcon: () => (

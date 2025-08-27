@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -14,10 +14,28 @@ import { SubscriptionsModule } from './billing/subscriptions/subscriptions.modul
 import { InvoicesModule } from './billing/invoices/invoices.module';
 import { PaymentsModule } from './billing/payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RolesModule } from './organizations/roles/roles.module';  // 👈 Add this
+import { PermissionsModule } from './organizations/permissions/permissions.module';
 
 @Module({
-  imports: [AuthModule, UsersModule, SessionsModule, OrganizationsModule, ContentModule, ExamsModule, NotificationsModule, AuditLogsModule, PlansModule, SubscriptionsModule, InvoicesModule, PaymentsModule, PrismaModule],
+  imports: [
+    AuthModule,
+    UsersModule,
+    SessionsModule,
+    OrganizationsModule,
+    ContentModule,
+    ExamsModule,
+    NotificationsModule,
+    AuditLogsModule,
+    PlansModule,
+    SubscriptionsModule,
+    InvoicesModule,
+    PaymentsModule,
+    PrismaModule,
+    RolesModule,
+    PermissionsModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

@@ -70,9 +70,9 @@ model Organization {
 
   // NEW: status management
   // Organization lifecycle and status management
-  status             OrgStatus    @default(ACTIVE)  // ACTIVE, EXPIRED, BANNED, DELETED
-  banReason          String?     // Reason for ban, if banned
-  deletedAt          DateTime?   // Soft delete timestamp
+  status             OrgStatus          @default(ACTIVE) // ACTIVE, EXPIRED, BANNED, DELETED
+  banReason          String? // Reason for ban, if banned
+  deletedAt          DateTime? // Soft delete timestamp
   subscriptionStatus SubscriptionStatus @default(ACTIVE) // Current subscription state
 
   // Relations
@@ -85,6 +85,9 @@ model Organization {
   auditLogs         AuditLog[]
   contentCategories ContentCategory[]
   questions         Question[]
+
+  // NEW: org-scoped custom permissions
+  permissions Permission[]
 
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
@@ -120,11 +123,11 @@ model Membership {
   role Role         @relation(fields: [roleId], references: [id])
 
   // NEW: Track inactive or disabled membership due to org issues
-  status    MembershipStatus @default(ACTIVE) // ACTIVE, SUSPENDED, ORG_BANNED, ORG_DELETED, ORG_EXPIRED
-  reason    String?          // e.g., "org_banned", "org_deleted", "subscription_expired"
-  isDefault Boolean          @default(false)  // Default org membership for user
-  joinedAt  DateTime         @default(now())
-  invitedBy String?
+  status       MembershipStatus @default(ACTIVE) // ACTIVE, SUSPENDED, ORG_BANNED, ORG_DELETED, ORG_EXPIRED
+  reason       String? // e.g., "org_banned", "org_deleted", "subscription_expired"
+  isDefault    Boolean          @default(false) // Default org membership for user
+  joinedAt     DateTime         @default(now())
+  invitedBy    String?
   invitedEmail String?
 
   createdAt DateTime @default(now())
@@ -163,24 +166,43 @@ model Role {
   description String?
   isSystem    Boolean @default(false)
 
-  org         Organization? @relation(fields: [orgId], references: [id])
-  permissions Permission[]
-  memberships Membership[]
+  org             Organization?    @relation(fields: [orgId], references: [id])
+  memberships     Membership[]
+  rolePermissions RolePermission[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([orgId, name])
 }
 
 model Permission {
-  id           String @id @default(uuid())
-  roleId       String
-  resourceType String // e.g., "exam", "question", "user"
-  action       String // e.g., "create", "read", "update", "delete"
-  conditions   Json? // Optional ABAC conditions
+  id          String        @id @default(uuid())
+  name        String
+  description String?
+  // null => system permission; not null => org custom permission
+  orgId       String?
+  org         Organization? @relation(fields: [orgId], references: [id])
 
-  role Role @relation(fields: [roleId], references: [id])
+  rolePermissions RolePermission[]
 
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Uniqueness:
+  // - For system perms: (orgId=null, name) is unique
+  // - For org perms: (orgId, name) unique within that org
+  @@unique([orgId, name])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+  createdAt    DateTime   @default(now())
+
+  @@id([roleId, permissionId])
 }
 
 // ======================
@@ -329,7 +351,7 @@ model ExamAttempt {
 
 model Answer {
   id         String @id @default(uuid())
-  attemptId  String @unique
+  attemptId  String
   questionId String
   response   Json
 
@@ -337,6 +359,10 @@ model Answer {
   question Question    @relation(fields: [questionId], references: [id])
 
   createdAt DateTime @default(now())
+
+  @@unique([attemptId, questionId]) // <-- Ensure one answer per question in an attempt
+  @@index([attemptId])
+  @@index([questionId])
 }
 
 model ExamResult {

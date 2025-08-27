@@ -1,0 +1,460 @@
+// ======================
+// 1. CONFIGURATION
+// ======================
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ======================
+// CORE MODELS
+// ======================
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  password      String
+  firstName     String?
+  lastName      String?
+  avatar        String?
+  timezone      String    @default("UTC")
+  locale        String    @default("en-US")
+  lastLoginAt   DateTime?
+  status        String    @default("ACTIVE") // ACTIVE, SUSPENDED, DELETED
+
+  // Relations
+  memberships   Membership[]
+  sessions      Session[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  examAttempts  ExamAttempt[]
+
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  EmailVerificationToken EmailVerificationToken[]
+}
+
+// Email verification token model
+// This is used to verify user email addresses during registration or email changes.
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Organization {
+  id          String  @id @default(uuid())
+  name        String
+  slug        String  @unique
+  logo        String?
+  description String?
+
+  // NEW: status management
+  // Organization lifecycle and status management
+  status             OrgStatus    @default(ACTIVE)  // ACTIVE, EXPIRED, BANNED, DELETED
+  banReason          String?     // Reason for ban, if banned
+  deletedAt          DateTime?   // Soft delete timestamp
+  subscriptionStatus SubscriptionStatus @default(ACTIVE) // Current subscription state
+
+  // Relations
+  memberships       Membership[]
+  roles             Role[]
+  subscriptions     Subscription[]
+  content           Content[]
+  exams             Exam[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  contentCategories ContentCategory[]
+  questions         Question[]
+
+   // NEW: org-scoped custom permissions
+  permissions       Permission[]
+
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  OrganizationInvitation OrganizationInvitation[]
+}
+
+enum OrgStatus {
+  ACTIVE
+  EXPIRED
+  BANNED
+  DELETED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELED
+  SUSPENDED
+}
+
+// ======================
+// RBAC MODELS
+// ======================
+
+model Membership {
+  id     String @id @default(uuid())
+  userId String
+  orgId  String
+  roleId String
+
+  user User         @relation(fields: [userId], references: [id])
+  org  Organization @relation(fields: [orgId], references: [id])
+  role Role         @relation(fields: [roleId], references: [id])
+
+  // NEW: Track inactive or disabled membership due to org issues
+  status    MembershipStatus @default(ACTIVE) // ACTIVE, SUSPENDED, ORG_BANNED, ORG_DELETED, ORG_EXPIRED
+  reason    String?          // e.g., "org_banned", "org_deleted", "subscription_expired"
+  isDefault Boolean          @default(false)  // Default org membership for user
+  joinedAt  DateTime         @default(now())
+  invitedBy String?
+  invitedEmail String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, orgId]) // <-- prevents duplicates
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  ORG_BANNED
+  ORG_DELETED
+  ORG_EXPIRED
+}
+
+model OrganizationInvitation {
+  id        String    @id @default(uuid())
+  orgId     String
+  invitedBy String // user id of inviter
+  email     String
+  token     String    @unique
+  roleId    String?
+  status    String    @default("PENDING") // PENDING, ACCEPTED, EXPIRED, CANCELLED
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id])
+  // optionally: inviter user relation if useful
+}
+
+model Role {
+  id          String  @id @default(uuid())
+  orgId       String?
+  name        String
+  description String?
+  isSystem    Boolean @default(false)
+
+  org         Organization? @relation(fields: [orgId], references: [id])
+  memberships Membership[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Permission {
+  id           String @id @default(uuid())
+  roleId       String
+  resourceType String // e.g., "exam", "question", "user"
+  action       String // e.g., "create", "read", "update", "delete"
+  conditions   Json? // Optional ABAC conditions
+
+  role Role @relation(fields: [roleId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+// ======================
+// CONTENT MODELS
+// ======================
+
+model ContentCategory {
+  id          String  @id @default(uuid())
+  orgId       String
+  name        String
+  slug        String
+  description String?
+
+  org      Organization @relation(fields: [orgId], references: [id])
+  contents Content[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Content {
+  id          String  @id @default(uuid())
+  orgId       String
+  categoryId  String?
+  title       String
+  slug        String
+  body        String?
+  contentType String // "ARTICLE", "VIDEO", "DOCUMENT"
+  status      String  @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+
+  org         Organization     @relation(fields: [orgId], references: [id])
+  category    ContentCategory? @relation(fields: [categoryId], references: [id])
+  versions    ContentVersion[]
+  attachments Attachment[]
+
+  createdBy   String // User ID
+  updatedBy   String? // User ID
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ContentVersion {
+  id        String @id @default(uuid())
+  contentId String
+  version   Int
+  data      Json // Full content snapshot
+
+  content   Content @relation(fields: [contentId], references: [id])
+  createdBy String // User ID
+
+  createdAt DateTime @default(now())
+}
+
+model Attachment {
+  id        String  @id @default(uuid())
+  contentId String?
+  name      String
+  url       String
+  type      String
+  size      Int
+
+  content Content? @relation(fields: [contentId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+// ======================
+// EXAM MODELS
+// ======================
+
+model Exam {
+  id           String  @id @default(uuid())
+  orgId        String
+  title        String
+  description  String?
+  duration     Int? // Minutes
+  passingScore Int?
+  maxAttempts  Int?
+  status       String  @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+
+  org       Organization   @relation(fields: [orgId], references: [id])
+  questions ExamQuestion[]
+  attempts  ExamAttempt[]
+  results   ExamResult[]
+
+  createdBy   String // User ID
+  updatedBy   String? // User ID
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ExamQuestion {
+  id         String @id @default(uuid())
+  examId     String
+  questionId String
+  order      Int
+  points     Int    @default(1)
+
+  exam     Exam     @relation(fields: [examId], references: [id])
+  question Question @relation(fields: [questionId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model Question {
+  id            String   @id @default(uuid())
+  orgId         String?
+  text          String
+  type          String   @default("MULTIPLE_CHOICE")
+  options       Json // { A: "Option 1", B: "Option 2" }
+  correctAnswer String // Could be single value or array for multiple correct
+  explanation   String?
+  difficulty    String? // EASY, MEDIUM, HARD
+  tags          String[]
+
+  org           Organization?  @relation(fields: [orgId], references: [id])
+  examQuestions ExamQuestion[]
+  answers       Answer[]
+
+  createdBy String // User ID
+  updatedBy String? // User ID
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ExamAttempt {
+  id     String @id @default(uuid())
+  examId String
+  userId String
+  status String @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED, ABANDONED
+
+  exam    Exam        @relation(fields: [examId], references: [id])
+  user    User        @relation(fields: [userId], references: [id])
+  answers Answer[]
+  result  ExamResult?
+
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([examId])
+}
+
+model Answer {
+  id         String @id @default(uuid())
+  attemptId  String @unique
+  questionId String
+  response   Json
+
+  attempt  ExamAttempt @relation(fields: [attemptId], references: [id])
+  question Question    @relation(fields: [questionId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model ExamResult {
+  id         String  @id @default(uuid())
+  attemptId  String  @unique
+  examId     String
+  score      Float
+  percentage Float
+  passed     Boolean
+
+  attempt ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam    Exam        @relation(fields: [examId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+// ======================
+// NOTIFICATION & AUDIT
+// ======================
+
+model Notification {
+  id      String  @id @default(uuid())
+  userId  String
+  orgId   String?
+  type    String // SYSTEM, EXAM, CONTENT, etc.
+  title   String
+  message String
+  status  String  @default("UNREAD") // UNREAD, READ, ARCHIVED
+  meta    Json? // Additional data
+
+  user User          @relation(fields: [userId], references: [id])
+  org  Organization? @relation(fields: [orgId], references: [id])
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String  @id @default(uuid())
+  orgId      String?
+  userId     String?
+  action     String // CREATE, UPDATE, DELETE, etc.
+  entityType String // User, Exam, etc.
+  entityId   String?
+  metadata   Json?
+
+  org  Organization? @relation(fields: [orgId], references: [id])
+  user User?         @relation(fields: [userId], references: [id])
+
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+// ======================
+// SUBSCRIPTION & BILLING
+// ======================
+
+model Subscription {
+  id     String @id @default(uuid())
+  orgId  String
+  planId String
+  status String @default("ACTIVE") // ACTIVE, CANCELED, EXPIRED
+
+  org      Organization @relation(fields: [orgId], references: [id])
+  plan     Plan         @relation(fields: [planId], references: [id])
+  invoices Invoice[]
+
+  startDate    DateTime
+  endDate      DateTime
+  trialEndDate DateTime?
+  canceledAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Plan {
+  id           String  @id @default(uuid())
+  name         String
+  code         String  @unique // e.g., "BASIC", "PRO"
+  description  String?
+  price        Decimal
+  billingCycle String // MONTHLY, YEARLY
+  features     Json
+  isActive     Boolean @default(true)
+
+  subscriptions Subscription[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Invoice {
+  id             String    @id @default(uuid())
+  subscriptionId String
+  amount         Decimal
+  currency       String    @default("USD")
+  status         String    @default("PENDING") // PENDING, PAID, FAILED
+  dueDate        DateTime
+  paidAt         DateTime?
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+  payment      Payment?
+
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id            String  @id @default(uuid())
+  invoiceId     String  @unique
+  amount        Decimal
+  method        String // e.g., "CREDIT_CARD", "BANK_TRANSFER"
+  status        String  @default("PENDING") // PENDING, COMPLETED, FAILED
+  transactionId String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  processedAt DateTime @default(now())
+}

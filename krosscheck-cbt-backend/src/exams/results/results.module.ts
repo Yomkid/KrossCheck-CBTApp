@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
-import { ResultsController } from './results.controller';
 import { ResultsService } from './results.service';
+import { ResultsController } from './results.controller';
+import { PrismaModule } from '../../prisma/prisma.module';
+import { AuditLogsModule } from '../../audit-logs/audit-logs.module';
 
 @Module({
+  imports: [PrismaModule, AuditLogsModule],
+  providers: [ResultsService],
   controllers: [ResultsController],
-  providers: [ResultsService]
 })
 export class ResultsModule {}

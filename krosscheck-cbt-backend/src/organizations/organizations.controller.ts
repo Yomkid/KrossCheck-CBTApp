@@ -1,8 +1,9 @@
 // src/organizations/organization.controller.ts
-import { Controller, Post, Body, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Body, Req, UseGuards, BadRequestException, Get, Param, Patch } from '@nestjs/common';
 import { OrganizationsService } from './organizations.service';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'; // or your auth guard
+import { OrgContextGuard } from '../auth/guards/org-context.guard';
 import { Request } from 'express';
 
 // Extend Express Request interface to include 'user'
@@ -14,7 +15,7 @@ declare module 'express' {
 
 @Controller('orgs')
 export class OrganizationsController {
-  constructor(private readonly orgService: OrganizationsService) {}
+  constructor(private readonly orgService: OrganizationsService) { }
 
   @UseGuards(JwtAuthGuard)
   @Post()
@@ -26,4 +27,44 @@ export class OrganizationsController {
 
     return this.orgService.createOrgByUser(userId, dto, req);
   }
+
+  @UseGuards(JwtAuthGuard, OrgContextGuard)
+  @Get('me')
+  getMyOrg(@Req() req) {
+    return {
+      org: req.activeOrg,
+      role: req.activeRole,
+      isDefault: req.membership.isDefault,
+    };
+  }
+
+  @Get(':orgId/roles')
+  async getRoles(@Param('orgId') orgId: string) {
+    return this.orgService.getRoles(orgId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':orgId')
+  async getOrganization(@Param('orgId') orgId: string, @Req() req) {
+    return this.orgService.getOrganizationWithRoles(orgId, req.user.id);
+  }
+
+
+
+  @UseGuards(JwtAuthGuard)
+  @Get()
+  async listUserOrgs(@Req() req: Request) {
+    const userId = req.user?.id;
+    return this.orgService.getUserOrganizations(userId);
+  }
+
+
+  @UseGuards(JwtAuthGuard)
+  @Patch(':orgId/switch')
+  async switchActiveOrg(@Param('orgId') orgId: string, @Req() req: Request) {
+    const userId = req.user?.id;
+    return this.orgService.switchActiveOrganization(userId, orgId);
+  }
+
+
 }

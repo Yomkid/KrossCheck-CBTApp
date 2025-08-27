@@ -1,4 +1,27 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Post, Param, Body, Req, UseGuards, Get } from '@nestjs/common';
+import { AnswersService } from './answers.service';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgContextGuard } from '../../auth/guards/org-context.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { Permissions } from '../../auth/decorators/permissions.decorator';
+import { SubmitAnswerDto } from './dto/submit-answer.dto';
 
-@Controller('answers')
-export class AnswersController {}
+@UseGuards(JwtAuthGuard, OrgContextGuard)
+@Controller('orgs/:orgId/exams/:examId/attempts/:attemptId/answers')
+export class AnswersController {
+  constructor(private svc: AnswersService) {}
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('ATTEMPT_SUBMIT')
+  @Post()
+  submit(@Param('orgId') orgId: string, @Param('examId') examId: string, @Param('attemptId') attemptId: string, @Body() dto: SubmitAnswerDto, @Req() req: any) {
+    return this.svc.submitAnswer(orgId, examId, attemptId, req.user.id, dto.questionId, dto.response, req);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('ATTEMPT_READ')
+  @Get()
+  list(@Param('attemptId') attemptId: string) {
+    return this.svc.listAttemptAnswers(attemptId);
+  }
+}

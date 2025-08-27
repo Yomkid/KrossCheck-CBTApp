@@ -6,10 +6,16 @@ import { ExamQuestionsModule } from './exam-questions/exam-questions.module';
 import { AttemptsModule } from './attempts/attempts.module';
 import { AnswersModule } from './answers/answers.module';
 import { ResultsModule } from './results/results.module';
+import { PrismaModule } from '../prisma/prisma.module';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
 @Module({
   controllers: [ExamsController],
   providers: [ExamsService],
-  imports: [QuestionsModule, ExamQuestionsModule, AttemptsModule, AnswersModule, ResultsModule]
+  imports: [QuestionsModule, ExamQuestionsModule, AttemptsModule, AnswersModule, ResultsModule, PrismaModule, AuditLogsModule],
+  exports: [ExamsService]
 })
-export class ExamsModule {}
+export class ExamsModule { }
+
+
+

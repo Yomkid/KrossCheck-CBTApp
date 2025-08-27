@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Logger,
   OnModuleInit,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -15,13 +16,31 @@ import { Role, Organization } from '@prisma/client';
 
 @Injectable()
 export class OrganizationsService implements OnModuleInit {
+  async getRoles(orgId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { id: true, name: true },
+    });
+
+    if (!org) {
+      throw new BadRequestException('Organization not found');
+    }
+
+    const roles = await this.prisma.role.findMany({
+      where: { orgId },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return roles;
+  }
+
   private readonly logger = new Logger(OrganizationsService.name);
 
   constructor(
     private prisma: PrismaService,
     private auditLogs: AuditLogsService,
     private mail: MailService,
-  ) {}
+  ) { }
 
   async onModuleInit() {
     const orgs = await this.prisma.organization.findMany({
@@ -176,4 +195,105 @@ export class OrganizationsService implements OnModuleInit {
 
     return { added: missingRoles.length };
   }
+
+  async getOrganizationWithRoles(orgId: string, userId: string) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, orgId },
+      include: {
+        org: {
+          include: {
+            roles: { orderBy: { createdAt: 'asc' } },
+            memberships: {
+              include: {
+                user: { select: { id: true, email: true } },
+                role: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!membership) {
+      throw new BadRequestException(
+        'Organization not found or you are not a member',
+      );
+    }
+
+    return membership.org;
+  }
+
+
+
+  async getUserOrganizations(userId: string) {
+    const memberships = await this.prisma.membership.findMany({
+      where: { userId },
+      include: {
+        org: {
+          include: {
+            roles: true, // optional
+          },
+        },
+        role: true,
+      },
+      orderBy: { joinedAt: 'asc' },
+    });
+
+    return memberships.map((m) => ({
+      membershipId: m.id,
+      org: {
+        id: m.org.id,
+        name: m.org.name,
+        slug: m.org.slug,
+        description: m.org.description,
+      },
+      role: {
+        id: m.role.id,
+        name: m.role.name,
+      },
+      isDefault: m.isDefault,
+      status: m.status,
+      joinedAt: m.joinedAt,
+    }));
+  }
+
+  async switchActiveOrganization(userId: string, orgId: string) {
+    // ✅ 1. Check if user is member of that org
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId_orgId: { userId, orgId } }, // thanks to @@unique([userId, orgId])
+    });
+
+    if (!membership) {
+      throw new NotFoundException('You are not a member of this organization');
+    }
+
+    // ✅ 2. Set all other org memberships for user to isDefault = false
+    await this.prisma.membership.updateMany({
+      where: { userId },
+      data: { isDefault: false },
+    });
+
+    // ✅ 3. Mark this one as default
+    const updatedMembership = await this.prisma.membership.update({
+      where: { id: membership.id },
+      data: { isDefault: true },
+      include: {
+        org: true,
+        role: true,
+      },
+    });
+
+    return {
+      message: `Switched to organization ${updatedMembership.org.name}`,
+      org: {
+        id: updatedMembership.org.id,
+        name: updatedMembership.org.name,
+        slug: updatedMembership.org.slug,
+      },
+      role: updatedMembership.role.name,
+      isDefault: updatedMembership.isDefault,
+    };
+  }
+
+
 }
