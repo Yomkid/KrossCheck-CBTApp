@@ -87,22 +87,26 @@ export class QuestionsService {
             throw new NotFoundException('Question not found in this org');
         }
 
+        // Build the update data
+        const updateData: Prisma.QuestionUpdateInput = {
+            text: dto.text ?? q.text,
+            type: dto.type ?? q.type,
+            correctAnswer: dto.correctAnswer ?? q.correctAnswer,
+            explanation: dto.explanation ?? q.explanation,
+            difficulty: dto.difficulty ?? q.difficulty,
+            tags: dto.tags ?? q.tags,
+            updatedBy: userId,
+        };
+
+        // Handle options separately - only update if explicitly provided
+        if (dto.options !== undefined) {
+            updateData.options = dto.options;
+        }
+
         const updated = await this.prisma.question.update({
             where: { id: questionId },
-            data: {
-                text: dto.text ?? q.text,
-                type: dto.type ?? q.type,
-                options: dto.options !== undefined ?
-                    (dto.options === null ? Prisma.JsonNull : dto.options) :
-                    q.options,
-                correctAnswer: dto.correctAnswer ?? q.correctAnswer,
-                explanation: dto.explanation ?? q.explanation,
-                difficulty: dto.difficulty ?? q.difficulty,
-                tags: dto.tags ?? q.tags,
-                updatedBy: userId,
-            },
+            data: updateData,
         });
-
 
         await this.audit.log({
             orgId,
