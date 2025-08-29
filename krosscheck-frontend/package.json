@@ -8,7 +8,6 @@
     "start": "next start",
     "lint": "echo 'Skipping linting...'",
     "format": "prettier --write .",
-    "prepare": "husky",
     "prettier:check": "prettier --check .",
     "prettier:fix": "prettier --write .",
     "test": "jest --passWithNoTests",
