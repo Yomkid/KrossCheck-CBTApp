@@ -16,6 +16,7 @@ import { PaymentsModule } from './billing/payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RolesModule } from './organizations/roles/roles.module';  // 👈 Add this
 import { PermissionsModule } from './organizations/permissions/permissions.module';
+import { MenusModule } from './menus/menus.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { PermissionsModule } from './organizations/permissions/permissions.modul
     PrismaModule,
     RolesModule,
     PermissionsModule,
+    MenusModule,
   ],
   controllers: [AppController],
   providers: [AppService],

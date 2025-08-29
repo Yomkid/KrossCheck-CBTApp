@@ -92,6 +92,7 @@ model Organization {
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
   OrganizationInvitation OrganizationInvitation[]
+  Menu                   Menu[]
 }
 
 enum OrgStatus {
@@ -188,6 +189,7 @@ model Permission {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  Menu      Menu[]
 
   // Uniqueness:
   // - For system perms: (orgId=null, name) is unique
@@ -203,6 +205,28 @@ model RolePermission {
   createdAt    DateTime   @default(now())
 
   @@id([roleId, permissionId])
+}
+
+// ======================
+// Menu and Submenu Models
+// ======================
+model Menu {
+  id           String        @id @default(uuid())
+  title        String
+  path         String? // frontend route like "/dashboard/results"
+  icon         String? // frontend can use lucide/react icons
+  orgId        String?
+  org          Organization? @relation(fields: [orgId], references: [id])
+  permissionId String? // menu requires a permission
+  permission   Permission?   @relation(fields: [permissionId], references: [id])
+  parentId     String? // for nested menus
+  children     Menu[]        @relation("MenuChildren")
+  parent       Menu?         @relation("MenuChildren", fields: [parentId], references: [id])
+
+  order     Int      @default(0) // for ordering menus
+  isVisible Boolean  @default(true) // toggle visibility
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // ======================
