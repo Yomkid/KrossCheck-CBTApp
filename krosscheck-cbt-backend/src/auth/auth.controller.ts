@@ -3,6 +3,8 @@ import { Controller, Post, Body, Get, Query, Req } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto } from './dto';
 import { Request } from 'express';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { UseGuards, Patch, Param } from '@nestjs/common/decorators';
 
 @Controller('auth')
 export class AuthController {
@@ -48,4 +50,26 @@ export class AuthController {
   logout(@Body('userId') userId: string, @Req() req: Request) {
     return this.auth.logout(userId, req);
   }
+
+  // @UseGuards(JwtAuthGuard)
+  // @Patch('switch-org')
+  // async switchOrg(@Req() req: any, @Body('orgId') orgId: string) {
+  //   return this.auth.switchActiveOrganization(req.user.id, orgId, req);
+  // }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('switch-org/:orgId')
+  async switchOrganization(@Req() req: any, @Param('orgId') orgId: string) {
+    return this.auth.switchActiveOrganization(req.user.id, orgId, req);
+  }
+
+
+
+  // src/auth/auth.controller.ts
+  @Get("me")
+  @UseGuards(JwtAuthGuard)
+  async getMe(@Req() req) {
+    return this.auth.getProfile(req.user.id)  // ✅ req.user.id comes from JWT
+  }
+
 }

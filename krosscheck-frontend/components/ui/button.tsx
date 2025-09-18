@@ -10,6 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-blue-600 text-white hover:bg-blue-700 shadow hover:shadow-md',
+        destructive: 'bg-red-600 text-white hover:bg-red-700 shadow hover:shadow-md',
         outline:
           'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 hover:border-slate-300 shadow-sm',
         ghost: 'hover:bg-slate-100 text-slate-800',
@@ -43,7 +44,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
-        disabled={loading}
+        disabled={loading || props.disabled}
         {...props}
       >
         {loading ? (

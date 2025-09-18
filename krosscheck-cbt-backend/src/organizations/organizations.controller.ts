@@ -66,5 +66,10 @@ export class OrganizationsController {
     return this.orgService.switchActiveOrganization(userId, orgId);
   }
 
+  @Get(':orgId/stats')
+  async getDashboardStats(@Param('orgId') orgId: string) {
+    return this.orgService.getDashboardStats(orgId);
+  }
+
 
 }

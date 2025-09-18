@@ -10,20 +10,25 @@ import { PrismaService } from 'src/prisma/prisma.service';
 
 @Injectable()
 export class OrgContextGuard implements CanActivate {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 
     const user = request.user; // from JwtAuthGuard
+    // inside canActivate after const user = request.user
+
     if (!user) {
       throw new UnauthorizedException('Invalid user context');
     }
 
-    let orgId =
-      request.params.orgId ||
-      request.query.orgId ||
-      request.headers['x-org-id'];
+    // let orgId =
+    //   request.params.orgId ||
+    //   request.query.orgId ||
+    //   request.headers['x-org-id'];
+
+    let orgId = request.params.orgId || request.query.orgId || request.headers['x-org-id'] || user?.activeOrgId;
+
 
     let membership;
 

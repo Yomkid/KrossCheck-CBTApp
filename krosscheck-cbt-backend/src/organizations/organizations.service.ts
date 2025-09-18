@@ -223,8 +223,6 @@ export class OrganizationsService implements OnModuleInit {
     return membership.org;
   }
 
-
-
   async getUserOrganizations(userId: string) {
     const memberships = await this.prisma.membership.findMany({
       where: { userId },
@@ -295,5 +293,37 @@ export class OrganizationsService implements OnModuleInit {
     };
   }
 
+  async getDashboardStats(orgId: string) {
+    const totalExams = await this.prisma.exam.count({
+      where: { orgId },
+    });
 
+    const totalQuestions = await this.prisma.question.count({
+      where: { orgId },
+    });
+
+    // Corrected: Filter memberships by role name through the relation
+    const activeStudents = await this.prisma.membership.count({
+      where: { 
+        orgId, 
+        status: 'ACTIVE',
+        role: {
+          name: 'STUDENT' // Filter by role name through the role relation
+        }
+      },
+    });
+
+    // Assuming results table stores scores
+    const avgScoreAgg = await this.prisma.examResult.aggregate({
+      where: { exam: { orgId } },
+      _avg: { score: true },
+    });
+
+    return {
+      totalExams,
+      activeStudents,
+      totalQuestions,
+      averageScore: Math.round(avgScoreAgg._avg.score || 0),
+    };
+  }
 }

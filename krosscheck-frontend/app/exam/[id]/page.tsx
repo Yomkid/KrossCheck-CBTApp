@@ -28,7 +28,7 @@ const examData = {
   id: '2',
   title: 'Introduction to Web Development & Computer Basics',
   subject: 'Web Development',
-  duration: 10, // minutes
+  duration: 5, // minutes
   totalQuestions: 40,
   questions: Array(40)
     .fill(0)
@@ -89,6 +89,10 @@ export default function ExamPage() {
     )
   }
 
+
+  // Timer implementation
+  // (Removed duplicate timeLeft state and effect)
+
   const handleAnswerSelect = (optionIndex: number) => {
     setAnswers((prev) => ({
       ...prev,
@@ -132,6 +136,9 @@ export default function ExamPage() {
   }
 
   const progress = (Object.keys(answers).length / examData.totalQuestions) * 100
+
+  // ✅ State to track direction
+  // (Removed duplicate direction state declaration)
 
   const handleNext = () => {
     if (currentQuestion < examData.totalQuestions - 1) {
@@ -343,36 +350,161 @@ export default function ExamPage() {
         {/* Question & Grid side by side */}
         <div className="flex-1 overflow-y-auto p-4 lg:p-6">
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left - Google Form Card */}
+            {/* Left - Question Card */}
             <div className="lg:col-span-2 flex flex-col space-y-6">
               <div className="relative w-full flex-1 group overflow-hidden">
-                {/* Google Form Embed */}
-                <Card className="w-full">
-                  <CardHeader className="pb-4 space-y-3">
-                    <div className="w-fit px-3 py-1.5 bg-blue-50 text-blue-700 rounded-md font-medium text-lg shadow-sm ring-1 ring-blue-200">
-                      Exam Form
-                    </div>
-                    <CardTitle className="text-lg lg:text-xl text-slate-800 leading-relaxed font-medium">
-                      {examData.title}
-                    </CardTitle>
-                  </CardHeader>
+                {/* 🔥 Question Slide Area */}
+                <AnimatePresence mode="wait" custom={direction}>
+                  <motion.div
+                    key={currentQuestion}
+                    custom={direction}
+                    variants={variants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{ duration: 0.35, ease: 'easeInOut' }}
+                    drag="x"
+                    dragConstraints={{ left: 0, right: 0 }}
+                    dragElastic={0.2}
+                    onDragEnd={(e, info) => {
+                      if (info.offset.x < -100 && currentQuestion < examData.totalQuestions - 1) {
+                        handleNext()
+                      } else if (info.offset.x > 100 && currentQuestion > 0) {
+                        handlePrev()
+                      }
+                    }}
+                  >
+                    {/* Question Card */}
+                    <Card className="w-full">
+                      <CardHeader className="pb-4 space-y-3">
+                        {/* 🔹 Question Number */}
+                        <AnimatePresence mode="wait">
+                          <motion.div
+                            key={currentQuestion}
+                            initial={{ y: -10, opacity: 0, scale: 0.9 }}
+                            animate={{ y: 0, opacity: 1, scale: 1 }}
+                            exit={{ y: 10, opacity: 0, scale: 0.9 }}
+                            transition={{ duration: 0.25, ease: 'easeOut' }}
+                            className="w-fit px-3 py-1.5 bg-blue-50 text-blue-700 rounded-md font-medium text-lg shadow-sm ring-1 ring-blue-200"
+                          >
+                            Question {currentQuestion + 1}
+                          </motion.div>
+                        </AnimatePresence>
 
-                  <CardContent className="space-y-3 lg:space-y-4">
-                    <div className="w-full overflow-hidden rounded-lg border border-slate-200">
-                      <iframe 
-                        src="https://docs.google.com/forms/d/e/1FAIpQLScGWkwmD4OZ5KRCuWaAdynAWAWVy3iiJObP4C3Z2TV57iMgIQ/viewform?embedded=true" 
-                        width="100%" 
-                        height="3402" 
-                        frameBorder="0"
-                        marginHeight={0}
-                        marginWidth={0}
-                        className="min-h-[500px]"
-                      >
-                        Loading…
-                      </iframe>
-                    </div>
-                  </CardContent>
-                </Card>
+                        {/* 🔹 Question Text */}
+                        <CardTitle className="text-lg lg:text-xl text-slate-800 leading-relaxed font-medium">
+                          {examData.questions[currentQuestion].text}
+                        </CardTitle>
+                      </CardHeader>
+
+                      <CardContent className="space-y-3 lg:space-y-4">
+                        {examData.questions[currentQuestion].options.map((option, i) => {
+                          const isSelected = answers[currentQuestion] === i
+
+                          return (
+                            <motion.div
+                              key={i}
+                              onClick={() => handleAnswerSelect(i)}
+                              whileTap={{ scale: 0.97 }}
+                              animate={
+                                isSelected
+                                  ? {
+                                      scale: 1.02,
+                                      boxShadow: '0px 4px 12px rgba(37, 99, 235, 0.2)',
+                                    }
+                                  : { scale: 1, boxShadow: '0px 0px 0px rgba(0,0,0,0)' }
+                              }
+                              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+                              className={`
+                  p-4 border rounded-lg cursor-pointer transition-all
+                  ${
+                    isSelected
+                      ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100'
+                      : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50'
+                  }
+                `}
+                            >
+                              <div className="flex items-start">
+                                {/* ✅ Animated Letter Circle */}
+                                <motion.div
+                                  animate={
+                                    isSelected
+                                      ? { scale: 1.2, backgroundColor: '#2563eb', color: '#fff' }
+                                      : { scale: 1, backgroundColor: '#f1f5f9', color: '#475569' }
+                                  }
+                                  transition={{ type: 'spring', stiffness: 300, damping: 15 }}
+                                  className="h-8 w-8 rounded-full flex items-center justify-center mr-4 flex-shrink-0"
+                                >
+                                  {String.fromCharCode(65 + i)} {/* A, B, C, D */}
+                                </motion.div>
+
+                                {/* ✅ Option Text */}
+                                <span className="text-slate-800 text-sm lg:text-base leading-relaxed">
+                                  {option}
+                                </span>
+                              </div>
+                            </motion.div>
+                          )
+                        })}
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                </AnimatePresence>
+
+                {/* ◀ Floating Prev */}
+                {currentQuestion > 0 && (
+                  <button
+                    onClick={handlePrev}
+                    className="absolute left-2 top-1/2 -translate-y-1/2
+        h-12 w-12 flex items-center justify-center rounded-full
+        bg-slate-800/70 text-white shadow-lg
+        hover:bg-slate-800/90 transition
+        md:opacity-0 md:group-hover:opacity-100"
+                  >
+                    <ChevronLeft className="h-6 w-6" />
+                  </button>
+                )}
+
+                {/* ▶ Floating Next */}
+                {currentQuestion < examData.totalQuestions - 1 && (
+                  <button
+                    onClick={handleNext}
+                    className="absolute right-2 top-1/2 -translate-y-1/2
+        h-12 w-12 flex items-center justify-center rounded-full
+        bg-blue-600/70 text-white shadow-lg
+        hover:bg-blue-600/90 transition
+        md:opacity-0 md:group-hover:opacity-100
+        animate-pulse md:animate-none"
+                  >
+                    <ChevronRight className="h-6 w-6" />
+                  </button>
+                )}
+              </div>
+
+              {/* 🚀 Desktop Navigation (moved here) */}
+              <div className="hidden lg:flex items-center justify-between">
+                <Button
+                  variant="outline"
+                  onClick={() => setCurrentQuestion((prev) => Math.max(0, prev - 1))}
+                  disabled={currentQuestion === 0}
+                >
+                  <ChevronLeft className="h-4 w-4 mr-2" />
+                  Previous
+                </Button>
+
+                <span className="text-sm text-slate-600">
+                  {currentQuestion + 1} / {examData.totalQuestions}
+                </span>
+
+                <Button
+                  onClick={() =>
+                    setCurrentQuestion((prev) => Math.min(examData.totalQuestions - 1, prev + 1))
+                  }
+                  disabled={currentQuestion === examData.totalQuestions - 1}
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4 ml-2" />
+                </Button>
               </div>
             </div>
 
@@ -395,6 +527,7 @@ export default function ExamPage() {
 
               {/* Grid of Questions */}
               <div>
+                {/* <h3 className="font-semibold text-slate-800 mb-4">Questions</h3> */}
                 <div className="grid grid-cols-5 gap-1">
                   {examData.questions.map((_, index) => (
                     <button

@@ -1,0 +1,77 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
+import EditorJS, { OutputData } from '@editorjs/editorjs'
+import Header from '@editorjs/header'
+import List from '@editorjs/list'
+import Paragraph from '@editorjs/paragraph'
+import ImageTool from '@editorjs/image'
+
+interface EditorProps {
+  value?: OutputData | null
+  onChange: (value: OutputData) => void
+  placeholder?: string
+  height?: number
+  uploadImage?: (file: File) => Promise<string>
+}
+
+export function SimpleEditorJSEditor({
+  value,
+  onChange,
+  placeholder,
+  height = 200,
+  uploadImage,
+}: EditorProps) {
+  const editorRef = useRef<EditorJS>()
+
+  useEffect(() => {
+    if (!editorRef.current) {
+      const editor = new EditorJS({
+        holder: 'editorjs-container',
+        data: value || { blocks: [] },
+        placeholder,
+        autofocus: true,
+        tools: {
+          header: Header,
+          list: List,
+          paragraph: Paragraph,
+          image: {
+            class: ImageTool,
+            config: {
+              uploader: {
+                uploadByFile: async (file: File) => {
+                  if (!uploadImage) return { success: 0 }
+                  const url = await uploadImage(file)
+                  return {
+                    success: 1,
+                    file: { url },
+                  }
+                },
+              },
+            },
+          },
+        },
+        onChange: async () => {
+          const data = await editor.saver.save()
+          onChange(data)
+        },
+      })
+      editorRef.current = editor
+    }
+
+    return () => {
+      if (editorRef.current) {
+        editorRef.current.destroy()
+        editorRef.current = undefined
+      }
+    }
+  }, [])
+
+  return (
+    <div
+      id="editorjs-container"
+      className="border rounded-md p-3"
+      style={{ minHeight: height }}
+    />
+  )
+}

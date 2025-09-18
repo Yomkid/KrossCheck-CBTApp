@@ -1,8 +1,11 @@
+// In your main.ts - FIXED VERSION
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import * as dotenv from 'dotenv';
 import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { join } from 'path';
 
 dotenv.config();
 
@@ -25,16 +28,43 @@ function logRoutes(app: INestApplication) {
   }
 }
 
-
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  logRoutes(app); // 👈 log all routes here
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // 📂 Serve static files from /uploads
+  app.useStaticAssets(join(__dirname, '..', 'uploads'), {
+    prefix: '/files/',   // Now using /files instead of /uploads
+  });
 
+  // Add request logging
+  app.use((req, res, next) => {
+    console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
+    console.log('Origin:', req.headers.origin);
+    if (req.method === 'OPTIONS') {
+      console.log('Access-Control-Request-Method:', req.headers['access-control-request-method']);
+      console.log('Access-Control-Request-Headers:', req.headers['access-control-request-headers']);
+    }
+    next();
+  });
+
+  // ✅ FIXED CORS CONFIGURATION
   app.enableCors({
-    origin: process.env.FRONTEND_URL,
+    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Accept',
+      'Origin',
+      'X-Requested-With',
+      'Access-Control-Request-Headers',
+      'Access-Control-Request-Method'
+    ],
+    exposedHeaders: ['Content-Disposition'],
     credentials: true,
   });
+
+  logRoutes(app);
 
   const config = new DocumentBuilder()
     .setTitle('KrossCheck CBT API')
@@ -48,5 +78,6 @@ async function bootstrap() {
   const port = process.env.PORT || 5000;
   await app.listen(port, '0.0.0.0');
   console.log(`🚀 Server running at http://localhost:${port}`);
+  console.log(`📂 Serving uploads at http://localhost:${port}/files/`); // Updated to /files
 }
 bootstrap();

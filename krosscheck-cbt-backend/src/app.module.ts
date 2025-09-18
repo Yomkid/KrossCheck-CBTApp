@@ -17,9 +17,17 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RolesModule } from './organizations/roles/roles.module';  // 👈 Add this
 import { PermissionsModule } from './organizations/permissions/permissions.module';
 import { MenusModule } from './menus/menus.module';
+import { UploadsModule } from './uploads/uploads.module';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join } from 'path';
 
 @Module({
   imports: [
+    // 👇 This makes http://localhost:5000/uploads/* serve static files
+    ServeStaticModule.forRoot({
+      rootPath: join(process.cwd(), 'uploads'),
+      serveRoot: '/uploads',
+    }),
     AuthModule,
     UsersModule,
     SessionsModule,
@@ -36,8 +44,9 @@ import { MenusModule } from './menus/menus.module';
     RolesModule,
     PermissionsModule,
     MenusModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule { }

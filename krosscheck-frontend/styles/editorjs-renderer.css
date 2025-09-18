@@ -1,0 +1,80 @@
+/* styles/editorjs-renderer.css */
+.editorjs-renderer {
+  line-height: 1.6;
+}
+
+.editorjs-renderer .editorjs-block {
+  margin-bottom: 0.5rem;
+}
+
+.editorjs-renderer p {
+  margin: 0.5rem 0;
+}
+
+.editorjs-renderer h1, 
+.editorjs-renderer h2, 
+.editorjs-renderer h3, 
+.editorjs-renderer h4, 
+.editorjs-renderer h5, 
+.editorjs-renderer h6 {
+  margin: 1rem 0 0.5rem 0;
+  font-weight: bold;
+}
+
+.editorjs-renderer h1 { font-size: 1.5rem; }
+.editorjs-renderer h2 { font-size: 1.3rem; }
+.editorjs-renderer h3 { font-size: 1.1rem; }
+
+.editorjs-renderer ul, 
+.editorjs-renderer ol {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.editorjs-renderer blockquote {
+  border-left: 4px solid #e5e7eb;
+  padding-left: 1rem;
+  margin: 0.5rem 0;
+  font-style: italic;
+}
+
+.editorjs-renderer pre {
+  background: #f8f9fa;
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+  overflow-x: auto;
+  margin: 0.5rem 0;
+}
+
+.editorjs-renderer .editorjs-image {
+  margin: 0.5rem 0;
+}
+
+.editorjs-renderer .image-caption {
+  font-size: 0.875rem;
+  color: #6b7280;
+  text-align: center;
+  margin-top: 0.25rem;
+}
+
+/* Line clamp utilities */
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

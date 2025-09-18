@@ -9,13 +9,14 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreateExamDto } from './dto/create-exam.dto';
 import { UpdateExamDto } from './dto/update-exam.dto';
 import { QueryExamsDto } from './dto/query-exams.dto';
+import { BulkCreateExamDto } from './dto/bulk-create-exam.dto';
 
 @Injectable()
 export class ExamsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditLogsService,
-  ) {}
+  ) { }
 
   async list(orgId: string, query: QueryExamsDto) {
     const where: any = { orgId };
@@ -27,12 +28,15 @@ export class ExamsService {
       ];
     }
 
+    const skip = query.skip ? Number(query.skip) : 0
+    const take = query.take ? Number(query.take) : 25
+
     const [items, total] = await this.prisma.$transaction([
       this.prisma.exam.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }],
-        skip: query.skip ?? 0,
-        take: query.take ?? 25,
+        skip,
+        take,
         select: {
           id: true,
           orgId: true,
@@ -48,7 +52,8 @@ export class ExamsService {
         },
       }),
       this.prisma.exam.count({ where }),
-    ]);
+    ])
+
 
     return { items, total };
   }
@@ -200,4 +205,74 @@ export class ExamsService {
 
     return { success: true };
   }
+
+  async bulkCreate(orgId: string, userId: string, dto: BulkCreateExamDto, req?: any) {
+    if (!dto.exams.length) {
+      throw new BadRequestException('No exams provided for bulk upload')
+    }
+
+    const results: {
+      success: boolean
+      exam?: any
+      error?: string
+      row: number
+    }[] = []
+
+    let createdCount = 0
+
+    for (let i = 0; i < dto.exams.length; i++) {
+      const exam = dto.exams[i]
+      try {
+        // Basic validation
+        if (!exam.title) throw new Error('Title is required')
+        if (exam.status && !['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(exam.status.toUpperCase())) {
+          throw new Error(`Invalid status: ${exam.status}`)
+        }
+
+        const created = await this.prisma.exam.create({
+          data: {
+            orgId,
+            title: exam.title,
+            description: exam.description,
+            duration: exam.duration ? Number(exam.duration) : null,
+            passingScore: exam.passingScore ? Number(exam.passingScore) : null,
+            maxAttempts: exam.maxAttempts ? Number(exam.maxAttempts) : null,
+            status: exam.status?.toUpperCase() ?? 'DRAFT',
+            createdBy: userId,
+            updatedBy: userId,
+            publishedAt: exam.status?.toUpperCase() === 'PUBLISHED' ? new Date() : null,
+          },
+        })
+
+        results.push({ success: true, exam: created, row: i + 1 })
+        createdCount++
+      } catch (err: any) {
+        results.push({ success: false, error: err.message, row: i + 1 })
+      }
+    }
+
+    await this.audit.log({
+      orgId,
+      userId,
+      action: 'EXAM_BULK_CREATED',
+      entityType: 'Exam',
+      entityId: results.filter(r => r.success).map(r => r.exam?.id).join(','),
+      entityName: `${createdCount} exams created`,
+      metadata: { total: dto.exams.length, created: createdCount, errors: results.filter(r => !r.success).length },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+      notify: false,
+      mail: false,
+    })
+
+    return {
+      total: dto.exams.length,
+      created: createdCount,
+      errors: results.filter(r => !r.success),
+      exams: results.filter(r => r.success).map(r => r.exam),
+    }
+  }
+
+
+
 }

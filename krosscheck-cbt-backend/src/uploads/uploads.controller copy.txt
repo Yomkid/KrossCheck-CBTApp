@@ -1,0 +1,85 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Delete,
+  Param,
+  UploadedFile,
+  UseInterceptors,
+  Req,
+  BadRequestException,
+  UseGuards,
+  Query,
+  Body,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { UploadsService } from './uploads.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Request } from 'express';
+
+@Controller('uploads')
+@UseGuards(JwtAuthGuard)
+export class UploadsController {
+  constructor(private readonly uploadsService: UploadsService) {}
+
+  // 📌 Upload a file
+  @Post()
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: Request,
+    @Body('orgId') bodyOrgId?: string,
+    @Query('orgId') queryOrgId?: string,
+  ) {
+    if (!file) throw new BadRequestException('No file provided');
+
+    const userId = req['user']?.sub || req['user']?.id; // ✅ standardize on sub
+    const orgId = bodyOrgId || queryOrgId;
+
+    if (!orgId || !userId) {
+      throw new BadRequestException('Missing orgId or userId');
+    }
+
+    const created = await this.uploadsService.uploadFile(orgId, userId, file, req);
+
+    return {
+      success: 1,
+      file: { url: created.url },
+      id: created.id,
+      filename: created.filename,
+    };
+  }
+
+  // 📌 List uploads
+  @Get()
+  async list(
+    @Req() req: Request,
+    @Query('orgId') queryOrgId?: string,
+  ) {
+    const userId = req['user']?.sub || req['user']?.id;
+    const orgId = queryOrgId;
+
+    if (!orgId || !userId) {
+      throw new BadRequestException('Missing orgId or userId');
+    }
+
+    return this.uploadsService.list(orgId);
+  }
+
+  // 📌 Delete an upload
+  @Delete(':id')
+  async remove(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Query('orgId') queryOrgId?: string,
+  ) {
+    const userId = req['user']?.sub || req['user']?.id;
+    const orgId = queryOrgId;
+
+    if (!orgId || !userId) {
+      throw new BadRequestException('Missing orgId or userId');
+    }
+
+    return this.uploadsService.remove(orgId, id, userId, req);
+  }
+}

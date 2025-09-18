@@ -9,14 +9,14 @@ export class MenusService {
   constructor(
     private prisma: PrismaService,
     private auditLogs: AuditLogsService,
-  ) { }
+  ) {}
 
   // Create menu
   async create(dto: CreateMenuDto, user: any) {
     const menu = await this.prisma.menu.create({ data: dto });
 
     await this.auditLogs.log({
-      orgId: menu.orgId ?? undefined,   // ✅ fix here
+      orgId: menu.orgId ?? undefined,
       userId: user?.id,
       action: 'MENU_CREATED',
       entityType: 'Menu',
@@ -32,26 +32,64 @@ export class MenusService {
     return menu;
   }
 
-  // Get menus for a user
+  // ✅ Get menus for a user with org + permissions check
   async getMenusForUser(user: any) {
-    return this.prisma.menu.findMany({
+    // 1. Fetch user permissions
+    const rolePermissions = await this.prisma.rolePermission.findMany({
+      where: { roleId: user.roleId },
+      include: { permission: true },
+    });
+    const allowedPermissions = rolePermissions.map(rp => rp.permission.name);
+
+    // 2. Fetch all menus (global + org-specific)
+    const menus = await this.prisma.menu.findMany({
       where: {
         OR: [
           { orgId: user.orgId ?? undefined },
-          { orgId: null },
+          { orgId: null }, // global menus
         ],
         isVisible: true,
       },
-      include: { children: true },
+      include: {
+        children: {
+          include: { permission: true, children: true },
+        },
+        permission: true,
+      },
       orderBy: { order: 'asc' },
     });
+
+    // 3. Recursive filter by permission
+    const filterMenus = (list: any[]) =>
+      list
+        .filter(menu => {
+          // If no permission required → visible
+          if (!menu.permission) return true;
+          return allowedPermissions.includes(menu.permission.name);
+        })
+        .map(menu => ({
+          ...menu,
+          children: filterMenus(menu.children || []),
+        }));
+
+    const filtered = filterMenus(menus);
+
+    // 4. Split global vs org menus for frontend convenience
+    const globalMenus = filtered.filter(m => m.orgId === null);
+    const orgMenus = filtered.filter(m => m.orgId === user.orgId);
+
+    return {
+      globalMenus,
+      orgMenus,
+      allMenus: filtered, // optional full set
+    };
   }
 
   // Get single menu
   async findOne(id: string) {
     const menu = await this.prisma.menu.findUnique({
       where: { id },
-      include: { children: true },
+      include: { children: true, permission: true },
     });
     if (!menu) throw new NotFoundException('Menu not found');
     return menu;
@@ -65,7 +103,7 @@ export class MenusService {
     });
 
     await this.auditLogs.log({
-      orgId: menu.orgId ?? undefined,   // ✅ fix here
+      orgId: menu.orgId ?? undefined,
       userId: user?.id,
       action: 'MENU_UPDATED',
       entityType: 'Menu',
@@ -86,7 +124,7 @@ export class MenusService {
     const menu = await this.prisma.menu.delete({ where: { id } });
 
     await this.auditLogs.log({
-      orgId: menu.orgId ?? undefined,   // ✅ fix here
+      orgId: menu.orgId ?? undefined,
       userId: user?.id,
       action: 'MENU_DELETED',
       entityType: 'Menu',

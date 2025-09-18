@@ -1,0 +1,35 @@
+'use client'
+
+import { useAuth } from '@/contexts/AuthContext'
+import { ChevronDown } from 'lucide-react'
+
+export function SidebarOrgSelector() {
+  const { orgs, org, switchOrg } = useAuth()
+
+  if (!orgs || orgs.length === 0) return null
+
+  const handleChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const orgId = e.target.value
+    await switchOrg(orgId)
+  }
+
+  return (
+    <div className="mb-4">
+      <label className="block text-xs text-slate-500 mb-1">Organization</label>
+      <div className="relative">
+        <select
+          className="w-full border border-slate-300 rounded-md p-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white appearance-none"
+          value={org?.orgId || ''}
+          onChange={handleChange}
+        >
+          {orgs.map((o) => (
+            <option key={o.orgId} value={o.orgId}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+      </div>
+    </div>
+  )
+}

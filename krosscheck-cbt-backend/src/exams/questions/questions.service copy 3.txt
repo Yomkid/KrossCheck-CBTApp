@@ -1,0 +1,341 @@
+// src/modules/questions/questions.service.ts
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CreateQuestionDto, QuestionType } from './dto/create-question.dto';
+import { UpdateQuestionDto } from './dto/update-question.dto';
+import { AuditLogsService } from '../../audit-logs/audit-logs.service';
+import { QueryQuestionsDto } from './dto/query-questions.dto';
+import { UploadsService } from '../../uploads/uploads.service';
+import {
+  normalizeOptions,
+  normalizeAnswer,
+  normalizeMedia,
+  normalizeQuestionDto,
+  normalizeType,
+  normalizeDifficulty,
+} from './utils/question-normalizers';
+
+import * as unzipper from 'unzipper';
+import * as csv from 'csv-parse/sync';
+import * as xlsx from 'xlsx';
+
+// NOTE: adjust paths above if your project layout differs
+
+@Injectable()
+export class QuestionsService {
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly audit: AuditLogsService,
+        private readonly uploadsService: UploadsService,
+    ) { }
+
+    // -------------------------
+    // Helpers (normalize data)
+    // -------------------------
+    private normalizeAnswer(answer: string | string[] | undefined | null): string | undefined {
+        if (answer === undefined || answer === null) return undefined;
+        if (Array.isArray(answer)) return answer.join(',');
+        if (typeof answer === 'string') {
+            const trimmed = answer.trim();
+            if (trimmed.includes(',')) {
+                return trimmed.split(',').map(s => s.trim()).join(',');
+            }
+            return trimmed;
+        }
+        return undefined;
+    }
+
+    private normalizeOptions(options: any[] | undefined | null): Prisma.InputJsonValue | undefined {
+        if (options === undefined || options === null) return undefined;
+        // Expect options as array of { key, text, media? } → store as array or object depending on your model.
+        // Here store as array (you already used array shape in DTOs). If you prefer object map (A:{},B:{}), convert here.
+        return options as Prisma.InputJsonValue;
+    }
+
+    private normalizeMedia(media: any | undefined | null): Prisma.InputJsonValue | Prisma.JsonNull | undefined {
+        if (media === undefined) return undefined;
+        if (media === null) return null;
+        return media as Prisma.InputJsonValue;
+    }
+
+    // -------------------------
+    // CRUD
+    // -------------------------
+    async list(orgId: string, query: QueryQuestionsDto) {
+        const { search, tags, difficulty, take = 50, skip = 0 } = query;
+
+        return this.prisma.question.findMany({
+            where: {
+                orgId,
+                ...(difficulty ? { difficulty } : {}),
+                ...(tags?.length ? { tags: { hasSome: tags } } : {}),
+                ...(search ? { text: { contains: search, mode: 'insensitive' } } : {}),
+            },
+            take,
+            skip,
+            orderBy: { createdAt: 'desc' },
+        });
+    }
+
+    async getOne(orgId: string, questionId: string) {
+        const q = await this.prisma.question.findUnique({ where: { id: questionId } });
+        if (!q || (q.orgId && q.orgId !== orgId)) throw new NotFoundException('Question not found in this org');
+        return q;
+    }
+
+    async create(orgId: string, userId: string, dto: CreateQuestionDto, req?: any) {
+        if ((dto.type ?? QuestionType.MULTIPLE_CHOICE) === QuestionType.MULTIPLE_CHOICE) {
+            if (!dto.options || dto.options.length < 2) {
+                throw new BadRequestException('Multiple choice questions must provide at least 2 options');
+            }
+            if (!dto.answer) throw new BadRequestException('Answer required');
+        }
+
+        const created = await this.prisma.question.create({
+            data: {
+                orgId,
+                text: dto.text,
+                type: dto.type ?? QuestionType.MULTIPLE_CHOICE,
+                options: this.normalizeOptions(dto.options) ?? Prisma.JsonNull, // store JSON (or null)
+                correctAnswer: this.normalizeAnswer(dto.answer) ?? '',
+                explanation: dto.explanation ?? null,
+                difficulty: dto.difficulty ?? null,
+                tags: dto.tags ?? [],
+                image: this.normalizeMedia(dto.media) ?? null, // field name `image` or `media` depending on your schema
+                createdBy: userId,
+                updatedBy: userId,
+            },
+        });
+
+        await this.audit.log({
+            orgId,
+            userId,
+            action: 'QUESTION_CREATED',
+            entityType: 'Question',
+            entityId: created.id,
+            entityName: created.text.slice(0, 80),
+            metadata: { tags: created.tags },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return created;
+    }
+
+    async update(orgId: string, questionId: string, userId: string, dto: UpdateQuestionDto, req?: any) {
+        const q = await this.prisma.question.findUnique({ where: { id: questionId } });
+        if (!q || (q.orgId && q.orgId !== orgId)) {
+            throw new NotFoundException('Question not found in this org');
+        }
+
+        const updateData: Prisma.QuestionUpdateInput = {
+            text: dto.text ?? q.text,
+            type: dto.type ?? (q.type as any),
+            options: dto.options !== undefined ? (this.normalizeOptions(dto.options) as any) : q.options as any,
+            correctAnswer: dto.answer !== undefined ? (this.normalizeAnswer(dto.answer) as string) : q.correctAnswer,
+            explanation: dto.explanation ?? q.explanation,
+            difficulty: dto.difficulty ?? q.difficulty,
+            tags: dto.tags ?? q.tags,
+            image: dto.media !== undefined ? (this.normalizeMedia(dto.media) as any) : q.image as any,
+            updatedBy: userId,
+        };
+
+        const updated = await this.prisma.question.update({
+            where: { id: questionId },
+            data: updateData,
+        });
+
+        await this.audit.log({
+            orgId,
+            userId,
+            action: 'QUESTION_UPDATED',
+            entityType: 'Question',
+            entityId: updated.id,
+            entityName: updated.text.slice(0, 80),
+            metadata: { changes: dto },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return updated;
+    }
+
+    async remove(orgId: string, questionId: string, userId: string, req?: any) {
+        const q = await this.prisma.question.findUnique({ where: { id: questionId }, include: { examQuestions: true } });
+        if (!q || (q.orgId && q.orgId !== orgId)) throw new NotFoundException('Question not found in this org');
+        if (q.examQuestions && q.examQuestions.length > 0) throw new BadRequestException('Cannot delete a question that is attached to exams');
+
+        const deleted = await this.prisma.question.delete({ where: { id: questionId } });
+
+        await this.audit.log({
+            orgId,
+            userId,
+            action: 'QUESTION_DELETED',
+            entityType: 'Question',
+            entityId: deleted.id,
+            entityName: deleted.text.slice(0, 80),
+        });
+
+        return { success: true };
+    }
+
+    // -------------------------------------
+    // Bulk upload from array of DTOs
+    // -------------------------------------
+    async bulkUpload(
+        orgId: string,
+        userId: string,
+        questions: CreateQuestionDto[],
+        updateDuplicates = false,
+    ) {
+        if (!questions || questions.length === 0) throw new BadRequestException('No questions provided');
+
+        const results = { created: 0, updated: 0, skipped: 0, errors: 0 };
+
+        for (const q of questions) {
+            try {
+                // Validate basic shape
+                if (!q.text || !q.type) {
+                    results.errors++;
+                    continue;
+                }
+                if (q.type === QuestionType.MULTIPLE_CHOICE && (!q.options || q.options.length < 2)) {
+                    results.errors++;
+                    continue;
+                }
+
+                const existing = await this.prisma.question.findFirst({ where: { orgId, text: q.text } });
+
+                const payload = {
+                    orgId,
+                    text: q.text,
+                    type: q.type,
+                    options: this.normalizeOptions(q.options) ?? Prisma.JsonNull,
+                    correctAnswer: this.normalizeAnswer(q.answer) ?? '',
+                    explanation: q.explanation ?? null,
+                    difficulty: q.difficulty ?? null,
+                    tags: q.tags ?? [],
+                    image: this.normalizeMedia(q.media) ?? null,
+                    createdBy: userId,
+                    updatedBy: userId,
+                };
+
+                if (existing) {
+                    if (updateDuplicates) {
+                        await this.prisma.question.update({ where: { id: existing.id }, data: payload as any });
+                        results.updated++;
+                    } else {
+                        results.skipped++;
+                    }
+                } else {
+                    await this.prisma.question.create({ data: payload as any });
+                    results.created++;
+                }
+            } catch (err) {
+                console.error('Error processing question:', q?.text, err);
+                results.errors++;
+            }
+        }
+
+        return results;
+    }
+
+    // -------------------------------------
+    // Bulk Upload ZIP (CSV/XLSX inside ZIP + files)
+    // -------------------------------------
+    async bulkUploadZip(
+        orgId: string,
+        userId: string,
+        file: Express.Multer.File,
+        updateDuplicates = false,
+    ) {
+        if (!file) throw new BadRequestException('No ZIP file provided');
+
+        const questions: CreateQuestionDto[] = [];
+        const zipDir = await unzipper.Open.buffer(file.buffer);
+
+        // Build map filename -> Buffer
+        const fileMap = new Map<string, Buffer>();
+        for (const entry of zipDir.files) {
+            if (entry.type === 'File') {
+                fileMap.set(entry.path, await entry.buffer());
+            }
+        }
+
+        // Find CSV/XLSX inside ZIP
+        const dataFileEntry = Array.from(fileMap.keys()).find((f) =>
+            f.toLowerCase().endsWith('.csv') ||
+            f.toLowerCase().endsWith('.xlsx') ||
+            f.toLowerCase().endsWith('.xls'),
+        );
+        if (!dataFileEntry) throw new BadRequestException('No CSV/XLSX file found in ZIP');
+
+        const dataBuf = fileMap.get(dataFileEntry)!;
+        let rows: any[] = [];
+
+        if (dataFileEntry.toLowerCase().endsWith('.csv')) {
+            rows = csv.parse(dataBuf.toString(), { columns: true, skip_empty_lines: true });
+        } else {
+            const workbook = xlsx.read(dataBuf, { type: 'buffer' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            rows = xlsx.utils.sheet_to_json(sheet);
+        }
+
+        // Process rows
+        for (const row of rows) {
+            // ✅ Upload question media
+            let questionMedia: any | undefined = undefined;
+            if (row.QuestionImage && fileMap.has(row.QuestionImage)) {
+                const uploadRes = await this.uploadsService.uploadFile(orgId, userId, {
+                    originalname: row.QuestionImage,
+                    buffer: fileMap.get(row.QuestionImage)!,
+                    mimetype: 'image/png',
+                    size: fileMap.get(row.QuestionImage)!.length,
+                } as any);
+                questionMedia = { type: 'image', url: uploadRes.file.url };
+            }
+
+            // ✅ Build options
+            const options: any[] = [];
+            for (const key of ['A', 'B', 'C', 'D']) {
+                if (row[`Option${key}`]) {
+                    let optionMedia: any | undefined = undefined;
+                    if (row[`Option${key}Image`] && fileMap.has(row[`Option${key}Image`])) {
+                        const uploadRes = await this.uploadsService.uploadFile(orgId, userId, {
+                            originalname: row[`Option${key}Image`],
+                            buffer: fileMap.get(row[`Option${key}Image`])!,
+                            mimetype: 'image/png',
+                            size: fileMap.get(row[`Option${key}Image`])!.length,
+                        } as any);
+                        optionMedia = { type: 'image', url: uploadRes.file.url };
+                    }
+
+                    options.push({
+                        key,
+                        text: row[`Option${key}`],
+                        media: optionMedia,
+                    });
+                }
+            }
+
+            // ✅ Parse and normalize full DTO
+            const dto: CreateQuestionDto = {
+                text: String(row.QuestionText ?? '').trim(),
+                type: normalizeType(row.Type),
+                options: options.length > 0 ? (options as any[]) : undefined,
+                answer: normalizeAnswer(row.CorrectAnswer),
+                explanation: row.Explanation ? String(row.Explanation) : undefined,
+                difficulty: normalizeDifficulty(row.Difficulty),
+                tags: row.Tags ? String(row.Tags).split(',').map((t: string) => t.trim()) : undefined,
+                media: questionMedia,
+            };
+
+            questions.push(dto);
+        }
+
+        // ✅ Reuse bulkUpload with normalized questions
+        return this.bulkUpload(orgId, userId, questions, updateDuplicates);
+    }
+}
+

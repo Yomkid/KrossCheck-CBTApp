@@ -1,120 +1,183 @@
-// contexts/AuthContext.tsx
 'use client'
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { authService } from '@/lib/services/auth.service'
-import { User } from '@/types/auth'
+import { menuService, MenuItem } from '@/lib/services/menu.service'
+import { UserProfile, ProfileResponse, Role } from '@/types/auth'
+
+interface Membership {
+  orgId: string
+  orgName: string
+  role: Role
+  isDefault: boolean
+  status: string
+}
 
 interface AuthContextType {
-  user: User | null
+  user: UserProfile | null
+  org: { id: string; name: string } | null
+  role: Role | null
+  memberships: Membership[]
+  menus: MenuItem[]
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
   signup: (userData: any) => Promise<void>
   logout: () => Promise<void>
+  switchOrg: (orgId: string) => Promise<void>
+  refreshProfile: () => Promise<void>
+  refreshMenus: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [user, setUser] = useState<UserProfile | null>(null)
+  const [org, setOrg] = useState<{ id: string; name: string } | null>(null)
+  const [role, setRole] = useState<Role | null>(null)
+  const [memberships, setMemberships] = useState<Membership[]>([])
+  const [menus, setMenus] = useState<MenuItem[]>([])
+  const [isLoading, setIsLoading] = useState<boolean>(true)
 
-  useEffect(() => {
-    const initializeAuth = () => {
-      console.log('🔄 AuthProvider initializing...')
-      const token = localStorage.getItem('auth_token')
-      const userData = localStorage.getItem('user_data')
-      
-      console.log('📦 Stored token:', token ? 'Exists' : 'Missing')
-      console.log('📦 Stored user data:', userData ? 'Exists' : 'Missing')
+  // helper to apply profile everywhere
+  const applyProfile = (profile: ProfileResponse) => {
+    setUser(profile.user)
+    if (profile.org) setOrg({ id: profile.org.id, name: profile.org.name })
+    else setOrg(null)
 
-      if (token && userData) {
-        try {
-          const parsedUser = JSON.parse(userData)
-          console.log('✅ Restoring user from storage:', parsedUser.email)
-          setUser(parsedUser)
-        } catch (error) {
-          console.error('❌ Error parsing user data:', error)
-          localStorage.removeItem('user_data')
-        }
-      } else if (token && !userData) {
-        console.log('⚠️ Token exists but no user data. User might need to re-login.')
-      }
-      
-      setIsLoading(false)
-      console.log('🏁 Auth initialization complete')
+    setRole(profile.role ?? null)
+
+    if (profile.memberships) {
+      setMemberships(
+        profile.memberships.map(m => ({
+          orgId: m.org.id,
+          orgName: m.org.name,
+          role: m.role,
+          isDefault: m.isDefault,
+          status: m.status,
+        }))
+      )
+    } else {
+      setMemberships([])
     }
 
-    initializeAuth()
-  }, [])
+    // persist in localStorage
+    localStorage.setItem('user_data', JSON.stringify(profile.user))
+    localStorage.setItem('org_data', JSON.stringify(profile.org ?? {}))
+    localStorage.setItem('role_data', JSON.stringify(profile.role ?? {}))
+    localStorage.setItem('memberships', JSON.stringify(profile.memberships ?? []))
+  }
 
-  const login = async (email: string, password: string) => {
+  // fetch fresh profile
+  const refreshProfile = async () => {
     try {
-      console.log('🔐 Attempting login for:', email)
-      const response = await authService.login({ email, password })
-      
-      setUser({
-        ...response.user,
-        image: response.user.image ?? '',
-        studentId: response.user.studentId ?? '',
-      })
-      
-      localStorage.setItem('auth_token', response.access_token)
-      localStorage.setItem('user_data', JSON.stringify(response.user))
-      
-      console.log('✅ Login successful, token stored')
-      
-    } catch (error) {
-      console.error('❌ Login failed:', error)
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user_data')
-      setUser(null)
-      throw error
+      const profile = await authService.getProfile()
+      applyProfile(profile)
+      await refreshMenus()
+    } catch (err: any) {
+      if (err.response?.status === 401) {
+        console.error('Session expired, logging out')
+        logout()
+      } else {
+        console.error('Failed to refresh profile (keeping session):', err)
+      }
     }
   }
 
-  const signup = async (userData: any) => {
+  // fetch menus for active org
+  // fetch menus for active org
+  const refreshMenus = async () => {
     try {
-      const response = await authService.signup(userData)
-      setUser({
-        ...response.user,
-        image: response.user.image ?? '',
-        studentId: response.user.studentId ?? '',
-      })
-      localStorage.setItem('auth_token', response.access_token)
-      localStorage.setItem('user_data', JSON.stringify(response.user))
-    } catch (error) {
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user_data')
-      setUser(null)
-      throw error
+      if (!org?.id) {
+        setMenus([])
+        return
+      }
+
+      const orgMenus = await menuService.getUserMenus(org.id)
+
+      // ✅ Ensure it's always an array before saving
+      const safeMenus = Array.isArray(orgMenus) ? orgMenus : []
+      setMenus(safeMenus)
+      localStorage.setItem('menus', JSON.stringify(safeMenus))
+    } catch (err) {
+      console.error('❌ Failed to fetch menus:', err)
+      setMenus([])
+      localStorage.setItem('menus', JSON.stringify([]))
     }
+  }
+
+
+  // initialize on mount
+  useEffect(() => {
+    const token = localStorage.getItem('auth_token')
+    if (!token) {
+      setIsLoading(false)
+      return
+    }
+
+    // restore cached data before hitting API
+    const cachedUser = localStorage.getItem('user_data')
+    const cachedOrg = localStorage.getItem('org_data')
+    const cachedRole = localStorage.getItem('role_data')
+    const cachedMenus = localStorage.getItem('menus')
+
+    if (cachedUser) setUser(JSON.parse(cachedUser))
+    if (cachedOrg) setOrg(JSON.parse(cachedOrg))
+    if (cachedRole) setRole(JSON.parse(cachedRole))
+    if (cachedMenus) setMenus(JSON.parse(cachedMenus))
+
+    refreshProfile().finally(() => setIsLoading(false))
+  }, [])
+
+  const login = async (email: string, password: string) => {
+    const { access_token } = await authService.login({ email, password })
+    localStorage.setItem('auth_token', access_token)
+    await refreshProfile()
+  }
+
+  const signup = async (userData: any) => {
+    const { access_token } = await authService.signup(userData)
+    localStorage.setItem('auth_token', access_token)
+    await refreshProfile()
   }
 
   const logout = async () => {
     try {
-      console.log('🚪 Logging out...')
       if (user?.id) {
-        await authService.logout(user.id)
+        await authService.logout(user.id) // ✅ pass userId here
       }
-    } catch (error) {
-      console.error('Logout error:', error)
+    } catch (err) {
+      console.warn('Logout API failed:', err)
     } finally {
       setUser(null)
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user_data')
-      console.log('✅ Logout complete')
+      setOrg(null)
+      setRole(null)
+      setMemberships([])
+      setMenus([])
+      authService.clearAuthData()
     }
+  }
+
+
+  const switchOrg = async (orgId: string) => {
+    await authService.switchOrganization(orgId)
+    await refreshProfile()
   }
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        org,
+        role,
+        memberships,
+        menus,
         isLoading,
         login,
         signup,
         logout,
+        switchOrg,
+        refreshProfile,
+        refreshMenus,
       }}
     >
       {children}
@@ -122,7 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function useAuth() {
+export function useAuth(): AuthContextType {
   const context = useContext(AuthContext)
   if (!context) throw new Error('useAuth must be used within AuthProvider')
   return context

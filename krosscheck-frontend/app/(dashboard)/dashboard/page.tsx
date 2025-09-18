@@ -7,9 +7,15 @@ import { StatCards } from '@/components/dashboard/stat-cards'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { UpcomingExams } from '@/components/dashboard/upcoming-exams'
 import { QuickActions } from '@/components/dashboard/quick-actions'
+import OrgSwitcher from '@/components/OrgSwitcher'
+
 
 export default function DashboardPage() {
-  const { user } = useAuth()
+  // const { user, org, role } = useAuth()
+  const { user, org, role } = useAuth()
+
+
+
 
   return (
     <div className="space-y-8">
@@ -17,7 +23,13 @@ export default function DashboardPage() {
       <div>
         <h1 className="text-3xl font-bold text-slate-800">Welcome back, {user?.firstName}!</h1>
         <p className="text-slate-600 mt-2">Here's what's happening with your exams today.</p>
+        <p>Current Organization: {org?.name}</p>
+        <p>Role: {role?.name}</p>
       </div>
+
+
+
+
 
       {/* Stats Grid */}
       <StatCards />

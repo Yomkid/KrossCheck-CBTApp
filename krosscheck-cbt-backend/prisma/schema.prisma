@@ -37,6 +37,7 @@ model User {
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
   EmailVerificationToken EmailVerificationToken[]
+  Upload                 Upload[]
 }
 
 // Email verification token model
@@ -93,6 +94,7 @@ model Organization {
   updatedAt              DateTime                 @updatedAt
   OrganizationInvitation OrganizationInvitation[]
   Menu                   Menu[]
+  Upload                 Upload[]
 }
 
 enum OrgStatus {
@@ -295,6 +297,27 @@ model Attachment {
 }
 
 // ======================
+// UPLOAD MODEL
+// ======================
+model Upload {
+  id        String   @id @default(uuid())
+  orgId     String
+  filename  String
+  url       String
+  mimetype  String
+  size      Int
+  createdBy String
+  createdAt DateTime @default(now())
+
+  // 🔗 Relations
+  org  Organization @relation(fields: [orgId], references: [id])
+  user User         @relation(fields: [createdBy], references: [id])
+
+  @@index([orgId])
+  @@index([createdBy])
+}
+
+// ======================
 // EXAM MODELS
 // ======================
 
@@ -338,18 +361,23 @@ model Question {
   orgId         String?
   text          String
   type          String   @default("MULTIPLE_CHOICE")
-  options       Json // { A: "Option 1", B: "Option 2" }
-  correctAnswer String // Could be single value or array for multiple correct
+  options       Json
+  media         Json? // NEW: Store image metadata as JSON
+  correctAnswer String[]
   explanation   String?
-  difficulty    String? // EASY, MEDIUM, HARD
+  difficulty    String?
   tags          String[]
+
+  version  Int     @default(1) // 👈 Track version
+  parentId String? // 👈 Link to original question
+  isActive Boolean @default(true) // 👈 Only one active per text/org
 
   org           Organization?  @relation(fields: [orgId], references: [id])
   examQuestions ExamQuestion[]
   answers       Answer[]
 
-  createdBy String // User ID
-  updatedBy String? // User ID
+  createdBy String
+  updatedBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

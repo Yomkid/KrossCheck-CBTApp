@@ -4,6 +4,7 @@ import {
   NotFoundException,
   UnauthorizedException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
@@ -338,4 +339,160 @@ export class AuthService {
     const signOptions = opts?.expiresIn ? { expiresIn: opts.expiresIn } : undefined;
     return this.jwt.sign(payload, signOptions);
   }
+
+
+
+  // --------------------------------------------------
+  // Replace existing switchActiveOrganization with this
+  // --------------------------------------------------
+  async switchActiveOrganization(userId: string, orgId: string, req?: any) {
+    if (!orgId) throw new BadRequestException('Organization ID is required');
+
+    // Verify membership (and include org + role)
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId_orgId: { userId, orgId } },
+      include: { org: true, role: true },
+    });
+
+    if (!membership || membership.status !== 'ACTIVE') {
+      throw new ForbiddenException('You are not an active member of this organization');
+    }
+
+    // Atomic update: clear previous defaults, set this membership as default
+    await this.prisma.$transaction([
+      this.prisma.membership.updateMany({
+        where: { userId },
+        data: { isDefault: false },
+      }),
+      this.prisma.membership.update({
+        where: { id: membership.id },
+        data: { isDefault: true },
+      }),
+    ]);
+
+    // (Re)build JWT payload with activeOrg and role info
+    const payload: any = { sub: userId, email: req?.user?.email ?? undefined };
+    payload.activeOrgId = orgId;
+    payload.roleId = membership.role?.id;
+    payload.roleName = membership.role?.name;
+
+    // Sign token (keep same expiry as login)
+    const accessToken = this.jwt.sign(payload, { expiresIn: '7d' });
+
+    // Audit log
+    await this.auditLogsService.log({
+      orgId,
+      userId,
+      action: 'ORG_SWITCHED',
+      entityType: 'Membership',
+      entityId: membership.id,
+      entityName: `${membership.org?.name}`,
+      metadata: { role: membership.role?.name ?? null },
+      ipAddress: req?.ip ?? undefined,
+      userAgent: req?.headers?.['user-agent'] ?? undefined,
+      notify: false,
+      mail: false,
+    });
+
+    // Re-fetch memberships so we can return the fresh list (including isDefault flags)
+    const memberships = await this.prisma.membership.findMany({
+      where: { userId },
+      include: { org: true, role: true },
+      orderBy: { isDefault: 'desc' }, // default first if useful
+    });
+
+    // Also return minimal user object - helpful for frontend to update user state if needed
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, firstName: true, lastName: true },
+    });
+
+    return {
+      access_token: accessToken,
+      message: `Switched to organization ${membership.org?.name}`,
+      user,
+      org: { id: membership.org.id, name: membership.org.name, slug: membership.org.slug },
+      role: membership.role ? { id: membership.role.id, name: membership.role.name } : null,
+      memberships: memberships.map(m => ({
+        membershipId: m.id,
+        org: {
+          id: m.org.id,
+          name: m.org.name,
+          slug: m.org.slug,
+          logo: m.org.logo,
+          description: m.org.description,
+          status: m.org.status,
+        },
+        role: m.role ? { id: m.role.id, name: m.role.name } : null,
+        isDefault: !!m.isDefault,
+        status: m.status,
+      })),
+    };
+  }
+
+
+  // src/auth/auth.service.ts
+  // --------------------------------------------------
+  // Replace existing getProfile with this
+  // --------------------------------------------------
+  async getProfile(userId: string) {
+    if (!userId) {
+      throw new Error("User ID is required to fetch profile");
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        memberships: {
+          include: {
+            org: true,
+            role: true,
+          },
+          orderBy: { isDefault: 'desc' }, // default first
+        },
+      },
+    });
+
+    if (!user) {
+      throw new Error("User not found");
+    }
+
+    // Build memberships array for frontend consumption
+    const memberships = (user.memberships || []).map(m => ({
+      membershipId: m.id,
+      org: {
+        id: m.org.id,
+        name: m.org.name,
+        slug: m.org.slug,
+        logo: (m.org as any).logo ?? null,
+        description: (m.org as any).description ?? null,
+        status: (m.org as any).status ?? null,
+      },
+      role: m.role ? { id: m.role.id, name: m.role.name } : null,
+      isDefault: !!m.isDefault,
+      status: m.status,
+    }));
+
+    // Find active membership (isDefault) if present
+    const activeMembership = memberships.find(m => m.isDefault) || memberships[0] || null;
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+      org: activeMembership ? activeMembership.org : null,
+      role: activeMembership ? activeMembership.role : null,
+      memberships,
+    };
+  }
+
+
+
 }
