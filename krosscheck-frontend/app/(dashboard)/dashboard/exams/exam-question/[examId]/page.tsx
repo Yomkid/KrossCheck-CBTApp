@@ -113,6 +113,29 @@ export default function ExamQuestionsPage() {
     }
   };
 
+  const handleAttachQuestion = async (results: {success: any[], failures: any[]}) => {
+  if (results.success.length > 0) {
+    // Add successful attachments to the UI
+    setQuestions((prev) => [...prev, ...results.success]);
+    
+    toast({
+      title: "Questions added successfully",
+      description: `Successfully added ${results.success.length} question(s) to the exam.`,
+      className: "bg-green-50 text-green-800 border-green-200"
+    });
+  }
+  
+  if (results.failures.length > 0) {
+    toast({
+      title: "Some questions could not be added",
+      description: `${results.failures.length} question(s) failed to attach.`,
+      variant: "destructive"
+    });
+  }
+  
+  setAttachDialogOpen(false);
+};
+
   const handleUpdateQuestion = async (examQuestionId: string, dto: UpdateExamQuestionDto) => {
     if (!activeOrg?.id) return;
     
@@ -168,6 +191,8 @@ export default function ExamQuestionsPage() {
       description: "Fetching the latest exam questions..."
     });
   };
+
+  
 
   const handleReorder = async (examQuestionId: string, direction: 'up' | 'down') => {
     const question = questions.find((q) => q.id === examQuestionId);

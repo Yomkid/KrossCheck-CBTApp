@@ -86,6 +86,8 @@ export default function ExamsListPage() {
         }
     }
 
+
+
     const getStatusBadge = (status: string) => {
         switch (status) {
             case 'DRAFT':
