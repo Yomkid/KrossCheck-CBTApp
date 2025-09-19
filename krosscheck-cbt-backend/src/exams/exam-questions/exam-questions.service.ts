@@ -121,4 +121,99 @@ export class ExamQuestionsService {
 
     return { success: true };
   }
+
+  async attachBulk(examId: string, questionDtos: AttachQuestionDto[], userId: string, req?: any) {
+    const exam = await this.prisma.exam.findUnique({ where: { id: examId } });
+    if (!exam) throw new NotFoundException('Exam not found');
+
+    // Get all question IDs from the DTOs
+    const questionIds = questionDtos.map(dto => dto.questionId);
+    
+    // Fetch all questions in one query
+    const questions = await this.prisma.question.findMany({
+      where: { id: { in: questionIds } },
+    });
+
+    // Check if all questions exist
+    const foundQuestionIds = questions.map(q => q.id);
+    const missingQuestionIds = questionIds.filter(id => !foundQuestionIds.includes(id));
+    
+    if (missingQuestionIds.length > 0) {
+      throw new NotFoundException(`Questions not found: ${missingQuestionIds.join(', ')}`);
+    }
+
+    // Check if questions belong to the same org or are global
+    const invalidQuestions = questions.filter(q => q.orgId && q.orgId !== exam.orgId);
+    if (invalidQuestions.length > 0) {
+      throw new ForbiddenException(`Questions do not belong to this organization: ${invalidQuestions.map(q => q.id).join(', ')}`);
+    }
+
+    // Check for duplicates in the current exam
+    const existingExamQuestions = await this.prisma.examQuestion.findMany({
+      where: { 
+        examId,
+        questionId: { in: questionIds }
+      },
+    });
+
+    const duplicateQuestionIds = existingExamQuestions.map(eq => eq.questionId);
+    if (duplicateQuestionIds.length > 0) {
+      throw new BadRequestException(`Questions already attached to exam: ${duplicateQuestionIds.join(', ')}`);
+    }
+
+    // Get current max order to calculate new orders
+    const maxOrderResult = await this.prisma.examQuestion.aggregate({
+      where: { examId },
+      _max: { order: true },
+    });
+    
+    const maxOrder = maxOrderResult._max.order ?? 0;
+    let currentOrder = maxOrder + 1;
+
+    // Prepare data for bulk create
+    const examQuestionsData = questionDtos.map(dto => {
+      const question = questions.find(q => q.id === dto.questionId);
+      
+      return {
+        examId,
+        questionId: dto.questionId,
+        order: dto.order && dto.order > 0 ? dto.order : currentOrder++,
+        points: dto.points ?? 1,
+      };
+    });
+
+    // Perform bulk create
+    const createdExamQuestions = await this.prisma.examQuestion.createMany({
+      data: examQuestionsData,
+    });
+
+    // Fetch the created exam questions with question details
+    const createdRecords = await this.prisma.examQuestion.findMany({
+      where: { 
+        examId,
+        questionId: { in: questionIds }
+      },
+      include: { question: true },
+      orderBy: { order: 'asc' },
+    });
+
+    // Create audit logs for each attached question
+    for (const eq of createdRecords) {
+      await this.audit.log({
+        orgId: exam.orgId,
+        userId,
+        action: 'EXAM_QUESTION_ATTACHED',
+        entityType: 'ExamQuestion',
+        entityId: eq.id,
+        entityName: eq.question?.text?.slice(0, 80) ?? eq.questionId,
+        metadata: { order: eq.order, points: eq.points },
+        ipAddress: req?.ip,
+        userAgent: req?.headers?.['user-agent'],
+        notify: false,
+        mail: false,
+      });
+    }
+
+    return createdRecords;
+  }
 }

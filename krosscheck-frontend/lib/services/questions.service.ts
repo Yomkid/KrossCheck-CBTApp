@@ -92,6 +92,22 @@ export const questionsService = {
       })
       .then((res) => res.data);
   },
+  // 📌 Download Zip template
+  downloadTemplateZip(orgId: string) {
+    return apiClient
+      .get(`/orgs/${orgId}/questions/bulk/template/zip`, {
+        responseType: 'blob',
+      })
+      .then((res) => res.data);
+  },
+
+
+  async downloadTemplateJson(orgId: string) {
+    return apiClient.get(`/orgs/${orgId}/questions/bulk/template/json`, {
+      responseType: 'blob',
+    })
+      .then((res) => res.data);
+  },
 
   // 📌 Export CSV
   exportCsv(orgId: string) {

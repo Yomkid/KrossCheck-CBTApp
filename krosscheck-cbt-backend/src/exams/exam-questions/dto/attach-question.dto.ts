@@ -1,4 +1,5 @@
-import { IsInt, IsOptional, Min } from 'class-validator';
+// src/exams/exam-questions/dto/attach-question.dto.ts
+import { IsInt, IsOptional, Min, IsString, IsNotEmpty } from 'class-validator';
 
 export class AttachQuestionDto {
   @IsOptional()
@@ -11,7 +12,7 @@ export class AttachQuestionDto {
   @Min(1)
   points?: number = 1;
 
-  // existing question id to attach
-  // (we pass questionId in body)
+  @IsString()
+  @IsNotEmpty({ message: 'questionId is required' })
   questionId: string;
 }

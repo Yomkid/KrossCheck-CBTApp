@@ -51,7 +51,7 @@ export class MailService {
   }
 
   async sendOrgInvite(to: string, token: string, context: { orgName: string; inviterName?: string; roleName?: string }) {
-    const acceptUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/invitations/accept?token=${token}`;
+    const acceptUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/accept-invite?token=${token}`;
     try {
       await this.mailer.sendMail({
         to,

@@ -6,6 +6,7 @@ import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { Permissions } from '../../auth/decorators/permissions.decorator';
 import { AttachQuestionDto } from './dto/attach-question.dto';
 import { UpdateExamQuestionDto } from './dto/update-exam-question.dto';
+import { UpdateExamQuestionDto } from './dto/bulk-attach-question.dto';
 
 @UseGuards(JwtAuthGuard, OrgContextGuard)
 @Controller('orgs/:orgId/exams/:examId/questions')
@@ -39,5 +40,23 @@ export class ExamQuestionsController {
   @Delete(':examQuestionId')
   remove(@Param('examId') examId: string, @Param('examQuestionId') eqId: string, @Req() req: any) {
     return this.svc.remove(examId, eqId, req.user.id, req);
+  }
+
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('EXAM_UPDATE')
+  @Post('bulk')
+  attachBulk(@Param('examId') examId: string, @Body() dto: BulkAttachQuestionsDto, @Req() req: any) {
+    if (!dto.questions || dto.questions.length === 0) {
+      throw new BadRequestException('At least one question is required');
+    }
+
+    // Validate each question has questionId
+    const invalidQuestions = dto.questions.filter(q => !q.questionId);
+    if (invalidQuestions.length > 0) {
+      throw new BadRequestException('questionId is required for all questions');
+    }
+
+    return this.svc.attachBulk(examId, dto.questions, req.user.id, req);
   }
 }

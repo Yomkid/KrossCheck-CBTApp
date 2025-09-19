@@ -109,22 +109,25 @@ export default function ExamsListPage() {
                     <p className="text-gray-600 mt-1">Manage and organize your examination content</p>
                 </div>
 
-                {activeOrg && (
-                    <div className="flex gap-2 mb-4">
-                        <button
-                            onClick={() => examsService.exportCsv(activeOrg.id, { search, status })}
-                            className="px-3 py-1 bg-blue-600 text-white rounded"
-                        >
-                            Export CSV
-                        </button>
-                        <button
-                            onClick={() => examsService.exportXlsx(activeOrg.id, { search, status })}
-                            className="px-3 py-1 bg-green-600 text-white rounded"
-                        >
-                            Export XLSX
-                        </button>
-                    </div>
-                )}
+                <div>
+                    {activeOrg && (
+                        <div className="flex gap-2">
+                            <Button
+                                onClick={() => examsService.exportCsv(activeOrg.id, { search, status })}
+                                className="px-3 py-1 bg-blue-600 text-white rounded"
+                            >
+                                Export CSV
+                            </Button>
+                            <Button
+                                onClick={() => examsService.exportXlsx(activeOrg.id, { search, status })}
+                                className="px-3 py-1 bg-green-600 text-white rounded"
+                            >
+                                Export XLSX
+                            </Button>
+                        </div>
+                    )}
+                </div>
+
 
 
 
@@ -275,6 +278,12 @@ export default function ExamsListPage() {
                                                             >
                                                                 {exam.status === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
                                                             </Button>
+
+                                                            <Link href={`/dashboard/exams/exam-question/${exam.id}`}>
+                                                                <Button size="sm" variant="outline" className="h-8">
+                                                                    <Edit className="h-3.5 w-3.5 mr-1" /> Assign Questions
+                                                                </Button>
+                                                            </Link>
 
                                                             <Button
                                                                 size="sm"

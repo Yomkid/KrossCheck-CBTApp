@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { UserMenu } from '@/components/dashboard/user-menu'
 import { User } from '@/types/auth'
+import  NotificationBell from '@/components/dashboard/NotificationBell'
+
 
 interface DashboardHeaderProps {
   onMenuClick: () => void
@@ -38,12 +40,13 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
       {/* Right section */}
       <div className="flex items-center gap-x-4 lg:gap-x-6">
         {/* Notifications */}
-        <Button variant="ghost" className="relative p-2">
+        {/* <Button variant="ghost" className="relative p-2">
           <Bell className="h-5 w-5 text-slate-600" />
           <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white">
             3
           </span>
-        </Button>
+        </Button> */}
+        <NotificationBell />
 
         {/* Separator */}
         <div className="hidden lg:block lg:h-6 lg:w-px lg:bg-slate-200" />

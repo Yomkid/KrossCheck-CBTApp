@@ -196,10 +196,17 @@ export class QuestionsService {
                     continue;
                 }
 
-                const existing = await this.prisma.question.findFirst({ where: { orgId, text: q.text } });
+                const existing = await this.prisma.question.findFirst({
+                    where: {
+                        org: { id: orgId },
+                        text: q.text
+                    }
+                });
 
                 const payload = {
-                    orgId,
+                    org: {
+                        connect: { id: orgId }  // ✅ Correct way to connect organization
+                    },
                     text: q.text,
                     type: normalizeType(q.type),
                     options: normalizeOptions(q.options) as any,
@@ -207,14 +214,20 @@ export class QuestionsService {
                     explanation: q.explanation ?? null,
                     difficulty: normalizeDifficulty(q.difficulty) ?? null,
                     tags: q.tags ?? [],
-                    image: normalizeMedia(q.media) ?? null,
+                    media: normalizeMedia(q.media) ?? null,
                     createdBy: userId,
                     updatedBy: userId,
                 };
 
                 if (existing) {
                     if (updateDuplicates) {
-                        await this.prisma.question.update({ where: { id: existing.id }, data: payload as any });
+                        await this.prisma.question.update({
+                            where: { id: existing.id },
+                            data: {
+                                ...payload,
+                                org: undefined // Remove org from update as it shouldn't change
+                            } as any
+                        });
                         results.updated++;
                     } else {
                         results.skipped++;
@@ -232,8 +245,9 @@ export class QuestionsService {
         return results;
     }
 
+
     // -------------------------------------
-    // Bulk Upload ZIP (CSV/XLSX inside ZIP + files)
+    // Bulk Upload ZIP (CSV/XLSX inside ZIP + files) - FIXED
     // -------------------------------------
     async bulkUploadZip(orgId: string, userId: string, file: Express.Multer.File, updateDuplicates = false) {
         if (!file) throw new BadRequestException('No ZIP file provided');
@@ -241,13 +255,16 @@ export class QuestionsService {
         const questions: CreateQuestionDto[] = [];
         const zipDir = await unzipper.Open.buffer(file.buffer);
 
-        // Build map filename -> Buffer
+        // Build map filename -> Buffer (with full paths as keys)
         const fileMap = new Map<string, Buffer>();
         for (const entry of zipDir.files) {
             if (entry.type === 'File') {
                 fileMap.set(entry.path, await entry.buffer());
             }
         }
+
+        // Debug: Log all files in ZIP
+        console.log('Files in ZIP:', Array.from(fileMap.keys()));
 
         // Find CSV/XLSX inside ZIP
         const dataFileEntry = Array.from(fileMap.keys()).find((f) =>
@@ -269,73 +286,157 @@ export class QuestionsService {
         }
 
         // Process rows
-        for (const row of rows) {
-            // Upload question media (if referenced in CSV/XLSX and included in ZIP)
-            let questionMedia: any | undefined = undefined;
-            if (row.QuestionImage && fileMap.has(row.QuestionImage)) {
-                const uploadRes = await this.uploadsService.uploadFile(
-                    orgId,
-                    userId,
-                    {
-                        originalname: row.QuestionImage,
-                        buffer: fileMap.get(row.QuestionImage)!,
-                        mimetype: 'image/png',
-                        size: fileMap.get(row.QuestionImage)!.length,
-                    } as any,
-                );
-                // uploadsService.uploadFile returns an object with file.url per your service
-                questionMedia = { type: 'image', url: uploadRes.file.url };
-            }
+        for (const [index, row] of rows.entries()) {
+            try {
+                // Debug: Log the current row and media references
+                console.log(`Processing row ${index + 1}:`, {
+                    questionText: row.QuestionText,
+                    questionMedia: row.QuestionMedia,
+                    optionAMedia: row.OptionAMedia,
+                    optionBMedia: row.OptionBMedia,
+                    optionCMedia: row.OptionCMedia,
+                    optionDMedia: row.OptionDMedia,
+                    // ... add other media fields as needed
+                });
 
-            // Build options array
-            const options: any[] = [];
-            for (const key of ['A', 'B', 'C', 'D']) {
-                if (row[`Option${key}`]) {
-                    let optionMedia: any | undefined = undefined;
-                    if (row[`Option${key}Image`] && fileMap.has(row[`Option${key}Image`])) {
-                        const uploadRes = await this.uploadsService.uploadFile(
-                            orgId,
-                            userId,
-                            {
-                                originalname: row[`Option${key}Image`],
-                                buffer: fileMap.get(row[`Option${key}Image`])!,
-                                mimetype: 'image/png',
-                                size: fileMap.get(row[`Option${key}Image`])!.length,
-                            } as any,
-                        );
-                        optionMedia = { type: 'image', url: uploadRes.file.url };
+                // Upload question media - FIXED: Use exact path matching
+                let questionMedia: any | undefined = undefined;
+                if (row.QuestionMedia) {
+                    // Find the exact file path in the ZIP
+                    const mediaFileEntry = this.findFileInMap(fileMap, row.QuestionMedia);
+                    if (mediaFileEntry) {
+                        try {
+                            const uploadRes = await this.uploadsService.uploadFile(
+                                orgId,
+                                userId,
+                                {
+                                    originalname: this.getFileName(mediaFileEntry),
+                                    buffer: fileMap.get(mediaFileEntry)!,
+                                    mimetype: this.getMimeType(mediaFileEntry),
+                                    size: fileMap.get(mediaFileEntry)!.length,
+                                    fieldname: 'file',
+                                    encoding: '7bit',
+                                } as Express.Multer.File,
+                            );
+                            questionMedia = { type: 'image', url: uploadRes.file.url };
+                            console.log(`Uploaded question media: ${mediaFileEntry} -> ${uploadRes.file.url}`);
+                        } catch (uploadError) {
+                            console.error(`Failed to upload question media for row ${index + 1}:`, row.QuestionMedia, uploadError);
+                        }
+                    } else {
+                        console.warn(`Question media file not found in ZIP: ${row.QuestionMedia}`);
                     }
-
-                    options.push({
-                        key,
-                        text: String(row[`Option${key}`] ?? ''),
-                        media: optionMedia,
-                    });
                 }
+
+                // Build options array - FIXED: Use exact path matching
+                const options: any[] = [];
+                for (const key of ['A', 'B', 'C', 'D']) {
+                    const optionText = row[`Option${key}`];
+                    const optionMediaRef = row[`Option${key}Media`];
+
+                    if (optionText) {
+                        let optionMedia: any | undefined = undefined;
+                        if (optionMediaRef) {
+                            // Find the exact file path in the ZIP
+                            const mediaFileEntry = this.findFileInMap(fileMap, optionMediaRef);
+                            if (mediaFileEntry) {
+                                try {
+                                    const uploadRes = await this.uploadsService.uploadFile(
+                                        orgId,
+                                        userId,
+                                        {
+                                            originalname: this.getFileName(mediaFileEntry),
+                                            buffer: fileMap.get(mediaFileEntry)!,
+                                            mimetype: this.getMimeType(mediaFileEntry),
+                                            size: fileMap.get(mediaFileEntry)!.length,
+                                            fieldname: 'file',
+                                            encoding: '7bit',
+                                        } as Express.Multer.File,
+                                    );
+                                    optionMedia = { type: 'image', url: uploadRes.file.url };
+                                    console.log(`Uploaded option ${key} media: ${mediaFileEntry} -> ${uploadRes.file.url}`);
+                                } catch (uploadError) {
+                                    console.error(`Failed to upload option ${key} media for row ${index + 1}:`, optionMediaRef, uploadError);
+                                }
+                            } else {
+                                console.warn(`Option ${key} media file not found in ZIP: ${optionMediaRef}`);
+                            }
+                        }
+
+                        options.push({
+                            key,
+                            text: String(optionText ?? ''),
+                            media: optionMedia,
+                        });
+                    }
+                }
+
+                // Parse answer and normalize
+                let answer: string | string[] | undefined = row.CorrectAnswer ?? undefined;
+                if (typeof answer === 'string' && answer.includes(',')) {
+                    answer = answer.split(',').map((a: string) => a.trim());
+                }
+
+                // Build DTO
+                const dto: CreateQuestionDto = {
+                    text: String(row.QuestionText ?? '').trim(),
+                    type: normalizeType(row.Type),
+                    options: options.length > 0 ? options : undefined,
+                    answer: normalizeAnswer(answer) as any,
+                    explanation: row.Explanation ? String(row.Explanation) : undefined,
+                    difficulty: normalizeDifficulty(row.Difficulty) ?? undefined,
+                    tags: row.Tags ? String(row.Tags).split(',').map((t: string) => t.trim()) : undefined,
+                    media: questionMedia,
+                };
+
+                questions.push(dto);
+            } catch (rowError) {
+                console.error(`Error processing row ${index + 1}:`, rowError);
             }
-
-            // Parse answer and normalize (single or comma-separated)
-            let answer: string | string[] | undefined = row.CorrectAnswer ?? undefined;
-            if (typeof answer === 'string' && answer.includes(',')) {
-                answer = answer.split(',').map((a: string) => a.trim());
-            }
-
-            // Build DTO, normalize fields with helper functions
-            const dto: CreateQuestionDto = {
-                text: String(row.QuestionText ?? '').trim(),
-                type: normalizeType(row.Type),
-                options: options.length > 0 ? (options as any[]) : undefined,
-                answer: normalizeAnswer(answer) as any,
-                explanation: row.Explanation ? String(row.Explanation) : undefined,
-                difficulty: normalizeDifficulty(row.Difficulty) ?? undefined,
-                tags: row.Tags ? String(row.Tags).split(',').map((t: string) => t.trim()) : undefined,
-                media: questionMedia,
-            };
-
-            questions.push(dto);
         }
 
         // Reuse bulkUpload for insertion
         return this.bulkUpload(orgId, userId, questions, updateDuplicates);
+    }
+
+    // NEW: Helper method to find file in map with flexible matching
+    private findFileInMap(fileMap: Map<string, Buffer>, targetPath: string): string | undefined {
+        const targetFileName = this.getFileName(targetPath);
+
+        // First try exact match
+        if (fileMap.has(targetPath)) {
+            return targetPath;
+        }
+
+        // Then try with media/ prefix if not already there
+        const mediaPath = targetPath.startsWith('media/') ? targetPath : `media/${targetPath}`;
+        if (fileMap.has(mediaPath)) {
+            return mediaPath;
+        }
+
+        // Then try to find by filename only (case insensitive)
+        for (const [filePath] of fileMap) {
+            if (this.getFileName(filePath).toLowerCase() === targetFileName.toLowerCase()) {
+                return filePath;
+            }
+        }
+
+        return undefined;
+    }
+
+    // Helper method to get file name from path
+    private getFileName(filePath: string): string {
+        return filePath.split('/').pop() || filePath;
+    }
+
+    // Helper method to get MIME type from filename
+    private getMimeType(filename: string): string {
+        const extension = filename.split('.').pop()?.toLowerCase();
+        const mimeTypes: { [key: string]: string } = {
+            'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif',
+            'svg': 'image/svg+xml', 'webp': 'image/webp', 'mp3': 'audio/mpeg', 'wav': 'audio/wav',
+            'mp4': 'video/mp4', 'mov': 'video/quicktime', 'avi': 'video/x-msvideo', 'pdf': 'application/pdf',
+        };
+        return extension && mimeTypes[extension] ? mimeTypes[extension] : 'application/octet-stream';
     }
 }
