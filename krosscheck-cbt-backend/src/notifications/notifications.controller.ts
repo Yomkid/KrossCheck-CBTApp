@@ -1,44 +1,53 @@
 // src/notifications/notifications.controller.ts
-import { Controller, Get, Patch, Param, Query, Post, Body } from '@nestjs/common';
-import { NotificationsService } from './notifications.service';
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Body,
+  Patch,
+  Delete,
+  Sse,
+  MessageEvent,
+} from '@nestjs/common'
+import { Observable } from 'rxjs'
+import { NotificationsService } from './notifications.service'
+import { SendNotificationDto } from './dto/send-notification.dto'
 
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
-  // 📋 Get all notifications for a user
-  @Get(':userId')
-  async getUserNotifications(
-    @Param('userId') userId: string,
-    @Query('orgId') orgId?: string,
-  ) {
-    return this.notificationsService.getUserNotifications(userId, orgId);
+  // ✅ SSE endpoint
+  @Sse('stream/:userId')
+  stream(@Param('userId') userId: string): Observable<MessageEvent> {
+    return this.notificationsService.streamUserNotifications(userId)
   }
 
-  // 📩 Send a notification manually (optional endpoint)
+  // ✅ Create notification
   @Post()
-  async sendNotification(@Body() body: any) {
-    return this.notificationsService.send(body);
+  send(@Body() dto: SendNotificationDto) {
+    return this.notificationsService.send(dto)
   }
 
-  // ✅ Mark as read
-  @Patch('read/:id')
-  async markAsRead(@Param('id') id: string) {
-    return this.notificationsService.markAsRead(id);
+  // ✅ Get notifications
+  @Get(':userId')
+  getUserNotifications(@Param('userId') userId: string) {
+    return this.notificationsService.getUserNotifications(userId)
   }
 
-  // 📦 Archive
-  @Patch('archive/:id')
-  async archive(@Param('id') id: string) {
-    return this.notificationsService.archive(id);
+  @Patch(':id/read')
+  markAsRead(@Param('id') id: string) {
+    return this.notificationsService.markAsRead(id)
   }
 
-  // ✅ Mark all as read
-  @Patch('read-all/:userId')
-  async markAllAsRead(
-    @Param('userId') userId: string,
-    @Query('orgId') orgId?: string,
-  ) {
-    return this.notificationsService.markAllAsRead(userId, orgId);
+  @Patch(':id/archive')
+  archive(@Param('id') id: string) {
+    return this.notificationsService.archive(id)
+  }
+
+  @Patch(':userId/read-all')
+  markAllAsRead(@Param('userId') userId: string) {
+    return this.notificationsService.markAllAsRead(userId)
   }
 }

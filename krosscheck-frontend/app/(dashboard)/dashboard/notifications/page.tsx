@@ -20,6 +20,8 @@ export default function NotificationsPage() {
                 )}
             </div>
 
+            
+
             {loading && <p>Loading...</p>}
 
             {!loading && notifications.length === 0 && (

@@ -5,11 +5,11 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
-import { 
-  examQuestionsService, 
-  type ExamQuestion, 
-  type AttachQuestionDto, 
-  type UpdateExamQuestionDto 
+import {
+  examQuestionsService,
+  type ExamQuestion,
+  type AttachQuestionDto,
+  type UpdateExamQuestionDto
 } from '@/lib/services/exam-questions.service';
 import { questionsService } from '@/lib/services/questions.service';
 import { Button } from '@/components/ui/button';
@@ -52,7 +52,7 @@ export default function ExamQuestionsPage() {
   const examId = params.examId as string;
   const { org: activeOrg } = useAuth();
   const { toast } = useToast();
-  
+
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +65,7 @@ export default function ExamQuestionsPage() {
 
   const loadQuestions = async () => {
     if (!activeOrg?.id) return;
-    
+
     setLoading(true);
     setError(null);
     try {
@@ -89,56 +89,32 @@ export default function ExamQuestionsPage() {
     loadQuestions();
   }, [activeOrg?.id, examId, retryCount]);
 
-  
+  const handleAttachQuestion = async (results: { success: any[], failures: any[] }) => {
+    if (results.success.length > 0) {
+      // Add successful attachments to the UI
+      setQuestions((prev) => [...prev, ...results.success]);
 
-  const handleAttachQuestion = async (dto: AttachQuestionDto) => {
-    if (!activeOrg?.id) return;
-    
-    try {
-      const attached = await examQuestionsService.attach(activeOrg.id, examId, dto);
-      setQuestions((prev) => [...prev, attached]);
-      setAttachDialogOpen(false);
       toast({
-        title: "Question added",
-        description: "Question has been successfully added to the exam."
+        title: "Questions added successfully",
+        description: `Successfully added ${results.success.length} question(s) to the exam.`,
+        className: "bg-green-50 text-green-800 border-green-200"
       });
-    } catch (err: any) {
-      console.error('Error attaching question:', err);
-      const errorMessage = err.response?.data?.message || err.message || 'Failed to attach question';
+    }
+
+    if (results.failures.length > 0) {
       toast({
-        title: "Error adding question",
-        description: errorMessage,
+        title: "Some questions could not be added",
+        description: `${results.failures.length} question(s) failed to attach.`,
         variant: "destructive"
       });
     }
-  };
 
-  const handleAttachQuestion = async (results: {success: any[], failures: any[]}) => {
-  if (results.success.length > 0) {
-    // Add successful attachments to the UI
-    setQuestions((prev) => [...prev, ...results.success]);
-    
-    toast({
-      title: "Questions added successfully",
-      description: `Successfully added ${results.success.length} question(s) to the exam.`,
-      className: "bg-green-50 text-green-800 border-green-200"
-    });
-  }
-  
-  if (results.failures.length > 0) {
-    toast({
-      title: "Some questions could not be added",
-      description: `${results.failures.length} question(s) failed to attach.`,
-      variant: "destructive"
-    });
-  }
-  
-  setAttachDialogOpen(false);
-};
+    setAttachDialogOpen(false);
+  };
 
   const handleUpdateQuestion = async (examQuestionId: string, dto: UpdateExamQuestionDto) => {
     if (!activeOrg?.id) return;
-    
+
     try {
       const updated = await examQuestionsService.update(activeOrg.id, examId, examQuestionId, dto);
       setQuestions((prev) => prev.map((q) => (q.id === examQuestionId ? updated : q)));
@@ -162,7 +138,7 @@ export default function ExamQuestionsPage() {
   const handleRemoveQuestion = async (examQuestionId: string) => {
     if (!activeOrg?.id) return;
     if (!confirm('Are you sure you want to remove this question from the exam?')) return;
-    
+
     setDeletingId(examQuestionId);
     try {
       await examQuestionsService.remove(activeOrg.id, examId, examQuestionId);
@@ -191,8 +167,6 @@ export default function ExamQuestionsPage() {
       description: "Fetching the latest exam questions..."
     });
   };
-
-  
 
   const handleReorder = async (examQuestionId: string, direction: 'up' | 'down') => {
     const question = questions.find((q) => q.id === examQuestionId);
@@ -237,13 +211,13 @@ export default function ExamQuestionsPage() {
           <h1 className="text-3xl font-bold text-gray-900">Exam Questions</h1>
           <p className="text-gray-600">Manage questions for this exam</p>
         </div>
-        
+
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleRetry} disabled={loading}>
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
           </Button>
-          
+
           <Dialog open={attachDialogOpen} onOpenChange={setAttachDialogOpen}>
             <DialogTrigger asChild>
               <Button className="flex items-center gap-2">
@@ -255,11 +229,12 @@ export default function ExamQuestionsPage() {
               <DialogHeader>
                 <DialogTitle>Add Question to Exam</DialogTitle>
                 <DialogDescription>
-                  Attach an existing question to this exam.
+                  Attach existing questions to this exam.
                 </DialogDescription>
               </DialogHeader>
               <AttachQuestionForm
                 orgId={activeOrg?.id || ''}
+                examId={examId}
                 onSubmit={handleAttachQuestion}
                 onCancel={() => setAttachDialogOpen(false)}
               />
@@ -308,7 +283,7 @@ export default function ExamQuestionsPage() {
                     {examQuestion.question?.difficulty && (
                       <Badge variant={
                         examQuestion.question.difficulty === 'easy' ? 'success' :
-                        examQuestion.question.difficulty === 'medium' ? 'warning' : 'destructive'
+                          examQuestion.question.difficulty === 'medium' ? 'warning' : 'destructive'
                       }>
                         {examQuestion.question.difficulty}
                       </Badge>

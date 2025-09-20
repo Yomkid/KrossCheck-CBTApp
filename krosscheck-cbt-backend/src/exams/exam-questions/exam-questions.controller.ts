@@ -1,4 +1,4 @@
-import { Controller, UseGuards, Post, Param, Body, Req, Delete, Patch, Get } from '@nestjs/common';
+import { Controller, UseGuards, Post, Param, Body, Req, Delete, Patch, Get, BadRequestException } from '@nestjs/common';
 import { ExamQuestionsService } from './exam-questions.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { OrgContextGuard } from '../../auth/guards/org-context.guard';
@@ -6,7 +6,7 @@ import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { Permissions } from '../../auth/decorators/permissions.decorator';
 import { AttachQuestionDto } from './dto/attach-question.dto';
 import { UpdateExamQuestionDto } from './dto/update-exam-question.dto';
-import { UpdateExamQuestionDto } from './dto/bulk-attach-question.dto';
+import { BulkAttachQuestionsDto } from './dto/bulk-attach-questions.dto';
 
 @UseGuards(JwtAuthGuard, OrgContextGuard)
 @Controller('orgs/:orgId/exams/:examId/questions')

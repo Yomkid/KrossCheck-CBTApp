@@ -23,16 +23,24 @@ export const notificationsService = {
   },
 
   async markAsRead(id: string) {
-    return apiClient.patch(`/notifications/read/${id}`)
+    return apiClient.patch(`/notifications/${id}/read`)
   },
 
   async archive(id: string) {
-    return apiClient.patch(`/notifications/archive/${id}`)
+    return apiClient.patch(`/notifications/${id}/archive`)
   },
 
   async markAllAsRead(userId: string, orgId?: string) {
-    return apiClient.patch(`/notifications/read-all/${userId}`, {
+    return apiClient.patch(`/notifications/${userId}/read-all`, null, {
       params: { orgId },
+    })
+  },
+
+  // 🔗 SSE stream (don’t use axios)
+  stream: (userId: string) => {
+    const base = apiClient.defaults.baseURL
+    return new EventSource(`${base}/notifications/stream/${userId}`, {
+      withCredentials: true,
     })
   },
 }
