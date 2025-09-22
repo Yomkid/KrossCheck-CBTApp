@@ -70,7 +70,7 @@ export class AuthService {
       ipAddress: req?.ip,
       userAgent: req?.headers?.['user-agent'] as string,
       notify: true,
-      mail: true,
+      mail: false,
     });
 
     // audit: verification sent
@@ -101,7 +101,7 @@ export class AuthService {
       if (!match) throw new UnauthorizedException('Invalid credentials');
 
       if (!user.emailVerified) {
-        throw new UnauthorizedException('Please verify your email before logging in.');
+        throw new UnauthorizedException('Please check your email to verify your account before logging in.');
       }
 
       const token = this.signToken(user.id, user.email, { expiresIn: '7d', purpose: 'access' });
