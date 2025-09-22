@@ -19,7 +19,7 @@ export default function RegisterPage() {
       {/* Background Side - Elegant Design */}
       <BackgroundSide />
       
-      {/* Form Side */}
+      {/* Registration Form Side */}
       <div className="flex-1 flex items-center justify-center px-8 py-12 bg-white">
         <div className="w-full max-w-md">
           {isSuccess ? (
