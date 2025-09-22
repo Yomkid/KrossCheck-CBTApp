@@ -28,7 +28,8 @@ export default function MembersPage() {
                 roleService.list(activeOrg.id),
             ])
             setMembers(membersRes)
-            setRoles(rolesRes.items ?? rolesRes) // support paginated or array
+            // FIX: rolesRes is already an array, no .items property
+            setRoles(Array.isArray(rolesRes) ? rolesRes : [])
         } catch (err: any) {
             toast({
                 title: 'Failed to load members',
@@ -116,9 +117,9 @@ export default function MembersPage() {
                                 <Select
                                     value={m.role?.id}
                                     onValueChange={(val) => handleRoleChange(m.id, val)}
-                                    disabled={changing === m.id}
                                 >
-                                    <SelectTrigger>
+                                    {/* FIX: Move disabled prop to SelectTrigger */}
+                                    <SelectTrigger disabled={changing === m.id}>
                                         <SelectValue placeholder="Select role" />
                                     </SelectTrigger>
                                     <SelectContent>
