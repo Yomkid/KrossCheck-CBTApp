@@ -40,8 +40,14 @@ function normalizeOrgsMe(data: unknown): NormalizedOrgsResponse {
 export const authService = {
   // 🔹 Login — backend returns access_token + user
   async login(credentials: LoginRequest): Promise<{ access_token: string; user: User }> {
-    const res = await apiClient.post<{ access_token: string; user: User }>('/auth/login', credentials)
-    return res.data
+    try {
+      const res = await apiClient.post<{ access_token: string; user: User }>('/auth/login', credentials);
+      return res.data;
+    } catch (error: any) {
+      // ⚠️ IMPORTANT: Don't create new errors that lose the response data
+      // Just re-throw the original error so the response data is preserved
+      throw error;
+    }
   },
 
   // 🔹 Signup — backend returns access_token + user
@@ -80,8 +86,16 @@ export const authService = {
 
   // 🔹 Refresh returns new access_token
   async refreshToken(): Promise<{ access_token: string }> {
-    const res = await apiClient.post<{ access_token: string }>('/auth/refresh')
-    return res.data
+    try {
+      const res = await apiClient.post<{ access_token: string }>('/auth/refresh')
+      return res.data
+    } catch (error: any) {
+      if (error.response?.status === 401) {
+        // Clear tokens on 401 from refresh
+        this.clearAuthData()
+      }
+      throw error
+    }
   },
 
   // 🔹 Switch org

@@ -129,10 +129,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const login = async (email: string, password: string) => {
-    const { access_token } = await authService.login({ email, password })
-    localStorage.setItem('auth_token', access_token)
-    await refreshProfile()
-  }
+    setIsLoading(true);
+    try {
+      const { access_token } = await authService.login({ email, password });
+      localStorage.setItem('auth_token', access_token);
+      await refreshProfile();
+    } catch (error: any) {
+      // ⚠️ FIX: Extract the actual backend error message
+      const errorMessage = error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.message ||
+        'Login failed. Please check your credentials.';
+
+      // Throw a new error with the actual message
+      throw new Error(errorMessage);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const signup = async (userData: any) => {
     const { access_token } = await authService.signup(userData)
