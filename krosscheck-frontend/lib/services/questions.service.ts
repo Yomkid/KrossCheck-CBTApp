@@ -20,6 +20,23 @@ export const questionsService = {
       .then((res) => res.data);
   },
 
+  // // Update the list method to handle the response format
+  // list(orgId: string, query: any) {
+  //   return apiClient
+  //     .get(`/orgs/${orgId}/questions`, { params: query })
+  //     .then((res) => {
+  //       // Handle the response format with items array
+  //       if (res.data && Array.isArray(res.data.items)) {
+  //         return res.data.items;
+  //       }
+  //       // Fallback to direct array or other formats
+  //       if (Array.isArray(res.data)) {
+  //         return res.data;
+  //       }
+  //       return [];
+  //     });
+  // },
+
   // 📌 Get one
   getOne(orgId: string, id: string) {
     return apiClient

@@ -18,6 +18,7 @@ export class ExamsService {
     private audit: AuditLogsService,
   ) { }
 
+  // exams.service.ts
   async list(orgId: string, query: QueryExamsDto) {
     const where: any = { orgId };
     if (query.status) where.status = query.status;
@@ -28,8 +29,8 @@ export class ExamsService {
       ];
     }
 
-    const skip = query.skip ? Number(query.skip) : 0
-    const take = query.take ? Number(query.take) : 25
+    const skip = query.skip ? Number(query.skip) : 0;
+    const take = query.take ? Number(query.take) : 25;
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.exam.findMany({
@@ -49,13 +50,24 @@ export class ExamsService {
           publishedAt: true,
           createdAt: true,
           updatedAt: true,
+          // Add question count
+          _count: {
+            select: {
+              questions: true
+            }
+          }
         },
       }),
       this.prisma.exam.count({ where }),
-    ])
+    ]);
 
+    // Transform the data to include questionCount
+    const transformedItems = items.map(exam => ({
+      ...exam,
+      questionCount: exam._count.questions
+    }));
 
-    return { items, total };
+    return { items: transformedItems, total };
   }
 
   async create(orgId: string, userId: string, dto: CreateExamDto, req?: any) {
@@ -97,6 +109,7 @@ export class ExamsService {
     return created;
   }
 
+  // exams.service.ts - getOne method
   async getOne(orgId: string, examId: string) {
     const exam = await this.prisma.exam.findUnique({
       where: { id: examId },
@@ -122,8 +135,11 @@ export class ExamsService {
       throw new NotFoundException('Exam not found in this organization');
     }
 
-    return exam;
-    // (Frontends normally separate “get exam shell” vs “get exam with full questions”)
+    // Add questionCount for consistency
+    return {
+      ...exam,
+      questionCount: exam.questions.length
+    };
   }
 
   async update(orgId: string, examId: string, userId: string, dto: UpdateExamDto, req?: any) {

@@ -7,7 +7,7 @@ import { StatCards } from '@/components/dashboard/stat-cards'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { UpcomingExams } from '@/components/dashboard/upcoming-exams'
 import { QuickActions } from '@/components/dashboard/quick-actions'
-import OrgSwitcher from '@/components/OrgSwitcher'
+import { AuditLogList } from "@/components/audit-logs/AuditLogList"
 
 
 export default function DashboardPage() {
@@ -42,7 +42,11 @@ export default function DashboardPage() {
           <QuickActions />
 
           {/* Recent Activity */}
-          <RecentActivity />
+          <RecentActivity orgId={''} />
+          <div className="border rounded-lg p-4">
+            <h2 className="font-semibold mb-2">Recent Activity</h2>
+            <AuditLogList limit={5} compact />
+          </div>
         </div>
 
         {/* Right Column */}

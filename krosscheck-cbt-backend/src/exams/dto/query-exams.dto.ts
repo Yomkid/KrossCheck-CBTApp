@@ -22,3 +22,5 @@ export class QueryExamsDto {
   @Min(1)
   take?: number;
 }
+
+

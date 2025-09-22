@@ -6,23 +6,34 @@ import { CreateQuestionDto, QuestionType, DifficultyLevel } from '../dto/create-
 /**
  * Normalize options into consistent format
  */
-export function normalizeOptions(options?: OptionDto[] | string): any[] {
-    if (!options) return [];
+// export function normalizeOptions(options?: OptionDto[] | string): any[] {
+//     if (!options) return [];
 
-    // If it's a string (e.g. "A;B;C;D"), split into array
-    if (typeof options === "string") {
-        return options.split(/[,;|]/).map((opt, idx) => ({
-            key: String.fromCharCode(65 + idx), // A, B, C, D
-            text: opt.trim(),
-            media: undefined,
-        }));
-    }
+//     // If it's a string (e.g. "A;B;C;D"), split into array
+//     if (typeof options === "string") {
+//         return options.split(/[,;|]/).map((opt, idx) => ({
+//             key: String.fromCharCode(65 + idx), // A, B, C, D
+//             text: opt.trim(),
+//             media: undefined,
+//         }));
+//     }
 
-    // If it's already an array, map normally
-    return options.map((opt) => ({
-        key: opt.key,
-        text: opt.text,
-        media: opt.media ? normalizeMedia(opt.media) : undefined,
+//     // If it's already an array, map normally
+//     return options.map((opt) => ({
+//         key: opt.key,
+//         text: opt.text,
+//         media: opt.media ? normalizeMedia(opt.media) : undefined,
+//     }));
+// }
+
+export function normalizeOptions(options?: Array<{ key: string; text: string; media?: any }>): any {
+    if (!options || options.length === 0) return null;
+
+    // Return as array format (what you're already storing)
+    return options.map(option => ({
+        key: option.key,
+        text: option.text,
+        media: normalizeMedia(option.media) || null
     }));
 }
 

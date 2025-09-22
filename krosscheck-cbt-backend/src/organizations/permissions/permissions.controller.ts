@@ -21,6 +21,7 @@ import { UpdatePermissionDto } from './dto/update-permission.dto';
 import { AssignPermissionDto } from './dto/assign-permission.dto';
 
 @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+
 @Controller('orgs')
 export class PermissionsController {
   constructor(private readonly perms: PermissionsService) {}

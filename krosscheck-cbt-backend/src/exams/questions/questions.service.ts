@@ -58,15 +58,23 @@ export class QuestionsService {
         ]);
 
         // 🔑 normalize options into array
+        // const normalizedItems = items.map((q) => ({
+        //     ...q,
+        //     options: Object.entries(q.options || {}).map(([key, opt]: any) => ({
+        //         key,
+        //         value: opt.value,
+        //     })),
+        // }));
+
+        // In your list method
         const normalizedItems = items.map((q) => ({
             ...q,
-            options: Object.entries(q.options || {}).map(([key, opt]: any) => ({
-                key,
-                value: opt.value,
-            })),
+            options: Array.isArray(q.options) ? q.options : [] // Ensure it's always an array
         }));
 
         return { items: normalizedItems, total };
+
+        // return { items: normalizedItems, total };
     }
 
 

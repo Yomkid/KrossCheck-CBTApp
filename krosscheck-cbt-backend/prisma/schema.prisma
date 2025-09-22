@@ -90,6 +90,8 @@ model Organization {
   // NEW: org-scoped custom permissions
   permissions Permission[]
 
+  isSystem Boolean @default(false) // System-wide org flag
+
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
   OrganizationInvitation OrganizationInvitation[]

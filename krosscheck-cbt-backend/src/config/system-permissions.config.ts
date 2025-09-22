@@ -39,6 +39,14 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
     { name: 'ATTEMPT_READ', description: 'List Attempts' },
     { name: 'ATTEMPT_COMPLETE', description: 'Complete Attempts' },
     { name: 'RESULT_READ', description: 'Read Results' },
+    { name: 'MENU_READ', description: 'View navigation menus' },
+    { name: 'MENU_SYSTEM_CREATE', description: 'Create system-level menus' },
+    { name: 'MENU_SYSTEM_UPDATE', description: 'Update system menus' },
+    { name: 'MENU_SYSTEM_DELETE', description: 'Delete system menus' },
+    { name: 'MENU_ORG_CREATE', description: 'Create organization-specific menus' },
+    { name: 'MENU_ORG_UPDATE', description: 'Update organization menus' },
+    { name: 'MENU_ORG_DELETE', description: 'Delete organization menus' },
+    { name: 'MENU_MANAGE_VISIBILITY', description: 'Toggle menu visibility' },
 ];
 
 /**
@@ -56,6 +64,21 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
         'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE', 'ATTEMPT_READ', 'RESULT_READ', 'EXAM_ASSIGN', 'EXAM_UNASSIGN',
         'EXAM_START', 'EXAM_GRADE', 'EXAM_REVIEW', 'EXAM_EXPORT', 'EXAM_IMPORT', 'EXAM_DUPLICATE', 'EXAM_ARCHIVE', 'EXAM_RESTORE', 'EXAM_UNPUBLISH',
         'EXAM_VIEW',
+        'MENU_READ',
+        'MENU_ORG_CREATE',
+        'MENU_ORG_UPDATE', 
+        'MENU_ORG_DELETE',
+        'MENU_MANAGE_VISIBILITY',
     ],
-    Member: ['EXAM_READ'],
+     // New role for system menu management
+    'System Admin': [
+        'MENU_READ',
+        'MENU_SYSTEM_CREATE',
+        'MENU_SYSTEM_UPDATE',
+        'MENU_SYSTEM_DELETE',
+        'MENU_MANAGE_VISIBILITY',
+        // Plus other system-level permissions
+    ],
+    
+    Member: ['EXAM_READ', 'EXAM_START', 'EXAM_SUBMIT', 'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE', 'RESULT_READ', 'MENU_READ'],
 };
