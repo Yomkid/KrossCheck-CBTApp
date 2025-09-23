@@ -51,7 +51,7 @@ export default function Home() {
             </p>
             <div className="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
               <Button size="lg" asChild>
-                <Link href="/signup">
+                <Link href="/register">
                   Start Free Trial <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
@@ -78,7 +78,7 @@ export default function Home() {
       </section>
 
       {/* Trusted By Section */}
-      <section className="bg-slate-50 py-12">
+      {/* <section className="bg-slate-50 py-12">
         <div className="container mx-auto px-6">
           <p className="text-center text-slate-500 mb-8">
             Trusted by educational institutions worldwide
@@ -96,7 +96,7 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
+      </section> */}
 
       {/* Features Section */}
       <section id="features" className="container mx-auto px-6 py-20 md:py-32">
