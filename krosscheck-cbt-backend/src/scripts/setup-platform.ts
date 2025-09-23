@@ -1,7 +1,17 @@
 import { PrismaClient, OrgStatus, SubscriptionStatus } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import dotenv from 'dotenv';
+
+// Load environment variables
+dotenv.config();
 
 const prisma = new PrismaClient();
+
+// Environment variables with fallbacks
+const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@krosscheckapp.com';
+const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'Kr0ssCh3ck2024!';
+const SUPER_ADMIN_FIRST_NAME = process.env.SUPER_ADMIN_FIRST_NAME || 'System';
+const SUPER_ADMIN_LAST_NAME = process.env.SUPER_ADMIN_LAST_NAME || 'Administrator';
 
 async function hashPassword(password: string): Promise<string> {
   const saltRounds = 12;
@@ -10,12 +20,26 @@ async function hashPassword(password: string): Promise<string> {
 
 async function setupPlatform() {
   try {
-    console.log('🚀 Setting up platform...');
+    console.log('🚀 Starting platform setup...');
+    
+    // Validate required environment variables
+    if (!process.env.DATABASE_URL) {
+      throw new Error('DATABASE_URL environment variable is required');
+    }
+
+    console.log('📧 Super Admin Email:', SUPER_ADMIN_EMAIL);
+    console.log('🔐 Password length:', SUPER_ADMIN_PASSWORD.length);
     
     // 1. Create System Organization
     const systemOrg = await prisma.organization.upsert({
       where: { slug: 'system' },
-      update: {},
+      update: {
+        name: 'System Platform',
+        description: 'Platform administration and system management',
+        status: OrgStatus.ACTIVE,
+        subscriptionStatus: SubscriptionStatus.ACTIVE,
+        isSystem: true,
+      },
       create: {
         name: 'System Platform',
         slug: 'system',
@@ -25,23 +49,47 @@ async function setupPlatform() {
         isSystem: true,
       },
     });
-    console.log('✅ System Organization created');
+    console.log('✅ System Organization created/updated');
     
     // 2. Get ALL permissions (both system and org-specific)
     const allPermissions = await prisma.permission.findMany();
     
-    // 3. Create System Admin Role
-    const systemAdminRole = await prisma.role.create({
-      data: {
+    if (allPermissions.length === 0) {
+      console.log('⚠️ No permissions found in database. Please run permission seeding first.');
+      return;
+    }
+    
+    console.log(`📋 Found ${allPermissions.length} permissions`);
+    
+    // 3. Create or Update System Admin Role
+    // FIXED: Use correct unique constraint - your schema uses @@index, not @@unique
+    const systemAdminRole = await prisma.role.upsert({
+      where: {
+        id: (await prisma.role.findFirst({
+          where: {
+            orgId: systemOrg.id,
+            name: 'System Administrator'
+          }
+        }))?.id || 'non-existent-id'
+      },
+      update: {
+        description: 'Full platform access with system-level privileges',
+        isSystem: true,
+      },
+      create: {
         name: 'System Administrator',
         description: 'Full platform access with system-level privileges',
         isSystem: true,
         orgId: systemOrg.id,
       }
     });
-    console.log('✅ System Admin Role created');
+    console.log('✅ System Admin Role created/updated');
     
-    // 4. Connect ALL permissions to the system admin role through RolePermission
+    // 4. Remove existing permissions and reconnect ALL permissions
+    await prisma.rolePermission.deleteMany({
+      where: { roleId: systemAdminRole.id }
+    });
+    
     for (const permission of allPermissions) {
       await prisma.rolePermission.create({
         data: {
@@ -50,29 +98,57 @@ async function setupPlatform() {
         }
       });
     }
-    console.log('✅ All permissions granted to System Admin Role');
+    console.log(`✅ ${allPermissions.length} permissions granted to System Admin Role`);
     
-    // 5. Create Super Admin User
-    const superAdmin = await prisma.user.create({
-      data: {
-        email: 'admin@krosscheckapp.com',
-        firstName: 'System',
-        lastName: 'Administrator',
-        password: await hashPassword('Kr0ssCh3ck'),
-        emailVerified: true, // ← Changed from Date to boolean to match your schema
-        memberships: {
-          create: {
-            orgId: systemOrg.id,
-            roleId: systemAdminRole.id,
-            isDefault: true,
-            status: 'ACTIVE'
-          }
-        }
+    // 5. Create or Update Super Admin User
+    const superAdmin = await prisma.user.upsert({
+      where: { email: SUPER_ADMIN_EMAIL },
+      update: {
+        firstName: SUPER_ADMIN_FIRST_NAME,
+        lastName: SUPER_ADMIN_LAST_NAME,
+        password: await hashPassword(SUPER_ADMIN_PASSWORD),
+        emailVerified: true,
+      },
+      create: {
+        email: SUPER_ADMIN_EMAIL,
+        firstName: SUPER_ADMIN_FIRST_NAME,
+        lastName: SUPER_ADMIN_LAST_NAME,
+        password: await hashPassword(SUPER_ADMIN_PASSWORD),
+        emailVerified: true,
       }
     });
-    console.log('✅ Super Admin User created');
+    console.log('✅ Super Admin User created/updated');
     
-    // 6. Create System Menus (owned by System Org)
+    // 6. Create or Update User Membership
+    // FIXED: Your model is called 'Membership' not 'UserOrganizationMembership'
+    const userMembership = await prisma.membership.upsert({
+      where: {
+        userId_orgId: {
+          userId: superAdmin.id,
+          orgId: systemOrg.id
+        }
+      },
+      update: {
+        roleId: systemAdminRole.id,
+        isDefault: true,
+        status: 'ACTIVE'
+      },
+      create: {
+        userId: superAdmin.id,
+        orgId: systemOrg.id,
+        roleId: systemAdminRole.id,
+        isDefault: true,
+        status: 'ACTIVE'
+      }
+    });
+    console.log('✅ User membership created/updated');
+    
+    // 7. Clean up existing system menus and recreate
+    await prisma.menu.deleteMany({
+      where: { orgId: systemOrg.id }
+    });
+    
+    // Create System Menus (owned by System Org)
     await prisma.menu.createMany({
       data: [
         {
@@ -111,7 +187,11 @@ async function setupPlatform() {
     });
     console.log('✅ System Menus created');
     
-    // 7. Create Global Menus (orgId: null for all organizations)
+    // 8. Clean up global menus and recreate (orgId: null for all organizations)
+    await prisma.menu.deleteMany({
+      where: { orgId: null }
+    });
+    
     await prisma.menu.createMany({
       data: [
         {
@@ -145,17 +225,32 @@ async function setupPlatform() {
           orgId: null,
           order: 3,
           isVisible: true
+        },
+        {
+          title: 'Settings',
+          path: '/settings',
+          icon: 'Settings',
+          orgId: null,
+          order: 4,
+          isVisible: true
         }
       ]
     });
     console.log('✅ Global Menus created');
     
-    console.log('🎉 Platform setup complete!');
-    console.log('📧 Login email: admin@yourplatform.com');
-    console.log('🔑 Password: secure-password-123');
+    console.log('\n🎉 Platform setup complete!');
+    console.log('================================');
+    console.log('📧 Login email:', SUPER_ADMIN_EMAIL);
+    console.log('🔑 Password:', SUPER_ADMIN_PASSWORD);
+    console.log('👤 User:', `${SUPER_ADMIN_FIRST_NAME} ${SUPER_ADMIN_LAST_NAME}`);
+    console.log('🏢 Organization: System Platform');
+    console.log('👑 Role: System Administrator');
+    console.log('================================');
+    console.log('⚠️  Please change the default password after first login!');
     
   } catch (error) {
-    console.error('❌ Setup failed:', error);
+    console.error('❌ Setup failed:');
+    console.error(error);
     process.exit(1);
   } finally {
     await prisma.$disconnect();

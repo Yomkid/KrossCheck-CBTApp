@@ -20,7 +20,9 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "copy-templates": "copyfiles -u 3 src/mail/templates/**/* dist/mail/templates",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate deploy"
+    "prisma:migrate": "prisma migrate deploy",
+    "setup-platform": "tsx src/scripts/setup-platform.ts",
+    "setup-platform:prod": "NODE_ENV=production tsx src/scripts/setup-platform.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.884.0",
@@ -84,6 +86,7 @@
     "ts-loader": "^9.5.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
+    "tsx": "^4.20.5",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0"
   },
