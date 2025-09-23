@@ -78,25 +78,7 @@ export default function Home() {
       </section>
 
       {/* Trusted By Section */}
-      {/* <section className="bg-slate-50 py-12">
-        <div className="container mx-auto px-6">
-          <p className="text-center text-slate-500 mb-8">
-            Trusted by educational institutions worldwide
-          </p>
-          <div className="flex flex-wrap justify-center items-center gap-8 md:gap-16">
-            {['university1', 'university2', 'school1', 'academy1', 'institute1'].map((logo) => (
-              <Image
-                key={logo}
-                src={`/logos/${logo}.png`}
-                alt={`${logo} logo`}
-                className="h-8 opacity-60 hover:opacity-100 transition-opacity"
-                width={120}
-                height={40}
-              />
-            ))}
-          </div>
-        </div>
-      </section> */}
+      {/* = */}
 
       {/* Features Section */}
       <section id="features" className="container mx-auto px-6 py-20 md:py-32">
