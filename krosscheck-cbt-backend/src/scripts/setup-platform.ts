@@ -159,20 +159,53 @@ async function setupPlatform() {
           order: 0,
           isVisible: true
         },
-        {
-          title: 'Organization Management',
-          path: '/system/organizations',
-          icon: 'Building',
-          orgId: systemOrg.id,
-          order: 1,
-          isVisible: true
-        },
+     
         {
           title: 'Menu Management',
-          path: '/dashboard/menus',
+          path: '/dashboard/menu',
           icon: 'Menu',
           orgId: systemOrg.id,
           order: 2,
+          isVisible: true
+        },
+        {
+          title: 'Member Management',
+          path: '/dashboard/members',
+          icon: 'Settings',
+          orgId: systemOrg.id,
+          order: 3,
+          isVisible: true
+        },
+        {
+          title: 'Organization Settings',
+          path: '/dashboard/organization',
+          icon: 'Settings',
+          orgId: systemOrg.id,
+          order: 3,
+          isVisible: true
+        },
+        {
+          title: 'Exam Management',
+          path: '/dashboard/exams',
+          icon: 'Settings',
+          orgId: systemOrg.id,
+          order: 3,
+          isVisible: true
+        },
+        {
+          title: 'Question Bank',
+          path: '/dashboard/questions',
+          icon: 'Settings',
+          orgId: systemOrg.id,
+          order: 3,
+          isVisible: true
+        },
+        {
+          title: 'Permission Management',
+          path: '/dashboard/permissions',
+          icon: 'Settings',
+          orgId: systemOrg.id,
+          order: 3,
           isVisible: true
         },
         {
@@ -204,7 +237,7 @@ async function setupPlatform() {
         },
         {
           title: 'Exams',
-          path: '/dashboard/exam',
+          path: '/dashboard/exams',
           icon: 'FileText',
           orgId: null,
           order: 1,
