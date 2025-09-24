@@ -204,36 +204,36 @@ async function setupPlatform() {
         },
         {
           title: 'Exams',
-          path: '/exams',
+          path: '/exam',
           icon: 'FileText',
           orgId: null,
           order: 1,
           isVisible: true
         },
-        {
-          title: 'Question Bank',
-          path: '/questions',
-          icon: 'HelpCircle',
-          orgId: null,
-          order: 2,
-          isVisible: true
-        },
-        {
-          title: 'Analytics',
-          path: '/analytics',
-          icon: 'BarChart3',
-          orgId: null,
-          order: 3,
-          isVisible: true
-        },
-        {
-          title: 'Settings',
-          path: '/settings',
-          icon: 'Settings',
-          orgId: null,
-          order: 4,
-          isVisible: true
-        }
+        // {
+        //   title: 'Question Bank',
+        //   path: '/questions',
+        //   icon: 'HelpCircle',
+        //   orgId: null,
+        //   order: 2,
+        //   isVisible: true
+        // },
+        // {
+        //   title: 'Analytics',
+        //   path: '/analytics',
+        //   icon: 'BarChart3',
+        //   orgId: null,
+        //   order: 3,
+        //   isVisible: true
+        // },
+        // {
+        //   title: 'Settings',
+        //   path: '/settings',
+        //   icon: 'Settings',
+        //   orgId: null,
+        //   order: 4,
+        //   isVisible: true
+        // }
       ]
     });
     console.log('✅ Global Menus created');
