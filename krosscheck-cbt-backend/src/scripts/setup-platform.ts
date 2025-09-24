@@ -153,7 +153,7 @@ async function setupPlatform() {
       data: [
         {
           title: 'Platform Dashboard',
-          path: '/system/dashboard',
+          path: '/dashboard',
           icon: 'Settings',
           orgId: systemOrg.id,
           order: 0,
@@ -169,7 +169,7 @@ async function setupPlatform() {
         },
         {
           title: 'Menu Management',
-          path: '/system/menus',
+          path: '/dashboard/menus',
           icon: 'Menu',
           orgId: systemOrg.id,
           order: 2,
@@ -177,7 +177,7 @@ async function setupPlatform() {
         },
         {
           title: 'System Settings',
-          path: '/system/settings',
+          path: '/dashboard/settings',
           icon: 'Settings',
           orgId: systemOrg.id,
           order: 3,
@@ -204,7 +204,7 @@ async function setupPlatform() {
         },
         {
           title: 'Exams',
-          path: '/exam',
+          path: '/dashboard/exam',
           icon: 'FileText',
           orgId: null,
           order: 1,
