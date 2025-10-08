@@ -12,7 +12,7 @@ export class MailService {
   ) {}
 
   async sendEmailVerification(to: string, token: string, userData: { firstName: string; lastName?: string }) {
-    const verifyUrl = `${this.config.get('FRONTEND_URL') || 'http://localhost:3000'}/auth/verify-email?token=${token}`;
+    const verifyUrl = `${this.config.get('FRONTEND_URL') || 'http://localhost:3000'}/verify-email?token=${token}`;
     await this.mailer.sendMail({
       to,
       subject: 'Verify Your Email',
@@ -22,7 +22,7 @@ export class MailService {
   }
 
   async sendPasswordReset(to: string, token: string, opts: { name?: string } = {}) {
-    const resetUrl = `${this.config.get('FRONTEND_URL') || 'http://localhost:3000'}/auth/reset-password?token=${token}`;
+    const resetUrl = `${this.config.get('FRONTEND_URL') || 'http://localhost:3000'}/reset-password?token=${token}`;
     // try to use reset-password template if available
     try {
       await this.mailer.sendMail({
