@@ -114,6 +114,32 @@ enum SubscriptionStatus {
 }
 
 // ======================
+// SECTORS MODEL
+// ======================
+model Sector {
+  id           String         @id @default(uuid())
+  name         String         @unique
+  code         String         @unique
+  description  String?
+  isActive     Boolean        @default(true)
+  sectorExams  SectorExam[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  Subscription Subscription[]
+}
+
+model SectorExam {
+  id       String @id @default(uuid())
+  sectorId String
+  examId   String
+
+  sector Sector @relation(fields: [sectorId], references: [id])
+  exam   Exam   @relation(fields: [examId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+// ======================
 // RBAC MODELS
 // ======================
 
@@ -333,10 +359,11 @@ model Exam {
   maxAttempts  Int?
   status       String  @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
 
-  org       Organization   @relation(fields: [orgId], references: [id])
-  questions ExamQuestion[]
-  attempts  ExamAttempt[]
-  results   ExamResult[]
+  org         Organization   @relation(fields: [orgId], references: [id])
+  questions   ExamQuestion[]
+  attempts    ExamAttempt[]
+  results     ExamResult[]
+  sectorExams SectorExam[] // 👈 This is the relation in question
 
   createdBy   String // User ID
   updatedBy   String? // User ID
@@ -476,13 +503,15 @@ model AuditLog {
 // ======================
 
 model Subscription {
-  id     String @id @default(uuid())
-  orgId  String
-  planId String
-  status String @default("ACTIVE") // ACTIVE, CANCELED, EXPIRED
+  id       String  @id @default(uuid())
+  orgId    String
+  planId   String
+  sectorId String? // <--- NEW (optional if some subscriptions are not sector-based)
+  status   String  @default("ACTIVE")
 
   org      Organization @relation(fields: [orgId], references: [id])
   plan     Plan         @relation(fields: [planId], references: [id])
+  sector   Sector?      @relation(fields: [sectorId], references: [id]) // optional link
   invoices Invoice[]
 
   startDate    DateTime

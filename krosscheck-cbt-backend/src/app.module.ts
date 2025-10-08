@@ -18,6 +18,8 @@ import { RolesModule } from './organizations/roles/roles.module';  // 👈 Add t
 import { PermissionsModule } from './organizations/permissions/permissions.module';
 import { MenusModule } from './menus/menus.module';
 import { UploadsModule } from './uploads/uploads.module';
+import { SectorsModule } from './sectors/sectors.module';
+import { SectorExamsModule } from './sectors/sector-exams/sector-exams.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 
@@ -45,6 +47,8 @@ import { join } from 'path';
     PermissionsModule,
     MenusModule,
     UploadsModule,
+    SectorsModule,
+    SectorExamsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

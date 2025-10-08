@@ -1,4 +1,5 @@
 // In your main.ts - FIXED VERSION
+import * as bodyParser from 'body-parser';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -46,6 +47,8 @@ async function bootstrap() {
     }
     next();
   });
+
+   app.use('/payments/webhook', bodyParser.raw({ type: '*/*' })); // raw for Paystack signature
 
   // ✅ FIXED CORS CONFIGURATION
   app.enableCors({
