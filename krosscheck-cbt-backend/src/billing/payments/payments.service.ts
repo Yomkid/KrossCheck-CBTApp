@@ -60,81 +60,180 @@ export class PaymentsService {
     /**
      * Verify Paystack Payment
      */
+    /**
+ * Verify Paystack Payment (for frontend callback)
+ */
     async verifyPayment(reference: string) {
-        const response = await axios.get(
-            `${this.paystackBaseUrl}/transaction/verify/${reference}`,
-            {
-                headers: {
-                    Authorization: `Bearer ${this.secretKey}`,
+        try {
+            const response = await axios.get(
+                `${this.paystackBaseUrl}/transaction/verify/${reference}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${this.secretKey}`,
+                    },
                 },
-            },
-        );
+            );
 
-        const data = response.data.data;
+            const data = response.data.data;
 
-        if (data.status !== 'success') {
-            throw new BadRequestException('Payment not successful');
+            if (data.status !== 'success') {
+                throw new BadRequestException('Payment not successful');
+            }
+
+            // Check if already processed
+            const existingPayment = await this.prisma.payment.findFirst({
+                where: {
+                    transactionId: reference,
+                    status: 'COMPLETED'
+                }
+            });
+
+            if (existingPayment) {
+                return {
+                    message: 'Payment already verified',
+                    status: 'already_verified'
+                };
+            }
+
+            // Process payment if not already done by webhook
+            const result = await this.prisma.$transaction(async (tx) => {
+                const paymentRecord = await tx.payment.findFirst({
+                    where: {
+                        transactionId: reference,
+                        status: 'PENDING'
+                    },
+                    include: { invoice: true }
+                });
+
+                if (!paymentRecord) {
+                    throw new BadRequestException('Payment record not found or already processed');
+                }
+
+                // Update payment
+                const payment = await tx.payment.update({
+                    where: { id: paymentRecord.id },
+                    data: {
+                        status: 'COMPLETED',
+                        processedAt: new Date()
+                    },
+                    include: { invoice: true },
+                });
+
+                // Update invoice
+                await tx.invoice.update({
+                    where: { id: payment.invoiceId },
+                    data: {
+                        status: 'PAID',
+                        paidAt: new Date()
+                    },
+                });
+
+                // Update subscription
+                await tx.subscription.update({
+                    where: { id: payment.invoice.subscriptionId },
+                    data: {
+                        status: 'ACTIVE',
+                        startDate: new Date(),
+                        endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)),
+                    },
+                });
+
+                return payment;
+            });
+
+            return {
+                message: 'Payment verified successfully',
+                status: 'verified',
+                paymentId: result.id
+            };
+
+        } catch (error) {
+            console.error('Payment verification error:', error);
+            throw new BadRequestException(
+                error.message || 'Payment verification failed'
+            );
         }
-
-        // Update records
-        const paymentRecord = await this.prisma.payment.findFirst({
-            where: { transactionId: reference },
-        });
-
-        if (!paymentRecord) {
-            throw new BadRequestException('Payment record not found');
-        }
-
-        const payment = await this.prisma.payment.update({
-            where: { id: paymentRecord.id },
-            data: { status: 'COMPLETED', processedAt: new Date() },
-            include: { invoice: true },
-        });
-
-        await this.prisma.invoice.update({
-            where: { id: payment.invoiceId },
-            data: { status: 'PAID', paidAt: new Date() },
-        });
-
-        await this.prisma.subscription.update({
-            where: { id: payment.invoice.subscriptionId },
-            data: {
-                status: 'ACTIVE',
-                startDate: new Date(),
-                endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)), // 1-month default
-            },
-        });
-
-        return { message: 'Payment verified successfully' };
     }
 
+    /**
+  * Handle Paystack webhook events
+  */
     /**
  * Handle Paystack webhook events
  */
     async handleWebhookEvent(event: any) {
         const { event: eventType, data } = event;
 
+        console.log(`🔄 Webhook Received - Event: ${eventType}, Reference: ${data.reference}`);
+        console.log('📦 Full webhook data:', JSON.stringify(event, null, 2));
+
         if (eventType === 'charge.success') {
-            const reference = data.reference;
-            const amount = data.amount / 100; // convert kobo to Naira
+            try {
+                const reference = data.reference;
+                const amount = data.amount / 100;
 
-            // 1️⃣ Update Payment record
-            const payment = await this.prisma.payment.updateMany({
-                where: { transactionId: reference },
-                data: {
-                    status: 'COMPLETED',
-                    processedAt: new Date(),
-                },
-            });
+                console.log(`🔍 Processing charge.success for reference: ${reference}`);
 
-            // 2️⃣ Get invoice by reference
-            const existingPayment = await this.prisma.payment.findFirst({
-                where: { transactionId: reference },
-                include: { invoice: true },
-            });
+                // 1️⃣ First, check if payment exists at all
+                const anyPayment = await this.prisma.payment.findFirst({
+                    where: { transactionId: reference }
+                });
 
-            if (existingPayment?.invoiceId) {
-                await this.prisma.invoice.update({
+                console.log(`📊 Payment lookup result:`, anyPayment);
+
+                if (!anyPayment) {
+                    console.log(`❌ No payment found with reference: ${reference}`);
+                    return { status: 'payment_not_found' };
+                }
+
+                // 2️⃣ Check if already completed
+                if (anyPayment.status === 'COMPLETED') {
+                    console.log(`✅ Payment already completed: ${reference}`);
+                    return { status: 'already_processed' };
+                }
+
+                // 3️⃣ Update Payment record
+                console.log(`🔄 Updating payment status to COMPLETED: ${reference}`);
+                const paymentUpdate = await this.prisma.payment.updateMany({
+                    where: {
+                        transactionId: reference,
+                        status: 'PENDING'
+                    },
+                    data: {
+                        status: 'COMPLETED',
+                        processedAt: new Date(),
+                    },
+                });
+
+                console.log(`📊 Payment update result:`, paymentUpdate);
+
+                if (paymentUpdate.count === 0) {
+                    console.log(`❌ No pending payment updated for: ${reference}`);
+                    return { status: 'no_pending_payment_updated' };
+                }
+
+                // 4️⃣ Get invoice by reference
+                const existingPayment = await this.prisma.payment.findFirst({
+                    where: { transactionId: reference },
+                    include: {
+                        invoice: {
+                            include: {
+                                subscription: true
+                            }
+                        }
+                    },
+                });
+
+                console.log(`📊 Payment with invoice:`, existingPayment);
+
+                if (!existingPayment?.invoiceId) {
+                    console.log(`❌ No invoice found for payment: ${reference}`);
+                    return { status: 'invoice_not_found' };
+                }
+
+                // 5️⃣ Update Invoice
+                console.log(`🔄 Updating invoice to PAID: ${existingPayment.invoiceId}`);
+                const invoiceUpdate = await this.prisma.invoice.update({
                     where: { id: existingPayment.invoiceId },
                     data: {
                         status: 'PAID',
@@ -142,25 +241,43 @@ export class PaymentsService {
                     },
                 });
 
-                // 3️⃣ Activate subscription
-                await this.prisma.subscription.update({
+                console.log(`📊 Invoice update result:`, invoiceUpdate);
+
+                // 6️⃣ Activate subscription
+                console.log(`🔄 Activating subscription: ${existingPayment.invoice.subscriptionId}`);
+                const subscriptionUpdate = await this.prisma.subscription.update({
                     where: { id: existingPayment.invoice.subscriptionId },
                     data: {
                         status: 'ACTIVE',
                         startDate: new Date(),
-                        endDate: new Date(
-                            new Date().setMonth(new Date().getMonth() + 1)
-                        ), // +1 month default
+                        endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)),
                     },
                 });
-            }
 
-            console.log('✅ Payment verified via webhook:', reference);
+                console.log(`📊 Subscription update result:`, subscriptionUpdate);
+                console.log(`✅ SUCCESS: Payment fully processed via webhook: ${reference}`);
+
+                return { status: 'success' };
+
+            } catch (error) {
+                console.error('❌ Webhook processing error:', error);
+                console.error('Error details:', error.message);
+                console.error('Error stack:', error.stack);
+                return { status: 'error', error: error.message };
+            }
         }
 
         if (eventType === 'charge.failed') {
             console.log('❌ Payment failed:', data.reference);
+            // Handle failed payment
+            await this.prisma.payment.updateMany({
+                where: { transactionId: data.reference },
+                data: { status: 'FAILED' }
+            });
         }
+
+        console.log(`ℹ️  Webhook event ignored: ${eventType}`);
+        return { status: 'ignored' };
     }
 
 }
