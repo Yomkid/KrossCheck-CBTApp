@@ -38,6 +38,7 @@ model User {
   updatedAt              DateTime                 @updatedAt
   EmailVerificationToken EmailVerificationToken[]
   Upload                 Upload[]
+  Subscription           Subscription[]
 }
 
 // Email verification token model
@@ -504,14 +505,16 @@ model AuditLog {
 
 model Subscription {
   id       String  @id @default(uuid())
-  orgId    String
+  orgId    String? // optional
+  userId   String? // optional
   planId   String
-  sectorId String? // <--- NEW (optional if some subscriptions are not sector-based)
+  sectorId String?
   status   String  @default("ACTIVE")
 
-  org      Organization @relation(fields: [orgId], references: [id])
-  plan     Plan         @relation(fields: [planId], references: [id])
-  sector   Sector?      @relation(fields: [sectorId], references: [id]) // optional link
+  org      Organization? @relation(fields: [orgId], references: [id])
+  user     User?         @relation(fields: [userId], references: [id])
+  plan     Plan          @relation(fields: [planId], references: [id])
+  sector   Sector?       @relation(fields: [sectorId], references: [id])
   invoices Invoice[]
 
   startDate    DateTime
