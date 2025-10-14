@@ -98,6 +98,7 @@ model Organization {
   OrganizationInvitation OrganizationInvitation[]
   Menu                   Menu[]
   Upload                 Upload[]
+  Sector                 Sector[]
 }
 
 enum OrgStatus {
@@ -112,32 +113,6 @@ enum SubscriptionStatus {
   EXPIRED
   CANCELED
   SUSPENDED
-}
-
-// ======================
-// SECTORS MODEL
-// ======================
-model Sector {
-  id           String         @id @default(uuid())
-  name         String         @unique
-  code         String         @unique
-  description  String?
-  isActive     Boolean        @default(true)
-  sectorExams  SectorExam[]
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  Subscription Subscription[]
-}
-
-model SectorExam {
-  id       String @id @default(uuid())
-  sectorId String
-  examId   String
-
-  sector Sector @relation(fields: [sectorId], references: [id])
-  exam   Exam   @relation(fields: [examId], references: [id])
-
-  createdAt DateTime @default(now())
 }
 
 // ======================
@@ -567,4 +542,53 @@ model Payment {
   invoice Invoice @relation(fields: [invoiceId], references: [id])
 
   processedAt DateTime @default(now())
+}
+
+
+// ======================
+// SECTORS MODEL - SIMPLIFIED
+// ======================
+enum SectorType {
+  GENERAL
+  ORGANIZATION
+  PREMIUM
+}
+
+model Sector {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  code        String  @unique
+  description String?
+  image       String?
+  isActive    Boolean @default(true)
+
+  // Access control flags
+  isPremium    Boolean @default(false) // Requires premium plan
+  isRestricted Boolean @default(false) // Requires any active subscription
+
+  type            SectorType @default(GENERAL)
+  subscriberCount Int        @default(0)
+  examCount       Int        @default(0)
+
+  orgId String?
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  sectorExams  SectorExam[]
+  Subscription Subscription[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("Sector")
+}
+
+model SectorExam {
+  id       String @id @default(uuid())
+  sectorId String
+  examId   String
+
+  sector Sector @relation(fields: [sectorId], references: [id])
+  exam   Exam   @relation(fields: [examId], references: [id])
+
+  createdAt DateTime @default(now())
 }

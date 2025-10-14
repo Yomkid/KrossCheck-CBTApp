@@ -42,11 +42,11 @@ export default function DashboardPage() {
           <QuickActions />
 
           {/* Recent Activity */}
-          <RecentActivity orgId={''} />
+          {/* <RecentActivity orgId={''} />
           <div className="border rounded-lg p-4">
             <h2 className="font-semibold mb-2">Recent Activity</h2>
             <AuditLogList limit={5} compact />
-          </div>
+          </div> */}
         </div>
 
         {/* Right Column */}

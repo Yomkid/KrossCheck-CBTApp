@@ -435,63 +435,228 @@ export class AuthService {
   // --------------------------------------------------
   // Replace existing getProfile with this
   // --------------------------------------------------
-  async getProfile(userId: string) {
-    if (!userId) {
-      throw new Error("User ID is required to fetch profile");
-    }
+  // async getProfile(userId: string) {
+  //   if (!userId) {
+  //     throw new Error("User ID is required to fetch profile");
+  //   }
 
+  //   const user = await this.prisma.user.findUnique({
+  //     where: { id: userId },
+  //     select: {
+  //       id: true,
+  //       email: true,
+  //       firstName: true,
+  //       lastName: true,
+  //       memberships: {
+  //         include: {
+  //           org: true,
+  //           role: true,
+  //         },
+  //         orderBy: { isDefault: 'desc' }, // default first
+  //       },
+  //     },
+  //   });
+
+  //   if (!user) {
+  //     throw new Error("User not found");
+  //   }
+
+  //   // Build memberships array for frontend consumption
+  //   const memberships = (user.memberships || []).map(m => ({
+  //     membershipId: m.id,
+  //     org: {
+  //       id: m.org.id,
+  //       name: m.org.name,
+  //       slug: m.org.slug,
+  //       logo: (m.org as any).logo ?? null,
+  //       description: (m.org as any).description ?? null,
+  //       status: (m.org as any).status ?? null,
+  //     },
+  //     role: m.role ? { id: m.role.id, name: m.role.name } : null,
+  //     isDefault: !!m.isDefault,
+  //     status: m.status,
+  //   }));
+
+  //   // Find active membership (isDefault) if present
+  //   const activeMembership = memberships.find(m => m.isDefault) || memberships[0] || null;
+
+  //   return {
+  //     user: {
+  //       id: user.id,
+  //       email: user.email,
+  //       firstName: user.firstName,
+  //       lastName: user.lastName,
+  //     },
+  //     org: activeMembership ? activeMembership.org : null,
+  //     role: activeMembership ? activeMembership.role : null,
+  //     memberships,
+  //   };
+  // }
+
+
+  // src/auth/auth.service.ts
+  async getProfile(userId: string) {
+    // 1️⃣ Fetch the user with memberships and roles
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
+      include: {
         memberships: {
           include: {
             org: true,
-            role: true,
+            role: { include: { rolePermissions: { include: { permission: true } } } },
           },
-          orderBy: { isDefault: 'desc' }, // default first
         },
       },
     });
+    if (!user) return null;
 
-    if (!user) {
-      throw new Error("User not found");
+    // 2️⃣ Helper types
+    type SectorSummary = { id: string; name: string; orgId: string | null; type: string };
+    type SubscriptionSummary = {
+      id: string;
+      status: string;
+      planName: string;
+      amount: number;
+      startDate: Date;
+      endDate: Date;
+    };
+    type PermissionSummary = { id: string; name: string; orgId: string | null };
+
+    // 3️⃣ Accessible sectors
+    let accessibleSectors: SectorSummary[] = [];
+    const systemSectors = await this.prisma.sector.findMany({
+      where: { orgId: null, isActive: true },
+      select: { id: true, name: true, orgId: true, type: true },
+    });
+    accessibleSectors.push(...systemSectors);
+
+    if (user.memberships.length > 0) {
+      const orgIds = user.memberships.map(m => m.orgId);
+      const orgSectors = await this.prisma.sector.findMany({
+        where: { orgId: { in: orgIds }, isActive: true },
+        select: { id: true, name: true, orgId: true, type: true },
+      });
+      accessibleSectors.push(...orgSectors);
     }
 
-    // Build memberships array for frontend consumption
-    const memberships = (user.memberships || []).map(m => ({
-      membershipId: m.id,
-      org: {
-        id: m.org.id,
-        name: m.org.name,
-        slug: m.org.slug,
-        logo: (m.org as any).logo ?? null,
-        description: (m.org as any).description ?? null,
-        status: (m.org as any).status ?? null,
-      },
-      role: m.role ? { id: m.role.id, name: m.role.name } : null,
-      isDefault: !!m.isDefault,
-      status: m.status,
-    }));
+    // 4️⃣ Subscriptions (user + org)
+    const userSubscriptions = await this.prisma.subscription.findMany({
+      where: { userId },
+      include: { plan: true, invoices: true },
+    });
+    const orgIds = user.memberships.map(m => m.orgId);
+    const orgSubscriptions = await this.prisma.subscription.findMany({
+      where: { orgId: { in: orgIds } },
+      include: { plan: true, invoices: true },
+    });
 
-    // Find active membership (isDefault) if present
-    const activeMembership = memberships.find(m => m.isDefault) || memberships[0] || null;
+    const subscriptions: SubscriptionSummary[] = [
+      ...userSubscriptions.map(sub => ({
+        id: sub.id,
+        status: sub.status,
+        planName: sub.plan.name,
+        amount: Number(sub.invoices?.[0]?.amount ?? 0),
+        startDate: sub.startDate,
+        endDate: sub.endDate,
+      })),
+      ...orgSubscriptions.map(sub => ({
+        id: sub.id,
+        status: sub.status,
+        planName: sub.plan.name,
+        amount: Number(sub.invoices?.[0]?.amount ?? 0),
+        startDate: sub.startDate,
+        endDate: sub.endDate,
+      })),
+    ];
 
+    const currentPlan = subscriptions
+      .filter(s => s.status === "ACTIVE")
+      .sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ?? null;
+
+    // 5️⃣ Role-aware metrics
+    let metrics = {};
+
+    const isSystemAdmin = user.memberships.some(m => m.org?.isSystem && m.role.isSystem);
+    const isOrgAdmin = user.memberships.some(
+      m => !m.org?.isSystem && m.role.name.toUpperCase() === "ADMIN"
+    );
+
+    if (isSystemAdmin) {
+      // Global system metrics
+      metrics = {
+        totalUsers: await this.prisma.user.count(),
+        totalOrgs: await this.prisma.organization.count(),
+        totalExams: await this.prisma.exam.count(),
+        totalSubscriptions: await this.prisma.subscription.count(),
+      };
+    } else if (isOrgAdmin) {
+      // Org-level metrics
+      const adminOrgIds = user.memberships
+        .filter(m => m.role.name.toUpperCase() === "ADMIN")
+        .map(m => m.orgId);
+
+      metrics = {
+        totalUsers: await this.prisma.membership.count({ where: { orgId: { in: adminOrgIds } } }),
+        totalExams: await this.prisma.exam.count({ where: { orgId: { in: adminOrgIds } } }),
+        totalSubscriptions: await this.prisma.subscription.count({ where: { orgId: { in: adminOrgIds } } }),
+      };
+    } else {
+      // Individual user metrics
+      metrics = {
+        totalExams: await this.prisma.examResult.count({ where: { attempt: { userId } } }),
+        passedExams: await this.prisma.examResult.count({ where: { attempt: { userId }, passed: true } }),
+      };
+    }
+
+    // 6️⃣ Permissions
+    const permissions: PermissionSummary[] = [];
+    const systemPermissions = await this.prisma.permission.findMany({
+      where: { orgId: null },
+      select: { id: true, name: true, orgId: true },
+    });
+    permissions.push(...systemPermissions);
+
+    for (const m of user.memberships) {
+      const rolePerms = m.role.rolePermissions.map(rp => ({
+        id: rp.permission.id,
+        name: rp.permission.name,
+        orgId: rp.permission.orgId,
+      }));
+      permissions.push(...rolePerms);
+    }
+
+    // 7️⃣ Response
     return {
       user: {
         id: user.id,
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        avatar: user.avatar,
+        status: user.status,
       },
-      org: activeMembership ? activeMembership.org : null,
-      role: activeMembership ? activeMembership.role : null,
-      memberships,
+      memberships: user.memberships.map(m => ({
+        org: {
+          id: m.org.id,
+          name: m.org.name,
+          slug: m.org.slug,
+          isSystem: m.org.isSystem,
+        },
+        role: {
+          id: m.role.id,
+          name: m.role.name,
+          isSystem: m.role.isSystem,
+        },
+        status: m.status,
+      })),
+      sectors: accessibleSectors,
+      subscriptions,
+      currentPlan,
+      metrics,
+      permissions,
     };
   }
+
 
 
 

@@ -1,6 +1,28 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaystackService } from '../payments/paystack.service';
+import { Sector, Plan } from '@prisma/client';
+
+// 👇 Export these interfaces
+export interface SectorWithCounts extends Sector {
+    _count?: {
+        sectorExams: number;
+    };
+}
+
+export interface AccessCheckResult {
+    hasAccess: boolean;
+    reason: string;
+    requiresSubscription: boolean;
+}
+
+export interface SubscriptionResponse {
+    message: string;
+    subscription: any;
+    invoice: any;
+    payment: any;
+    accessGranted?: string;
+}
 
 @Injectable()
 export class SubscriptionsService {
@@ -9,13 +31,13 @@ export class SubscriptionsService {
         private paystackService: PaystackService,
     ) { }
 
-    // 🔹 Create a subscription (org or user)
+    // 🔹 Create a subscription (org or user) with plan-based access control
     async createSubscription(options: {
         orgId?: string;
         userId?: string;
         planId: string;
         sectorId?: string;
-    }) {
+    }): Promise<SubscriptionResponse> {
         const { orgId, userId, planId, sectorId } = options;
 
         if (!orgId && !userId)
@@ -37,11 +59,38 @@ export class SubscriptionsService {
         const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
         if (!plan) throw new BadRequestException('Plan not found');
 
-        // ✅ Optional sector validation
+        let sector: SectorWithCounts | null = null;
+        // ✅ Validate sector and check access rules
         if (sectorId) {
-            const sector = await this.prisma.sector.findUnique({ where: { id: sectorId } });
+            sector = await this.prisma.sector.findUnique({
+                where: { id: sectorId },
+                include: { _count: { select: { sectorExams: true } } }
+            });
             if (!sector) throw new BadRequestException('Sector not found');
+
+            // 🔹 Check if plan can access this sector
+            if (sector.isPremium && !['PREMIUM', 'PRO'].includes(plan.code)) {
+                throw new BadRequestException('Premium sector requires PREMIUM or PRO plan');
+            }
         }
+
+        // ✅ Check if already has active subscription for this plan+sector combo
+        const existingSubscription = await this.prisma.subscription.findFirst({
+            where: {
+                OR: [{ userId }, { orgId }],
+                planId,
+                sectorId: sectorId || null,
+                status: 'ACTIVE',
+                endDate: { gt: new Date() }
+            }
+        });
+
+        if (existingSubscription) {
+            throw new BadRequestException('Active subscription already exists for this plan and sector');
+        }
+
+        // 🔹 Handle free vs paid subscriptions differently
+        const isFreePlan = Number(plan.price) === 0;
 
         // 🔹 Create Subscription
         const subscription = await this.prisma.subscription.create({
@@ -51,16 +100,12 @@ export class SubscriptionsService {
                 planId,
                 sectorId,
                 startDate: new Date(),
-                endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)), // 1 month
-                status: 'PENDING',
+                endDate: isFreePlan
+                    ? new Date(new Date().setFullYear(new Date().getFullYear() + 10)) // 10 years for free
+                    : new Date(new Date().setMonth(new Date().getMonth() + 1)), // 1 month for paid
+                status: isFreePlan ? 'ACTIVE' : 'PENDING',
             },
         });
-
-        const exists = await this.prisma.subscription.findFirst({
-            where: { OR: [{ userId }, { orgId }], planId, sectorId, status: 'ACTIVE' }
-        });
-        if (exists) throw new BadRequestException('Already subscribed');
-
 
         // 🔹 Create Invoice
         const invoice = await this.prisma.invoice.create({
@@ -69,11 +114,28 @@ export class SubscriptionsService {
                 amount: plan.price,
                 currency: 'NGN',
                 dueDate: new Date(),
-                status: 'PENDING',
+                status: isFreePlan ? 'PAID' : 'PENDING',
+                paidAt: isFreePlan ? new Date() : null,
             },
         });
 
-        // 🔹 Initialize Paystack Payment
+        // 🔹 Update sector subscriber count if sector-specific subscription
+        if (sectorId) {
+            await this.updateSectorSubscriberCount(sectorId);
+        }
+
+        // 🔹 For free plans, no payment needed
+        if (isFreePlan) {
+            return {
+                message: 'Subscription activated successfully',
+                subscription,
+                invoice,
+                payment: null,
+                accessGranted: this.getAccessDescription(plan.code, sector),
+            };
+        }
+
+        // 🔹 For paid plans, initialize Paystack Payment
         const paystackInit = await this.paystackService.initializePayment({
             email: orgId ? `${orgId}@krosscheckapp.com` : `${userId}@krosscheckapp.com`,
             amount: Number(plan.price) * 100,
@@ -85,35 +147,183 @@ export class SubscriptionsService {
             subscription,
             invoice,
             payment: paystackInit,
+            accessGranted: this.getAccessDescription(plan.code, sector),
         };
+    }
+
+    // 🔹 Check if user/org can access a sector (enhanced with plan-based logic)
+    async checkAccess({ userId, orgId, sectorId }: { userId?: string; orgId?: string; sectorId: string }): Promise<AccessCheckResult> {
+        // Get sector details
+        const sector = await this.prisma.sector.findUnique({
+            where: { id: sectorId },
+        });
+
+        if (!sector) throw new NotFoundException('Sector not found');
+
+        // Free sectors are accessible to everyone
+        if (!sector.isPremium && !sector.isRestricted) {
+            return {
+                hasAccess: true,
+                reason: 'Sector is free and accessible to everyone',
+                requiresSubscription: false
+            };
+        }
+
+        // Get user's active subscriptions
+        const activeSubscriptions = await this.prisma.subscription.findMany({
+            where: {
+                OR: [
+                    { orgId, status: 'ACTIVE', endDate: { gt: new Date() } },
+                    { userId, status: 'ACTIVE', endDate: { gt: new Date() } },
+                ],
+            },
+            include: { plan: true }
+        });
+
+        if (activeSubscriptions.length === 0) {
+            return {
+                hasAccess: false,
+                reason: 'No active subscription found',
+                requiresSubscription: true
+            };
+        }
+
+        // Check if any subscription grants access to this sector
+        for (const subscription of activeSubscriptions) {
+            const planCode = subscription.plan.code;
+
+            // Sector-specific subscription
+            if (subscription.sectorId === sectorId) {
+                return {
+                    hasAccess: true,
+                    reason: `Direct subscription to this sector with ${planCode} plan`,
+                    requiresSubscription: false
+                };
+            }
+
+            // General subscription (no specific sector) - check plan capabilities
+            if (!subscription.sectorId) {
+                // Restricted sectors require any subscription
+                if (sector.isRestricted && !sector.isPremium) {
+                    return {
+                        hasAccess: true,
+                        reason: `Access granted through ${planCode} plan`,
+                        requiresSubscription: false
+                    };
+                }
+
+                // Premium sectors require PREMIUM or PRO plan
+                if (sector.isPremium && ['PREMIUM', 'PRO'].includes(planCode)) {
+                    return {
+                        hasAccess: true,
+                        reason: `Premium access granted through ${planCode} plan`,
+                        requiresSubscription: false
+                    };
+                }
+            }
+        }
+
+        return {
+            hasAccess: false,
+            reason: sector.isPremium
+                ? 'Premium sector requires PREMIUM or PRO plan'
+                : 'Sector requires an active subscription',
+            requiresSubscription: true
+        };
+    }
+
+    // 🔹 Get user's active subscriptions
+    async getUserSubscriptions(userId: string, orgId?: string) {
+        return this.prisma.subscription.findMany({
+            where: {
+                OR: [
+                    { userId, status: 'ACTIVE', endDate: { gt: new Date() } },
+                    { orgId, status: 'ACTIVE', endDate: { gt: new Date() } },
+                ],
+            },
+            include: {
+                plan: true,
+                sector: true,
+                invoices: {
+                    where: { status: 'PAID' },
+                    orderBy: { paidAt: 'desc' },
+                    take: 1
+                }
+            },
+            orderBy: { createdAt: 'desc' }
+        });
+    }
+
+    // 🔹 Get recommended plan for a sector
+    async getRecommendedPlan(sectorId: string) {
+        const sector = await this.prisma.sector.findUnique({
+            where: { id: sectorId },
+        });
+
+        if (!sector) throw new NotFoundException('Sector not found');
+
+        if (sector.isPremium) {
+            return await this.prisma.plan.findFirst({
+                where: { code: 'PREMIUM', isActive: true }
+            });
+        } else if (sector.isRestricted) {
+            return await this.prisma.plan.findFirst({
+                where: { code: 'FREE', isActive: true }
+            });
+        } else {
+            return await this.prisma.plan.findFirst({
+                where: { code: 'FREE', isActive: true }
+            });
+        }
     }
 
     // 🔹 List all subscriptions
     async findAll() {
         return this.prisma.subscription.findMany({
             include: { plan: true, sector: true, org: true, user: true, invoices: true },
+            orderBy: { createdAt: 'desc' }
         });
     }
 
     // 🔹 Get subscription by ID
     async findOne(id: string) {
-        return this.prisma.subscription.findUnique({
+        const subscription = await this.prisma.subscription.findUnique({
             where: { id },
             include: { plan: true, sector: true, org: true, user: true, invoices: true },
         });
+
+        if (!subscription) throw new NotFoundException('Subscription not found');
+        return subscription;
     }
 
-    // 🔹 Check if user/org has active subscription for a sector
-    async checkAccess({ userId, orgId, sectorId }: { userId?: string; orgId?: string; sectorId: string }) {
-        const subscription = await this.prisma.subscription.findFirst({
+    // 🔹 Helper method to update sector subscriber count
+    private async updateSectorSubscriberCount(sectorId: string): Promise<void> {
+        const subscriberCount = await this.prisma.subscription.count({
             where: {
-                OR: [
-                    { orgId, status: 'ACTIVE', endDate: { gt: new Date() } },
-                    { userId, status: 'ACTIVE', endDate: { gt: new Date() } },
-                ],
                 sectorId,
-            },
+                status: 'ACTIVE',
+                endDate: { gt: new Date() }
+            }
         });
-        return subscription ? true : false;
+
+        await this.prisma.sector.update({
+            where: { id: sectorId },
+            data: { subscriberCount }
+        });
+    }
+
+    // 🔹 Helper method to get access description
+    private getAccessDescription(planCode: string, sector: SectorWithCounts | null): string {
+        if (!sector) {
+            return `General access with ${planCode} plan`;
+        }
+
+        if (sector.isPremium) {
+            return `Access to premium sector "${sector.name}" with ${planCode} plan`;
+        } else if (sector.isRestricted) {
+            return `Access to restricted sector "${sector.name}" with ${planCode} plan`;
+        } else {
+            return `Access to free sector "${sector.name}" with ${planCode} plan`;
+        }
     }
 }
