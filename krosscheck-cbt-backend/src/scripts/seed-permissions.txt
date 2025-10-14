@@ -1,0 +1,122 @@
+import { PrismaClient } from '@prisma/client';
+import { SYSTEM_PERMISSIONS, DEFAULT_ROLE_PERMISSION_GRANTS } from '../config/system-permissions.config';
+
+const prisma = new PrismaClient();
+
+async function seedPermissions() {
+  console.log('🌱 Seeding system permissions and roles...');
+
+  try {
+    // 1. Create all system permissions
+    console.log('📋 Creating system permissions...');
+    for (const permission of SYSTEM_PERMISSIONS) {
+      await prisma.permission.upsert({
+        where: { name: permission.name },
+        update: {
+          description: permission.description,
+        },
+        create: {
+          name: permission.name,
+          description: permission.description,
+        },
+      });
+      console.log(`✅ Permission: ${permission.name}`);
+    }
+
+    // 2. Create default roles
+    console.log('👥 Creating default roles...');
+    const roles = ['Owner', 'Admin', 'Member', 'System Admin'];
+    
+    for (const roleName of roles) {
+      await prisma.role.upsert({
+        where: { name: roleName },
+        update: {
+          description: `System ${roleName} role`,
+          isSystem: true,
+        },
+        create: {
+          name: roleName,
+          description: `System ${roleName} role`,
+          isSystem: true,
+        },
+      });
+      console.log(`✅ Role: ${roleName}`);
+    }
+
+    // 3. Assign permissions to roles
+    console.log('🔗 Assigning permissions to roles...');
+    
+    for (const [roleName, permissions] of Object.entries(DEFAULT_ROLE_PERMISSION_GRANTS)) {
+      const role = await prisma.role.findUnique({
+        where: { name: roleName },
+      });
+
+      if (!role) {
+        console.warn(`⚠️ Role ${roleName} not found, skipping permission assignment`);
+        continue;
+      }
+
+      // Handle Owner role with '*' (all permissions)
+      if (permissions === '*') {
+        const allPermissions = await prisma.permission.findMany();
+        for (const permission of allPermissions) {
+          await prisma.rolePermission.upsert({
+            where: {
+              roleId_permissionId: {
+                roleId: role.id,
+                permissionId: permission.id,
+              },
+            },
+            update: {},
+            create: {
+              roleId: role.id,
+              permissionId: permission.id,
+            },
+          });
+        }
+        console.log(`✅ Assigned ALL permissions to ${roleName}`);
+      } else {
+        // Handle specific permissions for other roles
+        for (const permissionName of permissions) {
+          const permission = await prisma.permission.findUnique({
+            where: { name: permissionName },
+          });
+
+          if (permission) {
+            await prisma.rolePermission.upsert({
+              where: {
+                roleId_permissionId: {
+                  roleId: role.id,
+                  permissionId: permission.id,
+                },
+              },
+              update: {},
+              create: {
+                roleId: role.id,
+                permissionId: permission.id,
+              },
+            });
+          } else {
+            console.warn(`⚠️ Permission ${permissionName} not found for role ${roleName}`);
+          }
+        }
+        console.log(`✅ Assigned ${permissions.length} permissions to ${roleName}`);
+      }
+    }
+
+    console.log('🎉 Permission and role seeding completed successfully!');
+
+  } catch (error) {
+    console.error('❌ Permission seeding failed:', error);
+    throw error;
+  }
+}
+
+seedPermissions()
+  .catch((e) => {
+    console.error('Seeding error:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

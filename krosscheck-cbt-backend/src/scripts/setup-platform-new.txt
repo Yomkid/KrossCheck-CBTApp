@@ -1,0 +1,189 @@
+// src/scripts/setup-platform.ts
+import { PrismaClient } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+
+const prisma = new PrismaClient();
+
+async function setupPlatform() {
+  console.log('🚀 Starting platform setup...');
+  
+  try {
+    // Check if permissions already exist
+    const existingPermissions = await prisma.permission.findFirst();
+    if (!existingPermissions) {
+      console.log('⚠️ No permissions found. Please run permission seeding first.');
+      console.log('💡 Run: npx tsx src/scripts/seed-permissions.ts');
+      return;
+    }
+
+    console.log('✅ Permissions found, continuing setup...');
+
+    // 1. Create system organization
+    console.log('🏢 Setting up system organization...');
+    const systemOrg = await prisma.organization.upsert({
+      where: { code: 'SYSTEM' },
+      update: {},
+      create: {
+        name: 'KrossCheck System',
+        code: 'SYSTEM',
+        email: 'system@krosscheckapp.com',
+        isActive: true,
+      }
+    });
+
+    // 2. Get the Owner role
+    const ownerRole = await prisma.role.findUnique({
+      where: { name: 'Owner' }
+    });
+
+    if (!ownerRole) {
+      throw new Error('Owner role not found. Please run permission seeding first.');
+    }
+
+    // 3. Create super admin user
+    console.log('👑 Creating super admin user...');
+    const email = 'admin@krosscheckapp.com';
+    const password = generateSecurePassword(); // You should implement this
+    
+    const hashedPassword = await bcrypt.hash(password, 12);
+    
+    const superAdmin = await prisma.user.upsert({
+      where: { email },
+      update: {
+        password: hashedPassword,
+        isActive: true,
+      },
+      create: {
+        email,
+        password: hashedPassword,
+        firstName: 'Super',
+        lastName: 'Admin',
+        isActive: true,
+        orgId: systemOrg.id,
+      }
+    });
+
+    // 4. Assign Owner role to super admin
+    await prisma.userRole.upsert({
+      where: {
+        userId_roleId: {
+          userId: superAdmin.id,
+          roleId: ownerRole.id
+        }
+      },
+      update: {},
+      create: {
+        userId: superAdmin.id,
+        roleId: ownerRole.id
+      }
+    });
+
+    // 5. Create default sectors
+    console.log('📚 Creating default sectors...');
+    const sectors = [
+      {
+        name: 'WAEC',
+        code: 'WAEC',
+        description: 'West African Examinations Council',
+        isActive: true,
+        isPremium: false,
+        isRestricted: false,
+      },
+      {
+        name: 'NECO',
+        code: 'NECO',
+        description: 'National Examinations Council',
+        isActive: true,
+        isPremium: false,
+        isRestricted: false,
+      },
+      {
+        name: 'JAMB',
+        code: 'JAMB',
+        description: 'Joint Admissions and Matriculation Board',
+        isActive: true,
+        isPremium: false,
+        isRestricted: true,
+      },
+      {
+        name: 'FPI PUTME',
+        code: 'FPI_PUTME',
+        description: 'Federal Polytechnic Ilaro Entrance Exam',
+        isActive: true,
+        isPremium: true,
+        isRestricted: true,
+      }
+    ];
+
+    for (const sectorData of sectors) {
+      await prisma.sector.upsert({
+        where: { code: sectorData.code },
+        update: sectorData,
+        create: sectorData,
+      });
+      console.log(`✅ Sector: ${sectorData.name}`);
+    }
+
+    // 6. Create default plans
+    console.log('💰 Creating default plans...');
+    const plans = [
+      {
+        id: 'free-plan',
+        name: 'Free Plan',
+        code: 'FREE',
+        description: 'Access to free sectors only',
+        price: 0,
+        billingCycle: 'MONTHLY',
+        features: { maxExams: 10, accessFreeSectors: true, accessPremiumSectors: false },
+        isActive: true,
+      },
+      {
+        id: 'premium-plan',
+        name: 'Premium Plan',
+        code: 'PREMIUM',
+        description: 'Access to all sectors including premium content',
+        price: 5000,
+        billingCycle: 'MONTHLY',
+        features: { maxExams: 100, accessFreeSectors: true, accessPremiumSectors: true },
+        isActive: true,
+      }
+    ];
+
+    for (const planData of plans) {
+      await prisma.plan.upsert({
+        where: { id: planData.id },
+        update: planData,
+        create: planData,
+      });
+      console.log(`✅ Plan: ${planData.name}`);
+    }
+
+    console.log('🎉 Platform setup completed successfully!');
+    console.log(`📧 Super Admin: ${email}`);
+    console.log(`🔐 Password: ${password}`);
+    console.log('⚠️  Please change the password after first login!');
+
+  } catch (error) {
+    console.error('❌ Platform setup failed:', error);
+    throw error;
+  }
+}
+
+function generateSecurePassword(): string {
+  const length = 18;
+  const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
+  let password = '';
+  for (let i = 0; i < length; i++) {
+    password += charset.charAt(Math.floor(Math.random() * charset.length));
+  }
+  return password;
+}
+
+setupPlatform()
+  .catch((e) => {
+    console.error('Setup error:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
