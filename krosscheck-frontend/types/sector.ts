@@ -1,35 +1,46 @@
-// export interface Sector {
-//   id: string;
-//   name: string;
-//   code: string;
-//   description?: string | null;
-//   type: 'GENERAL' | 'ORGANIZATION';
-//   orgId?: string | null;
-//   isActive: boolean;
-//   createdAt: string;
-//   updatedAt: string;
-// }
+export enum SectorType {
+  GENERAL = 'GENERAL',
+  ORGANIZATION = 'ORGANIZATION',
+  PREMIUM = 'PREMIUM'
+}
 
 export interface Sector {
+  createdBy: any;
   id: string;
   name: string;
   code: string;
   description?: string;
-  type: string;
+  type: SectorType;
   isPremium?: boolean;
   isRestricted?: boolean;
   isActive?: boolean;
   subscriberCount?: number;
   examCount?: number;
+  imageId?: string; // Upload ID
+  imageUrl?: string; // Derived from upload relation
   createdAt?: string;
   updatedAt?: string;
-  // ... other fields
+  orgId?: string | null;
 }
 
 export interface CreateSectorDto {
   name: string;
   code: string;
-  type: 'GENERAL' | 'ORGANIZATION';
+  type: SectorType;
   description?: string;
   orgId?: string | null;
+  isPremium?: boolean;
+  isRestricted?: boolean;
+  imageId?: string; // Store upload ID instead of URL
+}
+
+export interface UpdateSectorDto {
+  name?: string;
+  code?: string;
+  description?: string;
+  type?: SectorType;
+  isPremium?: boolean;
+  isRestricted?: boolean;
+  isActive?: boolean;
+  imageId?: string; // Store upload ID instead of URL
 }

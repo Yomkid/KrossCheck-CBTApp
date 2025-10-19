@@ -1,51 +1,18 @@
-// src/app/dashboard/orgs/[orgId]/exams/[examId]/questions/page.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
-import {
-  examQuestionsService,
-  type ExamQuestion,
-  type AttachQuestionDto,
-  type UpdateExamQuestionDto
-} from '@/lib/services/exam-questions.service';
-import { questionsService } from '@/lib/services/questions.service';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import {
-  Plus,
-  Edit,
-  Trash2,
-  Search,
-  MoreVertical,
-  FileText,
-  Loader2,
-  ArrowUp,
-  ArrowDown,
-  RefreshCw,
-  AlertCircle,
-} from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { AttachQuestionForm } from '../components/AttachQuestionForm';
-import { UpdateQuestionForm } from '../components/UpdateQuestionForm';
+import { examQuestionsService, type ExamQuestion } from '@/lib/services/exam-questions.service';
+import { ExamQuestionsHeader } from './components/ExamQuestionsHeader';
+import { ExamQuestionsList } from './components/ExamQuestionsList';
+import { SearchCard } from './components/SearchCard';
+import { ErrorAlert } from './components/ErrorAlert';
+import { LoadingState } from './components/LoadingState';
+import { EmptyState } from './components/EmptyState';
+import { AttachQuestionDialog } from './components/AttachQuestionDialog';
+import { UpdateQuestionDialog } from './components/UpdateQuestionDialog';
 
 export default function ExamQuestionsPage() {
   const params = useParams();
@@ -91,9 +58,7 @@ export default function ExamQuestionsPage() {
 
   const handleAttachQuestion = async (results: { success: any[], failures: any[] }) => {
     if (results.success.length > 0) {
-      // Add successful attachments to the UI
       setQuestions((prev) => [...prev, ...results.success]);
-
       toast({
         title: "Questions added successfully",
         description: `Successfully added ${results.success.length} question(s) to the exam.`,
@@ -112,7 +77,7 @@ export default function ExamQuestionsPage() {
     setAttachDialogOpen(false);
   };
 
-  const handleUpdateQuestion = async (examQuestionId: string, dto: UpdateExamQuestionDto) => {
+  const handleUpdateQuestion = async (examQuestionId: string, dto: any) => {
     if (!activeOrg?.id) return;
 
     try {
@@ -195,228 +160,56 @@ export default function ExamQuestionsPage() {
   );
 
   if (loading) {
-    return (
-      <div className="container mx-auto p-6">
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-12 w-12 animate-spin text-gray-500" />
-        </div>
-      </div>
-    );
+    return <LoadingState />;
   }
 
   return (
     <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <h1 className="text-3xl font-bold text-gray-900">Exam Questions</h1>
-          <p className="text-gray-600">Manage questions for this exam</p>
-        </div>
+      <ExamQuestionsHeader 
+        onAddQuestion={() => setAttachDialogOpen(true)}
+        onRefresh={handleRetry}
+        loading={loading}
+      />
 
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleRetry} disabled={loading}>
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Refresh
-          </Button>
+      {error && <ErrorAlert error={error} />}
 
-          <Dialog open={attachDialogOpen} onOpenChange={setAttachDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="flex items-center gap-2">
-                <Plus className="h-4 w-4" />
-                Add Question
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>Add Question to Exam</DialogTitle>
-                <DialogDescription>
-                  Attach existing questions to this exam.
-                </DialogDescription>
-              </DialogHeader>
-              <AttachQuestionForm
-                orgId={activeOrg?.id || ''}
-                examId={examId}
-                onSubmit={handleAttachQuestion}
-                onCancel={() => setAttachDialogOpen(false)}
-              />
-            </DialogContent>
-          </Dialog>
-        </div>
-      </div>
+      <SearchCard 
+        searchTerm={searchTerm}
+        onSearchChange={setSearchTerm}
+      />
 
-      {error && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Error</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Search */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-gray-500" />
-            <Input
-              placeholder="Search questions..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Questions List */}
-      <div className="space-y-4">
-        {filteredQuestions.map((examQuestion, index) => (
-          <Card key={examQuestion.id} className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-sm">
-                      #{examQuestion.order}
-                    </Badge>
-                    <Badge variant="secondary" className="text-sm">
-                      {examQuestion.points} pts
-                    </Badge>
-                    {examQuestion.question?.difficulty && (
-                      <Badge variant={
-                        examQuestion.question.difficulty === 'easy' ? 'success' :
-                          examQuestion.question.difficulty === 'medium' ? 'warning' : 'destructive'
-                      }>
-                        {examQuestion.question.difficulty}
-                      </Badge>
-                    )}
-                  </div>
-                  <CardTitle className="text-xl">
-                    {examQuestion.question?.text || 'Unknown Question'}
-                  </CardTitle>
-                  <CardDescription>
-                    Type: {examQuestion.question?.type || 'N/A'}
-                    {examQuestion.question?.tags && examQuestion.question.tags.length > 0 && (
-                      <span className="ml-2">
-                        Tags: {examQuestion.question.tags.join(', ')}
-                      </span>
-                    )}
-                  </CardDescription>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" disabled={deletingId === examQuestion.id}>
-                      {deletingId === examQuestion.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <MoreVertical className="h-4 w-4" />
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setSelectedQuestion(examQuestion);
-                        setUpdateDialogOpen(true);
-                      }}
-                    >
-                      <Edit className="h-4 w-4 mr-2" />
-                      Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => handleReorder(examQuestion.id, 'up')}
-                      disabled={index === 0}
-                    >
-                      <ArrowUp className="h-4 w-4 mr-2" />
-                      Move Up
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => handleReorder(examQuestion.id, 'down')}
-                      disabled={index === questions.length - 1}
-                    >
-                      <ArrowDown className="h-4 w-4 mr-2" />
-                      Move Down
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => handleRemoveQuestion(examQuestion.id)}
-                      className="text-red-600"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Remove
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {examQuestion.question?.options && Object.keys(examQuestion.question.options).length > 0 && (
-                  <div className="text-sm text-gray-600">
-                    <strong>Options:</strong>
-                    <ul className="list-disc list-inside mt-1">
-                      {Object.entries(examQuestion.question.options).map(([key, value]) => (
-                        <li key={key}>{key}: {String(value)}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {examQuestion.question?.correctAnswer && (
-                  <div className="text-sm text-gray-600">
-                    <strong>Correct Answer:</strong>{' '}
-                    {Array.isArray(examQuestion.question.correctAnswer)
-                      ? examQuestion.question.correctAnswer.join(', ')
-                      : String(examQuestion.question.correctAnswer)}
-                  </div>
-                )}
-                {examQuestion.question?.explanation && (
-                  <div className="text-sm text-gray-600">
-                    <strong>Explanation:</strong> {examQuestion.question.explanation}
-                  </div>
-                )}
-                <div className="text-xs text-gray-400">
-                  Added {new Date(examQuestion.createdAt).toLocaleDateString()}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <ExamQuestionsList
+        questions={filteredQuestions}
+        deletingId={deletingId}
+        onEditQuestion={(question) => {
+          setSelectedQuestion(question);
+          setUpdateDialogOpen(true);
+        }}
+        onRemoveQuestion={handleRemoveQuestion}
+        onReorder={handleReorder}
+      />
 
       {filteredQuestions.length === 0 && !loading && (
-        <Card>
-          <CardContent className="text-center py-12">
-            <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">
-              {questions.length === 0 ? 'No questions found' : 'No questions match your search'}
-            </h3>
-            <p className="text-gray-500">
-              {searchTerm
-                ? 'Try adjusting your search term'
-                : 'Add questions to this exam to get started'}
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState 
+          hasQuestions={questions.length > 0}
+          searchTerm={searchTerm}
+        />
       )}
 
-      {/* Update Dialog */}
-      <Dialog open={updateDialogOpen} onOpenChange={setUpdateDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Update Exam Question</DialogTitle>
-            <DialogDescription>
-              Modify the order and points for this question.
-            </DialogDescription>
-          </DialogHeader>
-          {selectedQuestion && (
-            <UpdateQuestionForm
-              examQuestion={selectedQuestion}
-              onSubmit={(data) => handleUpdateQuestion(selectedQuestion.id, data)}
-              onCancel={() => {
-                setUpdateDialogOpen(false);
-                setSelectedQuestion(null);
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <AttachQuestionDialog
+        open={attachDialogOpen}
+        onOpenChange={setAttachDialogOpen}
+        orgId={activeOrg?.id || ''}
+        examId={examId}
+        onSubmit={handleAttachQuestion}
+      />
+
+      <UpdateQuestionDialog
+        open={updateDialogOpen}
+        onOpenChange={setUpdateDialogOpen}
+        question={selectedQuestion}
+        onSubmit={handleUpdateQuestion}
+      />
     </div>
   );
 }

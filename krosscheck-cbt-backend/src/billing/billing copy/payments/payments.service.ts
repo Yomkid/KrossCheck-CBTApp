@@ -27,7 +27,7 @@ export class PaymentsService {
         amount: invoice.amount,
         method: 'PAYSTACK',
         status: 'PENDING',
-        transactionId: reference,
+        reference: reference,
       },
     });
 
@@ -50,7 +50,7 @@ export class PaymentsService {
   async handleWebhook(data: any) {
     const reference = data.reference;
     const payment = await this.prisma.payment.findFirst({
-      where: { transactionId: reference },
+      where: { reference: reference },
       include: { invoice: { include: { subscription: true } } },
     });
     if (!payment) return;

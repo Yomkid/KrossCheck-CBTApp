@@ -7,6 +7,7 @@ export interface Answer {
     questionId: string;
     response: any;
     note?: string;
+    isCorrect?: boolean; // ✅ Add this field
     createdAt: string;
     updatedAt: string;
 }
@@ -19,11 +20,18 @@ export interface SubmitAnswerDto {
 
 export const answersService = {
     // Submit or update an answer
+    //     submitAnswer(
+    // orgId: string, examId: string, attemptId: string, dto: SubmitAnswerDto, answerData: { questionId: any; answer: string; isFlagged: boolean; }    ): Promise<Answer> {
+    //         return apiClient
+    //             .post(`/orgs/${orgId}/exams/${examId}/attempts/${attemptId}/answers`, dto)
+    //             .then((res) => res.data);
+    //     },
+
     submitAnswer(
         orgId: string,
         examId: string,
         attemptId: string,
-        dto: SubmitAnswerDto
+        dto: SubmitAnswerDto  // Just pass the DTO object
     ): Promise<Answer> {
         return apiClient
             .post(`/orgs/${orgId}/exams/${examId}/attempts/${attemptId}/answers`, dto)

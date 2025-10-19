@@ -29,23 +29,25 @@ export interface UploadListItem {
  * Resolve absolute file URL for frontend display
  */
 // uploadService.ts - SIMPLIFY resolveFileUrl
+/**
+ * Resolve absolute file URL for frontend display
+ */
 export function resolveFileUrl(path: string): string {
   if (!path) return '';
 
   // If it's already an absolute URL, return as-is
   if (path.startsWith('http')) return path;
 
-  // If it's a relative path starting with /files, make it absolute
-  if (path.startsWith('/files/')) {
-    const baseURL = apiClient.defaults.baseURL || 'http://localhost:5000';
-    const cleanBase = baseURL.replace(/\/+$/, '');
+  const baseURL = apiClient.defaults.baseURL || 'http://localhost:5000';
+  const cleanBase = baseURL.replace(/\/+$/, '');
+
+  // If it starts with a known directory, use it as-is
+  if (path.startsWith('/uploads/') || path.startsWith('/files/')) {
     return `${cleanBase}${path}`;
   }
 
-  // For any other relative paths, assume they're files
-  const baseURL = apiClient.defaults.baseURL || 'http://localhost:5000';
-  const cleanBase = baseURL.replace(/\/+$/, '');
-  return `${cleanBase}/files/${path.replace(/^\/+/, '')}`;
+  // For any other relative paths, default to /uploads
+  return `${cleanBase}/uploads/${path.replace(/^\/+/, '')}`;
 }
 
 export const uploadService = {

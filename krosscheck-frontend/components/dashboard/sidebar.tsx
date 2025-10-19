@@ -21,6 +21,7 @@ import { Icons } from '@/components/icons'
 import { menuService, MenuItem } from '@/lib/services/menu.service'
 import { handleApiError } from '@/lib/utils/error-handler'
 import { useAuth } from '@/contexts/AuthContext'
+import { OrgSelector } from './org-selector'
 
 // Map API menu icons to Lucide icons
 const iconComponents = {
@@ -188,11 +189,12 @@ export function DashboardSidebar() {
 
   return (
     <div className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white px-6 pb-4">
-      <div className="flex h-16 items-center">
+      <div className="flex h-16 items-center mb-1">
         <Link href="/dashboard">
           <Icons.logo />
         </Link>
       </div>
+      <hr />
 
       {error && (
         <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-3 py-2 rounded text-sm mb-4">
@@ -201,7 +203,7 @@ export function DashboardSidebar() {
       )}
 
       {/* Org Selector */}
-      {memberships.length > 0 && (
+      {/* {memberships.length > 0 && (
         <div className="mb-4">
           <label className="block text-xs text-slate-500 mb-1">Organization</label>
           <div className="relative">
@@ -236,7 +238,11 @@ export function DashboardSidebar() {
             </div>
           )}
         </div>
-      )}
+      )} */}
+
+      <div className="mt-1">
+        <OrgSelector />
+      </div>
 
       {/* Menus */}
       <nav className="flex flex-1 flex-col">
@@ -244,9 +250,9 @@ export function DashboardSidebar() {
           {/* Global Menus */}
           {globalMenus.length > 0 && (
             <li>
-              <h4 className="px-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
-                Global
-              </h4>
+              {/* <h4 className="px-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                Menu
+              </h4> */}
               <ul className="-mx-2 space-y-1">{renderMenuItems(globalMenus)}</ul>
             </li>
           )}

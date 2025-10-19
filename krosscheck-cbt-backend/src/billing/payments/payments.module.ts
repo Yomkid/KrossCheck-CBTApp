@@ -6,6 +6,6 @@ import { PaymentsService } from './payments.service';       // 👈 Also import 
 @Module({
   controllers: [PaymentsController], // 👈 Register the controller
   providers: [PaystackService, PaymentsService], // 👈 Register the service
-  exports: [PaystackService],
+  exports: [PaystackService, PaymentsService],
 })
 export class PaymentsModule {}

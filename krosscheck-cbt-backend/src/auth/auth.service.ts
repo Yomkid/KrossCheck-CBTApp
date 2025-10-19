@@ -625,6 +625,26 @@ export class AuthService {
       permissions.push(...rolePerms);
     }
 
+    // 8️⃣ Determine active organization
+    // 8️⃣ Determine active organization - FIX THE TYPE
+    let activeOrg: {
+      id: string;
+      name: string;
+      slug: string;
+      isSystem: boolean;
+    } | null = null; // ✅ Properly type it as object or null
+
+    if (user.memberships.length > 0) {
+      // Use the first membership's org as active org
+      const firstMembership = user.memberships[0];
+      activeOrg = {
+        id: firstMembership.org.id,
+        name: firstMembership.org.name,
+        slug: firstMembership.org.slug,
+        isSystem: firstMembership.org.isSystem,
+      };
+    }
+
     // 7️⃣ Response
     return {
       user: {
@@ -635,6 +655,8 @@ export class AuthService {
         avatar: user.avatar,
         status: user.status,
       },
+      org: activeOrg, // ✅ ADD THIS
+      role: user.memberships.length > 0,
       memberships: user.memberships.map(m => ({
         org: {
           id: m.org.id,

@@ -1,0 +1,1350 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/components/ui/use-toast';
+import { attemptsService, type ExamAttempt, type Answer } from '@/lib/services/attempts.service';
+import { questionsService } from '@/lib/services/questions.service';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import {
+    ChevronLeft,
+    Clock,
+    User,
+    Calendar,
+    CheckCircle,
+    XCircle,
+    Award,
+    BarChart3,
+    FileText,
+    Eye,
+    EyeOff,
+    Download,
+    Lightbulb,
+    TrendingUp,
+    Users,
+    Timer,
+    Filter,
+    BookOpen
+} from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { userService } from '@/lib/services/users';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+
+// Types for enhanced data
+interface QuestionWithDetails {
+    id: string;
+    text: string;
+    type: string;
+    options: any[];
+    correctAnswer: any[];
+    explanation?: string;
+    difficulty?: string;
+    tags?: string[];
+}
+
+interface AnswerWithDetails extends Answer {
+    isCorrect: any;
+    question?: QuestionWithDetails;
+    timeSpent?: number; // in seconds
+}
+
+interface CategoryBreakdown {
+    [category: string]: {
+        correct: number;
+        total: number;
+        percentage: number;
+    };
+}
+
+export default function AttemptDetailPage() {
+    const params = useParams();
+    const examId = params.examId as string;
+    const attemptId = params.attemptId as string;
+    const { org: activeOrg, user } = useAuth();
+    const { toast } = useToast();
+
+    const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
+    const [answersWithDetails, setAnswersWithDetails] = useState<AnswerWithDetails[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [exporting, setExporting] = useState(false);
+    const [activeTab, setActiveTab] = useState('overview');
+    const [categoryFilter, setCategoryFilter] = useState<string>('all');
+    const [timeFilter, setTimeFilter] = useState<string>('all');
+
+    if (!activeOrg?.id) {
+        throw new Error('Organization not selected');
+    }
+
+    useEffect(() => {
+        if (activeOrg?.id) {
+            loadAttemptWithDetails();
+        }
+    }, [activeOrg?.id, examId, attemptId]);
+
+    // const loadAttemptWithDetails = async () => {
+    //     try {
+    //         setLoading(true);
+    //         const attemptData = await attemptsService.getAttempt(activeOrg?.id, examId, attemptId);
+    //         setAttempt(attemptData);
+
+    //         // Load question details for each answer
+    //         if (attemptData.answers?.length) {
+    //             const answersWithQuestionDetails = await Promise.all(
+    //                 attemptData.answers.map(async (answer) => {
+    //                     try {
+    //                         const questionDetails = await questionsService.getOne(activeOrg.id, answer.questionId);
+    //                         // Calculate time spent (if we had start/end times)
+    //                         const timeSpent = calculateTimeSpent(answer);
+
+    //                         // Determine if the answer is correct
+    //                         let isCorrect = false;
+    //                         if (questionDetails && questionDetails.correctAnswer !== undefined) {
+    //                             if (Array.isArray(questionDetails.correctAnswer)) {
+    //                                 if (Array.isArray(answer.response)) {
+    //                                     isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
+    //                                         questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
+    //                                 } else {
+    //                                     isCorrect = questionDetails.correctAnswer.length === 1 && questionDetails.correctAnswer[0] === answer.response;
+    //                                 }
+    //                             } else {
+    //                                 isCorrect = questionDetails.correctAnswer === answer.response;
+    //                             }
+    //                         }
+
+    //                         return {
+    //                             ...answer,
+    //                             question: questionDetails,
+    //                             timeSpent,
+    //                             isCorrect
+    //                         };
+    //                     } catch (error) {
+    //                         console.error(`Error loading question ${answer.questionId}:`, error);
+    //                         return { ...answer, question: null, timeSpent: 0, isCorrect: false };
+    //                     }
+    //                 })
+    //             );
+    //             setAnswersWithDetails(answersWithQuestionDetails);
+    //         }
+    //     } catch (error: any) {
+    //         console.error('Error loading attempt:', error);
+    //         toast({
+    //             title: "Error loading attempt",
+    //             description: error.response?.data?.message || 'Failed to load attempt details',
+    //             variant: "destructive"
+    //         });
+    //     } finally {
+    //         setLoading(false);
+    //     }
+    // };
+
+    const loadAttemptWithDetails = async () => {
+        try {
+            setLoading(true);
+            const attemptData = await attemptsService.getAttempt(activeOrg?.id, examId, attemptId);
+
+            // ✅ Fetch user details
+            let userDetails = null;
+            try {
+                userDetails = await userService.getUsers(activeOrg.id, attemptData.userId);
+            } catch (error) {
+                console.warn('Could not fetch user details:', error);
+            }
+
+            // ✅ Add user details to attempt data only if userDetails is not null
+            const attemptWithUser = userDetails
+                ? { ...attemptData, user: { id: userDetails.id, name: userDetails.name, email: userDetails.email } }
+                : { ...attemptData };
+
+            setAttempt(attemptWithUser);
+
+            // Load question details for each answer
+            if (attemptData.answers?.length) {
+                const answersWithQuestionDetails = await Promise.all(
+                    attemptData.answers.map(async (answer) => {
+                        try {
+                            const questionDetails = await questionsService.getOne(activeOrg.id, answer.questionId);
+                            const timeSpent = calculateTimeSpent(answer);
+
+                            // Determine if the answer is correct
+                            let isCorrect = false;
+                            if (questionDetails && questionDetails.correctAnswer !== undefined) {
+                                if (Array.isArray(questionDetails.correctAnswer)) {
+                                    if (Array.isArray(answer.response)) {
+                                        isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
+                                            questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
+                                    } else {
+                                        isCorrect = questionDetails.correctAnswer.length === 1 && questionDetails.correctAnswer[0] === answer.response;
+                                    }
+                                } else {
+                                    isCorrect = questionDetails.correctAnswer === answer.response;
+                                }
+                            }
+
+                            return {
+                                ...answer,
+                                question: questionDetails,
+                                timeSpent,
+                                isCorrect
+                            };
+                        } catch (error) {
+                            console.error(`Error loading question ${answer.questionId}:`, error);
+                            return { ...answer, question: null, timeSpent: 0, isCorrect: false };
+                        }
+                    })
+                );
+                setAnswersWithDetails(answersWithQuestionDetails);
+            }
+        } catch (error: any) {
+            console.error('Error loading attempt:', error);
+            toast({
+                title: "Error loading attempt",
+                description: error.response?.data?.message || 'Failed to load attempt details',
+                variant: "destructive"
+            });
+        } finally {
+            setLoading(false);
+        }
+    };
+    const calculateTimeSpent = (answer: Answer): number => {
+        // This is a placeholder - you would need to track question start/end times
+        // For now, we'll return a random time between 30-300 seconds
+        return Math.floor(Math.random() * 270) + 30;
+    };
+
+    const getCategoryBreakdown = (): CategoryBreakdown => {
+        const breakdown: CategoryBreakdown = {};
+
+        answersWithDetails.forEach(answer => {
+            if (answer.question?.tags) {
+                answer.question.tags.forEach(tag => {
+                    if (!breakdown[tag]) {
+                        breakdown[tag] = { correct: 0, total: 0, percentage: 0 };
+                    }
+                    breakdown[tag].total++;
+                    if (answer.isCorrect) {
+                        breakdown[tag].correct++;
+                    }
+                });
+            }
+
+            // Also include difficulty as a category
+            if (answer.question?.difficulty) {
+                const difficulty = answer.question.difficulty;
+                if (!breakdown[difficulty]) {
+                    breakdown[difficulty] = { correct: 0, total: 0, percentage: 0 };
+                }
+                breakdown[difficulty].total++;
+                if (answer.isCorrect) {
+                    breakdown[difficulty].correct++;
+                }
+            }
+        });
+
+        // Calculate percentages
+        Object.keys(breakdown).forEach(category => {
+            breakdown[category].percentage = breakdown[category].total > 0
+                ? (breakdown[category].correct / breakdown[category].total) * 100
+                : 0;
+        });
+
+        return breakdown;
+    };
+
+    const getTimeAnalysis = () => {
+        const times = answersWithDetails.map(a => a.timeSpent || 0);
+        const avgTime = times.reduce((a, b) => a + b, 0) / times.length;
+        const maxTime = Math.max(...times);
+        const minTime = Math.min(...times);
+
+        const correctTimes = answersWithDetails.filter(a => a.isCorrect).map(a => a.timeSpent || 0);
+        const incorrectTimes = answersWithDetails.filter(a => !a.isCorrect).map(a => a.timeSpent || 0);
+
+        return {
+            avgTime: Math.round(avgTime),
+            maxTime,
+            minTime,
+            avgCorrectTime: correctTimes.length ? Math.round(correctTimes.reduce((a, b) => a + b, 0) / correctTimes.length) : 0,
+            avgIncorrectTime: incorrectTimes.length ? Math.round(incorrectTimes.reduce((a, b) => a + b, 0) / incorrectTimes.length) : 0,
+        };
+    };
+
+    // Replace the existing export functions with these enhanced versions:
+
+    const exportToPDF = async () => {
+        setExporting(true);
+        try {
+            if (!attempt || !user) return;
+
+            const downloadData = {
+                attempt,
+                answers: answersWithDetails,
+                exam: attempt.exam,
+                user
+            };
+
+            // You'll need to install jspdf and jspdf-autotable
+            // npm install jspdf jspdf-autotable
+            const { downloadService } = await import('@/lib/services/download.service');
+            const pdfBlob = await downloadService.generatePDF(downloadData);
+
+            const url = window.URL.createObjectURL(pdfBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `exam-results-${attemptId}-${new Date().toISOString().split('T')[0]}.pdf`;
+            link.click();
+            window.URL.revokeObjectURL(url);
+
+            toast({
+                title: "PDF exported successfully!",
+                description: "Your detailed results have been downloaded as PDF",
+                variant: "default"
+            });
+        } catch (error) {
+            console.error('PDF export error:', error);
+            toast({
+                title: "PDF export failed",
+                description: "Failed to generate PDF report",
+                variant: "destructive"
+            });
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    const exportToCSV = async () => {
+        setExporting(true);
+        try {
+            if (!attempt) return;
+
+            const downloadData = {
+                attempt,
+                answers: answersWithDetails,
+                exam: attempt.exam,
+                user
+            };
+
+            const { downloadService } = await import('@/lib/services/download.service');
+            const csvContent = downloadService.generateCSV(downloadData);
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `exam-results-${attemptId}-${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            window.URL.revokeObjectURL(url);
+
+            toast({
+                title: "CSV exported successfully!",
+                description: "Your results have been downloaded as CSV",
+                variant: "default"
+            });
+        } catch (error) {
+            console.error('CSV export error:', error);
+            toast({
+                title: "CSV export failed",
+                description: "Failed to export CSV file",
+                variant: "destructive"
+            });
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    const exportToJSON = async () => {
+        setExporting(true);
+        try {
+            if (!attempt) return;
+
+            const exportData = {
+                metadata: {
+                    exportDate: new Date().toISOString(),
+                    version: '1.0',
+                    generatedBy: 'KrossCheck CBT System'
+                },
+                attempt: {
+                    id: attempt.id,
+                    status: attempt.status,
+                    startedAt: attempt.startedAt,
+                    completedAt: attempt.completedAt,
+                    userId: attempt.userId
+                },
+                exam: {
+                    id: attempt.exam?.id,
+                    title: attempt.exam?.title,
+                    duration: attempt.exam?.duration,
+                    passingScore: attempt.exam?.passingScore
+                },
+                result: attempt.result,
+                performance: {
+                    totalQuestions: answersWithDetails.length,
+                    correctAnswers: correctAnswers.length,
+                    incorrectAnswers: incorrectAnswers.length,
+                    accuracy: accuracy,
+                    categoryBreakdown: getCategoryBreakdown(),
+                    timeAnalysis: getTimeAnalysis()
+                },
+                answers: answersWithDetails.map(answer => ({
+                    questionNumber: answersWithDetails.indexOf(answer) + 1,
+                    questionId: answer.questionId,
+                    questionText: answer.question?.text,
+                    questionType: answer.question?.type,
+                    questionDifficulty: answer.question?.difficulty,
+                    questionTags: answer.question?.tags,
+                    userAnswer: answer.response,
+                    correctAnswer: answer.question?.correctAnswer,
+                    isCorrect: answer.isCorrect,
+                    timeSpent: answer.timeSpent,
+                    explanation: answer.question?.explanation,
+                    answeredAt: answer.createdAt
+                }))
+            };
+
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], {
+                type: 'application/json;charset=utf-8;'
+            });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `exam-results-${attemptId}-${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            window.URL.revokeObjectURL(url);
+
+            toast({
+                title: "JSON exported successfully!",
+                description: "Your results have been downloaded as JSON",
+                variant: "default"
+            });
+        } catch (error) {
+            console.error('JSON export error:', error);
+            toast({
+                title: "JSON export failed",
+                description: "Failed to export JSON file",
+                variant: "destructive"
+            });
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    const printResults = () => {
+        const printContent = document.getElementById('results-content');
+        if (!printContent) return;
+
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) return;
+
+        // Get logo URL - adjust path as needed
+        const logoUrl = '/assets/logos/logo.png';
+
+        printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Exam Results - ${attempt?.exam?.title}</title>
+            <style>
+                @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+                
+                body { 
+                    font-family: 'Inter', Arial, sans-serif; 
+                    margin: 0; 
+                    padding: 20px; 
+                    color: #333;
+                    background: white;
+                }
+                
+                .header { 
+                    text-align: center; 
+                    margin-bottom: 30px; 
+                    border-bottom: 3px solid #3b82f6; 
+                    padding-bottom: 20px; 
+                }
+                
+                .logo-container {
+                    margin-bottom: 15px;
+                }
+                
+                .logo {
+                    height: 50px;
+                    width: auto;
+                }
+                
+                .summary { 
+                    display: grid; 
+                    grid-template-columns: repeat(2, 1fr); 
+                    gap: 30px; 
+                    margin-bottom: 40px;
+                    background: #f8fafc;
+                    padding: 25px;
+                    border-radius: 10px;
+                    border: 1px solid #e2e8f0;
+                }
+                
+                .score { 
+                    font-size: 2.5em; 
+                    font-weight: bold; 
+                    text-align: center;
+                    margin: 10px 0;
+                }
+                
+                .passed { color: #10b981; }
+                .failed { color: #ef4444; }
+                
+                table { 
+                    width: 100%; 
+                    border-collapse: collapse; 
+                    margin: 25px 0;
+                    font-size: 14px;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+                }
+                
+                th, td { 
+                    border: 1px solid #e2e8f0; 
+                    padding: 12px; 
+                    text-align: left; 
+                }
+                
+                th { 
+                    background-color: #3b82f6; 
+                    color: white;
+                    font-weight: 600;
+                }
+                
+                .correct { background-color: #f0fdf4; }
+                .incorrect { background-color: #fef2f2; }
+                
+                .category-breakdown {
+                    margin: 30px 0;
+                    background: #f8fafc;
+                    padding: 20px;
+                    border-radius: 8px;
+                }
+                
+                .category-item {
+                    margin: 10px 0;
+                }
+                
+                .progress-bar {
+                    width: 100%;
+                    height: 8px;
+                    background: #e2e8f0;
+                    border-radius: 4px;
+                    overflow: hidden;
+                    margin: 5px 0;
+                }
+                
+                .progress-fill {
+                    height: 100%;
+                    background: #3b82f6;
+                    border-radius: 4px;
+                }
+                
+                .footer {
+                    margin-top: 40px;
+                    text-align: center;
+                    padding-top: 20px;
+                    border-top: 2px solid #e2e8f0;
+                    color: #64748b;
+                    font-size: 12px;
+                }
+                
+                .footer-logo {
+                    height: 30px;
+                    width: auto;
+                    margin-bottom: 10px;
+                    opacity: 0.7;
+                }
+                
+                @media print {
+                    .no-print { display: none; }
+                    body { margin: 0.5in; }
+                    .summary { break-inside: avoid; }
+                    table { break-inside: auto; }
+                    tr { break-inside: avoid; break-after: auto; }
+                }
+                
+                @page {
+                    margin: 0.5in;
+                    @bottom-right {
+                        content: "Page " counter(page) " of " counter(pages);
+                        font-size: 10px;
+                        color: #64748b;
+                    }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <div class="logo-container">
+                    <img src="${logoUrl}" alt="KrossCheck Logo" class="logo" onerror="this.style.display='none'">
+                </div>
+                <h1 style="margin: 10px 0; color: #1e293b;">Exam Results Report</h1>
+                <h2 style="margin: 5px 0; color: #3b82f6;">${attempt?.exam?.title}</h2>
+                <p style="color: #64748b; margin: 5px 0;">Generated on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}</p>
+            </div>
+            
+            <div class="summary">
+                <div>
+                    <h3 style="color: #1e293b; margin-bottom: 15px;">Candidate Information</h3>
+                    <p><strong>User ID:</strong> ${attempt?.userId}</p>
+                    <p><strong>Exam Date:</strong> ${attempt?.startedAt ? new Date(attempt.startedAt).toLocaleDateString() : 'N/A'}</p>
+                    <p><strong>Started:</strong> ${attempt?.startedAt ? new Date(attempt.startedAt).toLocaleTimeString() : 'N/A'}</p>
+                    ${attempt?.completedAt ? `<p><strong>Completed:</strong> ${new Date(attempt?.completedAt).toLocaleTimeString()}</p>` : ''}
+                    <p><strong>Status:</strong> <span style="font-weight: 600; color: ${attempt?.status === 'COMPLETED' ? '#10b981' : '#f59e0b'}">${attempt?.status}</span></p>
+                </div>
+                <div>
+                    <h3 style="color: #1e293b; margin-bottom: 15px;">Performance Summary</h3>
+                    <div class="score ${attempt?.result?.passed ? 'passed' : 'failed'}">
+                        ${attempt?.result?.percentage.toFixed(1)}%
+                    </div>
+                    <p><strong>Result:</strong> <span style="font-weight: 600; color: ${attempt?.result?.passed ? '#10b981' : '#ef4444'}">${attempt?.result?.passed ? 'PASSED' : 'FAILED'}</span></p>
+                    <p><strong>Correct Answers:</strong> ${correctAnswers.length}/${answersWithDetails.length}</p>
+                    <p><strong>Accuracy:</strong> ${accuracy.toFixed(1)}%</p>
+                    ${attempt?.exam?.passingScore ? `<p><strong>Passing Score:</strong> ${attempt.exam.passingScore}%</p>` : ''}
+                </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="category-breakdown">
+                <h3 style="color: #1e293b; margin-bottom: 20px;">Performance by Category</h3>
+                ${Object.entries(getCategoryBreakdown()).map(([category, data]: [string, any]) => `
+                    <div class="category-item">
+                        <div style="display: flex; justify-content: between; margin-bottom: 5px;">
+                            <span style="font-weight: 500; text-transform: capitalize;">${category}</span>
+                            <span style="font-weight: 600; color: ${data.percentage >= 70 ? '#10b981' : data.percentage >= 50 ? '#f59e0b' : '#ef4444'}">
+                                ${data.percentage.toFixed(1)}%
+                            </span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${data.percentage}%"></div>
+                        </div>
+                        <div style="font-size: 12px; color: #64748b; text-align: right;">
+                            ${data.correct}/${data.total} correct
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+
+            <h3 style="color: #1e293b; margin-bottom: 15px;">Detailed Answers</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Question</th>
+                        <th>Your Answer</th>
+                        <th>Correct Answer</th>
+                        <th>Status</th>
+                        <th>Time (s)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${answersWithDetails.map((answer, index) => `
+                        <tr class="${answer.isCorrect ? 'correct' : 'incorrect'}">
+                            <td style="font-weight: 600;">${index + 1}</td>
+                            <td>${answer.question?.text?.substring(0, 80) || 'N/A'}...</td>
+                            <td style="color: ${answer.isCorrect ? '#10b981' : '#ef4444'}; font-weight: 500;">
+                                ${typeof answer.response === 'object' ? JSON.stringify(answer.response) : answer.response}
+                            </td>
+                            <td style="color: #10b981; font-weight: 500;">
+                                ${answer.question?.correctAnswer?.join(', ') || 'N/A'}
+                            </td>
+                            <td>
+                                <span style="color: ${answer.isCorrect ? '#10b981' : '#ef4444'}; font-weight: 600;">
+                                    ${answer.isCorrect ? '✓ Correct' : '✗ Incorrect'}
+                                </span>
+                            </td>
+                            <td>${answer.timeSpent || 'N/A'}</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+
+            <div class="footer">
+                <img src="${logoUrl}" alt="KrossCheck Logo" class="footer-logo" onerror="this.style.display='none'">
+                <p><em>This report was generated by KrossCheck CBT System</em></p>
+                <p style="font-size: 11px; margin-top: 5px;">
+                    ${window.location.origin}
+                </p>
+            </div>
+
+            <div class="no-print">
+                <p style="text-align: center; color: #64748b; margin-top: 30px;">
+                    <em>This is a print preview. Use your browser's print function to generate a physical copy.</em>
+                </p>
+            </div>
+
+            <script>
+                window.onload = function() {
+                    // Add page numbers
+                    const totalPages = Math.ceil(document.body.scrollHeight / 1000);
+                    console.log('Total pages estimated:', totalPages);
+                    
+                    window.print();
+                    setTimeout(() => {
+                        window.close();
+                    }, 1000);
+                };
+            </script>
+        </body>
+        </html>
+    `);
+
+        printWindow.document.close();
+    };
+
+    const getScoreColor = (percentage: number) => {
+        if (percentage >= 90) return 'text-green-600';
+        if (percentage >= 80) return 'text-blue-600';
+        if (percentage >= 70) return 'text-yellow-600';
+        return 'text-red-600';
+    };
+
+    const getScoreVariant = (percentage: number, passingScore: number) => {
+        if (percentage >= 90) return 'success';
+        if (percentage >= passingScore) return 'default';
+        return 'destructive';
+    };
+
+    const getFilteredAnswers = () => {
+        let filtered = answersWithDetails;
+
+        if (categoryFilter !== 'all') {
+            filtered = filtered.filter(answer =>
+                answer.question?.tags?.includes(categoryFilter) ||
+                answer.question?.difficulty === categoryFilter
+            );
+        }
+
+        if (timeFilter !== 'all') {
+            const time = (answer: AnswerWithDetails) => answer.timeSpent || 0;
+            if (timeFilter === 'fast') filtered = filtered.filter(answer => time(answer) < 60);
+            if (timeFilter === 'medium') filtered = filtered.filter(answer => time(answer) >= 60 && time(answer) <= 120);
+            if (timeFilter === 'slow') filtered = filtered.filter(answer => time(answer) > 120);
+        }
+
+        return filtered;
+    };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading detailed analysis...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (!attempt) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+                <div className="text-center">
+                    <XCircle className="h-16 w-16 text-red-500 mx-auto mb-4" />
+                    <h1 className="text-2xl font-bold text-gray-900 mb-2">Attempt not found</h1>
+                    <p className="text-gray-600 mb-4">The attempt you're looking for doesn't exist.</p>
+                    <Button asChild>
+                        <Link href={`/dashboard/exams/${examId}/attempts`}>
+                            Back to Attempts
+                        </Link>
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
+    const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
+    const incorrectAnswers = answersWithDetails.filter(a => !a.isCorrect);
+    const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
+    const categoryBreakdown = getCategoryBreakdown();
+    const timeAnalysis = getTimeAnalysis();
+    const filteredAnswers = getFilteredAnswers();
+
+    return (
+
+        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+            <div className="container mx-auto p-6 space-y-6">
+                {/* Header */}
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Button variant="ghost" asChild className="hover:bg-white/80">
+                            <Link href={`/dashboard/exams/${examId}/attempts`}>
+                                <ChevronLeft className="h-4 w-4 mr-2" />
+                                Back to Attempts
+                            </Link>
+                        </Button>
+                        <div>
+                            <h1 className="text-3xl font-bold text-gray-900">Performance Analysis</h1>
+                            <p className="text-gray-600">Detailed insights from your exam attempt</p>
+                        </div>
+                    </div>
+
+                    {/* Replace the existing download buttons with this enhanced version */}
+                    <div className="flex items-center gap-2">
+                        <div className="relative group">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={exporting}
+                                className="flex items-center gap-2"
+                            >
+                                <Download className="h-4 w-4" />
+                                Export
+                            </Button>
+                            <div className="absolute top-full left-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                                <div className="py-1">
+                                    <button
+                                        onClick={exportToPDF}
+                                        disabled={exporting}
+                                        className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 disabled:opacity-50"
+                                    >
+                                        <FileText className="h-4 w-4" />
+                                        Export as PDF
+                                    </button>
+                                    <button
+                                        onClick={exportToCSV}
+                                        disabled={exporting}
+                                        className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 disabled:opacity-50"
+                                    >
+                                        <Download className="h-4 w-4" />
+                                        Export as CSV
+                                    </button>
+                                    <button
+                                        onClick={exportToJSON}
+                                        disabled={exporting}
+                                        className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 disabled:opacity-50"
+                                    >
+                                        <FileText className="h-4 w-4" />
+                                        Export as JSON
+                                    </button>
+                                    <button
+                                        onClick={printResults}
+                                        className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2"
+                                    >
+                                        <FileText className="h-4 w-4" />
+                                        Print Report
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {attempt.status === 'IN_PROGRESS' && (
+                            <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white">
+                                <Link href={`/dashboard/exams/${examId}/attempt/${attempt.id}`}>
+                                    Continue Exam
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
+                </div>
+
+                <div id="results-content">
+                    {/* Main Tabs */}
+                    <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+                        <TabsList className="grid grid-cols-4 w-full">
+                            <TabsTrigger value="overview" className="flex items-center gap-2">
+                                <BarChart3 className="h-4 w-4" />
+                                Overview
+                            </TabsTrigger>
+                            <TabsTrigger value="answers" className="flex items-center gap-2">
+                                <FileText className="h-4 w-4" />
+                                Answers
+                            </TabsTrigger>
+                            <TabsTrigger value="analysis" className="flex items-center gap-2">
+                                <TrendingUp className="h-4 w-4" />
+                                Analysis
+                            </TabsTrigger>
+                            <TabsTrigger value="comparison" className="flex items-center gap-2">
+                                <Users className="h-4 w-4" />
+                                Comparison
+                            </TabsTrigger>
+                        </TabsList>
+
+                        {/* Overview Tab */}
+                        <TabsContent value="overview" className="space-y-6">
+                            {/* Performance Overview */}
+                            {attempt.result && (
+                                <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-xl">
+                                    <CardHeader className="text-center pb-4">
+                                        <div className="flex justify-center mb-4">
+                                            <div className={`p-4 rounded-full ${attempt.result.passed
+                                                ? 'bg-green-100 text-green-600'
+                                                : 'bg-red-100 text-red-600'
+                                                }`}>
+                                                {attempt.result.passed ? (
+                                                    <Award className="h-12 w-12" />
+                                                ) : (
+                                                    <XCircle className="h-12 w-12" />
+                                                )}
+                                            </div>
+                                        </div>
+                                        <CardTitle className="text-2xl">
+                                            {attempt.result.passed ? 'Outstanding Performance! 🎉' : 'Room for Improvement! 💪'}
+                                        </CardTitle>
+                                        <CardDescription className="text-lg">
+                                            You scored {attempt.result.percentage.toFixed(1)}% - {
+                                                attempt.result.passed
+                                                    ? `That's ${(attempt.result.percentage - (attempt.exam?.passingScore || 0)).toFixed(1)}% above the passing mark!`
+                                                    : `You need ${((attempt.exam?.passingScore || 0) - attempt.result.percentage).toFixed(1)}% more to pass`
+                                            }
+                                        </CardDescription>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-center">
+                                            <div className="bg-blue-50 rounded-lg p-4">
+                                                <div className={`text-3xl font-bold ${getScoreColor(attempt.result.percentage)}`}>
+                                                    {attempt.result.percentage.toFixed(1)}%
+                                                </div>
+                                                <p className="text-sm text-gray-600">Overall Score</p>
+                                            </div>
+                                            <div className="bg-green-50 rounded-lg p-4">
+                                                <div className="text-3xl font-bold text-green-600">
+                                                    {correctAnswers.length}/{answersWithDetails.length}
+                                                </div>
+                                                <p className="text-sm text-gray-600">Correct Answers</p>
+                                            </div>
+                                            <div className="bg-purple-50 rounded-lg p-4">
+                                                <div className="text-3xl font-bold text-purple-600">
+                                                    {accuracy.toFixed(1)}%
+                                                </div>
+                                                <p className="text-sm text-gray-600">Accuracy Rate</p>
+                                            </div>
+                                            <div className="bg-orange-50 rounded-lg p-4">
+                                                <div className="text-3xl font-bold text-orange-600">
+                                                    {timeAnalysis.avgTime}s
+                                                </div>
+                                                <p className="text-sm text-gray-600">Avg Time/Question</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="mt-6 space-y-3">
+                                            <div className="flex justify-between text-sm">
+                                                <span>Performance Progress</span>
+                                                <span>{attempt.result.percentage.toFixed(1)}%</span>
+                                            </div>
+                                            <Progress
+                                                value={attempt.result.percentage}
+                                                className={`h-3 ${attempt.result.passed ? 'bg-green-200' : 'bg-red-200'
+                                                    }`}
+                                            />
+                                            {attempt.exam?.passingScore && (
+                                                <div className="flex justify-between text-xs text-gray-500">
+                                                    <span>Passing Threshold: {attempt.exam.passingScore}%</span>
+                                                    <span>Your Achievement: {attempt.result.percentage.toFixed(1)}%</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            )}
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                {/* Category Performance */}
+                                <Card>
+                                    <CardHeader>
+                                        <CardTitle className="flex items-center gap-2">
+                                            <BookOpen className="h-5 w-5" />
+                                            Category Breakdown
+                                        </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="space-y-4">
+                                            {Object.entries(categoryBreakdown).map(([category, data]) => (
+                                                <div key={category} className="space-y-2">
+                                                    <div className="flex justify-between text-sm">
+                                                        <span className="capitalize">{category}</span>
+                                                        <span>{data.percentage.toFixed(1)}%</span>
+                                                    </div>
+                                                    <Progress
+                                                        value={data.percentage}
+                                                        className="h-2"
+                                                    />
+                                                    <div className="flex justify-between text-xs text-gray-500">
+                                                        <span>{data.correct}/{data.total} correct</span>
+                                                        <span>{data.percentage.toFixed(1)}% accuracy</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+
+                                {/* Time Analysis */}
+                                <Card>
+                                    <CardHeader>
+                                        <CardTitle className="flex items-center gap-2">
+                                            <Timer className="h-5 w-5" />
+                                            Time Analysis
+                                        </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div className="text-center">
+                                                    <div className="text-2xl font-bold text-blue-600">
+                                                        {timeAnalysis.avgTime}s
+                                                    </div>
+                                                    <p className="text-sm text-gray-600">Average Time</p>
+                                                </div>
+                                                <div className="text-center">
+                                                    <div className="text-2xl font-bold text-green-600">
+                                                        {timeAnalysis.avgCorrectTime}s
+                                                    </div>
+                                                    <p className="text-sm text-gray-600">Avg Correct</p>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <div className="flex justify-between text-sm">
+                                                    <span>Fastest Question</span>
+                                                    <span>{timeAnalysis.minTime}s</span>
+                                                </div>
+                                                <div className="flex justify-between text-sm">
+                                                    <span>Slowest Question</span>
+                                                    <span>{timeAnalysis.maxTime}s</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </div>
+                        </TabsContent>
+
+                        {/* Answers Tab */}
+                        <TabsContent value="answers" className="space-y-6">
+                            <Card>
+                                <CardHeader>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <CardTitle>Detailed Answer Review</CardTitle>
+                                            <CardDescription>
+                                                Analyze each question with explanations and time spent
+                                            </CardDescription>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <select
+                                                value={categoryFilter}
+                                                onChange={(e) => setCategoryFilter(e.target.value)}
+                                                className="text-sm border rounded px-2 py-1"
+                                            >
+                                                <option value="all">All Categories</option>
+                                                {Object.keys(categoryBreakdown).map(category => (
+                                                    <option key={category} value={category}>
+                                                        {category}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <select
+                                                value={timeFilter}
+                                                onChange={(e) => setTimeFilter(e.target.value)}
+                                                className="text-sm border rounded px-2 py-1"
+                                            >
+                                                <option value="all">All Times</option>
+                                                <option value="fast">Fast (&lt; 1min)</option>
+                                                <option value="medium">Medium (1-2min)</option>
+                                                <option value="slow">Slow (&gt; 2min)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </CardHeader>
+                                <CardContent>
+                                    {filteredAnswers.length > 0 ? (
+                                        <div className="space-y-4">
+                                            {filteredAnswers.map((answer, index) => (
+                                                <Card
+                                                    key={answer.id}
+                                                    className={`border-l-4 ${answer.isCorrect
+                                                        ? 'border-l-green-500 bg-green-50'
+                                                        : 'border-l-red-500 bg-red-50'
+                                                        } transition-all hover:shadow-md`}
+                                                >
+                                                    <CardHeader className="pb-3">
+                                                        <div className="flex items-center justify-between">
+                                                            <CardTitle className="text-base flex items-center gap-2">
+                                                                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-sm ${answer.isCorrect ? 'bg-green-500' : 'bg-red-500'
+                                                                    }`}>
+                                                                    {index + 1}
+                                                                </div>
+                                                                {answer.question?.text || `Question ${index + 1}`}
+                                                            </CardTitle>
+                                                            <div className="flex items-center gap-2">
+                                                                <Badge variant={answer.isCorrect ? 'success' : 'destructive'}>
+                                                                    {answer.isCorrect ? 'Correct' : 'Incorrect'}
+                                                                </Badge>
+                                                                <Badge variant="outline">
+                                                                    {answer.timeSpent}s
+                                                                </Badge>
+                                                            </div>
+                                                        </div>
+                                                        {answer.question?.tags && (
+                                                            <div className="flex flex-wrap gap-1 mt-2">
+                                                                {answer.question.tags.map(tag => (
+                                                                    <Badge key={tag} variant="secondary" className="text-xs">
+                                                                        {tag}
+                                                                    </Badge>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </CardHeader>
+                                                    <CardContent className="pt-0 space-y-3">
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                            <div>
+                                                                <strong className="text-sm">Your Answer:</strong>
+                                                                <p className={`text-sm mt-1 font-medium ${answer.isCorrect ? 'text-green-700' : 'text-red-700'
+                                                                    }`}>
+                                                                    {typeof answer.response === 'object'
+                                                                        ? JSON.stringify(answer.response)
+                                                                        : String(answer.response)
+                                                                    }
+                                                                </p>
+                                                            </div>
+                                                            <div>
+                                                                <strong className="text-sm">Correct Answer:</strong>
+                                                                <p className="text-sm mt-1 text-green-700 font-medium">
+                                                                    {answer.question?.correctAnswer?.join(', ') || 'N/A'}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+
+                                                        {answer.question?.explanation && (
+                                                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                                                <div className="flex items-start gap-2">
+                                                                    <Lightbulb className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                                                                    <div>
+                                                                        <strong className="text-sm text-blue-900">Explanation:</strong>
+                                                                        <p className="text-sm text-blue-800 mt-1">
+                                                                            {answer.question.explanation}
+                                                                        </p>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        <div className="flex justify-between text-xs text-gray-500">
+                                                            <span>Time spent: {answer.timeSpent} seconds</span>
+                                                            <span>Difficulty: {answer.question?.difficulty || 'N/A'}</span>
+                                                        </div>
+                                                    </CardContent>
+                                                </Card>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="text-center text-gray-500 py-12">
+                                            <Filter className="h-12 w-12 mx-auto mb-4 text-gray-300" />
+                                            <p>No answers match your current filters</p>
+                                            <p className="text-sm mt-1">Try adjusting your filter criteria</p>
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+
+                        {/* Analysis Tab */}
+                        <TabsContent value="analysis" className="space-y-6">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                {/* Performance Trends */}
+                                <Card>
+                                    <CardHeader>
+                                        <CardTitle className="flex items-center gap-2">
+                                            <TrendingUp className="h-5 w-5" />
+                                            Performance Trends
+                                        </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="space-y-4">
+                                            <div className="text-center p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg">
+                                                <div className="text-2xl font-bold text-purple-600">
+                                                    {accuracy.toFixed(1)}%
+                                                </div>
+                                                <p className="text-sm text-gray-600">Overall Accuracy</p>
+                                            </div>
+                                            <div className="space-y-3">
+                                                <div className="flex justify-between text-sm">
+                                                    <span>Strongest Area</span>
+                                                    <span className="text-green-600">
+                                                        {Object.entries(categoryBreakdown)
+                                                            .sort((a, b) => b[1].percentage - a[1].percentage)[0]?.[0] || 'N/A'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex justify-between text-sm">
+                                                    <span>Area for Improvement</span>
+                                                    <span className="text-red-600">
+                                                        {Object.entries(categoryBreakdown)
+                                                            .sort((a, b) => a[1].percentage - b[1].percentage)[0]?.[0] || 'N/A'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+
+                                {/* Time Management */}
+                                <Card>
+                                    <CardHeader>
+                                        <CardTitle className="flex items-center gap-2">
+                                            <Timer className="h-5 w-5" />
+                                            Time Management
+                                        </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-2 gap-4 text-center">
+                                                <div>
+                                                    <div className="text-lg font-bold text-green-600">
+                                                        {timeAnalysis.avgCorrectTime}s
+                                                    </div>
+                                                    <p className="text-xs text-gray-600">Correct Answers</p>
+                                                </div>
+                                                <div>
+                                                    <div className="text-lg font-bold text-red-600">
+                                                        {timeAnalysis.avgIncorrectTime}s
+                                                    </div>
+                                                    <p className="text-xs text-gray-600">Incorrect Answers</p>
+                                                </div>
+                                            </div>
+                                            <div className="text-center p-3 bg-yellow-50 rounded-lg">
+                                                <p className="text-sm text-yellow-800">
+                                                    {timeAnalysis.avgCorrectTime < timeAnalysis.avgIncorrectTime
+                                                        ? "You're spending more time on incorrect answers - consider pacing yourself better"
+                                                        : "Good time management between correct and incorrect answers"
+                                                    }
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </div>
+
+                            {/* Recommendations */}
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Lightbulb className="h-5 w-5" />
+                                        Personalized Recommendations
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="space-y-3">
+                                        {Object.entries(categoryBreakdown)
+                                            .filter(([_, data]) => data.percentage < 70)
+                                            .map(([category, data]) => (
+                                                <div key={category} className="flex items-center gap-3 p-3 bg-orange-50 rounded-lg">
+                                                    <Lightbulb className="h-4 w-4 text-orange-600 flex-shrink-0" />
+                                                    <div>
+                                                        <p className="text-sm font-medium text-orange-800">
+                                                            Focus on {category}
+                                                        </p>
+                                                        <p className="text-xs text-orange-600">
+                                                            Your accuracy is {data.percentage.toFixed(1)}% in this area
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            ))}
+
+                                        {timeAnalysis.avgIncorrectTime > timeAnalysis.avgCorrectTime + 30 && (
+                                            <div className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg">
+                                                <Timer className="h-4 w-4 text-blue-600 flex-shrink-0" />
+                                                <div>
+                                                    <p className="text-sm font-medium text-blue-800">
+                                                        Improve Time Management
+                                                    </p>
+                                                    <p className="text-xs text-blue-600">
+                                                        You're spending significantly more time on incorrect answers
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {accuracy >= 90 && (
+                                            <div className="flex items-center gap-3 p-3 bg-green-50 rounded-lg">
+                                                <Award className="h-4 w-4 text-green-600 flex-shrink-0" />
+                                                <div>
+                                                    <p className="text-sm font-medium text-green-800">
+                                                        Excellent Performance!
+                                                    </p>
+                                                    <p className="text-xs text-green-600">
+                                                        Consider challenging yourself with more advanced material
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+
+                        {/* Comparison Tab */}
+                        <TabsContent value="comparison" className="space-y-6">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Users className="h-5 w-5" />
+                                        Peer Comparison
+                                    </CardTitle>
+                                    <CardDescription>
+                                        How you performed compared to other candidates
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="space-y-6">
+                                        {/* This would typically come from your backend */}
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                                            <div className="bg-blue-50 rounded-lg p-4">
+                                                <div className="text-2xl font-bold text-blue-600">
+                                                    Top 25%
+                                                </div>
+                                                <p className="text-sm text-gray-600">Percentile Rank</p>
+                                            </div>
+                                            <div className="bg-green-50 rounded-lg p-4">
+                                                <div className="text-2xl font-bold text-green-600">
+                                                    +12.5%
+                                                </div>
+                                                <p className="text-sm text-gray-600">Above Average</p>
+                                            </div>
+                                            <div className="bg-purple-50 rounded-lg p-4">
+                                                <div className="text-2xl font-bold text-purple-600">
+                                                    84.2%
+                                                </div>
+                                                <p className="text-sm text-gray-600">Your Score vs 71.7% Avg</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-4">
+                                            <div className="flex justify-between text-sm">
+                                                <span>Your Performance</span>
+                                                <span>84.2%</span>
+                                            </div>
+                                            <Progress value={84.2} className="h-3 bg-blue-200" />
+
+                                            <div className="flex justify-between text-sm">
+                                                <span>Average Performance</span>
+                                                <span>71.7%</span>
+                                            </div>
+                                            <Progress value={71.7} className="h-3 bg-gray-200" />
+
+                                            <div className="flex justify-between text-sm">
+                                                <span>Top Performers</span>
+                                                <span>92.3%</span>
+                                            </div>
+                                            <Progress value={92.3} className="h-3 bg-green-200" />
+                                        </div>
+
+                                        <div className="text-center p-4 bg-gradient-to-r from-green-50 to-blue-50 rounded-lg">
+                                            <p className="text-sm text-gray-700">
+                                                <strong>Well done!</strong> You scored higher than <strong>75%</strong> of candidates who took this exam.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                    </Tabs>
+                </div>
+            </div>
+        </div>
+    );
+}

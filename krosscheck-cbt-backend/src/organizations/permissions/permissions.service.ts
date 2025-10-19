@@ -142,61 +142,61 @@ export class PermissionsService implements OnModuleInit {
     }
 
     async createOrgPermission(orgId: string, userId: string, dto: CreatePermissionDto, req?: any) {
-  try {
-    // Debug: check what we're actually receiving
-    this.logger.debug(`Creating permission with data: ${JSON.stringify(dto)}`);
-    this.logger.debug(`dto.name type: ${typeof dto.name}, value: ${dto.name}`);
+        try {
+            // Debug: check what we're actually receiving
+            this.logger.debug(`Creating permission with data: ${JSON.stringify(dto)}`);
+            this.logger.debug(`dto.name type: ${typeof dto.name}, value: ${dto.name}`);
 
-    // Check if dto.name is actually the String constructor
-    if (typeof dto.name === 'function' && dto.name === String) {
-      throw new BadRequestException('Invalid permission name format. Name must contain only uppercase letters, numbers, and underscores.');
+            // Check if dto.name is actually the String constructor
+            if (typeof dto.name === 'function' && dto.name === String) {
+                throw new BadRequestException('Invalid permission name format. Name must contain only uppercase letters, numbers, and underscores.');
+            }
+
+            // prevent duplicate name within org
+            const exists = await this.prisma.permission.findUnique({
+                where: {
+                    orgId_name: {
+                        orgId: orgId,
+                        name: dto.name
+                    }
+                },
+            });
+
+            if (exists) {
+                throw new BadRequestException('Permission with that name already exists in this org');
+            }
+
+            const created = await this.prisma.permission.create({
+                data: {
+                    orgId,
+                    name: dto.name,
+                    description: dto.description ?? '',
+                },
+            });
+
+            await this.auditLogs.log({
+                orgId,
+                userId,
+                action: 'PERMISSION_CREATED',
+                entityType: 'Permission',
+                entityId: created.id,
+                entityName: created.name,
+                metadata: { description: created.description },
+                ipAddress: req?.ip ?? undefined,
+                userAgent: req?.headers?.['user-agent'] ?? undefined,
+                notify: false,
+                mail: false,
+            });
+
+            return created;
+        } catch (error) {
+            if (error instanceof BadRequestException) {
+                throw error;
+            }
+            this.logger.error(`Error creating permission: ${error.message}`, error.stack);
+            throw new BadRequestException('Failed to create permission');
+        }
     }
-
-    // prevent duplicate name within org
-    const exists = await this.prisma.permission.findUnique({
-      where: { 
-        orgId_name: { 
-          orgId: orgId, 
-          name: dto.name
-        } 
-      },
-    });
-    
-    if (exists) {
-      throw new BadRequestException('Permission with that name already exists in this org');
-    }
-
-    const created = await this.prisma.permission.create({
-      data: {
-        orgId,
-        name: dto.name,
-        description: dto.description ?? '',
-      },
-    });
-
-    await this.auditLogs.log({
-      orgId,
-      userId,
-      action: 'PERMISSION_CREATED',
-      entityType: 'Permission',
-      entityId: created.id,
-      entityName: created.name,
-      metadata: { description: created.description },
-      ipAddress: req?.ip ?? undefined,
-      userAgent: req?.headers?.['user-agent'] ?? undefined,
-      notify: false,
-      mail: false,
-    });
-
-    return created;
-  } catch (error) {
-    if (error instanceof BadRequestException) {
-      throw error;
-    }
-    this.logger.error(`Error creating permission: ${error.message}`, error.stack);
-    throw new BadRequestException('Failed to create permission');
-  }
-}
 
     async updateOrgPermission(orgId: string, permissionId: string, userId: string, dto: UpdatePermissionDto, req?: any) {
         const perm = await this.prisma.permission.findUnique({ where: { id: permissionId } });

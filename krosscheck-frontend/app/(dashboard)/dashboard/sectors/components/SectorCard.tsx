@@ -1,14 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { 
-  Building2, 
-  Users, 
-  Calendar, 
-  Star, 
-  MoreVertical, 
-  Bell,
-  BellOff,
+import {
+  Building2,
+  Users,
+  Calendar,
+  Star,
+  MoreVertical,
   Trash2,
   Edit,
   Lock,
@@ -16,9 +14,10 @@ import {
   ArrowUpRight,
   FileText,
   CreditCard,
-  Loader2
+  Loader2,
+  ExternalLink
 } from 'lucide-react';
-import { Sector } from '@/types/sector';
+import { Sector, SectorType } from '@/types/sector';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
@@ -29,16 +28,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import Link from 'next/link';
-import { 
-  subscribeToSector, 
-  checkSubscription, 
-  getFreePlan, 
-  getPremiumPlan, 
-  verifyPayment,
-  Plan, 
-  getAnyActivePlan
+import { useRouter } from 'next/navigation';
+import {
+  subscriptionService,
+  Plan
 } from '@/lib/services/subscriptions';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 interface Props {
   sector: Sector;
@@ -47,62 +48,40 @@ interface Props {
   onSubscriptionChange?: () => void;
 }
 
-export const SectorCard: React.FC<Props> = ({ 
-  sector, 
-  onDelete, 
+export const SectorCard: React.FC<Props> = ({
+  sector,
+  onDelete,
   onEdit,
   onSubscriptionChange
 }) => {
   const [subscribed, setSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [checkingSubscription, setCheckingSubscription] = useState(true);
-  const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [freePlan, setFreePlan] = useState<Plan | null>(null);
   const [premiumPlan, setPremiumPlan] = useState<Plan | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<'idle' | 'redirecting' | 'processing' | 'success' | 'error'>('idle');
+  const [paymentMessage, setPaymentMessage] = useState('');
+  const [showPaymentDialog, setShowPaymentDialog] = useState(false);
+  const [paymentWindow, setPaymentWindow] = useState<Window | null>(null);
+  const router = useRouter();
 
   // Load plans and check subscription status
   useEffect(() => {
     initializeData();
   }, [sector.id]);
 
-  // Handle payment verification when returning from Paystack
-  useEffect(() => {
-    const handlePaymentReturn = async () => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const reference = urlParams.get('reference');
-      const trxref = urlParams.get('trxref');
-      
-      const paymentRef = reference || trxref;
-      if (paymentRef) {
-        setPaymentProcessing(true);
-        try {
-          await verifyPayment(paymentRef as string);
-          setSubscribed(true);
-          onSubscriptionChange?.();
-          // Clean URL
-          window.history.replaceState({}, '', window.location.pathname);
-        } catch (error) {
-          console.error('Payment verification failed:', error);
-        } finally {
-          setPaymentProcessing(false);
-        }
-      }
-    };
-
-    handlePaymentReturn();
-  }, [onSubscriptionChange]);
-
   const initializeData = async () => {
     try {
+      setCheckingSubscription(true);
       const [free, premium, isSubscribed] = await Promise.all([
-        getFreePlan(),
-        getPremiumPlan(),
-        checkSubscription(sector.id)
+        subscriptionService.getFreePlan(),
+        subscriptionService.getPremiumPlan(),
+        subscriptionService.checkAccess(sector.id)
       ]);
-      
+
       setFreePlan(free);
       setPremiumPlan(premium);
-      setSubscribed(isSubscribed);
+      setSubscribed(isSubscribed.hasAccess);
     } catch (error) {
       console.error('Failed to initialize data:', error);
     } finally {
@@ -110,18 +89,27 @@ export const SectorCard: React.FC<Props> = ({
     }
   };
 
+  const handleCardClick = () => {
+    if (paymentStatus !== 'processing') {
+      router.push(`/dashboard/sectors/${sector.id}`);
+    }
+  };
+
   const handleSubscription = async (e: React.MouseEvent) => {
-  e.preventDefault();
-  e.stopPropagation();
-  
-  if (loading || paymentProcessing) return;
-  
-  setLoading(true);
-  try {
-    if (subscribed) {
-      // TODO: Implement unsubscribe when you add the endpoint
-      alert('Unsubscribe feature coming soon!');
-    } else {
+    e.stopPropagation();
+    if (loading || paymentStatus === 'processing') return;
+
+    setLoading(true);
+    setPaymentStatus('idle');
+    setPaymentMessage('');
+
+    try {
+      if (subscribed) {
+        // TODO: Implement unsubscribe when you add the endpoint
+        alert('Unsubscribe feature coming soon!');
+        return;
+      }
+
       console.log('🚀 Starting subscription process...');
       console.log('📊 Sector details:', {
         id: sector.id,
@@ -132,24 +120,22 @@ export const SectorCard: React.FC<Props> = ({
 
       // Determine which plan to use
       let planToUse: Plan | null = null;
-      
+
       if (sector.isPremium) {
-        planToUse = await getPremiumPlan();
+        planToUse = await subscriptionService.getPremiumPlan();
         console.log('💰 Using premium plan:', planToUse);
         if (!planToUse) {
-          // Try fallback to any active plan
-          planToUse = await getAnyActivePlan();
+          planToUse = await subscriptionService.getAnyActivePlan();
           console.log('🔄 Fallback to any active plan:', planToUse);
           if (!planToUse) {
             throw new Error('No subscription plans available. Please contact support.');
           }
         }
       } else {
-        planToUse = await getFreePlan();
+        planToUse = await subscriptionService.getFreePlan();
         console.log('🆓 Using free plan:', planToUse);
         if (!planToUse) {
-          // Try fallback to any active plan
-          planToUse = await getAnyActivePlan();
+          planToUse = await subscriptionService.getAnyActivePlan();
           console.log('🔄 Fallback to any active plan:', planToUse);
           if (!planToUse) {
             throw new Error('No subscription plans available. Please contact support.');
@@ -158,46 +144,79 @@ export const SectorCard: React.FC<Props> = ({
       }
 
       console.log('📝 Final plan selected:', planToUse);
-      const subscriptionResponse = await subscribeToSector(sector.id, planToUse.id);
-      
-      // Check if payment is required
-      const planPrice = Number(planToUse.price);
-      if (planPrice === 0) {
-        console.log('✅ Free subscription activated successfully');
-        setSubscribed(true);
-        onSubscriptionChange?.();
-        // Show success message
-        alert('Successfully subscribed to this sector!');
-      } else if (subscriptionResponse.payment?.authorization_url) {
-        // Redirect to payment for paid plans
-        console.log('💰 Redirecting to payment gateway...');
-        setPaymentProcessing(true);
-        window.location.href = subscriptionResponse.payment.authorization_url;
-      } else {
-        throw new Error('Payment initialization failed. Please try again.');
-      }
-    }
-  } catch (error) {
-    console.error('❌ Subscription action failed:', error);
-    alert(
-      typeof error === 'object' && error !== null && 'message' in error
-        ? (error as { message?: string }).message || 'Subscription failed. Please try again.'
-        : 'Subscription failed. Please try again.'
-    );
-  } finally {
-    setLoading(false);
-  }
-};
 
-  const handleDelete = (event: Event) => {
-    event.preventDefault?.();
-    event.stopPropagation?.();
+      
+
+      // In your handleSubscription function
+      await subscriptionService.subscribeToSector(
+        sector.id,
+        planToUse.id,
+        {
+          onPaymentRedirect: (url, reference) => {
+            setPaymentStatus('redirecting');
+            setPaymentMessage('Opening payment gateway...');
+          },
+          onPaymentPending: (reference) => {
+            setPaymentStatus('processing');
+            setPaymentMessage('Payment pending...');
+          },
+          onPaymentSuccess: (result) => {
+            setPaymentStatus('success');
+            setPaymentMessage(result.message);
+            setSubscribed(true);
+            onSubscriptionChange?.();
+          },
+          onPaymentError: (error) => {
+            setPaymentStatus('error');
+            setPaymentMessage(error);
+          }
+        }
+      );
+
+    } catch (error: any) {
+      console.error('❌ Subscription action failed:', error);
+      const errorMessage = error.message || 'Subscription failed. Please try again.';
+      setPaymentStatus('error');
+      setPaymentMessage(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleClosePaymentDialog = () => {
+    if (paymentStatus === 'processing') {
+      const confirmClose = window.confirm(
+        'Payment is still processing. Are you sure you want to close? You can check your subscriptions page later.'
+      );
+      if (!confirmClose) return;
+    }
+
+    setShowPaymentDialog(false);
+    setPaymentStatus('idle');
+    setPaymentMessage('');
+
+    // Close payment window if still open
+    if (paymentWindow && !paymentWindow.closed) {
+      paymentWindow.close();
+    }
+
+    // Cancel payment flow in service
+    subscriptionService.cancelPaymentFlow();
+  };
+
+  const handleRetryPayment = () => {
+    setPaymentStatus('idle');
+    setPaymentMessage('');
+    setShowPaymentDialog(false);
+  };
+
+  const handleDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
     onDelete(sector.id);
   };
 
-  const handleEdit = (event: Event) => {
-    event.preventDefault?.();
-    event.stopPropagation?.();
+  const handleEdit = (e: React.MouseEvent) => {
+    e.stopPropagation();
     if (onEdit) onEdit(sector);
   };
 
@@ -210,23 +229,37 @@ export const SectorCard: React.FC<Props> = ({
     });
   };
 
-  const getTypeColor = (type: string) => {
-    const colors = {
-      'Technology': 'bg-blue-100 text-blue-800 border-blue-200',
-      'Finance': 'bg-green-100 text-green-800 border-green-200',
-      'Healthcare': 'bg-red-100 text-red-800 border-red-200',
-      'Education': 'bg-purple-100 text-purple-800 border-purple-200',
-      'Manufacturing': 'bg-orange-100 text-orange-800 border-orange-200',
-      'default': 'bg-gray-100 text-gray-800 border-gray-200'
-    };
-    return colors[type as keyof typeof colors] || colors.default;
-  };
-
   const getSubscriptionButtonText = () => {
     if (subscribed) return 'Subscribed';
-    if (sector.isPremium && premiumPlan) return `Subscribe - ₦${(Number(premiumPlan.price) / 100).toLocaleString()}`;
+    if (paymentStatus === 'processing') return 'Processing...';
+    if (paymentStatus === 'redirecting') return 'Redirecting...';
+    if (sector.isPremium && premiumPlan) return `Subscribe - ₦${(Number(premiumPlan.price)).toLocaleString()}`;
     if (!sector.isPremium && freePlan) return 'Get Free Access';
     return 'Subscribe';
+  };
+
+  const getTypeColor = (type: SectorType) => {
+    const colors = {
+      [SectorType.GENERAL]: 'bg-blue-100 text-blue-800 border-blue-200',
+      [SectorType.ORGANIZATION]: 'bg-green-100 text-green-800 border-green-200',
+      [SectorType.PREMIUM]: 'bg-purple-100 text-purple-800 border-purple-200',
+      'default': 'bg-gray-100 text-gray-800 border-gray-200'
+    };
+    return colors[type] || colors.default;
+  };
+
+  const getPaymentStatusIcon = () => {
+    switch (paymentStatus) {
+      case 'processing':
+      case 'redirecting':
+        return <Loader2 className="h-4 w-4 animate-spin" />;
+      case 'success':
+        return <CheckCircle2 className="h-4 w-4 text-green-600" />;
+      case 'error':
+        return <Lock className="h-4 w-4 text-red-600" />;
+      default:
+        return <CreditCard className="h-4 w-4" />;
+    }
   };
 
   if (checkingSubscription) {
@@ -248,12 +281,25 @@ export const SectorCard: React.FC<Props> = ({
   }
 
   return (
-    <Link href={`/dashboard/sectors/${sector.id}`} className="block group/card">
-      <Card className={`relative overflow-hidden transition-all duration-300 hover:shadow-lg border-l-4 cursor-pointer ${
-        subscribed 
-          ? 'border-l-green-500 bg-green-50/50 hover:bg-green-50' 
-          : 'border-l-gray-200 hover:border-l-blue-500 hover:bg-gray-50'
-      }`}>
+    <>
+      <Card
+        onClick={handleCardClick}
+        className={`relative overflow-hidden transition-all duration-300 hover:shadow-lg border-l-4 cursor-pointer group ${subscribed
+            ? 'border-l-green-500 bg-green-50/50 hover:bg-green-50'
+            : 'border-l-gray-200 hover:border-l-blue-500 hover:bg-gray-50'
+          } ${paymentStatus === 'processing' ? 'opacity-80' : ''}`}
+      >
+        {/* Payment Status Overlay */}
+        {paymentStatus === 'processing' && (
+          <div className="absolute inset-0 bg-blue-50/80 backdrop-blur-sm flex items-center justify-center rounded-lg z-20">
+            <div className="text-center p-4">
+              <Loader2 className="h-8 w-8 animate-spin text-blue-600 mx-auto mb-2" />
+              <p className="text-sm font-medium text-blue-900">Processing Payment...</p>
+              <p className="text-xs text-blue-700">Please don't close this page</p>
+            </div>
+          </div>
+        )}
+
         {/* Subscription Status Badge */}
         {subscribed && (
           <div className="absolute top-3 right-3 z-10">
@@ -264,19 +310,8 @@ export const SectorCard: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Payment Processing Indicator */}
-        {paymentProcessing && (
-          <div className="absolute inset-0 bg-blue-50/80 backdrop-blur-sm flex items-center justify-center rounded-lg z-20">
-            <div className="text-center p-4">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-600 mx-auto mb-2" />
-              <p className="text-sm font-medium text-blue-900">Processing Payment...</p>
-              <p className="text-xs text-blue-700">Please wait</p>
-            </div>
-          </div>
-        )}
-
         {/* View Link Indicator */}
-        <div className="absolute top-3 left-3 z-10 opacity-0 group-hover/card:opacity-100 transition-opacity">
+        <div className="absolute top-3 left-3 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
           <Badge variant="outline" className="bg-white/90 backdrop-blur-sm text-xs">
             <ArrowUpRight className="h-3 w-3 mr-1" />
             View
@@ -286,13 +321,21 @@ export const SectorCard: React.FC<Props> = ({
         <CardHeader className="pb-3 pt-6">
           <div className="flex items-start justify-between">
             <div className="flex items-center space-x-3">
-              <div className={`p-2 rounded-lg ${
-                subscribed ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'
-              }`}>
-                <Building2 className="h-5 w-5" />
+              <div className={`rounded-lg ${subscribed ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'
+                }`}>
+                {sector.imageUrl ? (
+                  <img
+                    src={sector.imageUrl}
+                    alt={sector.name}
+                    className="h-10 w-10 object-cover rounded"
+                  />
+                ) : (
+                  <Building2 className="p-2 rounded h-10 w-10" />
+                )}
               </div>
+
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-gray-900 truncate text-lg group-hover/card:text-blue-600 transition-colors">
+                <h3 className="font-semibold text-gray-900 truncate text-lg group-hover:text-blue-600 transition-colors">
                   {sector.name}
                 </h3>
                 <p className="text-sm text-gray-500 font-mono mt-1">{sector.code}</p>
@@ -301,25 +344,29 @@ export const SectorCard: React.FC<Props> = ({
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="h-8 w-8 opacity-0 group-hover/card:opacity-100 transition-opacity"
-                  onClick={(e) => e.preventDefault()}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                  onClick={(e) => e.stopPropagation()}
                 >
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent
+                align="end"
+                className="w-48"
+                onCloseAutoFocus={(e) => e.preventDefault()}
+              >
                 {onEdit && (
-                  <DropdownMenuItem onSelect={handleEdit}>
+                  <DropdownMenuItem onClick={handleEdit}>
                     <Edit className="h-4 w-4 mr-2" />
                     Edit Sector
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onSelect={handleDelete}
+                <DropdownMenuItem
+                  onClick={handleDelete}
                   className="text-red-600 focus:text-red-600"
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
@@ -360,7 +407,7 @@ export const SectorCard: React.FC<Props> = ({
             <div className="mb-3">
               {sector.isPremium && premiumPlan ? (
                 <p className="text-sm font-semibold text-amber-600">
-                  ₦{(Number(premiumPlan.price) / 100).toLocaleString()} / month
+                  ₦{(Number(premiumPlan.price)).toLocaleString()} / month
                 </p>
               ) : freePlan ? (
                 <p className="text-sm font-semibold text-green-600">Free Access</p>
@@ -380,7 +427,7 @@ export const SectorCard: React.FC<Props> = ({
                 <span>{sector.examCount || 0} exams</span>
               </div>
             </div>
-            
+
             {sector.createdAt && (
               <div className="flex items-center space-x-1">
                 <Calendar className="h-3 w-3" />
@@ -393,51 +440,82 @@ export const SectorCard: React.FC<Props> = ({
         <CardFooter className="pt-0">
           <Button
             onClick={handleSubscription}
-            disabled={loading || paymentProcessing || (!freePlan && !premiumPlan)}
+            disabled={loading || paymentStatus === 'processing' || (!freePlan && !premiumPlan)}
             variant={subscribed ? "outline" : "default"}
-            className={`w-full transition-all duration-200 ${
-              subscribed 
-                ? 'border-green-200 text-green-700 hover:bg-green-100 hover:text-green-800' 
-                : sector.isPremium 
-                  ? 'bg-amber-600 hover:bg-amber-700' 
+            className={`w-full transition-all duration-200 ${subscribed
+                ? 'border-green-200 text-green-700 hover:bg-green-100 hover:text-green-800'
+                : sector.isPremium
+                  ? 'bg-amber-600 hover:bg-amber-700'
                   : 'bg-blue-600 hover:bg-blue-700'
-            } ${(loading || paymentProcessing) ? 'opacity-50 cursor-not-allowed' : ''}`}
+              } ${(loading || paymentStatus === 'processing') ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
-            {paymentProcessing ? (
-              <div className="flex items-center space-x-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Redirecting...</span>
-              </div>
-            ) : loading ? (
-              <div className="flex items-center space-x-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Processing...</span>
-              </div>
-            ) : subscribed ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 mr-2" />
-                Subscribed
-              </>
-            ) : (
-              <>
-                <CreditCard className="h-4 w-4 mr-2" />
-                {getSubscriptionButtonText()}
-              </>
-            )}
+            {getPaymentStatusIcon()}
+            <span className="ml-2">{getSubscriptionButtonText()}</span>
           </Button>
         </CardFooter>
 
-        {/* Restricted Access Overlay */}
-        {sector.isRestricted && !subscribed && (
-          <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center rounded-lg opacity-0 group-hover/card:opacity-100 transition-opacity cursor-not-allowed">
-            <div className="text-center p-4">
-              <Lock className="h-8 w-8 text-amber-500 mx-auto mb-2" />
-              <p className="text-sm font-medium text-gray-900 mb-1">Restricted Access</p>
-              <p className="text-xs text-gray-600">Subscribe to access this sector</p>
-            </div>
+        {/* Payment Status Message */}
+        {paymentMessage && (
+          <div className={`absolute bottom-2 left-2 right-2 text-xs p-2 rounded ${paymentStatus === 'success' ? 'bg-green-100 text-green-700' :
+              paymentStatus === 'error' ? 'bg-red-100 text-red-700' :
+                'bg-blue-100 text-blue-700'
+            }`}>
+            {paymentMessage}
           </div>
         )}
       </Card>
-    </Link>
+
+      {/* Payment Processing Dialog */}
+      <Dialog open={showPaymentDialog} onOpenChange={handleClosePaymentDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5" />
+              Complete Your Payment
+            </DialogTitle>
+            <DialogDescription>
+              Please complete the payment in the popup window. Don't close this page until the payment is complete.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium text-blue-900">{sector.name}</p>
+                  <p className="text-sm text-blue-700">
+                    {sector.isPremium && premiumPlan
+                      ? `₦${(Number(premiumPlan.price)).toLocaleString()} / month`
+                      : 'Free Access'
+                    }
+                  </p>
+                </div>
+                <ExternalLink className="h-5 w-5 text-blue-500" />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center space-x-2 text-sm text-gray-600">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Waiting for payment confirmation...</span>
+            </div>
+
+            <div className="flex justify-end space-x-2">
+              <Button
+                variant="outline"
+                onClick={handleClosePaymentDialog}
+                disabled={paymentStatus === 'processing'}
+              >
+                Cancel
+              </Button>
+              {paymentStatus === 'error' && (
+                <Button onClick={handleRetryPayment}>
+                  Try Again
+                </Button>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };

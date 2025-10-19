@@ -1,43 +1,72 @@
+// app/sectors/[id]/page.tsx
 'use client';
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { 
-  Building2, 
-  ArrowLeft, 
-  Users, 
-  FileText, 
-  Calendar, 
-  Star, 
+import {
+  Building2,
+  ArrowLeft,
+  Users,
+  FileText,
+  Calendar,
   Bell,
   BellOff,
-  Edit,
   Shield,
   Globe,
   BarChart3,
   Plus,
   Lock,
-  CheckCircle2
+  CheckCircle2,
+  Gem,
+  CreditCard,
+  Share2,
+  Download,
+  Flag
 } from 'lucide-react';
 import { Sector } from '@/types/sector';
+import { SectorExam } from '@/types/sector-exam';
+import { Activity } from '@/types/activity';
+import { AnalyticsData } from '@/types/analytics';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getSectorById } from '@/lib/services/sectors';
-import { checkSubscription, subscribeToSector, getFreePlan, getPremiumPlan, Plan } from '@/lib/services/subscriptions';
+import { sectorExamsService } from '@/lib/services/sector-exams.service';
+import { activitiesService } from '@/lib/services/activities.service';
+import { analyticsService } from '@/lib/services/analytics.service';
+import {
+  subscriptionService,
+  type Plan,
+  type AccessCheckResult
+} from '@/lib/services/subscriptions';
+import { AddExamModal } from './components/add-exam-modal';
+import { ExamsList } from './components/exam-list';
+import { ActivitiesLog } from './components/activities-log';
+import { AnalyticsDashboard } from './components/analytics-dashboard';
 
 export default function SectorDetailPage() {
   const params = useParams();
   const router = useRouter();
   const sectorId = params.id as string;
-
+  
+  const [isAddExamModalOpen, setIsAddExamModalOpen] = useState(false);
   const [sector, setSector] = useState<Sector | null>(null);
+  const [sectorExams, setSectorExams] = useState<SectorExam[]>([]);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  
   const [loading, setLoading] = useState(true);
-  const [subscribed, setSubscribed] = useState(false);
+  const [examsLoading, setExamsLoading] = useState(false);
+  const [activitiesLoading, setActivitiesLoading] = useState(false);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  
+  const [accessCheck, setAccessCheck] = useState<AccessCheckResult | null>(null);
   const [subscriptionLoading, setSubscriptionLoading] = useState(false);
   const [freePlan, setFreePlan] = useState<Plan | null>(null);
   const [premiumPlan, setPremiumPlan] = useState<Plan | null>(null);
+
+  const subscribed = accessCheck?.hasAccess || false;
 
   useEffect(() => {
     fetchSectorData();
@@ -46,17 +75,26 @@ export default function SectorDetailPage() {
   const fetchSectorData = async () => {
     try {
       setLoading(true);
-      const [sectorData, isSubscribed, free, premium] = await Promise.all([
+      const [sectorData, accessResult, free, premium] = await Promise.all([
         getSectorById(sectorId),
-        checkSubscription(sectorId),
-        getFreePlan(),
-        getPremiumPlan()
+        subscriptionService.checkAccess(sectorId),
+        subscriptionService.getFreePlan(),
+        subscriptionService.getPremiumPlan()
       ]);
-      
+
       setSector(sectorData);
-      setSubscribed(isSubscribed);
+      setAccessCheck(accessResult);
       setFreePlan(free);
       setPremiumPlan(premium);
+
+      // Fetch additional data if user has access
+      if (accessResult.hasAccess || !sectorData.isRestricted) {
+        await Promise.all([
+          fetchSectorExams(),
+          fetchActivities(),
+          fetchAnalytics()
+        ]);
+      }
     } catch (error) {
       console.error('Failed to fetch sector data:', error);
     } finally {
@@ -64,18 +102,133 @@ export default function SectorDetailPage() {
     }
   };
 
+  const fetchSectorExams = async () => {
+    try {
+      setExamsLoading(true);
+      const exams = await sectorExamsService.getSectorExams(sectorId);
+      setSectorExams(exams);
+    } catch (error) {
+      console.error('Failed to fetch sector exams:', error);
+    } finally {
+      setExamsLoading(false);
+    }
+  };
+
+  const fetchActivities = async () => {
+    try {
+      setActivitiesLoading(true);
+      const activitiesData = await activitiesService.getSectorActivities(sectorId);
+      setActivities(activitiesData);
+    } catch (error) {
+      console.error('Failed to fetch activities:', error);
+      // Use mock data if API is not implemented
+      setActivities(getMockActivities());
+    } finally {
+      setActivitiesLoading(false);
+    }
+  };
+
+  const fetchAnalytics = async () => {
+    try {
+      setAnalyticsLoading(true);
+      const analyticsData = await analyticsService.getSectorAnalytics(sectorId);
+      setAnalytics(analyticsData);
+    } catch (error) {
+      console.error('Failed to fetch analytics:', error);
+      // Use mock data if API is not implemented
+      setAnalytics(getMockAnalytics());
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const getMockActivities = (): Activity[] => {
+    return [
+      {
+        id: '1',
+        type: 'exam_added',
+        description: 'added a new exam',
+        user: { name: 'John Doe', email: 'john@example.com' },
+        createdAt: new Date().toISOString(),
+        metadata: { examTitle: 'JavaScript Fundamentals' }
+      },
+      {
+        id: '2',
+        type: 'subscription',
+        description: 'subscribed to the sector',
+        user: { name: 'Jane Smith', email: 'jane@example.com' },
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        id: '3',
+        type: 'user_joined',
+        description: 'joined the sector',
+        user: { name: 'Mike Johnson', email: 'mike@example.com' },
+        createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      }
+    ];
+  };
+
+  const getMockAnalytics = (): AnalyticsData => {
+    return {
+      totalSubscribers: sector?.subscriberCount || 45,
+      totalExams: sector?.examCount || 8,
+      totalAttempts: 145,
+      averageScore: 76,
+      completionRate: 68,
+      recentGrowth: 12,
+      performanceData: [
+        { examTitle: 'JavaScript Fundamentals', averageScore: 82, completionRate: 75 },
+        { examTitle: 'React Advanced', averageScore: 71, completionRate: 62 },
+        { examTitle: 'Node.js Basics', averageScore: 79, completionRate: 68 },
+      ],
+      growthData: [
+        { date: 'Jan', subscribers: 35 },
+        { date: 'Feb', subscribers: 42 },
+        { date: 'Mar', subscribers: 45 },
+      ]
+    };
+  };
+
+  const handleRemoveExam = async (sectorExamId: string) => {
+    if (!confirm('Are you sure you want to remove this exam from the sector?')) {
+      return;
+    }
+
+    try {
+      await sectorExamsService.remove(sectorExamId);
+      await fetchSectorExams();
+      await fetchSectorData(); // Refresh counts
+    } catch (error) {
+      console.error('Failed to remove exam:', error);
+      alert('Failed to remove exam from sector');
+    }
+  };
+
+  const handleAddExamSuccess = () => {
+    fetchSectorExams();
+    fetchSectorData();
+  };
+
+  const handleStartExam = (examId: string, attemptId: string) => {
+    router.push(`/exams/${examId}/attempt/${attemptId}`);
+  };
+
+  const handlePreviewExam = (examId: string, ) => {
+    router.push(`/exams/${examId}/attempts`);
+  };
+
   const handleSubscription = async () => {
     if (subscriptionLoading) return;
-    
+
     setSubscriptionLoading(true);
     try {
       if (subscribed) {
         // TODO: Implement unsubscribe
         alert('Unsubscribe feature coming soon!');
       } else {
-        // Determine which plan to use
         let planToUse: Plan | null = null;
-        
+
         if (sector?.isPremium) {
           planToUse = premiumPlan;
           if (!planToUse) {
@@ -88,10 +241,29 @@ export default function SectorDetailPage() {
           }
         }
 
-        await subscribeToSector(sectorId, planToUse.id);
-        setSubscribed(true);
-        await fetchSectorData(); // Refresh data to get updated subscriber count
-        alert('Successfully subscribed to this sector!');
+        await subscriptionService.subscribeToSector(
+          sectorId,
+          planToUse.id,
+          {
+            onPaymentRedirect: (url, reference) => {
+              console.log('Redirecting to payment:', url);
+            },
+            onPaymentSuccess: (result) => {
+              console.log('Payment successful:', result);
+              setAccessCheck(prev => prev ? { ...prev, hasAccess: true } : {
+                hasAccess: true,
+                reason: 'Subscription activated',
+                requiresSubscription: false
+              });
+              alert('Successfully subscribed to this sector!');
+              fetchSectorData(); // Refresh all data
+            },
+            onPaymentError: (error) => {
+              console.error('Payment failed:', error);
+              alert(`Payment failed: ${error}`);
+            }
+          }
+        );
       }
     } catch (error) {
       console.error('Subscription action failed:', error);
@@ -177,7 +349,7 @@ export default function SectorDetailPage() {
         <div className="max-w-6xl mx-auto px-6 py-6">
           <Button
             variant="ghost"
-            onClick={() => router.push('/sectors')}
+            onClick={() => router.push('/dashboard/sectors')}
             className="mb-4 flex items-center gap-2 text-gray-600 hover:text-gray-900"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -186,10 +358,17 @@ export default function SectorDetailPage() {
 
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
             <div className="flex items-start gap-4 flex-1">
-              <div className={`p-3 rounded-lg ${
-                subscribed ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'
-              }`}>
-                <Building2 className="h-8 w-8" />
+              <div className={`rounded-lg ${subscribed ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'
+                }`}>
+                {sector.imageUrl ? (
+                  <img
+                    src={sector.imageUrl}
+                    alt={sector.name}
+                    className="h-20 w-20 object-cover rounded"
+                  />
+                ) : (
+                  <Building2 className="p-2 rounded h-20 w-20" />
+                )}
               </div>
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-2 flex-wrap">
@@ -199,7 +378,7 @@ export default function SectorDetailPage() {
                   </Badge>
                   {sector.isPremium && (
                     <Badge variant="secondary" className="bg-amber-100 text-amber-800">
-                      <Star className="h-3 w-3 mr-1 fill-amber-400" />
+                      <Gem className="h-3 w-3 mr-1 fill-amber-400" />
                       Premium
                     </Badge>
                   )}
@@ -211,7 +390,7 @@ export default function SectorDetailPage() {
                   )}
                 </div>
                 <p className="text-gray-600 text-lg mb-4">{sector.description}</p>
-                
+
                 <div className="flex items-center gap-6 text-sm text-gray-500">
                   <div className="flex items-center gap-1">
                     <Users className="h-4 w-4" />
@@ -242,13 +421,12 @@ export default function SectorDetailPage() {
                 onClick={handleSubscription}
                 disabled={subscriptionLoading || (sector.isRestricted && !subscribed)}
                 variant={subscribed ? "outline" : "default"}
-                className={`${
-                  subscribed 
-                    ? 'border-green-200 text-green-700 hover:bg-green-50' 
-                    : sector.isPremium 
-                      ? 'bg-amber-600 hover:bg-amber-700' 
-                      : 'bg-blue-600 hover:bg-blue-700'
-                }`}
+                className={`${subscribed
+                  ? 'border-green-200 text-green-700 hover:bg-green-50'
+                  : sector.isPremium
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
               >
                 {subscriptionLoading ? (
                   <div className="flex items-center gap-2">
@@ -262,15 +440,18 @@ export default function SectorDetailPage() {
                   </>
                 ) : (
                   <>
-                    <Bell className="h-4 w-4 mr-2" />
+                    <CreditCard className="h-4 w-4 mr-2" />
                     {sector.isRestricted ? 'Request Access' : 'Subscribe'}
                   </>
                 )}
               </Button>
 
-              {/* Add Exam Button - Show only if user has permission and is subscribed */}
               {subscribed && (
-                <Button variant="outline" className="flex items-center gap-2">
+                <Button 
+                  onClick={() => setIsAddExamModalOpen(true)} 
+                  variant="outline" 
+                  className="flex items-center gap-2"
+                >
                   <Plus className="h-4 w-4" />
                   Add Exam
                 </Button>
@@ -290,7 +471,7 @@ export default function SectorDetailPage() {
             </TabsTrigger>
             <TabsTrigger value="exams" className="flex items-center gap-2">
               <FileText className="h-4 w-4" />
-              Exams ({sector.examCount || 0})
+              Exams ({sectorExams.length})
             </TabsTrigger>
             <TabsTrigger value="analytics" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
@@ -323,8 +504,16 @@ export default function SectorDetailPage() {
                           </Badge>
                         </div>
                       </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Organization</label>
+                        <p className="text-lg font-semibold">{sector.orgId?.name || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Created By</label>
+                        <p className="text-lg font-semibold">{sector.createdBy?.name || 'System'}</p>
+                      </div>
                     </div>
-                    
+
                     {sector.isRestricted && !subscribed && (
                       <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                         <div className="flex items-center">
@@ -341,13 +530,27 @@ export default function SectorDetailPage() {
                   </CardContent>
                 </Card>
 
-                {/* Recent Activity Placeholder */}
+                {/* Recent Activity */}
                 <Card>
                   <CardHeader>
                     <CardTitle>Recent Activity</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-gray-500 text-sm">No recent activity to display.</p>
+                    {activitiesLoading ? (
+                      <div className="space-y-4">
+                        {[...Array(3)].map((_, i) => (
+                          <div key={i} className="flex gap-4 animate-pulse">
+                            <div className="w-8 h-8 rounded-full bg-gray-200"></div>
+                            <div className="flex-1 space-y-2">
+                              <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                              <div className="h-3 bg-gray-200 rounded w-1/2"></div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <ActivitiesLog activities={activities} />
+                    )}
                   </CardContent>
                 </Card>
               </div>
@@ -379,6 +582,11 @@ export default function SectorDetailPage() {
                         </Badge>
                       </div>
                     )}
+                    {accessCheck?.reason && (
+                      <div className="pt-2 border-t">
+                        <span className="text-xs text-gray-500">{accessCheck.reason}</span>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
 
@@ -388,12 +596,15 @@ export default function SectorDetailPage() {
                   </CardHeader>
                   <CardContent className="space-y-2">
                     <Button variant="outline" className="w-full justify-start" disabled={!subscribed}>
+                      <Share2 className="h-4 w-4 mr-2" />
                       Share Sector
                     </Button>
                     <Button variant="outline" className="w-full justify-start" disabled={!subscribed}>
+                      <Download className="h-4 w-4 mr-2" />
                       Export Data
                     </Button>
                     <Button variant="outline" className="w-full justify-start text-red-600 hover:text-red-700">
+                      <Flag className="h-4 w-4 mr-2" />
                       Report Issue
                     </Button>
                   </CardContent>
@@ -406,9 +617,9 @@ export default function SectorDetailPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center justify-between">
-                  <span>Exams in this Sector</span>
+                  <span>Exams in this Sector ({sectorExams.length})</span>
                   {subscribed && (
-                    <Button>
+                    <Button onClick={() => setIsAddExamModalOpen(true)}>
                       <Plus className="h-4 w-4 mr-2" />
                       Add Exam
                     </Button>
@@ -424,24 +635,30 @@ export default function SectorDetailPage() {
                       Subscribe to this sector to view and access exams.
                     </p>
                     <Button onClick={handleSubscription}>
-                      <Bell className="h-4 w-4 mr-2" />
+                      <CreditCard className="h-4 w-4 mr-2" />
                       Subscribe to Access
                     </Button>
                   </div>
-                ) : (
-                  <div className="text-center py-12">
-                    <FileText className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">No Exams Yet</h3>
-                    <p className="text-gray-600 mb-6">
-                      There are no exams available in this sector yet.
-                    </p>
-                    {subscribed && (
-                      <Button>
-                        <Plus className="h-4 w-4 mr-2" />
-                        Create First Exam
-                      </Button>
-                    )}
+                ) : examsLoading ? (
+                  <div className="space-y-4">
+                    {[...Array(3)].map((_, i) => (
+                      <Card key={i} className="animate-pulse">
+                        <CardContent className="p-6">
+                          <div className="h-6 bg-gray-200 rounded w-3/4 mb-4"></div>
+                          <div className="h-4 bg-gray-200 rounded w-1/2 mb-2"></div>
+                          <div className="h-4 bg-gray-200 rounded w-2/3"></div>
+                        </CardContent>
+                      </Card>
+                    ))}
                   </div>
+                ) : (
+                  <ExamsList 
+                    exams={sectorExams} 
+                    onRemoveExam={handleRemoveExam}
+                    onStartExam={handleStartExam}
+                    onPreviewExam={handlePreviewExam}
+                    canManage={subscribed}
+                  />
                 )}
               </CardContent>
             </Card>
@@ -450,15 +667,57 @@ export default function SectorDetailPage() {
           <TabsContent value="analytics">
             <Card>
               <CardHeader>
-                <CardTitle>Analytics</CardTitle>
+                <CardTitle>Analytics Dashboard</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-500 text-sm">Analytics data will be available soon.</p>
+                {!subscribed ? (
+                  <div className="text-center py-12">
+                    <BarChart3 className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2">Analytics Locked</h3>
+                    <p className="text-gray-600 mb-6">
+                      Subscribe to this sector to access detailed analytics and performance insights.
+                    </p>
+                    <Button onClick={handleSubscription}>
+                      <CreditCard className="h-4 w-4 mr-2" />
+                      Subscribe to Access Analytics
+                    </Button>
+                  </div>
+                ) : analyticsLoading ? (
+                  <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                      {[...Array(4)].map((_, i) => (
+                        <Card key={i} className="animate-pulse">
+                          <CardContent className="p-6">
+                            <div className="h-4 bg-gray-200 rounded w-1/2 mb-2"></div>
+                            <div className="h-8 bg-gray-200 rounded w-3/4"></div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
+                ) : analytics ? (
+                  <AnalyticsDashboard data={analytics} />
+                ) : (
+                  <div className="text-center py-12 text-gray-500">
+                    No analytics data available
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Add Exam Modal */}
+      {sector && (
+        <AddExamModal
+          sectorId={sectorId}
+          sectorName={sector.name}
+          isOpen={isAddExamModalOpen}
+          onClose={() => setIsAddExamModalOpen(false)}
+          onSuccess={handleAddExamSuccess}
+        />
+      )}
     </div>
   );
 }

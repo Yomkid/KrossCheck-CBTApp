@@ -21,6 +21,11 @@ export interface ExamAttempt {
         percentage: number;
         passed: boolean;
     };
+    user?: {  // ✅ Add user details
+        id: string;
+        name: string;
+        email: string;
+    };
 }
 
 export interface Answer {

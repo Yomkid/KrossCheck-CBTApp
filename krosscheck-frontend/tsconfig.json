@@ -28,6 +28,6 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     "types/**/*.d.ts"   // 👈 add this line
-  ],
+, "app/(dashboard)/dashboard/exams/[examId]/attempts/[attemptId]/page.tsx"  ],
   "exclude": ["node_modules"]
 }

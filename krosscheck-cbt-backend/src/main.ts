@@ -48,7 +48,7 @@ async function bootstrap() {
     next();
   });
 
-   app.use('/payments/webhook', bodyParser.raw({ type: '*/*' })); // raw for Paystack signature
+  app.use('/payments/webhook', bodyParser.raw({ type: '*/*' })); // raw for Paystack signature
 
   // ✅ FIXED CORS CONFIGURATION
   app.enableCors({
@@ -77,6 +77,8 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, document);
+
+  app.use('/payments/webhook', bodyParser.raw({ type: 'application/json' }));
 
   const port = process.env.PORT || 5000;
   await app.listen(port, '0.0.0.0');

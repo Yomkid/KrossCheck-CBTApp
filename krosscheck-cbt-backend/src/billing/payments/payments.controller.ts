@@ -1,47 +1,90 @@
-import { Controller, Post, Body, Headers, Req } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Headers,
+  Req,
+  Get,
+  Param,
+  Logger,
+} from '@nestjs/common';
 import { PaymentsService } from './payments.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import * as crypto from 'crypto';
 
 @Controller('payments')
 export class PaymentsController {
-    constructor(private readonly paymentsService: PaymentsService) { }
+  private readonly logger = new Logger(PaymentsController.name);
 
-    // ✅ Initialize Payment (same as before)
-    @Post('initialize')
-    async initialize(@Body() body: { invoiceId: string; email: string }) {
-        return this.paymentsService.initializePayment(body.invoiceId, body.email);
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /**
+   * 🟢 Initialize payment
+   */
+  @Post('initialize')
+  async initialize(@Body() body: { invoiceId: string; userId: string; email: string }) {
+    return this.paymentsService.initializePayment(body.invoiceId, body.userId, body.email);
+  }
+
+  /**
+   * 🟢 Manually verify payment (from frontend redirect)
+   */
+  @Post('verify')
+  async verify(@Body() body: { reference: string }) {
+    return this.paymentsService.verifyPayment(body.reference);
+  }
+
+  /**
+   * ⚡ Paystack Webhook
+   */
+  @Post('webhook')
+  async webhook(
+    @Req() req: any,
+    @Headers('x-paystack-signature') signature: string,
+  ) {
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+    if (!secret) {
+      this.logger.error('PAYSTACK_SECRET_KEY is not defined in environment variables');
+      return { message: 'Server configuration error: missing Paystack secret key' };
+    }
+    const hash = crypto.createHmac('sha512', secret).update(req.body).digest('hex');
+
+    if (hash !== signature) {
+      this.logger.warn('⚠️ Invalid Paystack signature');
+      return { message: 'Invalid signature, ignored' };
     }
 
-    // ✅ Manual Verification (same as before)
-    @Post('verify')
-    async verify(@Body() body: { reference: string }) {
-        return this.paymentsService.verifyPayment(body.reference);
-    }
+    const event = JSON.parse(req.body.toString());
+    await this.paymentsService.handleWebhookEvent(event);
 
-    // ⚡ Paystack Webhook — auto-handles success/failure
-    @Post('webhook')
-    async webhook(
-        @Body() body: any,
-        @Headers('x-paystack-signature') signature: string,
-        @Req() req: any,
-    ) {
-        // 1️⃣ Verify signature authenticity
-        const secret = process.env.PAYSTACK_SECRET_KEY;
-        if (!secret) {
-            throw new Error('PAYSTACK_SECRET_KEY environment variable is not set');
-        }
-        const hash = crypto
-            .createHmac('sha512', secret)
-            .update(JSON.stringify(req.body))
-            .digest('hex');
+    return { message: 'Webhook processed successfully' };
+  }
 
-        if (hash !== signature) {
-            return { message: 'Invalid signature, ignored' };
-        }
+  /**
+   * 🧩 Debug endpoint
+   */
+  @Get('debug/:reference')
+  async debug(@Param('reference') reference: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { reference },
+      include: { invoice: { include: { subscription: true } } },
+    });
 
-        // 2️⃣ Pass to service for handling
-        await this.paymentsService.handleWebhookEvent(body);
+    const invoice = payment
+      ? await this.prisma.invoice.findUnique({
+          where: { id: payment.invoiceId },
+          include: { subscription: true, payment: true },
+        })
+      : null;
 
-        return { message: 'Webhook processed successfully' };
-    }
+    return {
+      reference,
+      paymentExists: !!payment,
+      payment,
+      invoice,
+    };
+  }
 }

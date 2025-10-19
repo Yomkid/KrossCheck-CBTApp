@@ -4,10 +4,12 @@ import { SubscriptionsService } from './subscriptions.service';
 import { SubscriptionsController } from './subscriptions.controller';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentsModule } from '../payments/payments.module'; // <-- import this
+import { PrismaModule } from 'src/prisma/prisma.module';
 
 @Module({
-  imports: [PaymentsModule], // <-- add this line
+  imports: [PrismaModule, PaymentsModule], // <-- add this line
   controllers: [SubscriptionsController],
   providers: [SubscriptionsService, PrismaService],
+  exports: [SubscriptionsService],
 })
 export class SubscriptionsModule {}

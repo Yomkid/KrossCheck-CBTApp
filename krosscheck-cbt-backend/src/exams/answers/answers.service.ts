@@ -7,11 +7,21 @@ export class AnswersService {
   constructor(private prisma: PrismaService, private audit: AuditLogsService) {}
 
   /** Submit or update an answer for a question in an attempt */
-  async submitAnswer(orgId: string, examId: string, attemptId: string, userId: string, questionId: string, response: any, req?: any) {
+  async submitAnswer(
+    orgId: string, 
+    examId: string, 
+    attemptId: string, 
+    userId: string, 
+    questionId: string, 
+    response: any, 
+    req?: any
+  ) {
+    // Validate attempt
     const attempt = await this.prisma.examAttempt.findUnique({
       where: { id: attemptId },
       include: { exam: true },
     });
+    
     if (!attempt || attempt.examId !== examId || attempt.exam.orgId !== orgId) {
       throw new NotFoundException('Attempt not found');
     }
@@ -22,14 +32,29 @@ export class AnswersService {
       throw new BadRequestException('Attempt is not in progress');
     }
 
-    const question = await this.prisma.question.findUnique({ where: { id: questionId } });
+    // Get question with correct answer
+    const question = await this.prisma.question.findUnique({ 
+      where: { id: questionId } 
+    });
+    
     if (!question) throw new NotFoundException('Question not found');
 
     // Ensure question belongs to same org or is global
-    if (question.orgId && question.orgId !== orgId) throw new BadRequestException('Question does not belong to this org');
+    if (question.orgId && question.orgId !== orgId) {
+      throw new BadRequestException('Question does not belong to this org');
+    }
 
-    // Upsert answer: If your Answer model allows multiple answers per attempt/question, use findFirst
-    // We'll try to find if an answer exists for this attempt-question and update, else create
+    // ✅ VALIDATE IF ANSWER IS CORRECT
+    const isCorrect = this.validateAnswer(question, response);
+    
+    console.log('🔍 ANSWER VALIDATION:');
+    console.log('Question ID:', questionId);
+    console.log('Question Type:', question.type);
+    console.log('Submitted Response:', response);
+    console.log('Correct Answer:', question.correctAnswer);
+    console.log('Is Correct?', isCorrect);
+
+    // Upsert answer
     const existing = await this.prisma.answer.findFirst({
       where: { attemptId, questionId },
     });
@@ -38,7 +63,10 @@ export class AnswersService {
     if (existing) {
       saved = await this.prisma.answer.update({
         where: { id: existing.id },
-        data: { response, createdAt: existing.createdAt }, // keep createdAt
+        data: { 
+          response, 
+          isCorrect, // ✅ Store whether answer is correct
+        },
       });
     } else {
       saved = await this.prisma.answer.create({
@@ -46,10 +74,12 @@ export class AnswersService {
           attemptId,
           questionId,
           response,
+          isCorrect, // ✅ Store whether answer is correct
         },
       });
     }
 
+    // Audit log
     await this.audit.log({
       orgId,
       userId,
@@ -57,7 +87,13 @@ export class AnswersService {
       entityType: 'Answer',
       entityId: saved.id,
       entityName: question.text?.slice(0, 80) ?? questionId,
-      metadata: { questionId },
+      metadata: { 
+        questionId, 
+        isCorrect,
+        submittedAnswer: response,
+        correctAnswer: question.correctAnswer,
+        questionType: question.type
+      },
       ipAddress: req?.ip,
       userAgent: req?.headers?.['user-agent'],
       notify: false,
@@ -69,6 +105,97 @@ export class AnswersService {
 
   /** List answers for an attempt */
   async listAttemptAnswers(attemptId: string) {
-    return this.prisma.answer.findMany({ where: { attemptId } });
+    return this.prisma.answer.findMany({ 
+      where: { attemptId },
+      include: {
+        question: true // Include question data if needed
+      }
+    });
+  }
+
+  /** ✅ Validate if submitted answer matches correct answer */
+  private validateAnswer(question: any, submittedAnswer: any): boolean {
+    if (!question.correctAnswer || question.correctAnswer.length === 0) {
+      return false;
+    }
+
+    console.log('🎯 VALIDATING ANSWER:');
+    console.log('Question Type:', question.type);
+    console.log('Correct Answer Array:', question.correctAnswer);
+    console.log('Submitted Answer:', submittedAnswer);
+
+    // Convert correct answer array to comparable strings
+    const correctAnswers = question.correctAnswer.map((ca: any) => 
+      String(ca).toLowerCase().trim()
+    );
+
+    // Convert submitted answer to comparable string
+    const submitted = String(submittedAnswer).toLowerCase().trim();
+
+    console.log('Normalized Correct Answers:', correctAnswers);
+    console.log('Normalized Submitted Answer:', submitted);
+
+    // Handle different question types
+    switch (question.type) {
+      case 'MULTIPLE_CHOICE':
+        // For multiple choice, check if submitted answer matches any correct answer
+        // Since correctAnswer is an array, we check if it includes the submitted answer
+        const isValid = correctAnswers.includes(submitted);
+        console.log('Multiple Choice Validation Result:', isValid);
+        return isValid;
+
+      case 'MULTIPLE_RESPONSE':
+        // For multiple response questions, submittedAnswer should be an array
+        // and should match all correct answers (order doesn't matter)
+        if (!Array.isArray(submittedAnswer)) {
+          return false;
+        }
+        const submittedArray = submittedAnswer.map((sa: any) => 
+          String(sa).toLowerCase().trim()
+        );
+        const multipleResponseValid = 
+          correctAnswers.length === submittedArray.length &&
+          correctAnswers.every(ca => submittedArray.includes(ca));
+        console.log('Multiple Response Validation Result:', multipleResponseValid);
+        return multipleResponseValid;
+
+      case 'TRUE_FALSE':
+        // For true/false, direct comparison
+        const tfValid = correctAnswers[0] === submitted;
+        console.log('True/False Validation Result:', tfValid);
+        return tfValid;
+
+      case 'SHORT_ANSWER':
+        // For short answer, allow partial matching (case insensitive)
+        const shortAnswerValid = correctAnswers.some(ca => 
+          submitted.includes(ca) || ca.includes(submitted)
+        );
+        console.log('Short Answer Validation Result:', shortAnswerValid);
+        return shortAnswerValid;
+
+      default:
+        // Default: check if submitted answer matches any correct answer
+        const defaultValid = correctAnswers.includes(submitted);
+        console.log('Default Validation Result:', defaultValid);
+        return defaultValid;
+    }
+  }
+
+  /** ✅ Optional: Get answer statistics for a question */
+  async getAnswerStats(questionId: string) {
+    const answers = await this.prisma.answer.findMany({
+      where: { questionId },
+    });
+
+    const total = answers.length;
+    const correct = answers.filter(a => a.isCorrect).length;
+    const incorrect = total - correct;
+
+    return {
+      total,
+      correct,
+      incorrect,
+      accuracy: total > 0 ? (correct / total) * 100 : 0,
+    };
   }
 }

@@ -1,6 +1,7 @@
 import { IsString, IsOptional, IsBoolean, IsEnum, IsNumber, Min } from 'class-validator';
 import { SectorType } from '@prisma/client';
 
+// src/sectors/dto/create-sector.dto.ts
 export class CreateSectorDto {
   @IsString()
   name: string;
@@ -14,7 +15,7 @@ export class CreateSectorDto {
 
   @IsString()
   @IsOptional()
-  image?: string;
+  imageId?: string; // Store upload ID instead of image URL
 
   @IsBoolean()
   @IsOptional()
@@ -27,11 +28,6 @@ export class CreateSectorDto {
   @IsBoolean()
   @IsOptional()
   isRestricted?: boolean;
-
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  price?: number;
 
   @IsEnum(SectorType)
   @IsOptional()

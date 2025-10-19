@@ -5,7 +5,10 @@ import { UpdateSectorExamDto } from './dto/update-sector-exam.dto';
 
 @Injectable()
 export class SectorExamsService {
-  constructor(private prisma: PrismaService) {}
+  // getAvailableExams(sectorId: string) {
+  //   throw new Error('Method not implemented.');
+  // }
+  constructor(private prisma: PrismaService) { }
 
   async create(dto: CreateSectorExamDto) {
     const { sectorId, examId } = dto;
@@ -50,5 +53,40 @@ export class SectorExamsService {
     const item = await this.prisma.sectorExam.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('SectorExam not found');
     return this.prisma.sectorExam.delete({ where: { id } });
+  }
+  // Add this method to your existing SectorExamsService
+  async getAvailableExams(sectorId: string) {
+    // Verify sector exists
+    const sector = await this.prisma.sector.findUnique({
+      where: { id: sectorId }
+    });
+
+    if (!sector) {
+      throw new BadRequestException('Sector not found');
+    }
+
+    // Get all exams that are not already in this sector
+    const availableExams = await this.prisma.exam.findMany({
+      where: {
+        NOT: {
+          // sectors: {
+          //     some: {
+          //         sectorId: sectorId
+          //     }
+          // }
+          sectorExams: {
+            some: {
+              sectorId: sectorId
+            }
+          }
+
+        }
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
+    return availableExams;
   }
 }

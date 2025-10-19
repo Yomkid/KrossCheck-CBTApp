@@ -40,6 +40,7 @@ export interface Role {
 
 // ---- USER PROFILE ----
 export interface UserProfile {
+  name: any
   id: string
   email: string
   firstName: string

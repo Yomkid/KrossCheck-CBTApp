@@ -314,8 +314,9 @@ model Upload {
   createdAt DateTime @default(now())
 
   // 🔗 Relations
-  org  Organization @relation(fields: [orgId], references: [id])
-  user User         @relation(fields: [createdBy], references: [id])
+  org    Organization @relation(fields: [orgId], references: [id])
+  user   User         @relation(fields: [createdBy], references: [id])
+  Sector Sector[]
 
   @@index([orgId])
   @@index([createdBy])
@@ -407,10 +408,11 @@ model ExamAttempt {
 }
 
 model Answer {
-  id         String @id @default(uuid())
+  id         String   @id @default(uuid())
   attemptId  String
   questionId String
   response   Json
+  isCorrect  Boolean? // ✅ ADD THIS FIELD - make it optional initially
 
   attempt  ExamAttempt @relation(fields: [attemptId], references: [id])
   question Question    @relation(fields: [questionId], references: [id])
@@ -526,24 +528,25 @@ model Invoice {
   paidAt         DateTime?
 
   subscription Subscription @relation(fields: [subscriptionId], references: [id])
-  payment      Payment?
+  payment      Payment[]
 
   createdAt DateTime @default(now())
 }
 
 model Payment {
-  id            String  @id @default(uuid())
-  invoiceId     String  @unique
-  amount        Decimal
-  method        String // e.g., "CREDIT_CARD", "BANK_TRANSFER"
-  status        String  @default("PENDING") // PENDING, COMPLETED, FAILED
-  transactionId String?
+  id        String  @id @default(uuid())
+  invoiceId String
+  amount    Decimal
+  method    String // e.g., "CREDIT_CARD", "BANK_TRANSFER"
+  status    String  @default("PENDING") // PENDING, COMPLETED, FAILED
+  reference String  @unique
 
   invoice Invoice @relation(fields: [invoiceId], references: [id])
 
-  processedAt DateTime @default(now())
+  processedAt DateTime  @default(now())
+  paidAt      DateTime? // add paidAt if you want
+  createdAt   DateTime  @default(now()) // add createdAt to inspect ordering
 }
-
 
 // ======================
 // SECTORS MODEL - SIMPLIFIED
@@ -559,7 +562,8 @@ model Sector {
   name        String  @unique
   code        String  @unique
   description String?
-  image       String?
+  imageId     String? // Store upload ID instead of URL
+  image       Upload? @relation(fields: [imageId], references: [id]) // Relation to upload
   isActive    Boolean @default(true)
 
   // Access control flags

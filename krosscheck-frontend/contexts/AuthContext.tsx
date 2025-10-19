@@ -38,33 +38,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [menus, setMenus] = useState<MenuItem[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
+  // Helper to safely parse localStorage data
+  const safeParse = (key: string, fallback: any) => {
+    try {
+      const item = localStorage.getItem(key)
+      return item ? JSON.parse(item) : fallback
+    } catch {
+      return fallback
+    }
+  }
+
+  // Helper to check if org object is valid
+  const isValidOrg = (orgObj: any): orgObj is { id: string; name: string } => {
+    return orgObj && typeof orgObj === 'object' && orgObj.id && orgObj.name
+  }
+
   // helper to apply profile everywhere
   const applyProfile = (profile: ProfileResponse) => {
+    console.log('🔍 Applying profile:', profile) // Debug log
+    
     setUser(profile.user)
-    if (profile.org) setOrg({ id: profile.org.id, name: profile.org.name })
-    else setOrg(null)
+    
+    // FIX: Properly handle org data
+    if (profile.org && profile.org.id && profile.org.name) {
+      const validOrg = { id: profile.org.id, name: profile.org.name }
+      setOrg(validOrg)
+      localStorage.setItem('org_data', JSON.stringify(validOrg))
+    } else {
+      setOrg(null)
+      localStorage.setItem('org_data', 'null') // Store as string 'null'
+    }
 
     setRole(profile.role ?? null)
+    localStorage.setItem('role_data', JSON.stringify(profile.role ?? null))
 
     if (profile.memberships) {
-      setMemberships(
-        profile.memberships.map(m => ({
+      const validMemberships = profile.memberships
+        .filter(m => m.org && m.org.id && m.org.name)
+        .map(m => ({
           orgId: m.org.id,
           orgName: m.org.name,
           role: m.role,
           isDefault: m.isDefault,
           status: m.status,
         }))
-      )
+      setMemberships(validMemberships)
+      localStorage.setItem('memberships', JSON.stringify(validMemberships))
     } else {
       setMemberships([])
+      localStorage.setItem('memberships', '[]')
     }
 
-    // persist in localStorage
+    // persist user data
     localStorage.setItem('user_data', JSON.stringify(profile.user))
-    localStorage.setItem('org_data', JSON.stringify(profile.org ?? {}))
-    localStorage.setItem('role_data', JSON.stringify(profile.role ?? {}))
-    localStorage.setItem('memberships', JSON.stringify(profile.memberships ?? []))
   }
 
   // fetch fresh profile
@@ -84,17 +110,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   // fetch menus for active org
-  // fetch menus for active org
   const refreshMenus = async () => {
     try {
       if (!org?.id) {
+        console.log('No org ID available for fetching menus')
         setMenus([])
         return
       }
 
       const orgMenus = await menuService.getUserMenus(org.id)
-
-      // ✅ Ensure it's always an array before saving
       const safeMenus = Array.isArray(orgMenus) ? orgMenus : []
       setMenus(safeMenus)
       localStorage.setItem('menus', JSON.stringify(safeMenus))
@@ -105,7 +129,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-
   // initialize on mount
   useEffect(() => {
     const token = localStorage.getItem('auth_token')
@@ -114,16 +137,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return
     }
 
-    // restore cached data before hitting API
-    const cachedUser = localStorage.getItem('user_data')
-    const cachedOrg = localStorage.getItem('org_data')
-    const cachedRole = localStorage.getItem('role_data')
-    const cachedMenus = localStorage.getItem('menus')
+    // FIX: Safely restore cached data with proper null checks
+    const cachedUser = safeParse('user_data', null)
+    const cachedOrg = safeParse('org_data', null)
+    const cachedRole = safeParse('role_data', null)
+    const cachedMemberships = safeParse('memberships', [])
+    const cachedMenus = safeParse('menus', [])
 
-    if (cachedUser) setUser(JSON.parse(cachedUser))
-    if (cachedOrg) setOrg(JSON.parse(cachedOrg))
-    if (cachedRole) setRole(JSON.parse(cachedRole))
-    if (cachedMenus) setMenus(JSON.parse(cachedMenus))
+    console.log('🔄 Restoring cached data:', {
+      cachedUser,
+      cachedOrg,
+      cachedRole,
+      cachedMemberships,
+      cachedMenus
+    })
+
+    // Only set if valid
+    if (cachedUser && typeof cachedUser === 'object') setUser(cachedUser)
+    if (isValidOrg(cachedOrg)) setOrg(cachedOrg)
+    if (cachedRole) setRole(cachedRole)
+    if (Array.isArray(cachedMemberships)) setMemberships(cachedMemberships)
+    if (Array.isArray(cachedMenus)) setMenus(cachedMenus)
 
     refreshProfile().finally(() => setIsLoading(false))
   }, [])
@@ -135,13 +169,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('auth_token', access_token);
       await refreshProfile();
     } catch (error: any) {
-      // ⚠️ FIX: Extract the actual backend error message
       const errorMessage = error.response?.data?.message ||
         error.response?.data?.error ||
         error.message ||
         'Login failed. Please check your credentials.';
-
-      // Throw a new error with the actual message
       throw new Error(errorMessage);
     } finally {
       setIsLoading(false);
@@ -157,7 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     try {
       if (user?.id) {
-        await authService.logout(user.id) // ✅ pass userId here
+        await authService.logout(user.id)
       }
     } catch (err) {
       console.warn('Logout API failed:', err)
@@ -170,7 +201,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authService.clearAuthData()
     }
   }
-
 
   const switchOrg = async (orgId: string) => {
     await authService.switchOrganization(orgId)

@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSectorDto } from './dto/create-sector.dto';
 import { UpdateSectorDto } from './dto/update-sector.dto';
+import { resolveFileUrl } from '../uploads/utils/file-utils'; // Or wherever your resolveFileUrl is
 
 @Injectable()
 export class SectorsService {
@@ -11,10 +12,21 @@ export class SectorsService {
         return this.prisma.sector.create({
             data: {
                 ...dto,
+                imageId: dto.imageId, // Store the upload ID
                 subscriberCount: 0,
                 examCount: 0,
+                isActive: dto.isActive ?? true,
+            },
+            include: {
+                image: true, // Include the upload relation
             }
         });
+    }
+
+    // Helper method to resolve image URLs
+    private resolveImageUrl(imagePath: string | null): string {
+        if (!imagePath) return '';
+        return resolveFileUrl(imagePath);
     }
 
     async findAll() {
@@ -22,6 +34,7 @@ export class SectorsService {
             where: { isActive: true },
             orderBy: { createdAt: 'desc' },
             include: {
+                image: true, // Include the upload relation if using imageId
                 _count: {
                     select: {
                         sectorExams: true,
@@ -36,9 +49,9 @@ export class SectorsService {
             }
         });
 
-        // Transform to include counts
         return sectors.map(sector => ({
             ...sector,
+            imageUrl: sector.image ? this.resolveImageUrl(sector.image.url) : '', // Resolve the URL
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         }));
@@ -48,6 +61,7 @@ export class SectorsService {
         const sector = await this.prisma.sector.findUnique({
             where: { id },
             include: {
+                image: true, // Include the upload relation
                 _count: {
                     select: {
                         sectorExams: true,
@@ -64,13 +78,14 @@ export class SectorsService {
 
         if (!sector) throw new NotFoundException('Sector not found');
 
-        // Transform to include counts
         return {
             ...sector,
+            imageUrl: sector.image ? this.resolveImageUrl(sector.image.url) : '', // Resolve the URL
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         };
     }
+
 
     async update(id: string, dto: UpdateSectorDto) {
         await this.findOne(id);
@@ -198,5 +213,41 @@ export class SectorsService {
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         }));
+    }
+
+    // Add this method to your existing SectorExamsService
+    async getAvailableExams(sectorId: string) {
+        // Verify sector exists
+        const sector = await this.prisma.sector.findUnique({
+            where: { id: sectorId }
+        });
+
+        if (!sector) {
+            throw new BadRequestException('Sector not found');
+        }
+
+        // Get all exams that are not already in this sector
+        const availableExams = await this.prisma.exam.findMany({
+            where: {
+                NOT: {
+                    // sectors: {
+                    //     some: {
+                    //         sectorId: sectorId
+                    //     }
+                    // }
+                    sectorExams: {
+                        some: {
+                            sectorId: sectorId
+                        }
+                    }
+                    
+                }
+            },
+            orderBy: {
+                createdAt: 'desc'
+            }
+        });
+
+        return availableExams;
     }
 }
