@@ -113,6 +113,10 @@ enum SubscriptionStatus {
   EXPIRED
   CANCELED
   SUSPENDED
+  PAST_DUE
+  INCOMPLETE
+  TRIALING
+  PENDING
 }
 
 // ======================
@@ -479,19 +483,18 @@ model AuditLog {
 // ======================
 // SUBSCRIPTION & BILLING
 // ======================
-
 model Subscription {
-  id       String  @id @default(uuid())
+  id       String             @id @default(uuid())
   orgId    String? // optional
   userId   String? // optional
   planId   String
   sectorId String?
-  status   String  @default("ACTIVE")
+  status   SubscriptionStatus @default(ACTIVE) // Use enum here
 
-  org      Organization? @relation(fields: [orgId], references: [id])
-  user     User?         @relation(fields: [userId], references: [id])
-  plan     Plan          @relation(fields: [planId], references: [id])
-  sector   Sector?       @relation(fields: [sectorId], references: [id])
+  org      Organization?      @relation(fields: [orgId], references: [id])
+  user     User?              @relation(fields: [userId], references: [id])
+  plan     Plan               @relation(fields: [planId], references: [id])
+  sector   Sector?            @relation(fields: [sectorId], references: [id])
   invoices Invoice[]
 
   startDate    DateTime
@@ -520,9 +523,11 @@ model Plan {
 
 model Invoice {
   id             String    @id @default(uuid())
+  invoiceNumber  String?    @unique // Professional invoice number
+  // invoiceNumber  String?
   subscriptionId String
   amount         Decimal
-  currency       String    @default("USD")
+  currency       String    @default("NGN")
   status         String    @default("PENDING") // PENDING, PAID, FAILED
   dueDate        DateTime
   paidAt         DateTime?

@@ -31,6 +31,38 @@ export class SubscriptionsService {
         private paymentsService: PaymentsService,
     ) { }
 
+    // Add this method to your SubscriptionsService class
+    private async generateInvoiceNumber(): Promise<string> {
+        const year = new Date().getFullYear();
+
+        // Find the last invoice for this year
+        const lastInvoice = await this.prisma.invoice.findFirst({
+            where: {
+                invoiceNumber: {
+                    startsWith: `INV-${year}-`
+                }
+            },
+            orderBy: {
+                createdAt: 'desc'
+            },
+            select: {
+                invoiceNumber: true
+            }
+        });
+
+        let sequence = 1;
+        if (lastInvoice?.invoiceNumber) {
+            // Extract sequence number from last invoice (e.g., INV-2024-0015 → 15)
+            const match = lastInvoice.invoiceNumber.match(/INV-(\d+)-(\d+)/);
+            if (match && match[2]) {
+                sequence = parseInt(match[2]) + 1;
+            }
+        }
+
+        // Format: INV-YYYY-Sequence (padded to 4 digits)
+        return `INV-${year}-${sequence.toString().padStart(4, '0')}`;
+    }
+
     // 🔹 Create a subscription (org or user) with plan-based access control
     async createSubscription(options: {
         orgId?: string;
@@ -47,18 +79,18 @@ export class SubscriptionsService {
 
             // ✅ Get user email for payment initialization
             let userEmail: string;
-            
+
             if (orgId) {
                 const org = await this.prisma.organization.findUnique({
                     where: { id: orgId },
                 });
                 if (!org) throw new BadRequestException('Organization not found');
-                
+
                 // Use organization name for email or generate one
                 userEmail = `${org.slug || orgId}@krosscheckapp.com`;
             } else {
-                const user = await this.prisma.user.findUnique({ 
-                    where: { id: userId } 
+                const user = await this.prisma.user.findUnique({
+                    where: { id: userId }
                 });
                 if (!user) throw new BadRequestException('User not found');
                 userEmail = user.email;
@@ -143,10 +175,15 @@ export class SubscriptionsService {
                 status: subscription.status
             });
 
+            // 🔥 FIX: Generate invoice number before creating invoice
+            const invoiceNumber = await this.generateInvoiceNumber();
+
+
             // Create Invoice
             const invoice = await this.prisma.invoice.create({
                 data: {
                     subscriptionId: subscription.id,
+                    invoiceNumber, // Use generated professional invoice number
                     amount: plan.price,
                     currency: 'NGN',
                     dueDate: new Date(),
@@ -157,6 +194,7 @@ export class SubscriptionsService {
 
             console.log('✅ Invoice created:', {
                 id: invoice.id,
+                invoiceNumber: invoice.invoiceNumber, // Log the invoice number
                 amount: invoice.amount,
                 status: invoice.status,
                 subscriptionId: invoice.subscriptionId
@@ -174,12 +212,12 @@ export class SubscriptionsService {
 
             // For paid plans, initialize payment using PaymentsService
             console.log('💰 Initializing payment for invoice:', invoice.id);
-            
+
             const entityId = userId || orgId;
             if (!entityId) {
                 throw new BadRequestException('User ID or Organization ID is required');
             }
-            
+
             const paymentInit = await this.paymentsService.initializePayment(
                 invoice.id,
                 entityId,
@@ -290,7 +328,7 @@ export class SubscriptionsService {
                 // Check if org has subscription that grants access to this sector
                 for (const orgSub of orgSubscriptions) {
                     const planCode = orgSub.plan.code;
-                    
+
                     // Org sector-specific subscription
                     if (orgSub.sectorId === sectorId) {
                         return {

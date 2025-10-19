@@ -37,6 +37,23 @@ export class PaymentsController {
     return this.paymentsService.verifyPayment(body.reference);
   }
 
+
+   @Get('history')
+  async getPaymentHistory(@Req() req: any) {
+    const userId = req.user.id;
+    const orgId = req.user.orgId;
+    
+    return this.paymentsService.getPaymentHistory(userId, orgId);
+  }
+
+  @Get(':id')
+  async getPayment(@Param('id') id: string, @Req() req: any) {
+    const userId = req.user.id;
+    const orgId = req.user.orgId;
+    
+    return this.paymentsService.getPaymentById(id, userId, orgId);
+  }
+
   /**
    * ⚡ Paystack Webhook
    */

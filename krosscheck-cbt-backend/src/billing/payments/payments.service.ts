@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import axios from 'axios';
 import { randomBytes } from 'crypto';
@@ -9,7 +9,7 @@ export class PaymentsService {
     private readonly logger = new Logger(PaymentsService.name);
     private readonly paystackBaseUrl = 'https://api.paystack.co';
     private readonly secretKey = process.env.PAYSTACK_SECRET_KEY;
-    
+
     // Create a custom HTTPS agent with more compatible SSL settings
     private readonly httpsAgent = new https.Agent({
         rejectUnauthorized: true,
@@ -18,6 +18,38 @@ export class PaymentsService {
     });
 
     constructor(private readonly prisma: PrismaService) { }
+
+    // 🔥 ADD THIS METHOD: Generate professional invoice numbers
+    private async generateInvoiceNumber(): Promise<string> {
+        const year = new Date().getFullYear();
+        
+        // Find the last invoice for this year
+        const lastInvoice = await this.prisma.invoice.findFirst({
+            where: {
+                invoiceNumber: {
+                    startsWith: `INV-${year}-`
+                }
+            },
+            orderBy: {
+                createdAt: 'desc'
+            },
+            select: {
+                invoiceNumber: true
+            }
+        });
+
+        let sequence = 1;
+        if (lastInvoice?.invoiceNumber) {
+            // Extract sequence number from last invoice (e.g., INV-2024-0015 → 15)
+            const match = lastInvoice.invoiceNumber.match(/INV-(\d+)-(\d+)/);
+            if (match && match[2]) {
+                sequence = parseInt(match[2]) + 1;
+            }
+        }
+
+        // Format: INV-YYYY-Sequence (padded to 4 digits)
+        return `INV-${year}-${sequence.toString().padStart(4, '0')}`;
+    }
 
     /**
      * 🔹 STEP 1: Initialize a new payment
@@ -46,6 +78,7 @@ export class PaymentsService {
                     callback_url: `${process.env.FRONTEND_URL}/verify-payment?ref=${clientRef}`,
                     metadata: {
                         invoiceId: invoice.id,
+                        invoiceNumber: invoice.invoiceNumber, // Include invoice number in metadata
                         subscriptionId: invoice.subscriptionId,
                         planName: invoice.subscription.plan.name,
                     },
@@ -76,25 +109,50 @@ export class PaymentsService {
 
             this.logger.debug(`✅ Payment record created with ref ${reference}`);
             return { authorization_url: paystackData.authorization_url, reference };
-            
+
         } catch (error) {
             this.logger.error(`❌ Paystack initialization failed: ${error.message}`);
-            
+
             // Provide more helpful error messages
             if (error.code === 'EPROTO' || error.code === 'ECONNRESET') {
                 throw new BadRequestException(
                     'Unable to connect to payment provider. Please check your network connection and try again.'
                 );
             }
-            
+
             if (error.response) {
                 throw new BadRequestException(
                     `Payment initialization failed: ${error.response.data?.message || 'Unknown error'}`
                 );
             }
-            
+
             throw new BadRequestException('Payment initialization failed. Please try again.');
         }
+    }
+
+    /**
+     * 🔹 Create Invoice with Payment (if you create invoices here)
+     */
+    async createInvoiceWithPayment(subscriptionId: string, amount: number, userEmail: string) {
+        // Generate invoice number
+        const invoiceNumber = await this.generateInvoiceNumber();
+
+        // Create invoice
+        const invoice = await this.prisma.invoice.create({
+            data: {
+                subscriptionId,
+                invoiceNumber, // Include the generated invoice number
+                amount,
+                currency: 'NGN',
+                dueDate: new Date(),
+                status: 'PENDING',
+            },
+        });
+
+        this.logger.log(`✅ Invoice created: ${invoice.invoiceNumber}`);
+
+        // Initialize payment for this invoice
+        return this.initializePayment(invoice.id, subscriptionId, userEmail);
     }
 
     /**
@@ -105,13 +163,13 @@ export class PaymentsService {
             where: { reference },
             include: { invoice: { include: { subscription: true } } },
         });
-        
+
         if (!payment) {
             this.logger.warn(`❌ Payment record not found for ref ${reference}`);
             throw new BadRequestException('Payment record not found');
         }
 
-        this.logger.log(`🔍 Verifying payment reference: ${reference}`);
+        this.logger.log(`🔍 Verifying payment reference: ${reference} for invoice: ${payment.invoice.invoiceNumber}`);
 
         try {
             // Check with Paystack API
@@ -137,16 +195,17 @@ export class PaymentsService {
                 message: 'Payment verified successfully',
                 status: result.status,
                 paymentId: result.paymentId,
+                invoiceNumber: payment.invoice.invoiceNumber, // Return invoice number
             };
         } catch (error) {
             this.logger.error(`❌ Payment verification failed: ${error.message}`);
-            
+
             if (error.code === 'EPROTO' || error.code === 'ECONNRESET') {
                 throw new BadRequestException(
                     'Unable to verify payment. Please try again or contact support.'
                 );
             }
-            
+
             throw error;
         }
     }
@@ -196,7 +255,11 @@ export class PaymentsService {
 
             if (paymentRecord.status === 'COMPLETED') {
                 this.logger.log(`✅ Payment already completed for ${reference}`);
-                return { paymentId: paymentRecord.id, status: 'already_verified' };
+                return { 
+                    paymentId: paymentRecord.id, 
+                    status: 'already_verified',
+                    invoiceNumber: paymentRecord.invoice.invoiceNumber 
+                };
             }
 
             // Update payment status
@@ -228,10 +291,93 @@ export class PaymentsService {
                 },
             });
 
-            this.logger.log(`✅ Subscription activated for ${reference}`);
-            return { paymentId: updatedPayment.id, status: 'verified' };
+            this.logger.log(`✅ Subscription activated for invoice ${paymentRecord.invoice.invoiceNumber}`);
+            return { 
+                paymentId: updatedPayment.id, 
+                status: 'verified',
+                invoiceNumber: paymentRecord.invoice.invoiceNumber 
+            };
         });
 
         return result;
+    }
+
+    async getPaymentHistory(userId: string, orgId?: string) {
+        const payments = await this.prisma.payment.findMany({
+            where: {
+                invoice: {
+                    subscription: {
+                        OR: [
+                            { userId },
+                            { orgId },
+                        ],
+                    },
+                },
+            },
+            include: {
+                invoice: {
+                    include: {
+                        subscription: {
+                            include: {
+                                plan: true,
+                                user: {
+                                    select: {
+                                        id: true,
+                                        firstName: true,
+                                        lastName: true,
+                                        email: true,
+                                    },
+                                },
+                                org: {
+                                    select: {
+                                        id: true,
+                                        name: true,
+                                        slug: true,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            orderBy: {
+                createdAt: 'desc',
+            },
+        });
+
+        return payments;
+    }
+
+    async getPaymentById(paymentId: string, userId: string, orgId?: string) {
+        const payment = await this.prisma.payment.findFirst({
+            where: {
+                id: paymentId,
+                invoice: {
+                    subscription: {
+                        OR: [
+                            { userId },
+                            { orgId },
+                        ],
+                    },
+                },
+            },
+            include: {
+                invoice: {
+                    include: {
+                        subscription: {
+                            include: {
+                                plan: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!payment) {
+            throw new NotFoundException('Payment not found');
+        }
+
+        return payment;
     }
 }

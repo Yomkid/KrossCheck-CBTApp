@@ -9,6 +9,7 @@ import { ContentModule } from './content/content.module';
 import { ExamsModule } from './exams/exams.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { BillingModule } from './billing/billing.module';
 import { PlansModule } from './billing/plans/plans.module';
 import { SubscriptionsModule } from './billing/subscriptions/subscriptions.module';
 import { InvoicesModule } from './billing/invoices/invoices.module';
@@ -38,6 +39,7 @@ import { join } from 'path';
     ExamsModule,
     NotificationsModule,
     AuditLogsModule,
+    BillingModule,
     PlansModule,
     SubscriptionsModule,
     InvoicesModule,

@@ -1,0 +1,165 @@
+// src/lib/services/billing.service.ts
+import apiClient from '@/lib/api/client';
+
+export interface Plan {
+    id: string;
+    name: string;
+    code: string;
+    price: number;
+    billingCycle: 'monthly' | 'yearly';
+    description?: string;
+    features: string[];
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+// UPDATE: Match the backend SubscriptionStatus enum
+export interface Subscription {
+  id: string;
+  planId: string;
+  plan: Plan;
+  userId?: string;
+  orgId?: string;
+  sectorId?: string;
+  status: 'ACTIVE' | 'CANCELED' | 'PAST_DUE' | 'INCOMPLETE' | 'TRIALING' | 'EXPIRED' | 'SUSPENDED' | 'PENDING'; // Uppercase to match backend
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Invoice {
+    id: string;
+    invoiceNumber: string; // Professional invoice number
+    subscriptionId: string;
+    amount: number;
+    currency: string;
+    status: 'PENDING' | 'PAID' | 'FAILED';
+    dueDate: string;
+    paidAt?: string;
+    subscription?: Subscription;
+    payment?: Payment[];
+    createdAt: string;
+}
+
+export interface Payment {
+    id: string;
+    invoiceId: string;
+    amount: number;
+    method: string;
+    status: 'PENDING' | 'COMPLETED' | 'FAILED';
+    reference: string;
+    processedAt: string;
+    paidAt?: string;
+    createdAt: string;
+}
+
+export interface BillingOverview {
+    totalSpent: number;
+    activeSubscriptions: number;
+    pendingInvoices: number;
+    upcomingPayment?: number;
+    nextBillingDate?: string;
+    subscriptionStatus?: 'ACTIVE' | 'CANCELED' | 'PAST_DUE' | 'INCOMPLETE' | 'TRIALING' | 'EXPIRED' | 'SUSPENDED' | 'PENDING'; // Add this if your backend returns it
+}
+
+export const billingService = {
+    // Plans
+    async getPlans(): Promise<Plan[]> {
+        const { data } = await apiClient.get('/plans');
+        return data;
+    },
+
+    async createPlan(planData: Partial<Plan>): Promise<Plan> {
+        const { data } = await apiClient.post('/plans', planData);
+        return data;
+    },
+
+    // Subscriptions
+    async getSubscriptions(): Promise<{
+        userSubscriptions: Subscription[];
+        orgSubscriptions: Subscription[];
+    }> {
+        const { data } = await apiClient.get('/subscriptions/user/active');
+        return data;
+    },
+
+    async getPersonalSubscriptions(): Promise<Subscription[]> {
+        const { data } = await apiClient.get('/subscriptions/user/personal');
+        return data;
+    },
+
+    async getOrgSubscriptions(): Promise<Subscription[]> {
+        const { data } = await apiClient.get('/subscriptions/org/subscriptions');
+        return data;
+    },
+
+    async createSubscription(subscriptionData: {
+        planId: string;
+        sectorId?: string;
+        subscriptionType?: 'user' | 'org';
+    }): Promise<any> {
+        const { data } = await apiClient.post('/subscriptions', subscriptionData);
+        return data;
+    },
+
+    async checkSectorAccess(sectorId: string): Promise<{ hasAccess: boolean; reason?: string }> {
+        const { data } = await apiClient.get(`/subscriptions/check-access?sectorId=${sectorId}`);
+        return data;
+    },
+
+    async getRecommendedPlan(sectorId: string): Promise<Plan> {
+        const { data } = await apiClient.get(`/subscriptions/recommendation/${sectorId}`);
+        return data;
+    },
+
+    // Payments
+    async initializePayment(invoiceId: string, email: string): Promise<{ authorization_url: string; reference: string }> {
+        const { data } = await apiClient.post('/payments/initialize', {
+            invoiceId,
+            email,
+        });
+        return data;
+    },
+
+    async verifyPayment(reference: string): Promise<Payment> {
+        const { data } = await apiClient.post('/payments/verify', { reference });
+        return data;
+    },
+
+    // Invoices - NOW WITH REAL ENDPOINTS
+    async getInvoices(): Promise<Invoice[]> {
+        const { data } = await apiClient.get('/invoices');
+        return data;
+    },
+
+    async getInvoice(invoiceId: string): Promise<Invoice> {
+        const { data } = await apiClient.get(`/invoices/${invoiceId}`);
+        return data;
+    },
+
+    async downloadInvoice(invoiceId: string): Promise<Blob> {
+        const { data } = await apiClient.get(`/invoices/${invoiceId}/download`, {
+            responseType: 'blob'
+        });
+        return data;
+    },
+
+    // Billing Overview - NOW WITH REAL ENDPOINT
+    async getBillingOverview(): Promise<BillingOverview> {
+        const { data } = await apiClient.get('/billing/overview');
+        return data;
+    },
+
+    // Payments - NOW WITH REAL ENDPOINTS
+    async getPaymentHistory(): Promise<Payment[]> {
+        const { data } = await apiClient.get('/payments/history');
+        return data;
+    },
+
+    async getPayment(paymentId: string): Promise<Payment> {
+        const { data } = await apiClient.get(`/payments/${paymentId}`);
+        return data;
+    },
+};
