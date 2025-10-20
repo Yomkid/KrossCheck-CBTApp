@@ -32,18 +32,23 @@ export interface SectorExam {
 
 
 export interface Exam {
-  isPublic: any;
-  totalQuestions: ReactNode;
-  questionCount: number
-  id: string
-  orgId: string
-  title: string
-  description: string
-  duration: number
-  passingScore: number
-  maxAttempts: number
-  status: string
-  publishedAt: string | null
-  createdAt: string
-  updatedAt: string
+  id: string;
+  orgId: string;
+  title: string;
+  description: string;
+  duration: number;
+  passingScore: number;
+  maxAttempts: number;
+  status: string;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  // Add these optional properties
+  isPublic?: boolean;
+  isPremium?: boolean;
+  totalQuestions?: number;
+  questionCount?: number;
+  completionRate?: number;
+  difficulty?: string;
+  attemptCount?: number;
 }

@@ -24,7 +24,8 @@ import {
   Flag,
   ChevronRight,
   Play,
-  Eye
+  Eye,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Sector } from '@/types/sector';
 import { SectorExam } from '@/types/sector-exam';
@@ -294,13 +295,40 @@ export default function SectorDetailPage() {
     return colors[type as keyof typeof colors] || colors.default;
   };
 
+  const getSectorImage = () => {
+    if (sector?.imageUrl) {
+      return (
+        <img
+          src={sector.imageUrl}
+          alt={sector.name}
+          className="w-16 h-16 object-cover rounded-xl border-2 border-white shadow-sm"
+        />
+      );
+    }
+    
+    // Fallback gradient based on subscription status
+    const gradientClass = subscribed 
+      ? 'from-green-500 to-emerald-600' 
+      : sector?.isPremium 
+        ? 'from-purple-500 to-indigo-600' 
+        : 'from-blue-500 to-cyan-600';
+    
+    return (
+      <div className={`w-16 h-16 rounded-xl bg-gradient-to-br ${gradientClass} flex items-center justify-center shadow-sm`}>
+        <Building2 className="h-8 w-8 text-white" />
+      </div>
+    );
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50">
         <div className="w-full px-4 py-4">
           <div className="animate-pulse">
             {/* Header Skeleton */}
-            <div className="h-6 bg-gray-200 rounded w-24 mb-4"></div>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="h-6 bg-gray-200 rounded w-24"></div>
+            </div>
             <div className="bg-white rounded-2xl shadow-sm p-4 mb-4">
               <div className="flex gap-3">
                 <div className="w-16 h-16 bg-gray-200 rounded-xl"></div>
@@ -362,13 +390,24 @@ export default function SectorDetailPage() {
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
+            
+            {/* Sector Image */}
+            <div className="flex-shrink-0">
+              {getSectorImage()}
+            </div>
+            
             <div className="flex-1 min-w-0">
               <h1 className="text-lg font-bold text-gray-900 truncate">
                 {sector.name}
               </h1>
-              <p className="text-sm text-gray-500 truncate">
-                {sector.type} • {sector.subscriberCount || 0} subscribers
-              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge className={getTypeColor(sector.type)}>
+                  {sector.type}
+                </Badge>
+                <p className="text-sm text-gray-500">
+                  {sector.subscriberCount || 0} subscribers
+                </p>
+              </div>
             </div>
           </div>
 

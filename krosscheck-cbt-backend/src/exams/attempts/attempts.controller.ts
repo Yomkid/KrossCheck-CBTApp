@@ -9,7 +9,7 @@ import { StartAttemptDto } from './dto/start-attempt.dto';
 @UseGuards(JwtAuthGuard, OrgContextGuard)
 @Controller('orgs/:orgId/exams/:examId/attempts')
 export class AttemptsController {
-  constructor(private svc: AttemptsService) {}
+  constructor(private svc: AttemptsService) { }
 
   // Start an attempt (student)
   @UseGuards(PermissionsGuard)
@@ -36,3 +36,20 @@ export class AttemptsController {
     return this.svc.getAttempt(orgId, attemptId, req.user.id);
   }
 }
+
+@Controller('exams/:examId/attempts')
+@UseGuards(JwtAuthGuard) // Only login required, no org
+export class PublicAttemptsController {
+  constructor(private svc: AttemptsService) { }
+
+  @Post()
+  async start(@Param('examId') examId: string, @Req() req: any) {
+    return this.svc.startPublicAttempt(examId, req.user.id, req);
+  }
+
+  @Get()
+  async list(@Param('examId') examId: string, @Req() req: any) {
+    return this.svc.listExamAttempts(null, examId, req.user.id);
+  }
+}
+

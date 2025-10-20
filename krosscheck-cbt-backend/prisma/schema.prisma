@@ -339,6 +339,7 @@ model Exam {
   passingScore Int?
   maxAttempts  Int?
   status       String  @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  isPublic     Boolean @default(false) // ✅ NEW
 
   org         Organization   @relation(fields: [orgId], references: [id])
   questions   ExamQuestion[]
@@ -491,10 +492,10 @@ model Subscription {
   sectorId String?
   status   SubscriptionStatus @default(ACTIVE) // Use enum here
 
-  org      Organization?      @relation(fields: [orgId], references: [id])
-  user     User?              @relation(fields: [userId], references: [id])
-  plan     Plan               @relation(fields: [planId], references: [id])
-  sector   Sector?            @relation(fields: [sectorId], references: [id])
+  org      Organization? @relation(fields: [orgId], references: [id])
+  user     User?         @relation(fields: [userId], references: [id])
+  plan     Plan          @relation(fields: [planId], references: [id])
+  sector   Sector?       @relation(fields: [sectorId], references: [id])
   invoices Invoice[]
 
   startDate    DateTime
@@ -523,7 +524,7 @@ model Plan {
 
 model Invoice {
   id             String    @id @default(uuid())
-  invoiceNumber  String?    @unique // Professional invoice number
+  invoiceNumber  String?   @unique // Professional invoice number
   // invoiceNumber  String?
   subscriptionId String
   amount         Decimal
