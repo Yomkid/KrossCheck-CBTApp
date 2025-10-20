@@ -330,7 +330,7 @@ export function DashboardSidebar() {
       ref={sidebarRef}
       className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white px-6 pb-4"
     >
-      <div className="flex h-16 items-center mb-1">
+      <div className="flex h-16 items-center mb-1 mt-4">
         <Link href="/dashboard">
           <Icons.logo />
         </Link>

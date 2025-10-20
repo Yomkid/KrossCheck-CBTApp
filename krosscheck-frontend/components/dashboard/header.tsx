@@ -2,6 +2,7 @@
 'use client'
 
 import { Bell, Search, Menu, X, Home, BookOpen, BarChart3 } from 'lucide-react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { UserMenu } from '@/components/dashboard/user-menu'
@@ -10,6 +11,7 @@ import NotificationBell from '@/components/dashboard/NotificationBell'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { usePathname } from 'next/navigation'
+import { Icons } from '@/components/icons'
 
 interface DashboardHeaderProps {
   onMenuClick: () => void
@@ -24,11 +26,11 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
   // Get current page title for breadcrumb
   const getPageTitle = () => {
     const path = pathname.split('/').pop()
-    if (path === 'dashboard') return 'Overview'
+    if (path === 'dashboard') return 'Home'
     if (path === 'exams') return 'Exams'
     if (path === 'courses') return 'Courses'
     if (path === 'analytics') return 'Analytics'
-    return 'Dashboard'
+    return ''
   }
 
   useEffect(() => {
@@ -48,13 +50,18 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
       {/* Top Bar */}
       <div className="flex h-16 items-center gap-x-4 px-4 sm:px-6 lg:px-8">
         {/* Mobile menu button */}
-        <Button 
-          variant="ghost" 
+        <Button
+          variant="ghost"
           className="-m-2.5 p-2.5 lg:hidden hover:bg-white/20 rounded-xl transition-all duration-200"
           onClick={onMenuClick}
         >
           <Menu className="h-6 w-6" />
         </Button>
+    
+          <Link href="/dashboard" className="-m-2.5 p-2.5 lg:hidden transition-all duration-200">
+            <Icons.logoIcon />
+          </Link>
+     
 
         {/* Breadcrumbs for Desktop */}
         <div className="hidden lg:flex items-center gap-x-2 text-sm">

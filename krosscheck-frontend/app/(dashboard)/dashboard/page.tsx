@@ -1,7 +1,7 @@
 'use client';
 
 import React, { act, useEffect, useState } from 'react';
-import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play } from 'lucide-react';
+import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play, BookCheckIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Sector } from '../../../types/sector';
 import { getSectors, removeSector } from '@/lib/services/sectors';
@@ -114,6 +114,11 @@ export default function SectorsPage() {
     <div className="min-h-screen bg-gray-50">
       {/* Full-width container */}
       <div className="w-full">
+        <div className="px-4">
+          <h1 className="text-3xl font-bold text-slate-800">Hi, {user?.firstName}!</h1>
+          {/* <p className="text-slate-600 mt-2">Here's what's happening with your exams today.</p>
+          <p>Role: {role?.name}</p> */}
+        </div>
 
         {/* Hero Banner - full width with mobile padding */}
         <div className="px-4 pt-4">
@@ -124,7 +129,7 @@ export default function SectorsPage() {
         <div className="px-4 py-4">
 
           {/* Add Sector Button - Mobile Optimized */}
-          {isSystemUser && (
+          {/* {isSystemUser && (
             <div className="mb-4">
               <Button
                 onClick={() => setIsFormOpen(true)}
@@ -135,12 +140,12 @@ export default function SectorsPage() {
                 Add New Sector
               </Button>
             </div>
-          )}
+          )} */}
 
           {/* Quick Actions - Mobile Optimized */}
           <Card className="w-full mb-4 border-0 shadow-sm">
             <CardContent className="p-3">
-              <div className="flex gap-1 overflow-x-auto pb-2 hide-scrollbar">
+              <div className="flex gap-1 overflow-x-auto hide-scrollbar">
                 <Button variant="ghost" className="flex items-center gap-2 bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
                   <BookOpen className="h-4 w-4" />
                   Exams
@@ -151,16 +156,25 @@ export default function SectorsPage() {
                 </Button>
                 <Button variant="ghost" className="flex items-center gap-2 bg-purple-50 text-purple-600 hover:bg-purple-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
                   <Play className="h-4 w-4" />
-                  Videos
+                  Tutorial Videos
                 </Button>
                 <Button variant="ghost" className="flex items-center gap-2 bg-orange-50 text-orange-600 hover:bg-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
                   <FolderOpen className="h-4 w-4" />
-                  Projects
+                  Project Materials
                 </Button>
                 <Button variant="ghost" className="flex items-center gap-2 bg-red-50 text-red-600 hover:bg-red-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
                   <Book className="h-4 w-4" />
                   Novels
                 </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-teal-50 text-teal-600 hover:bg-teal-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <Search className="h-4 w-4" />
+                  Research Papers
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-gray-50 text-gray-600 hover:bg-gray-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <BookCheckIcon className="h-4 w-4" />
+                  Notes
+                </Button>
+
               </div>
             </CardContent>
           </Card>

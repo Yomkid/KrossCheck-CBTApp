@@ -10,6 +10,7 @@ export interface SectorExam {
   id: string;
   sectorId: string;
   examId: string;
+  attemptId: string;
   createdAt: string;
   updatedAt: string;
   exam?: Exam;

@@ -52,25 +52,28 @@ export default function ExamAttemptsPage() {
     const [viewAsAdmin, setViewAsAdmin] = useState(false);
 
     // ✅ Check if activeOrg is available FIRST
-    if (!activeOrg?.id) {
-      throw new Error('Organization not selected');
+    // if (!user?.id) {
+    //   throw new Error('Organization not selected');
+    // }
+    if (!user?.id) {
+      throw new Error('User not found');
     }
 
       
 
 
     useEffect(() => {
-        if (activeOrg?.id) {
+        if (user?.id) {
             loadData();
         }
-    }, [activeOrg?.id, examId, viewAsAdmin]);
+    }, [user?.id, examId, viewAsAdmin]);
 
     const loadData = async () => {
         try {
             setLoading(true);
             const [attemptsData, examData] = await Promise.all([
-                attemptsService.listAttempts(activeOrg?.id, examId, viewAsAdmin),
-                examsService.getOne(activeOrg?.id, examId)
+                attemptsService.listAttempts(user?.id, examId, viewAsAdmin),
+                examsService.getOne(user?.id, examId)
             ]);
 
             setAttempts(attemptsData);
@@ -90,7 +93,7 @@ export default function ExamAttemptsPage() {
     const handleStartAttempt = async () => {
         try {
             setStartingAttempt(true);
-            const newAttempt = await attemptsService.startAttempt(activeOrg?.id, examId);
+            const newAttempt = await attemptsService.startAttempt(user?.id, examId);
 
             toast({
                 title: "Attempt started",

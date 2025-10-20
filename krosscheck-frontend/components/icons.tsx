@@ -56,7 +56,7 @@ export const Icons = {
     </div>
   ),
   logoIcon: () => (
-    <div className="flex items-center space-x-2 mb-4">
+    <div className="flex items-center space-x-2">
       <Image
         src="/assets/logos/favicon.ico"
         alt="KrossCheck Icon"

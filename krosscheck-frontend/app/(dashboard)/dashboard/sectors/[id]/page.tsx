@@ -21,7 +21,10 @@ import {
   CreditCard,
   Share2,
   Download,
-  Flag
+  Flag,
+  ChevronRight,
+  Play,
+  Eye
 } from 'lucide-react';
 import { Sector } from '@/types/sector';
 import { SectorExam } from '@/types/sector-exam';
@@ -121,7 +124,6 @@ export default function SectorDetailPage() {
       setActivities(activitiesData);
     } catch (error) {
       console.error('Failed to fetch activities:', error);
-      // Use mock data if API is not implemented
       setActivities(getMockActivities());
     } finally {
       setActivitiesLoading(false);
@@ -135,7 +137,6 @@ export default function SectorDetailPage() {
       setAnalytics(analyticsData);
     } catch (error) {
       console.error('Failed to fetch analytics:', error);
-      // Use mock data if API is not implemented
       setAnalytics(getMockAnalytics());
     } finally {
       setAnalyticsLoading(false);
@@ -198,7 +199,7 @@ export default function SectorDetailPage() {
     try {
       await sectorExamsService.remove(sectorExamId);
       await fetchSectorExams();
-      await fetchSectorData(); // Refresh counts
+      await fetchSectorData();
     } catch (error) {
       console.error('Failed to remove exam:', error);
       alert('Failed to remove exam from sector');
@@ -211,11 +212,11 @@ export default function SectorDetailPage() {
   };
 
   const handleStartExam = (examId: string, attemptId: string) => {
-    router.push(`/exams/${examId}/attempt/${attemptId}`);
+    router.push(`/dashboard/exams/${examId}/attempt/${attemptId}`);
   };
 
-  const handlePreviewExam = (examId: string, ) => {
-    router.push(`/exams/${examId}/attempts`);
+  const handlePreviewExam = (examId: string) => {
+    router.push(`/dashboard/exams/${examId}/attempts`);
   };
 
   const handleSubscription = async () => {
@@ -224,7 +225,6 @@ export default function SectorDetailPage() {
     setSubscriptionLoading(true);
     try {
       if (subscribed) {
-        // TODO: Implement unsubscribe
         alert('Unsubscribe feature coming soon!');
       } else {
         let planToUse: Plan | null = null;
@@ -256,7 +256,7 @@ export default function SectorDetailPage() {
                 requiresSubscription: false
               });
               alert('Successfully subscribed to this sector!');
-              fetchSectorData(); // Refresh all data
+              fetchSectorData();
             },
             onPaymentError: (error) => {
               console.error('Payment failed:', error);
@@ -296,23 +296,28 @@ export default function SectorDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-6xl mx-auto">
+      <div className="min-h-screen bg-gray-50">
+        <div className="w-full px-4 py-4">
           <div className="animate-pulse">
-            <div className="h-6 bg-gray-200 rounded w-32 mb-6"></div>
-            <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-              <div className="h-8 bg-gray-200 rounded w-3/4 mb-4"></div>
-              <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
-              <div className="h-4 bg-gray-200 rounded w-2/3"></div>
+            {/* Header Skeleton */}
+            <div className="h-6 bg-gray-200 rounded w-24 mb-4"></div>
+            <div className="bg-white rounded-2xl shadow-sm p-4 mb-4">
+              <div className="flex gap-3">
+                <div className="w-16 h-16 bg-gray-200 rounded-xl"></div>
+                <div className="flex-1 space-y-2">
+                  <div className="h-6 bg-gray-200 rounded w-3/4"></div>
+                  <div className="h-4 bg-gray-200 rounded w-full"></div>
+                  <div className="h-4 bg-gray-200 rounded w-2/3"></div>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 space-y-6">
-                <div className="h-64 bg-gray-200 rounded"></div>
-              </div>
-              <div className="space-y-6">
-                <div className="h-32 bg-gray-200 rounded"></div>
-                <div className="h-48 bg-gray-200 rounded"></div>
-              </div>
+            {/* Tabs Skeleton */}
+            <div className="h-12 bg-gray-200 rounded-xl mb-4"></div>
+            {/* Content Skeleton */}
+            <div className="space-y-3">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-20 bg-gray-200 rounded-xl"></div>
+              ))}
             </div>
           </div>
         </div>
@@ -322,333 +327,271 @@ export default function SectorDetailPage() {
 
   if (!sector) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-4xl mx-auto">
-          <Card>
-            <CardContent className="p-12 text-center">
-              <Building2 className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Sector Not Found</h2>
-              <p className="text-gray-600 mb-6">
-                The sector you're looking for doesn't exist or you don't have access to it.
-              </p>
-              <Button onClick={() => router.push('/sectors')}>
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Sectors
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <Card className="w-full max-w-md border-0 shadow-lg">
+          <CardContent className="p-8 text-center">
+            <Building2 className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Sector Not Found</h2>
+            <p className="text-gray-600 mb-6 text-sm">
+              The sector you're looking for doesn't exist or you don't have access to it.
+            </p>
+            <Button 
+              onClick={() => router.push('/dashboard/sectors')}
+              className="w-full"
+            >
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Back to Sectors
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header Section */}
-      <div className="bg-white border-b">
-        <div className="max-w-6xl mx-auto px-6 py-6">
-          <Button
-            variant="ghost"
-            onClick={() => router.push('/dashboard/sectors')}
-            className="mb-4 flex items-center gap-2 text-gray-600 hover:text-gray-900"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Sectors
-          </Button>
-
-          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
-            <div className="flex items-start gap-4 flex-1">
-              <div className={`rounded-lg ${subscribed ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'
-                }`}>
-                {sector.imageUrl ? (
-                  <img
-                    src={sector.imageUrl}
-                    alt={sector.name}
-                    className="h-20 w-20 object-cover rounded"
-                  />
-                ) : (
-                  <Building2 className="p-2 rounded h-20 w-20" />
-                )}
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-2 flex-wrap">
-                  <h1 className="text-3xl font-bold text-gray-900">{sector.name}</h1>
-                  <Badge className={getTypeColor(sector.type)}>
-                    {sector.type}
-                  </Badge>
-                  {sector.isPremium && (
-                    <Badge variant="secondary" className="bg-amber-100 text-amber-800">
-                      <Gem className="h-3 w-3 mr-1 fill-amber-400" />
-                      Premium
-                    </Badge>
-                  )}
-                  {subscribed && (
-                    <Badge variant="default" className="bg-green-500 text-white">
-                      <CheckCircle2 className="h-3 w-3 mr-1" />
-                      Subscribed
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-gray-600 text-lg mb-4">{sector.description}</p>
-
-                <div className="flex items-center gap-6 text-sm text-gray-500">
-                  <div className="flex items-center gap-1">
-                    <Users className="h-4 w-4" />
-                    <span>{sector.subscriberCount || 0} subscribers</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <FileText className="h-4 w-4" />
-                    <span>{sector.examCount || 0} exams</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Calendar className="h-4 w-4" />
-                    <span>Created {formatDate(sector.createdAt ?? '')}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {sector.isRestricted ? (
-                      <Shield className="h-4 w-4 text-amber-500" />
-                    ) : (
-                      <Globe className="h-4 w-4 text-green-500" />
-                    )}
-                    <span>{sector.isRestricted ? 'Restricted Access' : 'Public Access'}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 min-w-[200px]">
-              <Button
-                onClick={handleSubscription}
-                disabled={subscriptionLoading || (sector.isRestricted && !subscribed)}
-                variant={subscribed ? "outline" : "default"}
-                className={`${subscribed
-                  ? 'border-green-200 text-green-700 hover:bg-green-50'
-                  : sector.isPremium
-                    ? 'bg-amber-600 hover:bg-amber-700'
-                    : 'bg-blue-600 hover:bg-blue-700'
-                  }`}
-              >
-                {subscriptionLoading ? (
-                  <div className="flex items-center gap-2">
-                    <div className="h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                    Processing...
-                  </div>
-                ) : subscribed ? (
-                  <>
-                    <BellOff className="h-4 w-4 mr-2" />
-                    Unsubscribe
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="h-4 w-4 mr-2" />
-                    {sector.isRestricted ? 'Request Access' : 'Subscribe'}
-                  </>
-                )}
-              </Button>
-
-              {subscribed && (
-                <Button 
-                  onClick={() => setIsAddExamModalOpen(true)} 
-                  variant="outline" 
-                  className="flex items-center gap-2"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Exam
-                </Button>
-              )}
+      {/* Header - Mobile Optimized */}
+      <div className="bg-white border-b sticky top-0 z-40">
+        <div className="w-full px-4 py-3">
+          <div className="flex items-center gap-3 mb-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => router.push('/dashboard/sectors')}
+              className="h-10 w-10 rounded-xl border"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-lg font-bold text-gray-900 truncate">
+                {sector.name}
+              </h1>
+              <p className="text-sm text-gray-500 truncate">
+                {sector.type} • {sector.subscriberCount || 0} subscribers
+              </p>
             </div>
           </div>
+
+          {/* Quick Stats */}
+          <div className="flex items-center justify-between bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl p-3 mb-4">
+            <div className="text-center">
+              <div className="text-lg font-bold text-gray-900">{sector.examCount || 0}</div>
+              <div className="text-xs text-gray-600">Exams</div>
+            </div>
+            <div className="text-center">
+              <div className="text-lg font-bold text-gray-900">{sector.subscriberCount || 0}</div>
+              <div className="text-xs text-gray-600">Students</div>
+            </div>
+            <div className="text-center">
+              <div className="text-lg font-bold text-gray-900">
+                {analytics?.averageScore || 0}%
+              </div>
+              <div className="text-xs text-gray-600">Avg Score</div>
+            </div>
+          </div>
+
+          {/* Subscription Button */}
+          <Button
+            onClick={handleSubscription}
+            disabled={subscriptionLoading || (sector.isRestricted && !subscribed)}
+            size="lg"
+            className={`w-full rounded-xl font-semibold ${
+              subscribed
+                ? 'bg-green-500 hover:bg-green-600 text-white'
+                : sector.isPremium
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white'
+                : 'bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white'
+            }`}
+          >
+            {subscriptionLoading ? (
+              <div className="flex items-center gap-2">
+                <div className="h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                Processing...
+              </div>
+            ) : subscribed ? (
+              <>
+                <CheckCircle2 className="h-5 w-5 mr-2" />
+                Subscribed
+              </>
+            ) : (
+              <>
+                <CreditCard className="h-5 w-5 mr-2" />
+                {sector.isRestricted ? 'Request Access' : 'Subscribe Now'}
+                {sector.isPremium && premiumPlan && (
+                  <span className="ml-1">• ₦{(Number(premiumPlan.price)).toLocaleString()}</span>
+                )}
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="max-w-6xl mx-auto px-6 py-6">
-        <Tabs defaultValue="overview" className="space-y-6">
-          <TabsList>
-            <TabsTrigger value="overview" className="flex items-center gap-2">
+      <div className="w-full px-4 py-4">
+        <Tabs defaultValue="overview" className="space-y-4">
+          {/* Mobile-Optimized Tabs */}
+          <TabsList className="w-full grid grid-cols-3 rounded-2xl bg-white p-1 shadow-sm">
+            <TabsTrigger 
+              value="overview" 
+              className="flex items-center gap-1.5 rounded-xl text-xs data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+            >
               <BarChart3 className="h-4 w-4" />
               Overview
             </TabsTrigger>
-            <TabsTrigger value="exams" className="flex items-center gap-2">
+            <TabsTrigger 
+              value="exams" 
+              className="flex items-center gap-1.5 rounded-xl text-xs data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+            >
               <FileText className="h-4 w-4" />
-              Exams ({sectorExams.length})
+              Exams
             </TabsTrigger>
-            <TabsTrigger value="analytics" className="flex items-center gap-2">
+            <TabsTrigger 
+              value="analytics" 
+              className="flex items-center gap-1.5 rounded-xl text-xs data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+            >
               <BarChart3 className="h-4 w-4" />
               Analytics
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="overview" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Main Content */}
-              <div className="lg:col-span-2 space-y-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Building2 className="h-5 w-5" />
-                      Sector Details
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Overview Tab */}
+          <TabsContent value="overview" className="space-y-4">
+            {/* Sector Info Card */}
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardContent className="p-4">
+                <h3 className="font-semibold text-gray-900 mb-3">About this Sector</h3>
+                <p className="text-sm text-gray-600 leading-relaxed mb-4">
+                  {sector.description || 'No description available.'}
+                </p>
+                
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <div className="text-gray-500">Type</div>
+                    <div className="font-medium text-gray-900">{sector.type}</div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <div className="text-gray-500">Status</div>
+                    <Badge variant={sector.isActive ? "default" : "secondary"} className="mt-1">
+                      {sector.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <div className="text-gray-500">Access</div>
+                    <div className="font-medium text-gray-900">
+                      {sector.isRestricted ? 'Restricted' : 'Public'}
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <div className="text-gray-500">Created</div>
+                    <div className="font-medium text-gray-900 text-xs">
+                      {formatDate(sector.createdAt ?? '')}
+                    </div>
+                  </div>
+                </div>
+
+                {sector.isRestricted && !subscribed && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mt-4">
+                    <div className="flex items-start gap-2">
+                      <Lock className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
                       <div>
-                        <label className="text-sm font-medium text-gray-500">Sector Code</label>
-                        <p className="text-lg font-mono font-semibold">{sector.code}</p>
+                        <h4 className="text-amber-800 font-medium text-sm">Restricted Access</h4>
+                        <p className="text-amber-700 text-xs">
+                          Subscribe to access all exams and features in this sector.
+                        </p>
                       </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">Status</label>
-                        <div className="flex items-center gap-2">
-                          <Badge variant={sector.isActive ? "default" : "secondary"}>
-                            {sector.isActive ? 'Active' : 'Inactive'}
-                          </Badge>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Recent Activity */}
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center justify-between">
+                  <span>Recent Activity</span>
+                  <ChevronRight className="h-4 w-4 text-gray-400" />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                {activitiesLoading ? (
+                  <div className="space-y-3 p-4">
+                    {[...Array(3)].map((_, i) => (
+                      <div key={i} className="flex gap-3 animate-pulse">
+                        <div className="w-8 h-8 rounded-full bg-gray-200"></div>
+                        <div className="flex-1 space-y-2">
+                          <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                          <div className="h-3 bg-gray-200 rounded w-1/2"></div>
                         </div>
                       </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">Organization</label>
-                        <p className="text-lg font-semibold">{sector.orgId?.name || 'N/A'}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">Created By</label>
-                        <p className="text-lg font-semibold">{sector.createdBy?.name || 'System'}</p>
-                      </div>
-                    </div>
+                    ))}
+                  </div>
+                ) : (
+                  <ActivitiesLog activities={activities.slice(0, 3)} />
+                )}
+              </CardContent>
+            </Card>
 
-                    {sector.isRestricted && !subscribed && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                        <div className="flex items-center">
-                          <Lock className="h-5 w-5 text-amber-500 mr-3" />
-                          <div>
-                            <h3 className="text-amber-800 font-medium">Restricted Access</h3>
-                            <p className="text-amber-700 text-sm">
-                              Subscribe to this sector to access all exams and features.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Recent Activity */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Recent Activity</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {activitiesLoading ? (
-                      <div className="space-y-4">
-                        {[...Array(3)].map((_, i) => (
-                          <div key={i} className="flex gap-4 animate-pulse">
-                            <div className="w-8 h-8 rounded-full bg-gray-200"></div>
-                            <div className="flex-1 space-y-2">
-                              <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-                              <div className="h-3 bg-gray-200 rounded w-1/2"></div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <ActivitiesLog activities={activities} />
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Sidebar */}
-              <div className="space-y-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Access Information</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-gray-600">Your Status</span>
-                      <Badge variant={subscribed ? "default" : "secondary"}>
-                        {subscribed ? 'Subscribed' : 'Not Subscribed'}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-gray-600">Access Level</span>
-                      <Badge variant={sector.isRestricted ? "secondary" : "default"}>
-                        {sector.isRestricted ? 'Restricted' : 'Public'}
-                      </Badge>
-                    </div>
-                    {sector.isPremium && (
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">Tier</span>
-                        <Badge className="bg-amber-100 text-amber-800">
-                          Premium
-                        </Badge>
-                      </div>
-                    )}
-                    {accessCheck?.reason && (
-                      <div className="pt-2 border-t">
-                        <span className="text-xs text-gray-500">{accessCheck.reason}</span>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Quick Actions</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    <Button variant="outline" className="w-full justify-start" disabled={!subscribed}>
-                      <Share2 className="h-4 w-4 mr-2" />
-                      Share Sector
-                    </Button>
-                    <Button variant="outline" className="w-full justify-start" disabled={!subscribed}>
-                      <Download className="h-4 w-4 mr-2" />
-                      Export Data
-                    </Button>
-                    <Button variant="outline" className="w-full justify-start text-red-600 hover:text-red-700">
-                      <Flag className="h-4 w-4 mr-2" />
-                      Report Issue
-                    </Button>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
+            {/* Quick Actions */}
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Quick Actions</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button variant="outline" className="w-full justify-start h-12 rounded-xl" disabled={!subscribed}>
+                  <Share2 className="h-4 w-4 mr-3" />
+                  Share Sector
+                </Button>
+                <Button variant="outline" className="w-full justify-start h-12 rounded-xl" disabled={!subscribed}>
+                  <Download className="h-4 w-4 mr-3" />
+                  Export Data
+                </Button>
+                <Button variant="outline" className="w-full justify-start h-12 rounded-xl text-red-600 hover:text-red-700">
+                  <Flag className="h-4 w-4 mr-3" />
+                  Report Issue
+                </Button>
+              </CardContent>
+            </Card>
           </TabsContent>
 
+          {/* Exams Tab */}
           <TabsContent value="exams">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span>Exams in this Sector ({sectorExams.length})</span>
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center justify-between">
+                  <span>Available Exams ({sectorExams.length})</span>
                   {subscribed && (
-                    <Button onClick={() => setIsAddExamModalOpen(true)}>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Add Exam
+                    <Button 
+                      size="sm" 
+                      onClick={() => setIsAddExamModalOpen(true)}
+                      className="rounded-lg"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add
                     </Button>
                   )}
                 </CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-0">
                 {sector.isRestricted && !subscribed ? (
-                  <div className="text-center py-12">
-                    <Lock className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">Restricted Access</h3>
-                    <p className="text-gray-600 mb-6">
-                      Subscribe to this sector to view and access exams.
+                  <div className="text-center py-8 px-4">
+                    <Lock className="h-12 w-12 text-gray-300 mx-auto mb-3" />
+                    <h3 className="text-base font-semibold text-gray-900 mb-2">Exams Locked</h3>
+                    <p className="text-gray-600 text-sm mb-4">
+                      Subscribe to access all exams in this sector.
                     </p>
-                    <Button onClick={handleSubscription}>
+                    <Button onClick={handleSubscription} size="sm">
                       <CreditCard className="h-4 w-4 mr-2" />
                       Subscribe to Access
                     </Button>
                   </div>
                 ) : examsLoading ? (
-                  <div className="space-y-4">
+                  <div className="space-y-3 p-4">
                     {[...Array(3)].map((_, i) => (
-                      <Card key={i} className="animate-pulse">
-                        <CardContent className="p-6">
-                          <div className="h-6 bg-gray-200 rounded w-3/4 mb-4"></div>
-                          <div className="h-4 bg-gray-200 rounded w-1/2 mb-2"></div>
-                          <div className="h-4 bg-gray-200 rounded w-2/3"></div>
-                        </CardContent>
-                      </Card>
+                      <div key={i} className="bg-gray-50 rounded-xl p-4 animate-pulse">
+                        <div className="h-5 bg-gray-200 rounded w-3/4 mb-2"></div>
+                        <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -664,41 +607,40 @@ export default function SectorDetailPage() {
             </Card>
           </TabsContent>
 
+          {/* Analytics Tab */}
           <TabsContent value="analytics">
-            <Card>
-              <CardHeader>
-                <CardTitle>Analytics Dashboard</CardTitle>
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Performance Analytics</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-0">
                 {!subscribed ? (
-                  <div className="text-center py-12">
-                    <BarChart3 className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">Analytics Locked</h3>
-                    <p className="text-gray-600 mb-6">
-                      Subscribe to this sector to access detailed analytics and performance insights.
+                  <div className="text-center py-8 px-4">
+                    <BarChart3 className="h-12 w-12 text-gray-300 mx-auto mb-3" />
+                    <h3 className="text-base font-semibold text-gray-900 mb-2">Analytics Locked</h3>
+                    <p className="text-gray-600 text-sm mb-4">
+                      Subscribe to access detailed analytics and insights.
                     </p>
-                    <Button onClick={handleSubscription}>
+                    <Button onClick={handleSubscription} size="sm">
                       <CreditCard className="h-4 w-4 mr-2" />
-                      Subscribe to Access Analytics
+                      Subscribe to Access
                     </Button>
                   </div>
                 ) : analyticsLoading ? (
-                  <div className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  <div className="space-y-4 p-4">
+                    <div className="grid grid-cols-2 gap-3">
                       {[...Array(4)].map((_, i) => (
-                        <Card key={i} className="animate-pulse">
-                          <CardContent className="p-6">
-                            <div className="h-4 bg-gray-200 rounded w-1/2 mb-2"></div>
-                            <div className="h-8 bg-gray-200 rounded w-3/4"></div>
-                          </CardContent>
-                        </Card>
+                        <div key={i} className="bg-gray-50 rounded-xl p-3 animate-pulse">
+                          <div className="h-4 bg-gray-200 rounded w-1/2 mb-2"></div>
+                          <div className="h-6 bg-gray-200 rounded w-3/4"></div>
+                        </div>
                       ))}
                     </div>
                   </div>
                 ) : analytics ? (
                   <AnalyticsDashboard data={analytics} />
                 ) : (
-                  <div className="text-center py-12 text-gray-500">
+                  <div className="text-center py-8 text-gray-500 text-sm">
                     No analytics data available
                   </div>
                 )}
