@@ -13,7 +13,7 @@ export function resolveFileUrl(path: string): string {
   // If it's already an absolute URL, return as-is
   if (path.startsWith('http')) return path;
 
-  const baseURL = process.env.API_URL || 'http://localhost:5000';
+  const baseURL = process.env.BACKEND_URL || 'http://localhost:5000';
   const cleanBase = baseURL.replace(/\/+$/, '');
 
   // If it starts with a known directory, use it as-is
