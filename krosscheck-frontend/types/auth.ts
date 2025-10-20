@@ -82,16 +82,30 @@ export interface User {
 }
 
 // ---- PROFILE RESPONSE ----
+// export interface ProfileResponse {
+//   user: UserProfile
+//   org?: Organization
+//   role?: Role
+//   memberships?: Array<{
+//     org: Organization
+//     role: Role
+//     isDefault: boolean
+//     status: string
+//   }>
+// }
+
+// In types/auth.ts, update ProfileResponse
 export interface ProfileResponse {
   user: UserProfile
   org?: Organization
-  role?: Role
+  role?: any // Change from Role to any
   memberships?: Array<{
     org: Organization
     role: Role
-    isDefault: boolean
+    isDefault?: boolean
     status: string
   }>
+  permissions?: any[]
 }
 
 // ---- REFRESH TOKEN RESPONSE ----

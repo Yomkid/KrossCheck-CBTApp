@@ -47,6 +47,11 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
     { name: 'MENU_ORG_UPDATE', description: 'Update organization menus' },
     { name: 'MENU_ORG_DELETE', description: 'Delete organization menus' },
     { name: 'MENU_MANAGE_VISIBILITY', description: 'Toggle menu visibility' },
+    { name: 'TRANSACTION_READ', description: 'View transactions' },
+    { name: 'TRANSACTION_EXPORT', description: 'Export transactions data' },
+    { name: 'TRANSACTION_STATS_VIEW', description: 'View transaction statistics' },
+    { name: 'TRANSACTION_MANAGE', description: 'Manage transactions (refunds, etc.)' },
+    { name: 'BILLING_OVERVIEW_VIEW', description: 'View billing overview and analytics' },
 ];
 
 /**
@@ -66,19 +71,28 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
         'EXAM_VIEW',
         'MENU_READ',
         'MENU_ORG_CREATE',
-        'MENU_ORG_UPDATE', 
+        'MENU_ORG_UPDATE',
         'MENU_ORG_DELETE',
         'MENU_MANAGE_VISIBILITY',
+        'TRANSACTION_READ',
+        'TRANSACTION_EXPORT',
+        'TRANSACTION_STATS_VIEW',
+        'BILLING_OVERVIEW_VIEW',
     ],
-     // New role for system menu management
+    // New role for system menu management
     'System Admin': [
         'MENU_READ',
         'MENU_SYSTEM_CREATE',
         'MENU_SYSTEM_UPDATE',
         'MENU_SYSTEM_DELETE',
         'MENU_MANAGE_VISIBILITY',
+        'TRANSACTION_READ',
+        'TRANSACTION_EXPORT',
+        'TRANSACTION_STATS_VIEW',
+        'TRANSACTION_MANAGE',
+        'BILLING_OVERVIEW_VIEW',
         // Plus other system-level permissions
     ],
-    
+
     Member: ['EXAM_READ', 'EXAM_START', 'EXAM_SUBMIT', 'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE', 'RESULT_READ', 'MENU_READ'],
 };

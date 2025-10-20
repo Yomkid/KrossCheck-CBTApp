@@ -24,6 +24,7 @@ import { Icons } from '@/components/icons'
 import { menuService, MenuItem } from '@/lib/services/menu.service'
 import { handleApiError } from '@/lib/utils/error-handler'
 import { useAuth } from '@/contexts/AuthContext'
+import { OrgSelector } from './org-selector'
 
 interface MobileSidebarProps {
   isOpen: boolean
@@ -210,42 +211,9 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
             )}
 
             {/* Org Selector */}
-            {memberships.length > 0 && (
-              <div className="p-4 border-b border-slate-200">
-                <label className="block text-sm text-slate-500 mb-2">Organization</label>
-                <div className="relative">
-                  <select
-                    className="w-full border border-slate-300 rounded-md p-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white appearance-none"
-                    value={activeOrg?.id || ''}
-                    onChange={(e) => handleOrgSwitch(e.target.value)}
-                    disabled={orgsLoading || authLoading}
-                  >
-                    {memberships.map((m) => (
-                      <option key={m.orgId} value={m.orgId}>
-                        {m.orgName}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-                </div>
-
-                {activeOrg && (
-                  <div className="flex items-center mt-3 p-2 bg-slate-50 rounded-md">
-                    <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold">
-                      {getInitials(activeOrg.name)}
-                    </div>
-                    <div className="ml-2">
-                      <p className="text-sm font-medium">{activeOrg.name}</p>
-                      {memberships.find((m) => m.orgId === activeOrg.id)?.role && (
-                        <p className="text-xs text-slate-500 capitalize">
-                          {memberships.find((m) => m.orgId === activeOrg.id)?.role.name}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="mt-1">
+              <OrgSelector />
+            </div>
 
             {/* Navigation */}
             <nav className="flex-1 px-4 py-4 overflow-y-auto">

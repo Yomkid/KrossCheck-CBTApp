@@ -14,6 +14,7 @@ import { PlansModule } from './billing/plans/plans.module';
 import { SubscriptionsModule } from './billing/subscriptions/subscriptions.module';
 import { InvoicesModule } from './billing/invoices/invoices.module';
 import { PaymentsModule } from './billing/payments/payments.module';
+import { TransactionsModule } from './billing/transactions/transactions.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RolesModule } from './organizations/roles/roles.module';  // 👈 Add this
 import { PermissionsModule } from './organizations/permissions/permissions.module';
@@ -51,6 +52,7 @@ import { join } from 'path';
     UploadsModule,
     SectorsModule,
     SectorExamsModule,
+    TransactionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

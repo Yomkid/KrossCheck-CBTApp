@@ -1,68 +1,265 @@
-// app/(dashboard)/page.tsx
-/* eslint-disable react/no-unescaped-entities */
-'use client'
+'use client';
 
-import { useAuth } from '@/contexts/AuthContext'
-import { StatCards } from '@/components/dashboard/stat-cards'
-import { RecentActivity } from '@/components/dashboard/recent-activity'
-import { UpcomingExams } from '@/components/dashboard/upcoming-exams'
-import { QuickActions } from '@/components/dashboard/quick-actions'
-import { AuditLogList } from "@/components/audit-logs/AuditLogList"
+import React, { act, useEffect, useState } from 'react';
+import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { Sector } from '../../../types/sector';
+import { getSectors, removeSector } from '@/lib/services/sectors';
+import { SectorCard } from './sectors/components/SectorCard';
+import { SectorForm } from './sectors/components/SectorForm';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import ElegantHeroBanner from './sectors/components/ElegantHeroBanner';
 
+export default function SectorsPage() {
+  const { user, org: activeOrg, role, memberships } = useAuth();
+  const [sectors, setSectors] = useState<Sector[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingSector, setEditingSector] = useState<Sector | null>(null);
 
-export default function DashboardPage() {
-  // const { user, org, role } = useAuth()
-  const { user, org, role } = useAuth()
+  const isSystemUser = role?.isSystem;
 
+  const fetchSectors = async () => {
+    setLoading(true);
+    try {
+      const data = await getSectors();
+      setSectors(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  const handleSubscriptionChange = () => {
+    fetchSectors();
+  };
 
+  const handleDelete = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this sector? This action cannot be undone.')) return;
+    try {
+      await removeSector(id);
+      setSectors(sectors.filter((s) => s.id !== id));
+    } catch (error) {
+      console.error('Failed to delete sector:', error);
+    }
+  };
 
-  return (
-    <div className="space-y-8">
-      {/* Welcome Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-slate-800">Welcome back, {user?.firstName}!</h1>
-        <p className="text-slate-600 mt-2">Here's what's happening with your exams today.</p>
-        <p>Current Organization: {org?.name}</p>
-        <p>Role: {role?.name}</p>
-      </div>
+  const handleEdit = (sector: Sector) => {
+    setEditingSector(sector);
+    setIsFormOpen(true);
+  };
 
+  const handleFormClose = () => {
+    setIsFormOpen(false);
+    setEditingSector(null);
+  };
 
+  const handleFormSuccess = () => {
+    fetchSectors();
+    handleFormClose();
+  };
 
+  // Filter sectors based on search term
+  const filteredSectors = sectors.filter(sector =>
+    sector.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    sector.description?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
+  useEffect(() => {
+    fetchSectors();
+  }, []);
 
-      {/* Stats Grid */}
-      <StatCards />
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="w-full px-4 py-4">
+          <div className="animate-pulse">
+            {/* Hero Banner Skeleton */}
+            <div className="h-24 bg-gray-200 rounded-xl mb-4"></div>
 
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-        {/* Left Column */}
-        <div className="lg:col-span-2 space-y-8">
-          {/* Quick Actions */}
-          <QuickActions />
+            {/* Quick Actions Skeleton */}
+            <div className="flex gap-2 mb-6">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="h-10 bg-gray-200 rounded-lg flex-1"></div>
+              ))}
+            </div>
 
-          {/* Recent Activity */}
-          {/* <RecentActivity orgId={''} />
-          <div className="border rounded-lg p-4">
-            <h2 className="font-semibold mb-2">Recent Activity</h2>
-            <AuditLogList limit={5} compact />
-          </div> */}
-        </div>
-
-        {/* Right Column */}
-        <div className="space-y-8">
-          {/* Upcoming Exams */}
-          <UpcomingExams />
-
-          {/* Performance Chart (placeholder) */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <h3 className="text-lg font-semibold text-slate-800 mb-4">Performance Overview</h3>
-            <div className="h-64 bg-slate-50 rounded-lg flex items-center justify-center">
-              <p className="text-slate-500">Performance chart will be displayed here</p>
+            {/* Cards Skeleton */}
+            <div className="grid grid-cols-1 gap-3">
+              {[...Array(6)].map((_, i) => (
+                <div key={i} className="bg-white rounded-lg shadow p-4 h-28">
+                  <div className="flex gap-3">
+                    <div className="w-12 h-12 bg-gray-200 rounded-lg"></div>
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                      <div className="h-3 bg-gray-200 rounded w-full"></div>
+                      <div className="h-3 bg-gray-200 rounded w-2/3"></div>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Full-width container */}
+      <div className="w-full">
+
+        {/* Hero Banner - full width with mobile padding */}
+        <div className="px-4 pt-4">
+          <ElegantHeroBanner />
+        </div>
+
+        {/* Main Content Area */}
+        <div className="px-4 py-4">
+
+          {/* Add Sector Button - Mobile Optimized */}
+          {isSystemUser && (
+            <div className="mb-4">
+              <Button
+                onClick={() => setIsFormOpen(true)}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-2 py-3 text-base font-medium"
+                size="lg"
+              >
+                <Plus className="h-5 w-5" />
+                Add New Sector
+              </Button>
+            </div>
+          )}
+
+          {/* Quick Actions - Mobile Optimized */}
+          <Card className="w-full mb-4 border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="flex gap-1 overflow-x-auto pb-2 hide-scrollbar">
+                <Button variant="ghost" className="flex items-center gap-2 bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <BookOpen className="h-4 w-4" />
+                  Exams
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-green-50 text-green-600 hover:bg-green-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <FileText className="h-4 w-4" />
+                  Past Questions
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-purple-50 text-purple-600 hover:bg-purple-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <Play className="h-4 w-4" />
+                  Videos
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-orange-50 text-orange-600 hover:bg-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <FolderOpen className="h-4 w-4" />
+                  Projects
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-red-50 text-red-600 hover:bg-red-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
+                  <Book className="h-4 w-4" />
+                  Novels
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Sectors Grid - Mobile Optimized */}
+          {/* Sectors Grid - Responsive */}
+          {filteredSectors.length === 0 ? (
+            <Card className="w-full border-0 shadow-sm">
+              <CardContent className="p-6 text-center">
+                <Building2 className="h-12 w-12 text-gray-300 mx-auto mb-3" />
+                <h3 className="text-base font-semibold text-gray-900 mb-2">
+                  {searchTerm ? 'No sectors found' : 'No sectors yet'}
+                </h3>
+                <p className="text-gray-600 mb-4 text-sm">
+                  {searchTerm
+                    ? 'Try adjusting your search terms to find what you\'re looking for.'
+                    : 'Get started by creating your first sector to organize your business areas.'
+                  }
+                </p>
+                {!searchTerm && isSystemUser && (
+                  <Button
+                    onClick={() => setIsFormOpen(true)}
+                    className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2 mx-auto"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Create Your First Sector
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+              {filteredSectors.map((sector) => (
+                <SectorCard
+                  key={sector.id}
+                  sector={sector}
+                  onDelete={handleDelete}
+                  onEdit={handleEdit}
+                  onSubscriptionChange={handleSubscriptionChange}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Modal Form - Mobile Optimized */}
+        {isFormOpen && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end justify-center p-0 z-50 sm:items-center sm:p-4">
+            <div className="bg-white rounded-t-2xl shadow-2xl w-full max-w-md max-h-[85vh] overflow-y-auto sm:rounded-2xl animate-slide-up">
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    {editingSector ? 'Edit Sector' : 'Create New Sector'}
+                  </h2>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleFormClose}
+                    className="h-8 w-8 rounded-full"
+                  >
+                    ×
+                  </Button>
+                </div>
+
+                <SectorForm
+                  onCreated={handleFormSuccess}
+                  onUpdated={handleFormSuccess}
+                  editingSector={editingSector}
+                  onCancel={handleFormClose}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Add custom styles for mobile optimization */}
+      <style jsx>{`
+        .hide-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        
+        @keyframes slide-up {
+          from {
+            transform: translateY(100%);
+          }
+          to {
+            transform: translateY(0);
+          }
+        }
+        
+        .animate-slide-up {
+          animation: slide-up 0.3s ease-out;
+        }
+      `}</style>
     </div>
-  )
+  );
 }

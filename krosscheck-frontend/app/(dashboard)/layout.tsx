@@ -26,7 +26,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <DashboardHeader onMenuClick={() => setSidebarOpen(true)} user={user} />
 
           <main className="py-8">
-            <div className="px-4 sm:px-6 lg:px-8">{children}</div>
+            {/* Remove horizontal padding here - let pages control their own padding */}
+            <div className="">{children}</div>
           </main>
         </div>
       </div>

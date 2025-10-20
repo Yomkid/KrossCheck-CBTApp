@@ -363,7 +363,7 @@ export function DashboardSidebar() {
           {/* Org Menus */}
           {orgMenus.length > 0 && (
             <li>
-              <h4 className="px-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+              <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">
                 {activeOrg ? activeOrg.name : 'Organization'}
               </h4>
               <ul className="-mx-2 space-y-1">
@@ -379,7 +379,7 @@ export function DashboardSidebar() {
                 <Link
                   href="/dashboard/settings"
                   className={cn(
-                    'group flex gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors',
+                    'group flex gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
                     pathname === '/dashboard/settings'
                       ? 'bg-blue-50 text-blue-600'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
@@ -393,7 +393,7 @@ export function DashboardSidebar() {
                 <Link
                   href="/dashboard/help"
                   className={cn(
-                    'group flex gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors',
+                    'group flex gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
                     pathname === '/dashboard/help'
                       ? 'bg-blue-50 text-blue-600'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'

@@ -1,176 +1,89 @@
-// lib/services/users.ts
 import apiClient from '@/lib/api/client';
 
 export interface User {
+  avatar: string | Blob | undefined;
   id: string;
   email: string;
   firstName?: string;
   lastName?: string;
   phone?: string;
-  avatar?: string;
-  role: 'ADMIN' | 'ORG_ADMIN' | 'USER';
-  status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
-  orgId?: string;
-  organization?: {
-    id: string;
-    name: string;
-  };
+  status: string;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface CreateUserDto {
-  email: string;
-  firstName?: string;
-  lastName?: string;
-  phone?: string;
-  role: 'ADMIN' | 'ORG_ADMIN' | 'USER';
-  orgId?: string;
-  password?: string;
-}
-
-export interface UpdateUserDto {
-  email?: string;
-  firstName?: string;
-  lastName?: string;
-  phone?: string;
-  role?: 'ADMIN' | 'ORG_ADMIN' | 'USER';
-  status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
-  orgId?: string;
+  memberships: {
+    role: {
+      id: string;
+      name: string;
+    };
+    org: {
+      id: string;
+      name: string;
+    };
+  }[];
 }
 
 export interface UsersResponse {
-  id: any;
-  name: any;
-  email: any;
-  users: User[];
+  items: User[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
 }
 
+export interface UsersQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+}
+
+export interface CreateUserData {
+  email: string;
+  password: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+}
+
+export interface UpdateUserData {
+  email?: string;
+  password?: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+}
+
 class UserService {
-  /**
-   * Get all users (admin only)
-   */
-  async getUsers(id: string, userId: string, options?: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    role?: string;
-    status?: string;
-    orgId?: string;
-}): Promise<UsersResponse> {
-    try {
-      const { data } = await apiClient.get('/users', {
-        params: options,
-        withCredentials: true,
-      });
-      return data;
-    } catch (error: any) {
-      console.error('Failed to fetch users:', error);
-      throw new Error(error.response?.data?.message || 'Failed to fetch users');
-    }
+  async getUsers(orgId: string, query: UsersQuery = {}): Promise<UsersResponse> {
+    const params = new URLSearchParams();
+    
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        params.append(key, value.toString());
+      }
+    });
+
+    const response = await apiClient.get(`/orgs/${orgId}/users?${params}`);
+    return response.data;
   }
 
-  /**
-   * Get users for current organization (org admin only)
-   */
-  async getOrgUsers(orgId: string, options?: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    role?: string;
-    status?: string;
-  }): Promise<UsersResponse> {
-    try {
-      // Fixed endpoint - using orgs/:orgId/users instead of organizations/:orgId/users
-      const { data } = await apiClient.get(`/orgs/${orgId}/users`, {
-        params: options,
-        withCredentials: true,
-      });
-      return data;
-    } catch (error: any) {
-      console.error('Failed to fetch organization users:', error);
-      throw new Error(error.response?.data?.message || 'Failed to fetch organization users');
-    }
+  async getUser(orgId: string, userId: string): Promise<User> {
+    const response = await apiClient.get(`/orgs/${orgId}/users/${userId}`);
+    return response.data;
   }
 
-  /**
-   * Get user by ID
-   */
-  async getUserById(id: string): Promise<User> {
-    try {
-      const { data } = await apiClient.get(`/users/${id}`, {
-        withCredentials: true,
-      });
-      return data;
-    } catch (error: any) {
-      console.error('Failed to fetch user:', error);
-      throw new Error(error.response?.data?.message || 'Failed to fetch user');
-    }
+  async createUser(orgId: string, userData: CreateUserData): Promise<User> {
+    const response = await apiClient.post(`/orgs/${orgId}/users`, userData);
+    return response.data;
   }
 
-  /**
-   * Create a new user
-   */
-  async createUser(userData: CreateUserDto): Promise<User> {
-    try {
-      const { data } = await apiClient.post('/users', userData, {
-        withCredentials: true,
-      });
-      return data;
-    } catch (error: any) {
-      console.error('Failed to create user:', error);
-      throw new Error(error.response?.data?.message || 'Failed to create user');
-    }
+  async updateUser(orgId: string, userId: string, userData: UpdateUserData): Promise<User> {
+    const response = await apiClient.patch(`/orgs/${orgId}/users/${userId}`, userData);
+    return response.data;
   }
 
-  /**
-   * Update user
-   */
-  async updateUser(id: string, userData: UpdateUserDto): Promise<User> {
-    try {
-      const { data } = await apiClient.patch(`/users/${id}`, userData, {
-        withCredentials: true,
-      });
-      return data;
-    } catch (error: any) {
-      console.error('Failed to update user:', error);
-      throw new Error(error.response?.data?.message || 'Failed to update user');
-    }
-  }
-
-  /**
-   * Delete user
-   */
-  async deleteUser(id: string): Promise<void> {
-    try {
-      await apiClient.delete(`/users/${id}`, {
-        withCredentials: true,
-      });
-    } catch (error: any) {
-      console.error('Failed to delete user:', error);
-      throw new Error(error.response?.data?.message || 'Failed to delete user');
-    }
-  }
-
-  /**
-   * Bulk update user status
-   */
-  async bulkUpdateStatus(userIds: string[], status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'): Promise<void> {
-    try {
-      await apiClient.patch('/users/bulk/status', {
-        userIds,
-        status,
-      }, {
-        withCredentials: true,
-      });
-    } catch (error: any) {
-      console.error('Failed to bulk update users:', error);
-      throw new Error(error.response?.data?.message || 'Failed to update users');
-    }
+  async deleteUser(orgId: string, userId: string): Promise<void> {
+    await apiClient.delete(`/orgs/${orgId}/users/${userId}`);
   }
 }
 

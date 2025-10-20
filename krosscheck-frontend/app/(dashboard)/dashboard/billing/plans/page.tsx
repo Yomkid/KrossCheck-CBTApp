@@ -59,7 +59,11 @@ export default function PlansPage() {
     try {
       setError('');
       
-      const subscriptionData = {
+      const subscriptionData: {
+        planId: string;
+        sectorId?: string;
+        subscriptionType?: 'user' | 'org';
+      } = {
         planId,
         subscriptionType: selectedPlanType === 'personal' ? 'user' : 'org',
         ...(selectedPlanType === 'organization' && activeOrg?.id ? { sectorId: activeOrg.id } : {}),

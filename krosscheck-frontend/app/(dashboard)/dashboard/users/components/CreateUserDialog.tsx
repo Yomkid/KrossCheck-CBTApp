@@ -1,49 +1,25 @@
-// app/dashboard/users/components/CreateUserDialog.tsx
+'use client';
+
 import React, { useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Building } from 'lucide-react';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 
 interface CreateUserDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (userData: any) => Promise<void>;
-  isAdmin: boolean;
-  currentOrg?: { id: string; name: string };
 }
 
-export function CreateUserDialog({ 
-  open, 
-  onOpenChange, 
-  onSubmit, 
-  isAdmin, 
-  currentOrg 
-}: CreateUserDialogProps) {
+export function CreateUserDialog({ open, onOpenChange, onSubmit }: CreateUserDialogProps) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
+    password: '',
     firstName: '',
     lastName: '',
     phone: '',
-    role: 'USER' as 'ADMIN' | 'ORG_ADMIN' | 'USER',
-    password: '',
-    orgId: currentOrg?.id || '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -54,15 +30,13 @@ export function CreateUserDialog({
       await onSubmit(formData);
       setFormData({
         email: '',
+        password: '',
         firstName: '',
         lastName: '',
         phone: '',
-        role: 'USER',
-        password: '',
-        orgId: currentOrg?.id || '',
       });
     } catch (error) {
-      // Error handling is done in parent
+      console.error('Failed to create user:', error);
     } finally {
       setLoading(false);
     }
@@ -73,112 +47,70 @@ export function CreateUserDialog({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>Create New User</DialogTitle>
-          <DialogDescription>
-            Add a new user to the system. They will receive an email invitation.
-          </DialogDescription>
         </DialogHeader>
-
+        
         <form onSubmit={handleSubmit} className="space-y-4">
-          {!isAdmin && currentOrg && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-              <div className="flex items-center gap-2 text-blue-800">
-                <Building className="h-4 w-4" />
-                <span className="text-sm font-medium">Organization</span>
-              </div>
-              <p className="text-blue-700 text-sm mt-1">
-                User will be added to <strong>{currentOrg.name}</strong>
-              </p>
-            </div>
-          )}
-
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="firstName">First Name</Label>
               <Input
                 id="firstName"
                 value={formData.firstName}
-                onChange={(e) => setFormData(prev => ({ ...prev, firstName: e.target.value }))}
-                placeholder="John"
+                onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
               />
             </div>
+            
             <div className="space-y-2">
               <Label htmlFor="lastName">Last Name</Label>
               <Input
                 id="lastName"
                 value={formData.lastName}
-                onChange={(e) => setFormData(prev => ({ ...prev, lastName: e.target.value }))}
-                placeholder="Doe"
+                onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="email">Email Address *</Label>
+            <Label htmlFor="email">Email *</Label>
             <Input
               id="email"
               type="email"
               required
               value={formData.email}
-              onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-              placeholder="john.doe@example.com"
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="phone">Phone Number</Label>
-            <Input
-              id="phone"
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-              placeholder="+1 (555) 123-4567"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="role">Role *</Label>
-            <Select
-              value={formData.role}
-              onValueChange={(value: 'ADMIN' | 'ORG_ADMIN' | 'USER') => 
-                setFormData(prev => ({ ...prev, role: value }))
-              }
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="USER">User</SelectItem>
-                <SelectItem value="ORG_ADMIN">Organization Admin</SelectItem>
-                {isAdmin && <SelectItem value="ADMIN">Admin</SelectItem>}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="password">Initial Password *</Label>
+            <Label htmlFor="password">Password *</Label>
             <Input
               id="password"
               type="password"
               required
+              minLength={6}
               value={formData.password}
-              onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-              placeholder="Enter initial password"
+              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={loading}
-            >
+          <div className="space-y-2">
+            <Label htmlFor="phone">Phone</Label>
+            <Input
+              id="phone"
+              type="tel"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>
               {loading ? 'Creating...' : 'Create User'}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

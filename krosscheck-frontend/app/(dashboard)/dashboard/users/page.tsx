@@ -1,4 +1,3 @@
-// app/dashboard/users/page.tsx
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -13,11 +12,9 @@ import {
   Trash2,
   UserCheck,
   UserX,
-  Building,
   Mail,
   Phone,
   Calendar,
-  Shield
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,13 +39,12 @@ import { EditUserDialog } from './components/EditUserDialog';
 import { DeleteUserDialog } from './components/DeleteUserDialog';
 
 export default function UsersPage() {
-  const { org: activeOrg, user: currentUser } = useAuth();
+  const { org: activeOrg } = useAuth();
   const router = useRouter();
   
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -56,61 +52,36 @@ export default function UsersPage() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [pagination, setPagination] = useState({
     page: 1,
-    limit: 20,
+    limit: 25,
     total: 0,
     totalPages: 0,
   });
 
-  // Safe access to auth context
-  const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'Owner';
-  const isOrgAdmin = currentUser?.role === 'System Administrator' || currentUser?.role === 'ORG_ADMIN';
-  const userOrgId = activeOrg?.id;
-
   useEffect(() => {
-    // Wait for auth context to load
-    if (!currentUser) return;
-
-    // Check if user has permission to access this page
-    if (!isAdmin && !isOrgAdmin) {
-      router.push('/dashboard');
-      return;
-    }
-
+    if (!activeOrg?.id) return;
     fetchUsers();
-  }, [currentUser, activeOrg, router, pagination.page, searchTerm, roleFilter, statusFilter]);
+  }, [activeOrg?.id, pagination.page, searchTerm, statusFilter]);
 
   const fetchUsers = async () => {
-    // Double-check permissions and org ID
-    if (!isAdmin && !isOrgAdmin) return;
-    if (isOrgAdmin && !userOrgId) {
-      console.error('Organization ID is required for organization admins');
-      return;
-    }
+    if (!activeOrg?.id) return;
 
     try {
       setLoading(true);
       
-      const options = {
+      const response = await userService.getUsers(activeOrg.id, {
         page: pagination.page,
         limit: pagination.limit,
         search: searchTerm || undefined,
-        role: roleFilter !== 'all' ? roleFilter : undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
-        orgId: isOrgAdmin ? userOrgId : undefined,
-      };
+      });
 
-      console.log('Fetching users with options:', options);
-
-      const response = isAdmin 
-        ? await userService.getUsers(options)
-        : await userService.getOrgUsers(userOrgId!, options);
-
-      setUsers(response.users);
-      setPagination(prev => ({
-        ...prev,
+      setUsers(response.items);
+      setPagination({
+        page: response.page,
+        limit: response.limit,
         total: response.total,
         totalPages: response.totalPages,
-      }));
+      });
     } catch (error) {
       console.error('Failed to fetch users:', error);
     } finally {
@@ -119,11 +90,10 @@ export default function UsersPage() {
   };
 
   const handleCreateUser = async (userData: any) => {
+    if (!activeOrg?.id) return;
+
     try {
-      await userService.createUser({
-        ...userData,
-        orgId: isOrgAdmin ? userOrgId : userData.orgId,
-      });
+      await userService.createUser(activeOrg.id, userData);
       setCreateDialogOpen(false);
       fetchUsers();
     } catch (error) {
@@ -132,9 +102,11 @@ export default function UsersPage() {
     }
   };
 
-  const handleEditUser = async (id: string, userData: any) => {
+  const handleEditUser = async (userId: string, userData: any) => {
+    if (!activeOrg?.id) return;
+
     try {
-      await userService.updateUser(id, userData);
+      await userService.updateUser(activeOrg.id, userId, userData);
       setEditDialogOpen(false);
       setSelectedUser(null);
       fetchUsers();
@@ -144,9 +116,11 @@ export default function UsersPage() {
     }
   };
 
-  const handleDeleteUser = async (id: string) => {
+  const handleDeleteUser = async (userId: string) => {
+    if (!activeOrg?.id) return;
+
     try {
-      await userService.deleteUser(id);
+      await userService.deleteUser(activeOrg.id, userId);
       setDeleteDialogOpen(false);
       setSelectedUser(null);
       fetchUsers();
@@ -154,24 +128,6 @@ export default function UsersPage() {
       console.error('Failed to delete user:', error);
       throw error;
     }
-  };
-
-  const handleBulkStatusUpdate = async (userIds: string[], status: 'ACTIVE' | 'INACTIVE') => {
-    try {
-      await userService.bulkUpdateStatus(userIds, status);
-      fetchUsers();
-    } catch (error) {
-      console.error('Failed to update user status:', error);
-    }
-  };
-
-  const getRoleBadge = (role: string) => {
-    const variants = {
-      ADMIN: 'bg-red-100 text-red-800',
-      ORG_ADMIN: 'bg-blue-100 text-blue-800',
-      USER: 'bg-gray-100 text-gray-800',
-    };
-    return variants[role as keyof typeof variants] || variants.USER;
   };
 
   const getStatusBadge = (status: string) => {
@@ -183,64 +139,28 @@ export default function UsersPage() {
     return variants[status as keyof typeof variants] || variants.INACTIVE;
   };
 
-  // Show loading state while checking authentication
-  if (!currentUser) {
-    return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="animate-pulse">
-            <div className="h-8 bg-gray-200 rounded w-64 mb-6"></div>
-            <div className="bg-white rounded-lg shadow-sm p-6">
-              <div className="h-10 bg-gray-200 rounded w-full mb-4"></div>
-              <div className="space-y-3">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="h-16 bg-gray-200 rounded"></div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const getRoleBadge = (user: User) => {
+    const role = user.memberships[0]?.role.name || 'Member';
+    const variants = {
+      Owner: 'bg-purple-100 text-purple-800',
+      Admin: 'bg-blue-100 text-blue-800',
+      'System Admin': 'bg-red-100 text-red-800',
+      Member: 'bg-gray-100 text-gray-800',
+    };
+    return variants[role as keyof typeof variants] || variants.Member;
+  };
 
-  // Show access denied if user doesn't have permission
-  if (!isAdmin && !isOrgAdmin) {
+  if (!activeOrg) {
     return (
       <div className="min-h-screen bg-gray-50 p-6">
         <div className="max-w-4xl mx-auto">
           <Card>
             <CardContent className="p-12 text-center">
-              <Shield className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Access Denied</h2>
+              <Users className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">No Organization Selected</h2>
               <p className="text-gray-600 mb-6">
-                You don't have permission to access the user management section.
+                Please select an organization to manage users.
               </p>
-              <Button onClick={() => router.push('/dashboard')}>
-                Back to Dashboard
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
-  }
-
-  // Show error if org admin doesn't have org ID
-  if (isOrgAdmin && !userOrgId) {
-    return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-4xl mx-auto">
-          <Card>
-            <CardContent className="p-12 text-center">
-              <Building className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Organization Required</h2>
-              <p className="text-gray-600 mb-6">
-                You need to be associated with an organization to manage users.
-              </p>
-              <Button onClick={() => router.push('/dashboard')}>
-                Back to Dashboard
-              </Button>
             </CardContent>
           </Card>
         </div>
@@ -259,14 +179,8 @@ export default function UsersPage() {
               User Management
             </h1>
             <p className="text-gray-600 mt-2">
-              {isAdmin ? 'Manage all system users' : `Manage ${activeOrg?.name} members`}
+              Manage organization members
             </p>
-            {activeOrg && (
-              <div className="flex items-center gap-2 mt-1">
-                <Building className="h-4 w-4 text-gray-400" />
-                <span className="text-sm text-gray-500">{activeOrg.name}</span>
-              </div>
-            )}
           </div>
           
           <Button onClick={() => setCreateDialogOpen(true)} className="mt-4 sm:mt-0">
@@ -291,18 +205,6 @@ export default function UsersPage() {
                 </div>
               </div>
               
-              <Select value={roleFilter} onValueChange={setRoleFilter}>
-                <SelectTrigger className="w-full sm:w-[180px]">
-                  <SelectValue placeholder="All Roles" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Roles</SelectItem>
-                  {isAdmin && <SelectItem value="ADMIN">Admin</SelectItem>}
-                  <SelectItem value="ORG_ADMIN">Organization Admin</SelectItem>
-                  <SelectItem value="USER">User</SelectItem>
-                </SelectContent>
-              </Select>
-
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger className="w-full sm:w-[180px]">
                   <SelectValue placeholder="All Status" />
@@ -322,7 +224,7 @@ export default function UsersPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              {isAdmin ? 'All Users' : 'Organization Members'} ({pagination.total})
+              Organization Members ({pagination.total})
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -339,7 +241,7 @@ export default function UsersPage() {
                 <Users className="h-16 w-16 text-gray-300 mx-auto mb-4" />
                 <h3 className="text-lg font-semibold text-gray-900 mb-2">No users found</h3>
                 <p className="text-gray-600 mb-6">
-                  {searchTerm || roleFilter !== 'all' || statusFilter !== 'all'
+                  {searchTerm || statusFilter !== 'all'
                     ? 'Try adjusting your search filters'
                     : 'Get started by adding your first user'
                   }
@@ -381,8 +283,8 @@ export default function UsersPage() {
                               : user.email
                             }
                           </h3>
-                          <Badge className={getRoleBadge(user.role)}>
-                            {user.role.replace('_', ' ')}
+                          <Badge className={getRoleBadge(user)}>
+                            {user.memberships[0]?.role.name || 'Member'}
                           </Badge>
                           <Badge variant="outline" className={getStatusBadge(user.status)}>
                             {user.status}
@@ -398,12 +300,6 @@ export default function UsersPage() {
                             <div className="flex items-center gap-1">
                               <Phone className="h-3 w-3" />
                               <span>{user.phone}</span>
-                            </div>
-                          )}
-                          {user.organization && (
-                            <div className="flex items-center gap-1">
-                              <Building className="h-3 w-3" />
-                              <span>{user.organization.name}</span>
                             </div>
                           )}
                           <div className="flex items-center gap-1">
@@ -433,22 +329,6 @@ export default function UsersPage() {
                           Edit User
                         </DropdownMenuItem>
                         
-                        {user.status === 'ACTIVE' ? (
-                          <DropdownMenuItem
-                            onClick={() => handleBulkStatusUpdate([user.id], 'INACTIVE')}
-                          >
-                            <UserX className="h-4 w-4 mr-2" />
-                            Deactivate
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem
-                            onClick={() => handleBulkStatusUpdate([user.id], 'ACTIVE')}
-                          >
-                            <UserCheck className="h-4 w-4 mr-2" />
-                            Activate
-                          </DropdownMenuItem>
-                        )}
-                        
                         <DropdownMenuItem
                           onClick={() => {
                             setSelectedUser(user);
@@ -470,19 +350,15 @@ export default function UsersPage() {
 
         {/* Dialogs */}
         <CreateUserDialog
-          open={createDialogOpen}
-          onOpenChange={setCreateDialogOpen}
-          onSubmit={handleCreateUser}
-          isAdmin={isAdmin}
-          currentOrg={activeOrg}
-        />
+                  open={createDialogOpen}
+                  onOpenChange={setCreateDialogOpen}
+                  onSubmit={handleCreateUser}        />
 
         <EditUserDialog
           open={editDialogOpen}
           onOpenChange={setEditDialogOpen}
           user={selectedUser}
           onSubmit={handleEditUser}
-          isAdmin={isAdmin}
         />
 
         <DeleteUserDialog

@@ -54,42 +54,172 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   // helper to apply profile everywhere
-  const applyProfile = (profile: ProfileResponse) => {
-    console.log('🔍 Applying profile:', profile) // Debug log
-    
+  // const applyProfile = (profile: ProfileResponse) => {
+  //   console.log('🔍 Applying profile:', profile) // Debug log
+
+  //   setUser(profile.user)
+
+  //   // FIX: Properly handle org data
+  //   if (profile.org && profile.org.id && profile.org.name) {
+  //     const validOrg = { id: profile.org.id, name: profile.org.name }
+  //     setOrg(validOrg)
+  //     localStorage.setItem('org_data', JSON.stringify(validOrg))
+  //   } else {
+  //     setOrg(null)
+  //     localStorage.setItem('org_data', 'null') // Store as string 'null'
+  //   }
+
+  //   setRole(profile.role ?? null)
+  //   localStorage.setItem('role_data', JSON.stringify(profile.role ?? null))
+
+  //   if (profile.memberships) {
+  //     const validMemberships = profile.memberships
+  //       .filter(m => m.org && m.org.id && m.org.name)
+  //       .map(m => ({
+  //         orgId: m.org.id,
+  //         orgName: m.org.name,
+  //         role: m.role,
+  //         isDefault: m.isDefault,
+  //         status: m.status,
+  //       }))
+  //     setMemberships(validMemberships)
+  //     localStorage.setItem('memberships', JSON.stringify(validMemberships))
+  //   } else {
+  //     setMemberships([])
+  //     localStorage.setItem('memberships', '[]')
+  //   }
+
+  //   // persist user data
+  //   localStorage.setItem('user_data', JSON.stringify(profile.user))
+  // }
+
+  // const applyProfile = (profile: any) => { // Use 'any' temporarily to avoid type issues
+  //   console.log('🔍 Applying profile:', profile)
+
+  //   setUser(profile.user)
+
+  //   // Set org
+  //   if (profile.org && profile.org.id && profile.org.name) {
+  //     const validOrg = { id: profile.org.id, name: profile.org.name }
+  //     setOrg(validOrg)
+  //     localStorage.setItem('org_data', JSON.stringify(validOrg))
+  //   }
+
+  //   // FIX: Handle the role data correctly
+  //   let userRole = null
+
+  //   // If role is a boolean (true/false), get the actual role from memberships
+  //   if (typeof profile.role === 'boolean') {
+  //     // Get role from memberships for the current org
+  //     if (profile.memberships && profile.memberships.length > 0) {
+  //       // Find membership that matches current org
+  //       const currentMembership = profile.memberships.find((m: any) =>
+  //         m.org.id === profile.org?.id
+  //       )
+  //       userRole = currentMembership?.role || profile.memberships[0]?.role
+  //     }
+  //   } else if (profile.role && typeof profile.role === 'object') {
+  //     // If role is already an object, use it directly
+  //     userRole = profile.role
+  //   }
+
+  //   console.log('🔍 Setting role:', userRole)
+  //   setRole(userRole)
+  //   localStorage.setItem('role_data', JSON.stringify(userRole))
+
+  //   // Set memberships
+  //   if (profile.memberships) {
+  //     const validMemberships = profile.memberships
+  //       .filter((m: any) => m.org && m.org.id && m.org.name)
+  //       .map((m: any) => ({
+  //         orgId: m.org.id,
+  //         orgName: m.org.name,
+  //         role: m.role,
+  //         isDefault: m.isDefault || false, // Add default value
+  //         status: m.status || 'ACTIVE',
+  //       }))
+  //     setMemberships(validMemberships)
+  //     localStorage.setItem('memberships', JSON.stringify(validMemberships))
+  //   }
+
+  //   // Store permissions if available
+  //   if (profile.permissions) {
+  //     localStorage.setItem('user_permissions', JSON.stringify(profile.permissions))
+  //   }
+
+  //   localStorage.setItem('user_data', JSON.stringify(profile.user))
+  // }
+
+
+  const applyProfile = (profile: any) => {
+    console.log('🔍 [AUTH] RAW PROFILE FROM BACKEND:', profile)
+
     setUser(profile.user)
-    
-    // FIX: Properly handle org data
+
+    // Set org
     if (profile.org && profile.org.id && profile.org.name) {
       const validOrg = { id: profile.org.id, name: profile.org.name }
       setOrg(validOrg)
       localStorage.setItem('org_data', JSON.stringify(validOrg))
-    } else {
-      setOrg(null)
-      localStorage.setItem('org_data', 'null') // Store as string 'null'
     }
 
-    setRole(profile.role ?? null)
-    localStorage.setItem('role_data', JSON.stringify(profile.role ?? null))
+    // FIX: Handle the role data correctly
+    let userRole = null
 
+    console.log('🔍 [AUTH] Profile role type:', typeof profile.role, 'value:', profile.role)
+    console.log('🔍 [AUTH] Memberships:', profile.memberships)
+
+    // If role is a boolean (true/false), get the actual role from memberships
+    if (typeof profile.role === 'boolean') {
+      console.log('🔍 [AUTH] Role is boolean, extracting from memberships')
+      // Get role from memberships for the current org
+      if (profile.memberships && profile.memberships.length > 0) {
+        // Find membership that matches current org
+        const currentMembership = profile.memberships.find((m: any) =>
+          m.org.id === profile.org?.id
+        )
+        userRole = currentMembership?.role || profile.memberships[0]?.role
+        console.log('🔍 [AUTH] Extracted role from memberships:', userRole)
+      }
+    } else if (profile.role && typeof profile.role === 'object') {
+      // If role is already an object, use it directly
+      userRole = profile.role
+      console.log('🔍 [AUTH] Using direct role object:', userRole)
+    }
+
+    console.log('🔍 [AUTH] Final role being set:', userRole)
+    setRole(userRole)
+    localStorage.setItem('role_data', JSON.stringify(userRole))
+
+    // Log permissions for debugging
+    if (profile.permissions) {
+      console.log('🔍 [AUTH] User permissions:', profile.permissions)
+      const permissionNames = profile.permissions.map((p: any) => p.name)
+      console.log('🔍 [AUTH] Permission names:', permissionNames)
+      console.log('🔍 [AUTH] Has TRANSACTION_STATS_VIEW:', permissionNames.includes('TRANSACTION_STATS_VIEW'))
+      console.log('🔍 [AUTH] Has TRANSACTION_READ:', permissionNames.includes('TRANSACTION_READ'))
+    }
+
+    // Set memberships
     if (profile.memberships) {
       const validMemberships = profile.memberships
-        .filter(m => m.org && m.org.id && m.org.name)
-        .map(m => ({
+        .filter((m: any) => m.org && m.org.id && m.org.name)
+        .map((m: any) => ({
           orgId: m.org.id,
           orgName: m.org.name,
           role: m.role,
-          isDefault: m.isDefault,
-          status: m.status,
+          isDefault: m.isDefault || false,
+          status: m.status || 'ACTIVE',
         }))
       setMemberships(validMemberships)
       localStorage.setItem('memberships', JSON.stringify(validMemberships))
-    } else {
-      setMemberships([])
-      localStorage.setItem('memberships', '[]')
     }
 
-    // persist user data
+    // Store permissions if available
+    if (profile.permissions) {
+      localStorage.setItem('user_permissions', JSON.stringify(profile.permissions))
+    }
+
     localStorage.setItem('user_data', JSON.stringify(profile.user))
   }
 

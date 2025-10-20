@@ -104,17 +104,39 @@ export const authService = {
   },
 
   // 🔹 Always use /auth/me for profile
+  // async getProfile(): Promise<{
+  //   user: User
+  //   org?: Organization
+  //   role?: Role
+  //   memberships: any[]
+  // }> {
+  //   const res = await apiClient.get<{
+  //     user: User
+  //     org?: Organization
+  //     role?: Role
+  //     memberships?: any[]
+  //   }>('/auth/me')
+
+  //   return {
+  //     ...res.data,
+  //     memberships: res.data.memberships ?? [],
+  //   }
+  // },
+
+  // In auth.service.ts, update the getProfile return type
   async getProfile(): Promise<{
     user: User
     org?: Organization
-    role?: Role
+    role?: any // Change from Role to any since backend returns boolean
     memberships: any[]
+    permissions?: any[]
   }> {
     const res = await apiClient.get<{
       user: User
       org?: Organization
-      role?: Role
+      role?: any
       memberships?: any[]
+      permissions?: any[]
     }>('/auth/me')
 
     return {
