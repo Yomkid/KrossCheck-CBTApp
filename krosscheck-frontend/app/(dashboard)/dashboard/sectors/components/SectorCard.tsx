@@ -130,6 +130,7 @@ export const SectorCard: React.FC<Props> = ({
       await subscriptionService.subscribeToSector(
         sector.id,
         planToUse.id,
+        'user',
         {
           onPaymentRedirect: (url, reference) => {
             setPaymentStatus('redirecting');
@@ -151,6 +152,32 @@ export const SectorCard: React.FC<Props> = ({
           }
         }
       );
+
+      // await subscriptionService.subscribeToSector(
+      //   sectorId,
+      //   planToUse.id,
+      //   'user', // <-- MUST be 'user' or 'org'
+      //   {
+      //     onPaymentRedirect: (url, reference) => {
+      //       console.log('Redirecting to payment:', url);
+      //     },
+      //     onPaymentSuccess: (result) => {
+      //       console.log('Payment successful:', result);
+      //       setAccessCheck(prev => prev ? { ...prev, hasAccess: true } : {
+      //         hasAccess: true,
+      //         reason: 'Subscription activated',
+      //         requiresSubscription: false
+      //       });
+      //       alert('Successfully subscribed to this sector!');
+      //       fetchSectorData();
+      //     },
+      //     onPaymentError: (error) => {
+      //       console.error('Payment failed:', error);
+      //       alert(`Payment failed: ${error}`);
+      //     }
+      //   }
+      // );
+
 
     } catch (error: any) {
       const errorMessage = error.message || 'Subscription failed. Please try again.';
@@ -242,9 +269,8 @@ export const SectorCard: React.FC<Props> = ({
     <>
       <Card
         onClick={handleCardClick}
-        className={`relative overflow-hidden transition-all duration-200 cursor-pointer group border-0 shadow-sm hover:shadow-md bg-gradient-to-br ${getCardGradient()} ${
-          paymentStatus === 'processing' ? 'opacity-80' : ''
-        }`}
+        className={`relative overflow-hidden transition-all duration-200 cursor-pointer group border-0 shadow-sm hover:shadow-md bg-gradient-to-br ${getCardGradient()} ${paymentStatus === 'processing' ? 'opacity-80' : ''
+          }`}
       >
         {/* Background Pattern */}
         <div className="absolute inset-0 opacity-5">
@@ -275,7 +301,7 @@ export const SectorCard: React.FC<Props> = ({
               ) : (
                 <Building2 className="w-5 h-5 text-white" />
               )}
-              
+
               {/* Subscribed Badge */}
               {subscribed && (
                 <div className="absolute -top-1 -right-1 bg-green-500 rounded-full p-0.5 shadow-xs">
@@ -290,7 +316,7 @@ export const SectorCard: React.FC<Props> = ({
                 <h3 className="font-semibold text-gray-900 text-sm leading-tight group-hover:text-blue-700 transition-colors line-clamp-2 flex-1">
                   {sector.name}
                 </h3>
-                
+
                 {/* Actions Dropdown */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -363,9 +389,8 @@ export const SectorCard: React.FC<Props> = ({
                 onClick={handleSubscription}
                 disabled={loading || paymentStatus === 'processing' || (!freePlan && !premiumPlan)}
                 size="sm"
-                className={`${getButtonStyle()} transition-all duration-200 shadow-xs hover:shadow-sm font-medium px-2.5 py-1 h-7 text-xs min-w-[60px] ${
-                  (loading || paymentStatus === 'processing') ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
+                className={`${getButtonStyle()} transition-all duration-200 shadow-xs hover:shadow-sm font-medium px-2.5 py-1 h-7 text-xs min-w-[60px] ${(loading || paymentStatus === 'processing') ? 'opacity-50 cursor-not-allowed' : ''
+                  }`}
               >
                 {loading || paymentStatus === 'processing' ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -382,11 +407,10 @@ export const SectorCard: React.FC<Props> = ({
 
         {/* Payment Status Message */}
         {paymentMessage && (
-          <div className={`px-4 pb-3 text-[10px] ${
-            paymentStatus === 'success' ? 'text-green-700' :
-            paymentStatus === 'error' ? 'text-red-700' :
-            'text-blue-700'
-          }`}>
+          <div className={`px-4 pb-3 text-[10px] ${paymentStatus === 'success' ? 'text-green-700' :
+              paymentStatus === 'error' ? 'text-red-700' :
+                'text-blue-700'
+            }`}>
             {paymentMessage}
           </div>
         )}
