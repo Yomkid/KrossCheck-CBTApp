@@ -20,6 +20,7 @@ import {
     Loader2,
     Send,
     AlertCircle,
+    X,
 } from 'lucide-react';
 import { questionsService } from '@/lib/services/questions.service';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -62,7 +63,7 @@ export default function ExamAttemptPage() {
     const loadExamData = async () => {
         try {
             setLoading(true);
-            
+
             // ✅ FIXED: Use safe methods that handle both org and public routes
             const [attemptData, examData, answersData] = await Promise.all([
                 attemptsServiceFix.getAttempt(attemptId, activeOrg?.id),
@@ -92,17 +93,17 @@ export default function ExamAttemptPage() {
             // );
 
             // In your exam attempt page, update the question loading part:
-const questionsWithOptions = await Promise.all(
-  questionIds.map(async (questionId: string) => {
-    try {
-      const questionDetail = await questionsService.safeGetOne(questionId, activeOrg?.id);
-      return questionDetail;
-    } catch (error) {
-      console.error(`Error loading question ${questionId}:`, error);
-      return null;
-    }
-  })
-);
+            const questionsWithOptions = await Promise.all(
+                questionIds.map(async (questionId: string) => {
+                    try {
+                        const questionDetail = await questionsService.safeGetOne(questionId, activeOrg?.id);
+                        return questionDetail;
+                    } catch (error) {
+                        console.error(`Error loading question ${questionId}:`, error);
+                        return null;
+                    }
+                })
+            );
 
             const validQuestions = questionsWithOptions.filter(q => q !== null);
             setQuestions(validQuestions);
@@ -398,240 +399,218 @@ const questionsWithOptions = await Promise.all(
     // ✅ YOUR EXISTING JSX REMAINS EXACTLY THE SAME FROM HERE ON
     // Just copy all your JSX from the previous component - it doesn't need changes
 
+
+
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-            {/* Enhanced Responsive Header with Glass Design */}
-<div className="bg-white/20 backdrop-blur-xl border-b border-white/30 sticky top-0 z-50 shadow-lg shadow-black/5">
-    <div className="container mx-auto px-4 sm:px-6 py-3">
-        {/* Mobile Layout */}
-        <div className="flex items-center justify-between lg:hidden">
-            {/* Left Section - Back Button & Title */}
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => router.push(`/dashboard/exams/${examId}`)}
-                    className="hover:bg-white/20 rounded-full p-2 h-10 w-10 flex-shrink-0"
-                >
-                    <ChevronLeft className="h-4 w-4" />
-                </Button>
-                
-                <div className="min-w-0 flex-1">
-                    <h1 className="text-lg font-bold text-gray-900 truncate">
-                        {exam.title}
-                    </h1>
-                    <p className="text-gray-600 text-xs truncate">
-                        {user?.firstName} {user?.lastName}
-                    </p>
-                </div>
-            </div>
+        <div className="min-h-screen bg-white md:bg-gradient-to-br md:from-blue-50 md:to-indigo-100">
+            {/* Mobile-optimized Header */}
+            <div className="bg-white border-b border-gray-200 sticky top-0 z-50 md:bg-white/20 md:backdrop-blur-xl md:border-white/30">
+                <div className="container mx-auto px-4 py-3">
+                    {/* Mobile Layout */}
+                    <div className="flex items-center justify-between lg:hidden">
+                        {/* Back Button & Title */}
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => router.push(`/dashboard/exams/${examId}`)}
+                                className="hover:bg-gray-100 rounded-full p-2 h-10 w-10 flex-shrink-0"
+                            >
+                                <ChevronLeft className="h-5 w-5" />
+                            </Button>
 
-            {/* Right Section - Timer & Submit */}
-            <div className="flex items-center gap-2 ml-2">
-                {/* Timer */}
-                {timeRemaining !== null && (
-                    <div className={`
-                        flex items-center gap-1 px-3 py-1.5 rounded-full font-mono font-bold text-sm
-                        backdrop-blur-sm border border-white/20
-                        ${timeRemaining < 300000 
-                            ? 'bg-red-500/20 text-red-700 animate-pulse' 
-                            : 'bg-blue-500/20 text-blue-700'
-                        }
-                    `}>
-                        <Clock className="h-3 w-3 flex-shrink-0" />
-                        <span>{formatTimeRemaining(timeRemaining)}</span>
-                    </div>
-                )}
-
-                {/* Submit Button */}
-                <Button
-                    onClick={() => setShowSubmitModal(true)}
-                    disabled={submitting}
-                    size="sm"
-                    className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white shadow-lg rounded-full px-3"
-                >
-                    {submitting ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                        <Send className="h-3 w-3" />
-                    )}
-                </Button>
-            </div>
-        </div>
-
-        {/* Desktop Layout */}
-        <div className="hidden lg:flex items-center justify-between">
-            {/* Left Section */}
-            <div className="flex items-center gap-4 flex-1">
-                <Button
-                    variant="ghost"
-                    onClick={() => router.push(`/dashboard/exams/${examId}`)}
-                    className="hover:bg-white/20 rounded-xl px-4 py-2 transition-all duration-200 group"
-                >
-                    <ChevronLeft className="h-4 w-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-                    <span className="font-medium">Exit Exam</span>
-                </Button>
-                
-                <div className="border-l border-white/30 h-8"></div>
-                
-                <div className="flex-1 min-w-0">
-                    <h1 className="text-2xl font-bold text-gray-900 truncate">
-                        {exam.title}
-                    </h1>
-                    <p className="text-gray-600 text-sm">
-                        Exam Attempt • {user?.firstName} {user?.lastName}
-                    </p>
-                </div>
-            </div>
-
-            {/* Right Section */}
-            <div className="flex items-center gap-4">
-                {/* Timer with Enhanced Design */}
-                {timeRemaining !== null && (
-                    <motion.div
-                        animate={timeRemaining < 300000 ? {
-                            scale: [1, 1.02, 1],
-                            boxShadow: [
-                                "0 0 0 0 rgba(239, 68, 68, 0.7)",
-                                "0 0 0 10px rgba(239, 68, 68, 0)",
-                                "0 0 0 0 rgba(239, 68, 68, 0)"
-                            ]
-                        } : {}}
-                        transition={{ duration: 2, repeat: Infinity }}
-                        className={`
-                            flex items-center gap-3 px-4 py-2 rounded-xl font-mono font-bold
-                            backdrop-blur-sm border border-white/30
-                            ${timeRemaining < 300000 
-                                ? 'bg-red-500/20 text-red-700' 
-                                : 'bg-blue-500/20 text-blue-700'
-                            }
-                            transition-all duration-300
-                        `}
-                    >
-                        <Clock className={`h-5 w-5 ${timeRemaining < 300000 ? 'animate-pulse' : ''}`} />
-                        <span className="text-lg tracking-tight">
-                            {formatTimeRemaining(timeRemaining)}
-                        </span>
-                        
-                        {/* Progress Circle for Last 5 Minutes */}
-                        {timeRemaining < 300000 && (
-                            <div className="relative w-6 h-6">
-                                <svg className="w-6 h-6 transform -rotate-90" viewBox="0 0 24 24">
-                                    <circle
-                                        cx="12"
-                                        cy="12"
-                                        r="10"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        fill="none"
-                                        strokeLinecap="round"
-                                        className="text-red-300/50"
-                                    />
-                                    <circle
-                                        cx="12"
-                                        cy="12"
-                                        r="10"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        fill="none"
-                                        strokeLinecap="round"
-                                        strokeDasharray="62.8"
-                                        strokeDashoffset={62.8 * (1 - timeRemaining / 300000)}
-                                        className="text-red-600 transition-all duration-1000"
-                                    />
-                                </svg>
+                            <div className="min-w-0 flex-1">
+                                <h1 className="text-lg font-semibold text-gray-900 truncate">
+                                    {exam.title}
+                                </h1>
+                                <p className="text-gray-500 text-xs truncate">
+                                    Question {currentQuestionIndex + 1} of {questions.length}
+                                </p>
                             </div>
-                        )}
-                    </motion.div>
-                )}
-
-                {/* Submit Button with Enhanced Design */}
-                <motion.div
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                >
-                    <Button
-                        onClick={() => setShowSubmitModal(true)}
-                        disabled={submitting}
-                        className={`
-                            bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 
-                            text-white shadow-xl hover:shadow-2xl rounded-xl px-6 py-3 font-semibold
-                            transition-all duration-300 relative overflow-hidden group
-                            ${submitting ? 'opacity-90 cursor-not-allowed' : ''}
-                        `}
-                        size="lg"
-                    >
-                        {/* Animated Background */}
-                        <div className="absolute inset-0 bg-gradient-to-r from-white/10 to-white/5 transform group-hover:scale-110 transition-transform duration-300"></div>
-                        
-                        {/* Content */}
-                        <div className="relative flex items-center gap-2">
-                            {submitting ? (
-                                <>
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                    <span>Submitting...</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Send className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
-                                    <span>Submit Exam</span>
-                                </>
-                            )}
                         </div>
-                    </Button>
-                </motion.div>
-            </div>
-        </div>
 
-        {/* Progress Bar - Shows on all screen sizes */}
-        <div className="mt-3 lg:mt-2">
-            <div className="flex justify-between text-xs text-gray-600 mb-1 px-1">
-                <span>Progress</span>
-                <span>{Math.round(((answers.length) / questions.length) * 100)}%</span>
-            </div>
-            <div className="w-full bg-white/30 rounded-full h-1.5 overflow-hidden backdrop-blur-sm">
-                <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${((answers.length) / questions.length) * 100}%` }}
-                    transition={{ duration: 0.5, ease: "easeOut" }}
-                    className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full shadow-sm"
-                />
-            </div>
-        </div>
-    </div>
-</div>
+                        {/* Timer & Submit */}
+                        <div className="flex items-center gap-2 ml-2">
+                            {/* Compact Timer */}
+                            {timeRemaining !== null && (
+                                <div className={`
+                                flex items-center gap-1 px-2 py-1.5 rounded-lg font-mono font-medium text-xs
+                                border border-gray-200
+                                ${timeRemaining < 300000
+                                        ? 'bg-red-50 text-red-600'
+                                        : 'bg-blue-50 text-blue-600'
+                                    }
+                            `}>
+                                    <Clock className="h-3 w-3 flex-shrink-0" />
+                                    <span>{formatTimeRemaining(timeRemaining)}</span>
+                                </div>
+                            )}
 
-            <div className="container mx-auto px-6 py-3">
-                {/* Progress Bar */}
-                {/* <div className="mb-3">
-                    <div className="relative w-full h-3 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                            className="absolute top-0 left-0 h-full rounded-full transition-all duration-500 ease-in-out"
-                            style={{
-                                width: `${(answers.length / questions.length) * 100}%`,
-                                background: `linear-gradient(90deg,
-          ${getProgressColor(((answers.length) / questions.length) * 100)}
-        )`,
-                            }}
-                        ></div>
-
-                        <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-white drop-shadow-sm">
-                            {Math.round(((answers.length) / questions.length) * 100)}%
+                            {/* Compact Submit Button */}
+                            <Button
+                                onClick={() => setShowSubmitModal(true)}
+                                disabled={submitting}
+                                size="sm"
+                                className="bg-green-500 hover:bg-green-600 text-white rounded-lg px-3 py-2 h-9"
+                            >
+                                {submitting ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                    <Send className="h-3 w-3" />
+                                )}
+                            </Button>
                         </div>
                     </div>
-                </div> */}
 
+                    {/* Desktop Layout */}
+                    <div className="hidden lg:flex items-center justify-between">
+                        {/* Left Section */}
+                        <div className="flex items-center gap-4 flex-1">
+                            <Button
+                                variant="ghost"
+                                onClick={() => router.push(`/dashboard/exams/${examId}`)}
+                                className="hover:bg-white/20 rounded-xl px-4 py-2 transition-all duration-200 group"
+                            >
+                                <ChevronLeft className="h-4 w-4 mr-2 group-hover:-translate-x-1 transition-transform" />
+                                <span className="font-medium">Exit Exam</span>
+                            </Button>
 
-                <div className="grid grid-cols-1 xl:grid-cols-4 gap-8">
+                            <div className="border-l border-white/30 h-8"></div>
+
+                            <div className="flex-1 min-w-0">
+                                <h1 className="text-2xl font-bold text-gray-900 truncate">
+                                    {exam.title}
+                                </h1>
+                                <p className="text-gray-600 text-sm">
+                                    Exam Attempt • {user?.firstName} {user?.lastName}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Right Section */}
+                        <div className="flex items-center gap-4">
+                            {/* Timer */}
+                            {timeRemaining !== null && (
+                                <motion.div
+                                    animate={timeRemaining < 300000 ? {
+                                        scale: [1, 1.02, 1],
+                                        boxShadow: [
+                                            "0 0 0 0 rgba(239, 68, 68, 0.7)",
+                                            "0 0 0 10px rgba(239, 68, 68, 0)",
+                                            "0 0 0 0 rgba(239, 68, 68, 0)"
+                                        ]
+                                    } : {}}
+                                    transition={{ duration: 2, repeat: Infinity }}
+                                    className={`
+                                    flex items-center gap-3 px-4 py-2 rounded-xl font-mono font-bold
+                                    backdrop-blur-sm border border-white/30
+                                    ${timeRemaining < 300000
+                                            ? 'bg-red-500/20 text-red-700'
+                                            : 'bg-blue-500/20 text-blue-700'
+                                        }
+                                    transition-all duration-300
+                                `}
+                                >
+                                    <Clock className={`h-5 w-5 ${timeRemaining < 300000 ? 'animate-pulse' : ''}`} />
+                                    <span className="text-lg tracking-tight">
+                                        {formatTimeRemaining(timeRemaining)}
+                                    </span>
+
+                                    {/* Progress Circle for Last 5 Minutes */}
+                                    {timeRemaining < 300000 && (
+                                        <div className="relative w-6 h-6">
+                                            <svg className="w-6 h-6 transform -rotate-90" viewBox="0 0 24 24">
+                                                <circle
+                                                    cx="12"
+                                                    cy="12"
+                                                    r="10"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    fill="none"
+                                                    strokeLinecap="round"
+                                                    className="text-red-300/50"
+                                                />
+                                                <circle
+                                                    cx="12"
+                                                    cy="12"
+                                                    r="10"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    fill="none"
+                                                    strokeLinecap="round"
+                                                    strokeDasharray="62.8"
+                                                    strokeDashoffset={62.8 * (1 - timeRemaining / 300000)}
+                                                    className="text-red-600 transition-all duration-1000"
+                                                />
+                                            </svg>
+                                        </div>
+                                    )}
+                                </motion.div>
+                            )}
+
+                            {/* Submit Button */}
+                            <motion.div
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.98 }}
+                            >
+                                <Button
+                                    onClick={() => setShowSubmitModal(true)}
+                                    disabled={submitting}
+                                    className={`
+                                    bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 
+                                    text-white shadow-xl hover:shadow-2xl rounded-xl px-6 py-3 font-semibold
+                                    transition-all duration-300 relative overflow-hidden group
+                                    ${submitting ? 'opacity-90 cursor-not-allowed' : ''}
+                                `}
+                                    size="lg"
+                                >
+                                    <div className="absolute inset-0 bg-gradient-to-r from-white/10 to-white/5 transform group-hover:scale-110 transition-transform duration-300"></div>
+                                    <div className="relative flex items-center gap-2">
+                                        {submitting ? (
+                                            <>
+                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                                <span>Submitting...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Send className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+                                                <span>Submit Exam</span>
+                                            </>
+                                        )}
+                                    </div>
+                                </Button>
+                            </motion.div>
+                        </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="mt-3 lg:mt-2">
+                        <div className="flex justify-between text-xs text-gray-600 mb-1 px-1">
+                            <span>Progress</span>
+                            <span>{Math.round(((answers.length) / questions.length) * 100)}%</span>
+                        </div>
+                        <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                            <motion.div
+                                initial={{ width: 0 }}
+                                animate={{ width: `${((answers.length) / questions.length) * 100}%` }}
+                                transition={{ duration: 0.5, ease: "easeOut" }}
+                                className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div className="container mx-auto px-4 py-4">
+                <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
                     {/* Main Content Area */}
-                    <div className="xl:col-span-3 space-y-6">
-
-
+                    <div className="xl:col-span-3">
                         {currentQuestion ? (
                             <>
-                                {/* Question Card Container with Relative Positioning */}
-                                <div className="mb-4">
-                                    {/* Floating Navigation Buttons - Around Question Card */}
+                                {/* Mobile Navigation - Swipe Area */}
+                                <div className="relative">
+                                    {/* Floating Navigation Buttons for Desktop */}
                                     <AnimatePresence>
                                         {showFloatingNav && (
                                             <>
@@ -641,36 +620,14 @@ const questionsWithOptions = await Promise.all(
                                                         initial={{ opacity: 0, x: -20 }}
                                                         animate={{ opacity: 1, x: 0 }}
                                                         exit={{ opacity: 0, x: -20 }}
-                                                        whileHover={{ scale: 1.1 }}
-                                                        whileTap={{ scale: 0.9 }}
                                                         className="fixed top-1/2 transform -translate-y-1/2 z-30 hidden xl:block"
-                                                        style={{
-                                                            left: 'calc(25% - 30px)' // Adjust this value based on your layout
-                                                        }}>
+                                                        style={{ left: 'calc(25% - 30px)' }}
+                                                    >
                                                         <motion.button
                                                             onClick={() => navigateToQuestion(currentQuestionIndex - 1)}
                                                             className="bg-white/95 backdrop-blur-sm border-2 border-blue-300 rounded-full p-3 shadow-xl hover:shadow-2xl transition-all duration-300 group"
-                                                            whileHover={{
-                                                                backgroundColor: "rgba(59, 130, 246, 0.1)",
-                                                                borderColor: "rgb(59, 130, 246)",
-                                                                scale: 1.05
-                                                            }}
-                                                            animate={{
-                                                                boxShadow: [
-                                                                    "0 10px 15px -3px rgba(59, 130, 246, 0.1), 0 4px 6px -2px rgba(59, 130, 246, 0.05)",
-                                                                    "0 20px 25px -5px rgba(59, 130, 246, 0.2), 0 10px 10px -5px rgba(59, 130, 246, 0.04)",
-                                                                    "0 10px 15px -3px rgba(59, 130, 246, 0.1), 0 4px 6px -2px rgba(59, 130, 246, 0.05)"
-                                                                ]
-                                                            }}
-                                                            transition={{
-                                                                boxShadow: {
-                                                                    duration: 2,
-                                                                    repeat: Infinity,
-                                                                    repeatType: "reverse"
-                                                                }
-                                                            }}
                                                         >
-                                                            <ChevronLeft className="h-6 w-6 text-blue-600 group-hover:text-blue-700 transition-colors" />
+                                                            <ChevronLeft className="h-6 w-6 text-blue-600" />
                                                         </motion.button>
                                                     </motion.div>
                                                 )}
@@ -681,43 +638,22 @@ const questionsWithOptions = await Promise.all(
                                                         initial={{ opacity: 0, x: 20 }}
                                                         animate={{ opacity: 1, x: 0 }}
                                                         exit={{ opacity: 0, x: 20 }}
-                                                        whileHover={{ scale: 1.1 }}
-                                                        whileTap={{ scale: 0.9 }}
                                                         className="fixed top-1/2 transform -translate-y-1/2 z-30 hidden xl:block"
-                                                        style={{
-                                                            right: 'calc(25% - 64px)' // Adjust this value based on your layout
-                                                        }}>
+                                                        style={{ right: 'calc(25% - 64px)' }}
+                                                    >
                                                         <motion.button
                                                             onClick={() => navigateToQuestion(currentQuestionIndex + 1)}
                                                             className="bg-white/95 backdrop-blur-sm border-2 border-blue-300 rounded-full p-3 shadow-xl hover:shadow-2xl transition-all duration-300 group"
-                                                            whileHover={{
-                                                                backgroundColor: "rgba(59, 130, 246, 0.1)",
-                                                                borderColor: "rgb(59, 130, 246)",
-                                                                scale: 1.05
-                                                            }}
-                                                            animate={{
-                                                                boxShadow: [
-                                                                    "0 10px 15px -3px rgba(59, 130, 246, 0.1), 0 4px 6px -2px rgba(59, 130, 246, 0.05)",
-                                                                    "0 20px 25px -5px rgba(59, 130, 246, 0.2), 0 10px 10px -5px rgba(59, 130, 246, 0.04)",
-                                                                    "0 10px 15px -3px rgba(59, 130, 246, 0.1), 0 4px 6px -2px rgba(59, 130, 246, 0.05)"
-                                                                ]
-                                                            }}
-                                                            transition={{
-                                                                boxShadow: {
-                                                                    duration: 2,
-                                                                    repeat: Infinity,
-                                                                    repeatType: "reverse"
-                                                                }
-                                                            }}
                                                         >
-                                                            <ChevronRight className="h-6 w-6 text-blue-600 group-hover:text-blue-700 transition-colors" />
+                                                            <ChevronRight className="h-6 w-6 text-blue-600" />
                                                         </motion.button>
                                                     </motion.div>
                                                 )}
                                             </>
                                         )}
                                     </AnimatePresence>
-                                    {/* Question Card with Touch Support */}
+
+                                    {/* Question Card with Enhanced Mobile Design */}
                                     <motion.div
                                         key={currentQuestionIndex}
                                         initial={{ opacity: 0, x: 50 }}
@@ -729,54 +665,49 @@ const questionsWithOptions = await Promise.all(
                                         onTouchEnd={handleTouchEnd}
                                         className="cursor-grab active:cursor-grabbing"
                                     >
-                                        <Card className="shadow-xl border-0 bg-white/90 backdrop-blur-sm">
+                                        <Card className="shadow-sm border border-gray-200 bg-white md:shadow-xl md:border-0 md:bg-white/90 md:backdrop-blur-sm">
                                             <CardHeader className="pb-4">
                                                 <div className="flex items-start justify-between">
                                                     <div className="space-y-3 flex-1">
-                                                        <div className="flex items-center gap-3 flex-wrap">
-                                                            <Badge variant="outline" className="text-sm font-semibold bg-blue-100 text-blue-800">
-                                                                Question {currentQuestionIndex + 1}
+                                                        {/* Compact Question Header */}
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <Badge variant="outline" className="text-xs font-semibold bg-blue-50 text-blue-700 border-blue-200">
+                                                                Q{currentQuestionIndex + 1}
                                                             </Badge>
                                                             <Badge variant={
                                                                 currentQuestion.difficulty === 'EASY' ? 'success' :
                                                                     currentQuestion.difficulty === 'MEDIUM' ? 'warning' : 'destructive'
-                                                            }>
+                                                            } className="text-xs">
                                                                 {currentQuestion.difficulty}
                                                             </Badge>
-                                                            <Badge variant="secondary" className="text-sm">
+                                                            <span className="text-xs text-gray-500 font-medium">
                                                                 {currentQuestion.points || 1} pts
-                                                            </Badge>
-                                                            <span className="text-sm text-gray-500 font-medium">
-                                                                {currentQuestionIndex + 1} of {questions.length}
                                                             </span>
                                                             {isFlagged && (
-                                                                <Badge variant="outline" className="bg-yellow-100 text-yellow-800">
+                                                                <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200 text-xs">
                                                                     <Flag className="h-3 w-3 mr-1 fill-yellow-500" />
                                                                     Flagged
                                                                 </Badge>
                                                             )}
                                                         </div>
 
-                                                        {/* Question Text and Media */}
+                                                        {/* Question Text - Mobile Optimized */}
                                                         <div className="space-y-4">
-                                                            <CardTitle className="text-2xl leading-relaxed text-gray-900">
+                                                            <CardTitle className="text-xl leading-relaxed text-gray-900 md:text-2xl">
                                                                 {currentQuestion.text}
                                                             </CardTitle>
 
-                                                            {/* Question Media/Image */}
+                                                            {/* Question Media */}
                                                             {currentQuestion.media?.url && (
-                                                                <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200 question-media-container">
-                                                                    <div className="flex items-center gap-2 mb-3">
-                                                                        <span className="text-sm font-medium text-gray-700">Question Media:</span>
-                                                                        <Badge variant="outline" className="text-xs">
-                                                                            {currentQuestion.media.type || 'Image'}
-                                                                        </Badge>
+                                                                <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200 question-media-container">
+                                                                    <div className="flex items-center gap-2 mb-2">
+                                                                        <span className="text-xs font-medium text-gray-700">Media:</span>
                                                                     </div>
                                                                     <div className="flex justify-center">
                                                                         <img
                                                                             src={currentQuestion.media.url}
                                                                             alt={currentQuestion.media.caption || "Question media"}
-                                                                            className="max-w-full h-auto max-h-80 rounded-lg object-contain border shadow-sm question-media"
+                                                                            className="max-w-full h-auto max-h-48 rounded-lg object-contain border shadow-sm question-media"
                                                                             onError={(e) => {
                                                                                 const container = e.currentTarget.closest('.question-media-container');
                                                                                 if (container) {
@@ -786,7 +717,7 @@ const questionsWithOptions = await Promise.all(
                                                                         />
                                                                     </div>
                                                                     {currentQuestion.media.caption && (
-                                                                        <p className="text-sm text-gray-600 text-center mt-2">
+                                                                        <p className="text-xs text-gray-600 text-center mt-2">
                                                                             {currentQuestion.media.caption}
                                                                         </p>
                                                                     )}
@@ -798,27 +729,27 @@ const questionsWithOptions = await Promise.all(
                                                         variant="ghost"
                                                         size="sm"
                                                         onClick={toggleFlagQuestion}
-                                                        className={isFlagged ? "text-yellow-600 hover:text-yellow-700" : "text-gray-400 hover:text-yellow-600"}
+                                                        className={`ml-2 ${isFlagged ? "text-yellow-600" : "text-gray-400"}`}
                                                     >
                                                         <Flag className={`h-5 w-5 ${isFlagged ? 'fill-yellow-500' : ''}`} />
                                                     </Button>
                                                 </div>
                                             </CardHeader>
-                                            <CardContent className="space-y-6">
-                                                {/* Mobile Navigation Buttons - Enhanced */}
-                                                <div className="flex xl:hidden justify-between items-centermb-4 gap-4">
+                                            <CardContent className="space-y-4">
+                                                {/* Mobile Navigation Buttons - Compact */}
+                                                <div className="flex xl:hidden justify-between items-center gap-3 mb-2">
                                                     <motion.button
                                                         onClick={() => navigateToQuestion(currentQuestionIndex - 1)}
                                                         disabled={currentQuestionIndex === 0}
                                                         whileTap={{ scale: 0.95 }}
                                                         className={`
-                                    flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg font-medium
-                                    ${currentQuestionIndex === 0
+                                                        flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium text-sm
+                                                        ${currentQuestionIndex === 0
                                                                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                                                : 'bg-blue-500 text-white shadow-lg hover:bg-blue-600 active:bg-blue-700'
+                                                                : 'bg-white border border-gray-300 text-gray-700 shadow-sm hover:bg-gray-50'
                                                             }
-                                    transition-all duration-200
-                                `}
+                                                        transition-all duration-200
+                                                    `}
                                                     >
                                                         <ChevronLeft className="h-4 w-4" />
                                                         Previous
@@ -829,104 +760,102 @@ const questionsWithOptions = await Promise.all(
                                                         disabled={currentQuestionIndex === questions.length - 1}
                                                         whileTap={{ scale: 0.95 }}
                                                         className={`
-                                    flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg font-medium
-                                    ${currentQuestionIndex === questions.length - 1
+                                                        flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium text-sm
+                                                        ${currentQuestionIndex === questions.length - 1
                                                                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                                                : 'bg-blue-500 text-white shadow-lg hover:bg-blue-600 active:bg-blue-700'
+                                                                : 'bg-white border border-gray-300 text-gray-700 shadow-sm hover:bg-gray-50'
                                                             }
-                                    transition-all duration-200
-                                `}
+                                                        transition-all duration-200
+                                                    `}
                                                     >
                                                         Next
                                                         <ChevronRight className="h-4 w-4" />
                                                     </motion.button>
                                                 </div>
 
-                                                {/* Options List - Vertical */}
+                                                {/* Options List - Mobile Optimized */}
                                                 {currentQuestion.options && currentQuestion.options.length > 0 && (
-                                                    <div className="space-y-3">
-                                                        <div className="space-y-3">
-                                                            {currentQuestion.options.map((option: any) => {
-                                                                const isSelected = currentAnswer?.response === option.key;
-                                                                return (
-                                                                    <motion.button
-                                                                        key={option.key}
-                                                                        onClick={() => handleAnswerSelect(option.key)}
-                                                                        whileHover={{ scale: 1.02 }}
-                                                                        whileTap={{ scale: 0.98 }}
-                                                                        className={`
-                                                    w-full text-left p-4 rounded-lg border-2 transition-all duration-150
-                                                    hover:shadow-md hover:border-blue-300 hover:bg-blue-50
-                                                    ${isSelected
-                                                                                ? 'border-blue-500 bg-blue-50 shadow-md'
-                                                                                : 'border-gray-200 bg-white'
+                                                    <div className="space-y-2">
+                                                        {currentQuestion.options.map((option: any) => {
+                                                            const isSelected = currentAnswer?.response === option.key;
+                                                            return (
+                                                                <motion.button
+                                                                    key={option.key}
+                                                                    onClick={() => handleAnswerSelect(option.key)}
+                                                                    whileHover={{ scale: 1.01 }}
+                                                                    whileTap={{ scale: 0.99 }}
+                                                                    className={`
+                                                                    w-full text-left p-3 rounded-xl border-2 transition-all duration-150
+                                                                    hover:border-blue-300 hover:bg-blue-50
+                                                                    ${isSelected
+                                                                            ? 'border-blue-500 bg-blue-50 shadow-sm'
+                                                                            : 'border-gray-200 bg-white'
+                                                                        }
+                                                                    cursor-pointer
+                                                                `}
+                                                                >
+                                                                    <div className="flex items-start gap-3">
+                                                                        <div className={`
+                                                                        flex-shrink-0 flex items-center justify-center w-7 h-7 rounded-lg font-medium text-sm
+                                                                        ${isSelected
+                                                                                ? 'bg-blue-600 text-white'
+                                                                                : 'bg-gray-100 text-gray-700 border border-gray-300'
                                                                             }
-                                                    cursor-pointer
-                                                `}
-                                                                    >
-                                                                        <div className="flex items-start gap-4">
-                                                                            <div className={`
-                                                        flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full font-bold
-                                                        ${isSelected
-                                                                                    ? 'bg-blue-600 text-white'
-                                                                                    : 'bg-gray-100 text-gray-700 border border-gray-300'
-                                                                                }
-                                                    `}>
-                                                                                {option.key}
-                                                                            </div>
-                                                                            <div className="flex-1 min-w-0">
-                                                                                <div className="font-medium text-gray-900 break-words">
-                                                                                    {option.text}
-                                                                                </div>
-                                                                                {/* Option Media/Image */}
-                                                                                {option.media?.url && (
-                                                                                    <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200 option-media-container">
-                                                                                        <div className="flex justify-center">
-                                                                                            <img
-                                                                                                src={option.media.url}
-                                                                                                alt={option.media.caption || `Option ${option.key} media`}
-                                                                                                className="max-w-full h-auto max-h-32 rounded-lg object-contain border option-media"
-                                                                                                onError={(e) => {
-                                                                                                    const container = e.currentTarget.closest('.option-media-container');
-                                                                                                    if (container) {
-                                                                                                        (container as HTMLElement).style.display = 'none';
-                                                                                                    }
-                                                                                                }}
-                                                                                            />
-                                                                                        </div>
-                                                                                        {option.media.caption && (
-                                                                                            <p className="text-xs text-gray-600 text-center mt-2">
-                                                                                                {option.media.caption}
-                                                                                            </p>
-                                                                                        )}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
+                                                                    `}>
+                                                                            {option.key}
                                                                         </div>
-                                                                    </motion.button>
-                                                                );
-                                                            })}
-                                                        </div>
+                                                                        <div className="flex-1 min-w-0">
+                                                                            <div className="font-medium text-gray-900 break-words text-sm">
+                                                                                {option.text}
+                                                                            </div>
+                                                                            {/* Option Media */}
+                                                                            {option.media?.url && (
+                                                                                <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200 option-media-container">
+                                                                                    <div className="flex justify-center">
+                                                                                        <img
+                                                                                            src={option.media.url}
+                                                                                            alt={option.media.caption || `Option ${option.key} media`}
+                                                                                            className="max-w-full h-auto max-h-24 rounded-lg object-contain border option-media"
+                                                                                            onError={(e) => {
+                                                                                                const container = e.currentTarget.closest('.option-media-container');
+                                                                                                if (container) {
+                                                                                                    (container as HTMLElement).style.display = 'none';
+                                                                                                }
+                                                                                            }}
+                                                                                        />
+                                                                                    </div>
+                                                                                    {option.media.caption && (
+                                                                                        <p className="text-xs text-gray-600 text-center mt-1">
+                                                                                            {option.media.caption}
+                                                                                        </p>
+                                                                                    )}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                </motion.button>
+                                                            );
+                                                        })}
                                                     </div>
                                                 )}
                                             </CardContent>
                                         </Card>
                                     </motion.div>
 
-                                    {/* Desktop Navigation Buttons - Bottom */}
-                                    <div className="hidden xl:flex justify-between items-center">
+                                    {/* Desktop Navigation Buttons */}
+                                    <div className="hidden xl:flex justify-between items-center mt-6">
                                         <motion.button
                                             onClick={() => navigateToQuestion(currentQuestionIndex - 1)}
                                             disabled={currentQuestionIndex === 0}
                                             whileHover={{ scale: 1.05 }}
                                             whileTap={{ scale: 0.95 }}
                                             className={`
-                        flex items-center gap-2 px-8 py-4 rounded-xl font-semibold transition-all duration-200
-                        ${currentQuestionIndex === 0
+                                            flex items-center gap-2 px-8 py-4 rounded-xl font-semibold transition-all duration-200
+                                            ${currentQuestionIndex === 0
                                                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                     : 'bg-blue-500 text-white shadow-lg hover:bg-blue-600 hover:shadow-xl'
                                                 }
-                    `}
+                                        `}
                                         >
                                             <ChevronLeft className="h-5 w-5" />
                                             Previous Question
@@ -938,12 +867,12 @@ const questionsWithOptions = await Promise.all(
                                             whileHover={{ scale: 1.05 }}
                                             whileTap={{ scale: 0.95 }}
                                             className={`
-                        flex items-center gap-2 px-8 py-4 rounded-xl font-semibold transition-all duration-200
-                        ${currentQuestionIndex === questions.length - 1
+                                            flex items-center gap-2 px-8 py-4 rounded-xl font-semibold transition-all duration-200
+                                            ${currentQuestionIndex === questions.length - 1
                                                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                     : 'bg-blue-500 text-white shadow-lg hover:bg-blue-600 hover:shadow-xl'
                                                 }
-                    `}
+                                        `}
                                         >
                                             Next Question
                                             <ChevronRight className="h-5 w-5" />
@@ -961,14 +890,13 @@ const questionsWithOptions = await Promise.all(
                         )}
                     </div>
 
-                    {/* Questions Navigation Sidebar */}
+                    {/* Questions Navigation Sidebar - Mobile Enhanced */}
                     <div className="xl:col-span-1 space-y-6">
-
-                        {/* Floating Button for Mobile */}
+                        {/* Floating Mobile Questions Button */}
                         <div className="xl:hidden fixed bottom-6 right-6 z-50">
                             <Button
                                 onClick={() => setIsQuestionsOpen(!isQuestionsOpen)}
-                                className="h-14 w-14 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-110"
+                                className="h-14 w-14 rounded-full bg-blue-600 shadow-lg hover:bg-blue-700 hover:shadow-xl transition-all duration-300 hover:scale-110"
                                 size="icon"
                             >
                                 <div className="flex flex-col items-center">
@@ -979,42 +907,37 @@ const questionsWithOptions = await Promise.all(
                         </div>
 
                         {/* Questions Card */}
-                        <div className={`xl:sticky xl:top-24 transition-all duration-300 ${isQuestionsOpen ? 'fixed inset-4 z-40 bg-black/50 backdrop-blur-sm xl:bg-transparent xl:backdrop-blur-0' : ''}`}>
+                        <div className={`xl:sticky xl:top-24 transition-all duration-300 ${isQuestionsOpen ? 'fixed inset-0 z-40 bg-black/50 backdrop-blur-sm' : ''}`}>
                             <Card className={`
-        shadow-2xl border-2 border-blue-200/50 bg-white/95 backdrop-blur-sm
-        transition-all duration-300
-        ${isQuestionsOpen
+                            shadow-2xl border border-gray-200 bg-white
+                            transition-all duration-300
+                            ${isQuestionsOpen
                                     ? 'fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-11/12 max-w-md max-h-[80vh] overflow-hidden z-50'
                                     : 'xl:block hidden'
                                 }
-    `}>
-                                {/* Header with close button for mobile */}
-                                <div className="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white relative">
+                        `}>
+                                {/* Header */}
+                                <div className="p-4 bg-blue-600 text-white">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-lg font-semibold">
-                                            <div className="flex items-center gap-2">
-                                                <span>Questions</span>
-                                                <Badge variant="secondary" className="bg-white/20 text-white border-0">
-                                                    {answers.length}/{questions.length}
-                                                </Badge>
-                                            </div>
+                                            <span>Questions</span>
+                                            <Badge variant="secondary" className="bg-white/20 text-white border-0">
+                                                {answers.length}/{questions.length}
+                                            </Badge>
                                         </div>
-                                        {/* Close button for mobile */}
                                         <Button
                                             variant="ghost"
                                             size="sm"
                                             onClick={() => setIsQuestionsOpen(false)}
                                             className="xl:hidden text-white hover:bg-white/20 rounded-full h-8 w-8 p-0"
                                         >
-                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                            </svg>
+                                            <X className="h-4 w-4" />
                                         </Button>
                                     </div>
                                 </div>
 
                                 <CardContent className="p-4 overflow-y-auto">
-                                    {/* 5 questions per row grid */}
+                                    {/* Questions Grid */}
                                     <div className="grid grid-cols-5 gap-2">
                                         {questions.map((question, index) => {
                                             const answer = getCurrentAnswer(question.id);
@@ -1026,35 +949,31 @@ const questionsWithOptions = await Promise.all(
                                                     key={question.id}
                                                     onClick={() => {
                                                         navigateToQuestion(index);
-                                                        setIsQuestionsOpen(false); // Close on mobile after selection
+                                                        setIsQuestionsOpen(false);
                                                     }}
                                                     className={`
-                                relative aspect-square rounded font-medium transition-all duration-200
-                                flex items-center justify-center text-sm
-                                group hover:scale-105 active:scale-95
-                                ${isCurrent
-                                                            ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg scale-105 ring-2 ring-blue-300 ring-offset-1'
+                                                    relative aspect-square rounded-lg font-medium transition-all duration-200
+                                                    flex items-center justify-center text-sm
+                                                    group hover:scale-105 active:scale-95
+                                                    ${isCurrent
+                                                            ? 'bg-blue-600 text-white shadow-lg scale-105 ring-2 ring-blue-300'
                                                             : answer
-                                                                ? 'bg-green-500 text-white shadow-md hover:bg-green-600 hover:shadow-lg'
-                                                                : 'bg-white text-gray-700 border border-gray-300 shadow-sm hover:bg-blue-50 hover:border-blue-400 hover:shadow-md'
+                                                                ? 'bg-green-500 text-white shadow-md hover:bg-green-600'
+                                                                : 'bg-white text-gray-700 border border-gray-300 shadow-sm hover:bg-gray-50'
                                                         }
-                                ${isFlagged ? 'ring-2 ring-yellow-400 ring-offset-1' : ''}
-                            `}
+                                                    ${isFlagged ? 'ring-2 ring-yellow-400' : ''}
+                                                `}
                                                 >
                                                     {index + 1}
                                                     {isFlagged && (
                                                         <Flag className="h-3 w-3 absolute -top-1 -right-1 text-yellow-500 fill-yellow-500" />
                                                     )}
-                                                    {/* Hover tooltip for question preview */}
-                                                    <div className="absolute bottom-full mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-1 px-2 whitespace-nowrap z-10">
-                                                        Q{index + 1}: {question.text.substring(0, 30)}...
-                                                    </div>
                                                 </button>
                                             );
                                         })}
                                     </div>
 
-                                    {/* Quick Stats for Mobile */}
+                                    {/* Mobile Quick Stats */}
                                     <div className="xl:hidden mt-4 pt-4 border-t border-gray-200">
                                         <div className="grid grid-cols-3 gap-2 text-center">
                                             <div className="bg-green-50 rounded-lg p-2">
@@ -1074,7 +993,7 @@ const questionsWithOptions = await Promise.all(
                                 </CardContent>
                             </Card>
 
-                            {/* Backdrop click to close */}
+                            {/* Backdrop */}
                             {isQuestionsOpen && (
                                 <div
                                     className="xl:hidden fixed inset-0 z-30"
@@ -1083,9 +1002,9 @@ const questionsWithOptions = await Promise.all(
                             )}
                         </div>
 
-                        {/* Quick Stats */}
-                        <Card className="shadow-lg border-green-200">
-                            <CardHeader>
+                        {/* Quick Stats - Desktop */}
+                        <Card className="hidden xl:block shadow-sm border border-gray-200">
+                            <CardHeader className="pb-3">
                                 <CardTitle className="text-sm font-semibold text-gray-700">Summary</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3">
@@ -1113,118 +1032,116 @@ const questionsWithOptions = await Promise.all(
                 </div>
             </div>
 
-            {
-                showSubmitModal && (
-                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <div className="animate-in fade-in-90 zoom-in-95 duration-200">
-                            <Card className="w-full max-w-md mx-auto shadow-2xl border-0 bg-gradient-to-br from-white to-gray-50/80 backdrop-blur-sm">
-                                <CardContent className="p-6">
-                                    {/* Header Icon */}
-                                    <div className="flex justify-center mb-4">
-                                        <div className="relative">
-                                            <div className="w-16 h-16 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-full flex items-center justify-center shadow-lg">
-                                                <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                                                </svg>
-                                            </div>
-                                            <div className="absolute -top-1 -right-1 w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
-                                                <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                                    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                                                </svg>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Title */}
-                                    <h3 className="text-2xl font-bold text-center text-gray-900 mb-2">
-                                        Submit Exam?
-                                    </h3>
-
-                                    {/* Description */}
-                                    <p className="text-gray-600 text-center mb-2">
-                                        You're about to submit your exam for grading.
-                                    </p>
-
-                                    {/* Stats */}
-                                    <div className="bg-blue-50/50 rounded-xl p-4 mb-6 border border-blue-200">
-                                        <div className="grid grid-cols-2 gap-4 text-center">
-                                            <div>
-                                                <div className="text-2xl font-bold text-blue-600">{answers.length}</div>
-                                                <div className="text-xs text-blue-600 font-medium">Questions Answered</div>
-                                            </div>
-                                            <div>
-                                                <div className="text-2xl font-bold text-orange-600">{questions.length - answers.length}</div>
-                                                <div className="text-xs text-orange-600 font-medium">Questions Remaining</div>
-                                            </div>
-                                        </div>
-                                        {flaggedQuestions.size > 0 && (
-                                            <div className="mt-3 pt-3 border-t border-blue-200/50">
-                                                <div className="flex items-center justify-center gap-2">
-                                                    <Flag className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-                                                    <span className="text-sm text-yellow-700 font-medium">
-                                                        {flaggedQuestions.size} flagged question{flaggedQuestions.size !== 1 ? 's' : ''}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Warning Message */}
-                                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-6">
-                                        <div className="flex items-start gap-3">
-                                            <svg className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+            {/* Submit Modal */}
+            {showSubmitModal && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="animate-in fade-in-90 zoom-in-95 duration-200">
+                        <Card className="w-full max-w-md mx-auto shadow-2xl border-0 bg-gradient-to-br from-white to-gray-50/80 backdrop-blur-sm">
+                            <CardContent className="p-6">
+                                {/* Header Icon */}
+                                <div className="flex justify-center mb-4">
+                                    <div className="relative">
+                                        <div className="w-16 h-16 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-full flex items-center justify-center shadow-lg">
+                                            <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
                                             </svg>
-                                            <div>
-                                                <p className="text-sm text-yellow-800 font-medium">
-                                                    This action cannot be undone
-                                                </p>
-                                                <p className="text-xs text-yellow-700 mt-1">
-                                                    Once submitted, you cannot modify your answers.
-                                                </p>
-                                            </div>
+                                        </div>
+                                        <div className="absolute -top-1 -right-1 w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
+                                            <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                                            </svg>
                                         </div>
                                     </div>
+                                </div>
 
-                                    {/* Action Buttons */}
-                                    <div className="flex gap-3">
-                                        <Button
-                                            variant="outline"
-                                            onClick={() => setShowSubmitModal(false)}
-                                            disabled={submitting}
-                                            className="flex-1 border-gray-300 hover:bg-gray-50 text-gray-700 font-medium"
-                                        >
-                                            Cancel
-                                        </Button>
-                                        <Button
-                                            onClick={handleSubmitExam}
-                                            disabled={submitting}
-                                            className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-medium shadow-lg hover:shadow-xl transition-all duration-200"
-                                        >
-                                            {submitting ? (
-                                                <>
-                                                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                                                    Submitting...
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                                    </svg>
-                                                    Submit Exam
-                                                </>
-                                            )}
-                                        </Button>
+                                {/* Title */}
+                                <h3 className="text-2xl font-bold text-center text-gray-900 mb-2">
+                                    Submit Exam?
+                                </h3>
+
+                                {/* Description */}
+                                <p className="text-gray-600 text-center mb-2">
+                                    You're about to submit your exam for grading.
+                                </p>
+
+                                {/* Stats */}
+                                <div className="bg-blue-50/50 rounded-xl p-4 mb-6 border border-blue-200">
+                                    <div className="grid grid-cols-2 gap-4 text-center">
+                                        <div>
+                                            <div className="text-2xl font-bold text-blue-600">{answers.length}</div>
+                                            <div className="text-xs text-blue-600 font-medium">Questions Answered</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-2xl font-bold text-orange-600">{questions.length - answers.length}</div>
+                                            <div className="text-xs text-orange-600 font-medium">Questions Remaining</div>
+                                        </div>
                                     </div>
-                                </CardContent>
-                            </Card>
-                        </div>
+                                    {flaggedQuestions.size > 0 && (
+                                        <div className="mt-3 pt-3 border-t border-blue-200/50">
+                                            <div className="flex items-center justify-center gap-2">
+                                                <Flag className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+                                                <span className="text-sm text-yellow-700 font-medium">
+                                                    {flaggedQuestions.size} flagged question{flaggedQuestions.size !== 1 ? 's' : ''}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Warning Message */}
+                                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-6">
+                                    <div className="flex items-start gap-3">
+                                        <svg className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                                        </svg>
+                                        <div>
+                                            <p className="text-sm text-yellow-800 font-medium">
+                                                This action cannot be undone
+                                            </p>
+                                            <p className="text-xs text-yellow-700 mt-1">
+                                                Once submitted, you cannot modify your answers.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="flex gap-3">
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => setShowSubmitModal(false)}
+                                        disabled={submitting}
+                                        className="flex-1 border-gray-300 hover:bg-gray-50 text-gray-700 font-medium"
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        onClick={handleSubmitExam}
+                                        disabled={submitting}
+                                        className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-medium shadow-lg hover:shadow-xl transition-all duration-200"
+                                    >
+                                        {submitting ? (
+                                            <>
+                                                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                                Submitting...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                                </svg>
+                                                Submit Exam
+                                            </>
+                                        )}
+                                    </Button>
+                                </div>
+                            </CardContent>
+                        </Card>
                     </div>
-                )
-            }
+                </div>
+            )}
 
-
-
+            {/* Auto Submit Modal */}
             {showAutoSubmitModal && (
                 <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-center justify-center p-4">
                     <motion.div
