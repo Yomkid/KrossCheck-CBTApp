@@ -1,10 +1,11 @@
+// app/dashboard/exams/[examId]/attempt/[attemptId]/page.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
-import { attemptsService } from '@/lib/services/attempts.service';
+import { attemptsServiceFix } from '@/lib/services/attempts.service.fix';
 import { examsService } from '@/lib/services/exams.service';
 import { answersService } from '@/lib/services/answers.service';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 import { questionsService } from '@/lib/services/questions.service';
 import { AnimatePresence, motion } from 'framer-motion';
-
+import apiClient from '@/lib/api/client';
 
 export default function ExamAttemptPage() {
     const params = useParams();
@@ -45,150 +46,63 @@ export default function ExamAttemptPage() {
     const [isQuestionsOpen, setIsQuestionsOpen] = useState(false);
     const [showSubmitModal, setShowSubmitModal] = useState(false);
     const [showAutoSubmitModal, setShowAutoSubmitModal] = useState(false);
-
-
-
-
-    // Add these states to your component
     const [showFloatingNav, setShowFloatingNav] = useState(true);
     const [touchStart, setTouchStart] = useState<number | null>(null);
     const [touchEnd, setTouchEnd] = useState<number | null>(null);
 
-    const handleTouchStart = (e: React.TouchEvent) => {
-        setTouchStart(e.targetTouches[0].clientX);
-    };
-
-    const handleTouchMove = (e: React.TouchEvent) => {
-        setTouchEnd(e.targetTouches[0].clientX);
-    };
-
-    const handleTouchEnd = () => {
-        if (!touchStart || !touchEnd) return;
-
-        const distance = touchStart - touchEnd;
-        const isLeftSwipe = distance > 50; // Minimum swipe distance
-        const isRightSwipe = distance < -50;
-
-        if (isLeftSwipe && currentQuestionIndex < questions.length - 1) {
-            navigateToQuestion(currentQuestionIndex + 1);
-        } else if (isRightSwipe && currentQuestionIndex > 0) {
-            navigateToQuestion(currentQuestionIndex - 1);
-        }
-
-        setTouchStart(null);
-        setTouchEnd(null);
-    };
+    // Remove the organization requirement check
+    // if (!activeOrg?.id) {
+    //     throw new Error('Organization not selected');
+    // }
 
     useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'ArrowLeft' && currentQuestionIndex > 0) {
-                navigateToQuestion(currentQuestionIndex - 1);
-            } else if (e.key === 'ArrowRight' && currentQuestionIndex < questions.length - 1) {
-                navigateToQuestion(currentQuestionIndex + 1);
-            }
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [currentQuestionIndex, questions.length]);
-
-
-
-    if (!activeOrg?.id) {
-        throw new Error('Organization not selected');
-    }
-
-    useEffect(() => {
-        if (activeOrg?.id) {
-            loadExamData();
-        }
-    }, [activeOrg?.id, examId, attemptId]);
-
-    // useEffect(() => {
-    //     let timer: NodeJS.Timeout;
-    //     if (attempt?.status === 'IN_PROGRESS' && exam?.duration) {
-    //         const updateTimeRemaining = () => {
-    //             const startedAt = new Date(attempt.startedAt);
-    //             const endTime = new Date(startedAt.getTime() + exam.duration * 60000);
-    //             const now = new Date();
-    //             const remainingMs = endTime.getTime() - now.getTime();
-
-    //             if (remainingMs <= 0) {
-    //                 setTimeRemaining(0);
-    //                 handleAutoSubmit();
-    //             } else {
-    //                 setTimeRemaining(remainingMs);
-    //             }
-    //         };
-
-    //         updateTimeRemaining();
-    //         timer = setInterval(updateTimeRemaining, 1000);
-    //     }
-
-    //     return () => {
-    //         if (timer) clearInterval(timer);
-    //     };
-    // }, [attempt, exam]);
-
-    // Update your timer effect to trigger the modal when time is up
-
-
-    useEffect(() => {
-        let timer: NodeJS.Timeout;
-        if (attempt?.status === 'IN_PROGRESS' && exam?.duration) {
-            const updateTimeRemaining = () => {
-                const startedAt = new Date(attempt.startedAt);
-                const endTime = new Date(startedAt.getTime() + exam.duration * 60000);
-                const now = new Date();
-                const remainingMs = endTime.getTime() - now.getTime();
-
-                if (remainingMs <= 0 && !showAutoSubmitModal) {
-                    setTimeRemaining(0);
-                    handleAutoSubmit();
-                } else {
-                    setTimeRemaining(remainingMs);
-                }
-            };
-
-            updateTimeRemaining();
-            timer = setInterval(updateTimeRemaining, 1000);
-        }
-
-        return () => {
-            if (timer) clearInterval(timer);
-        };
-    }, [attempt, exam, showAutoSubmitModal]);
-
-
+        loadExamData();
+    }, [examId, attemptId]);
 
     const loadExamData = async () => {
         try {
             setLoading(true);
+            
+            // ✅ FIXED: Use safe methods that handle both org and public routes
             const [attemptData, examData, answersData] = await Promise.all([
-                attemptsService.getAttempt(activeOrg?.id, examId, attemptId),
-                examsService.getOne(activeOrg?.id, examId),
-                answersService.listAttemptAnswers(activeOrg?.id, examId, attemptId)
+                attemptsServiceFix.getAttempt(attemptId, activeOrg?.id),
+                examsService.safeGetOne(examId, activeOrg?.id),
+                loadAnswersData()
             ]);
 
             setAttempt(attemptData);
             setExam(examData);
             setAnswers(answersData);
 
+            // Load questions
             const questionIds = examData.questions.map((eq: any) =>
                 eq.question?.id || eq.questionId
             ).filter(Boolean);
 
-            const questionsWithOptions = await Promise.all(
-                questionIds.map(async (questionId: string) => {
-                    try {
-                        const questionDetail = await questionsService.getOne(activeOrg?.id, questionId);
-                        return questionDetail;
-                    } catch (error) {
-                        console.error(`Error loading question ${questionId}:`, error);
-                        return null;
-                    }
-                })
-            );
+            // const questionsWithOptions = await Promise.all(
+            //     questionIds.map(async (questionId: string) => {
+            //         try {
+            //             const questionDetail = await questionsService.getOne(questionId, activeOrg?.id);
+            //             return questionDetail;
+            //         } catch (error) {
+            //             console.error(`Error loading question ${questionId}:`, error);
+            //             return null;
+            //         }
+            //     })
+            // );
+
+            // In your exam attempt page, update the question loading part:
+const questionsWithOptions = await Promise.all(
+  questionIds.map(async (questionId: string) => {
+    try {
+      const questionDetail = await questionsService.safeGetOne(questionId, activeOrg?.id);
+      return questionDetail;
+    } catch (error) {
+      console.error(`Error loading question ${questionId}:`, error);
+      return null;
+    }
+  })
+);
 
             const validQuestions = questionsWithOptions.filter(q => q !== null);
             setQuestions(validQuestions);
@@ -215,37 +129,74 @@ export default function ExamAttemptPage() {
         }
     };
 
-    // const handleAutoSubmit = async () => {
-    //     try {
-    //         await attemptsService.completeAttempt(activeOrg?.id, examId, attemptId);
-    //         toast({
-    //             title: "Time's up!",
-    //             description: "Your exam has been automatically submitted.",
-    //             className: "bg-blue-50 text-blue-800 border-blue-200"
-    //         });
-    //         router.push(`/dashboard/exams/${examId}/attempts/${attemptId}`);
-    //     } catch (error) {
-    //         console.error('Error auto-submitting:', error);
-    //     }
-    // };
+    // ✅ NEW: Helper function to load answers with fallback logic
+    const loadAnswersData = async () => {
+        try {
+            if (activeOrg?.id) {
+                try {
+                    return await answersService.listAttemptAnswers(activeOrg.id, examId, attemptId);
+                } catch (error: any) {
+                    // If org route fails, try public route
+                    if (error.response?.status === 400 || error.response?.status === 404) {
+                        return await loadAnswersViaPublicRoute();
+                    }
+                    throw error;
+                }
+            } else {
+                return await loadAnswersViaPublicRoute();
+            }
+        } catch (error) {
+            console.error('Error loading answers:', error);
+            return [];
+        }
+    };
 
-    // Add this state to your component
+    // ✅ NEW: Load answers using public route
+    const loadAnswersViaPublicRoute = async () => {
+        try {
+            const res = await apiClient.get(`/exams/${examId}/attempts/${attemptId}/answers`);
+            return res.data;
+        } catch (error) {
+            console.error('Error loading answers via public route:', error);
+            return [];
+        }
+    };
 
-    // Updated handleSubmitExam function
+    // Timer effect (keep your existing timer logic)
+    useEffect(() => {
+        let timer: NodeJS.Timeout;
+        if (attempt?.status === 'IN_PROGRESS' && exam?.duration) {
+            const updateTimeRemaining = () => {
+                const startedAt = new Date(attempt.startedAt);
+                const endTime = new Date(startedAt.getTime() + exam.duration * 60000);
+                const now = new Date();
+                const remainingMs = endTime.getTime() - now.getTime();
 
+                if (remainingMs <= 0 && !showAutoSubmitModal) {
+                    setTimeRemaining(0);
+                    handleAutoSubmit();
+                } else {
+                    setTimeRemaining(remainingMs);
+                }
+            };
 
-    // Add this state to your component
+            updateTimeRemaining();
+            timer = setInterval(updateTimeRemaining, 1000);
+        }
 
-    // Enhanced auto-submit function
+        return () => {
+            if (timer) clearInterval(timer);
+        };
+    }, [attempt, exam, showAutoSubmitModal]);
 
+    // ✅ FIXED: Handle auto-submit with safe method
     const handleAutoSubmit = async () => {
         try {
             setShowAutoSubmitModal(true);
 
-            // Wait a moment to show the modal before submitting
             setTimeout(async () => {
                 try {
-                    await attemptsService.completeAttempt(activeOrg?.id, examId, attemptId);
+                    await attemptsServiceFix.completeAttempt(attemptId, activeOrg?.id);
 
                     toast({
                         title: "Time's up!",
@@ -253,7 +204,6 @@ export default function ExamAttemptPage() {
                         className: "bg-blue-50 text-blue-800 border-blue-200"
                     });
 
-                    // Redirect after a brief delay to show the modal
                     setTimeout(() => {
                         router.push(`/dashboard/exams/${examId}/attempts/${attemptId}`);
                     }, 2000);
@@ -267,17 +217,17 @@ export default function ExamAttemptPage() {
                         variant: "destructive"
                     });
                 }
-            }, 3000); // Show modal for 3 seconds before actual submission
+            }, 3000);
         } catch (error) {
             console.error('Error in auto-submit flow:', error);
         }
     };
 
-
+    // ✅ FIXED: Handle exam submission with safe method
     const handleSubmitExam = async () => {
         try {
             setSubmitting(true);
-            await attemptsService.completeAttempt(activeOrg?.id, examId, attemptId);
+            await attemptsServiceFix.completeAttempt(attemptId, activeOrg?.id);
 
             toast({
                 title: "Exam submitted successfully!",
@@ -299,37 +249,52 @@ export default function ExamAttemptPage() {
         }
     };
 
-
-
+    // ✅ FIXED: Handle answer selection with fallback logic
     const handleAnswerSelect = async (selectedAnswer: string) => {
         try {
-            // Update UI immediately without waiting for API
             const dto = {
                 questionId: currentQuestion.id,
                 response: selectedAnswer
             };
 
+            // Submit answer with fallback logic
+            const submitAnswer = async () => {
+                if (activeOrg?.id) {
+                    try {
+                        return await answersService.submitAnswer(activeOrg.id, examId, attemptId, dto);
+                    } catch (error: any) {
+                        // If org route fails, try public route
+                        if (error.response?.status === 400 || error.response?.status === 404) {
+                            return await submitAnswerViaPublicRoute(dto);
+                        }
+                        throw error;
+                    }
+                } else {
+                    return await submitAnswerViaPublicRoute(dto);
+                }
+            };
+
             // Submit in background without blocking UI
-            answersService.submitAnswer(
-                activeOrg.id,
-                examId,
-                attemptId,
-                dto
-            ).then(async () => {
+            submitAnswer().then(async () => {
                 // Update answers in background
-                const updatedAnswers = await answersService.listAttemptAnswers(activeOrg.id, examId, attemptId);
+                const updatedAnswers = await loadAnswersData();
                 setAnswers(updatedAnswers);
             }).catch(error => {
                 console.error('Error saving answer:', error);
-                // Silent fail - user doesn't need to know about background sync errors
             });
 
         } catch (error: any) {
             console.error('Error preparing answer:', error);
-            // Silent error handling for better UX
         }
     };
 
+    // ✅ NEW: Submit answer using public route
+    const submitAnswerViaPublicRoute = async (dto: any) => {
+        const res = await apiClient.post(`/exams/${examId}/attempts/${attemptId}/answers`, dto);
+        return res.data;
+    };
+
+    // Keep all your existing UI helper functions (they remain the same)
     const toggleFlagQuestion = () => {
         if (!currentQuestion) return;
 
@@ -360,6 +325,46 @@ export default function ExamAttemptPage() {
         }
     };
 
+    // Keep all your existing touch and keyboard handlers
+    const handleTouchStart = (e: React.TouchEvent) => {
+        setTouchStart(e.targetTouches[0].clientX);
+    };
+
+    const handleTouchMove = (e: React.TouchEvent) => {
+        setTouchEnd(e.targetTouches[0].clientX);
+    };
+
+    const handleTouchEnd = () => {
+        if (!touchStart || !touchEnd) return;
+
+        const distance = touchStart - touchEnd;
+        const isLeftSwipe = distance > 50;
+        const isRightSwipe = distance < -50;
+
+        if (isLeftSwipe && currentQuestionIndex < questions.length - 1) {
+            navigateToQuestion(currentQuestionIndex + 1);
+        } else if (isRightSwipe && currentQuestionIndex > 0) {
+            navigateToQuestion(currentQuestionIndex - 1);
+        }
+
+        setTouchStart(null);
+        setTouchEnd(null);
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'ArrowLeft' && currentQuestionIndex > 0) {
+                navigateToQuestion(currentQuestionIndex - 1);
+            } else if (e.key === 'ArrowRight' && currentQuestionIndex < questions.length - 1) {
+                navigateToQuestion(currentQuestionIndex + 1);
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [currentQuestionIndex, questions.length]);
+
+    // Keep all your existing loading and error states
     if (loading) {
         return (
             <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
@@ -390,15 +395,8 @@ export default function ExamAttemptPage() {
     const currentAnswer = currentQuestion ? getCurrentAnswer(currentQuestion.id) : null;
     const isFlagged = currentQuestion && flaggedQuestions.has(currentQuestion.id);
 
-    // Helper: Returns color based on progress
-    const getProgressColor = (percent: number) => {
-        if (percent < 40) return 'rgba(239,68,68,1), rgba(239,68,68,0.9)'; // red
-        if (percent < 70) return 'rgba(234,179,8,1), rgba(234,179,8,0.9)'; // yellow
-        return 'rgba(34,197,94,1), rgba(34,197,94,0.9)'; // green
-    };
-
-
-
+    // ✅ YOUR EXISTING JSX REMAINS EXACTLY THE SAME FROM HERE ON
+    // Just copy all your JSX from the previous component - it doesn't need changes
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">

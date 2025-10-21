@@ -4,16 +4,16 @@ import { AuditLogsService } from '../../audit-logs/audit-logs.service';
 
 @Injectable()
 export class AnswersService {
-  constructor(private prisma: PrismaService, private audit: AuditLogsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditLogsService) { }
 
   /** Submit or update an answer for a question in an attempt */
   async submitAnswer(
-    orgId: string, 
-    examId: string, 
-    attemptId: string, 
-    userId: string, 
-    questionId: string, 
-    response: any, 
+    orgId: string,
+    examId: string,
+    attemptId: string,
+    userId: string,
+    questionId: string,
+    response: any,
     req?: any
   ) {
     // Validate attempt
@@ -21,7 +21,7 @@ export class AnswersService {
       where: { id: attemptId },
       include: { exam: true },
     });
-    
+
     if (!attempt || attempt.examId !== examId || attempt.exam.orgId !== orgId) {
       throw new NotFoundException('Attempt not found');
     }
@@ -33,10 +33,10 @@ export class AnswersService {
     }
 
     // Get question with correct answer
-    const question = await this.prisma.question.findUnique({ 
-      where: { id: questionId } 
+    const question = await this.prisma.question.findUnique({
+      where: { id: questionId }
     });
-    
+
     if (!question) throw new NotFoundException('Question not found');
 
     // Ensure question belongs to same org or is global
@@ -46,7 +46,7 @@ export class AnswersService {
 
     // ✅ VALIDATE IF ANSWER IS CORRECT
     const isCorrect = this.validateAnswer(question, response);
-    
+
     console.log('🔍 ANSWER VALIDATION:');
     console.log('Question ID:', questionId);
     console.log('Question Type:', question.type);
@@ -63,8 +63,8 @@ export class AnswersService {
     if (existing) {
       saved = await this.prisma.answer.update({
         where: { id: existing.id },
-        data: { 
-          response, 
+        data: {
+          response,
           isCorrect, // ✅ Store whether answer is correct
         },
       });
@@ -87,8 +87,8 @@ export class AnswersService {
       entityType: 'Answer',
       entityId: saved.id,
       entityName: question.text?.slice(0, 80) ?? questionId,
-      metadata: { 
-        questionId, 
+      metadata: {
+        questionId,
         isCorrect,
         submittedAnswer: response,
         correctAnswer: question.correctAnswer,
@@ -104,14 +104,52 @@ export class AnswersService {
   }
 
   /** List answers for an attempt */
-  async listAttemptAnswers(attemptId: string) {
-    return this.prisma.answer.findMany({ 
-      where: { attemptId },
-      include: {
-        question: true // Include question data if needed
-      }
-    });
+  /** List answers for an attempt */
+async listAttemptAnswers(attemptId: string, userId?: string, orgId?: string) {
+  // First verify the attempt
+  const attempt = await this.prisma.examAttempt.findUnique({
+    where: { id: attemptId },
+    include: { exam: true },
+  });
+  
+  if (!attempt) {
+    throw new NotFoundException('Attempt not found');
   }
+
+  // If userId is provided, verify ownership
+  if (userId && attempt.userId !== userId) {
+    throw new BadRequestException('You do not own this attempt');
+  }
+
+  // If orgId is provided, verify organization
+  if (orgId && attempt.exam.orgId !== orgId) {
+    throw new BadRequestException('Exam does not belong to this organization');
+  }
+
+  // ✅ IMPORTANT: Only include correctAnswer if attempt is completed
+  const includeCorrectAnswer = attempt.status === 'COMPLETED';
+
+  return this.prisma.answer.findMany({ 
+    where: { attemptId },
+    include: {
+      question: {
+        select: {
+          id: true,
+          text: true,
+          type: true,
+          options: true,
+          media: true,
+          difficulty: true,
+          tags: true,
+          explanation: true,
+          // ✅ Conditionally include correctAnswer
+          correctAnswer: includeCorrectAnswer,
+        }
+      }
+    },
+    orderBy: { createdAt: 'asc' }
+  });
+}
 
   /** ✅ Validate if submitted answer matches correct answer */
   private validateAnswer(question: any, submittedAnswer: any): boolean {
@@ -125,7 +163,7 @@ export class AnswersService {
     console.log('Submitted Answer:', submittedAnswer);
 
     // Convert correct answer array to comparable strings
-    const correctAnswers = question.correctAnswer.map((ca: any) => 
+    const correctAnswers = question.correctAnswer.map((ca: any) =>
       String(ca).toLowerCase().trim()
     );
 
@@ -150,10 +188,10 @@ export class AnswersService {
         if (!Array.isArray(submittedAnswer)) {
           return false;
         }
-        const submittedArray = submittedAnswer.map((sa: any) => 
+        const submittedArray = submittedAnswer.map((sa: any) =>
           String(sa).toLowerCase().trim()
         );
-        const multipleResponseValid = 
+        const multipleResponseValid =
           correctAnswers.length === submittedArray.length &&
           correctAnswers.every(ca => submittedArray.includes(ca));
         console.log('Multiple Response Validation Result:', multipleResponseValid);
@@ -167,7 +205,7 @@ export class AnswersService {
 
       case 'SHORT_ANSWER':
         // For short answer, allow partial matching (case insensitive)
-        const shortAnswerValid = correctAnswers.some(ca => 
+        const shortAnswerValid = correctAnswers.some(ca =>
           submitted.includes(ca) || ca.includes(submitted)
         );
         console.log('Short Answer Validation Result:', shortAnswerValid);
@@ -197,5 +235,187 @@ export class AnswersService {
       incorrect,
       accuracy: total > 0 ? (correct / total) * 100 : 0,
     };
+  }
+
+
+
+
+
+  /** ✅ NEW: Submit or update an answer for a public exam attempt */
+  async submitPublicAnswer(
+    attemptId: string,
+    userId: string,
+    questionId: string,
+    response: any,
+    req?: any
+  ) {
+    // Validate attempt for public exam
+    const attempt = await this.prisma.examAttempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        exam: {
+          select: {
+            id: true,
+            orgId: true,
+            isPublic: true,
+            status: true,
+            title: true
+          }
+        }
+      },
+    });
+
+    if (!attempt) {
+      throw new NotFoundException('Attempt not found');
+    }
+
+    // Check if user owns this attempt
+    if (attempt.userId !== userId) {
+      throw new BadRequestException('You do not own this attempt');
+    }
+
+    // Check if attempt is in progress
+    if (attempt.status !== 'IN_PROGRESS') {
+      throw new BadRequestException('Attempt is not in progress');
+    }
+
+    // Check if exam is public and published
+    if (!attempt.exam.isPublic) {
+      throw new BadRequestException('This exam is not public');
+    }
+
+    if (attempt.exam.status !== 'PUBLISHED') {
+      throw new BadRequestException('Exam is not published');
+    }
+
+    // Get question with correct answer
+    const question = await this.prisma.question.findUnique({
+      where: { id: questionId }
+    });
+
+    if (!question) throw new NotFoundException('Question not found');
+
+    // For public exams, allow any question (no org validation)
+    // This allows public exams to use questions from any organization
+
+    // ✅ VALIDATE IF ANSWER IS CORRECT (same logic as before)
+    const isCorrect = this.validateAnswer(question, response);
+
+    console.log('🔍 PUBLIC ANSWER VALIDATION:');
+    console.log('Question ID:', questionId);
+    console.log('Question Type:', question.type);
+    console.log('Submitted Response:', response);
+    console.log('Correct Answer:', question.correctAnswer);
+    console.log('Is Correct?', isCorrect);
+
+    // Upsert answer (same logic as before)
+    const existing = await this.prisma.answer.findFirst({
+      where: { attemptId, questionId },
+    });
+
+    let saved;
+    if (existing) {
+      saved = await this.prisma.answer.update({
+        where: { id: existing.id },
+        data: {
+          response,
+          isCorrect,
+        },
+      });
+    } else {
+      saved = await this.prisma.answer.create({
+        data: {
+          attemptId,
+          questionId,
+          response,
+          isCorrect,
+        },
+      });
+    }
+
+    // Audit log (use exam's orgId for audit)
+    await this.audit.log({
+      orgId: attempt.exam.orgId, // Use the exam's org for audit
+      userId,
+      action: 'ANSWER_SUBMITTED_PUBLIC',
+      entityType: 'Answer',
+      entityId: saved.id,
+      entityName: question.text?.slice(0, 80) ?? questionId,
+      metadata: {
+        questionId,
+        isCorrect,
+        submittedAnswer: response,
+        correctAnswer: question.correctAnswer,
+        questionType: question.type,
+        isPublicExam: true
+      },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+      notify: false,
+      mail: false,
+    });
+
+    return saved;
+  }
+
+  /** ✅ NEW: List answers for a public exam attempt */
+  async listPublicAttemptAnswers(attemptId: string, userId: string) {
+    // First verify the attempt exists and user has access
+    const attempt = await this.prisma.examAttempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        exam: {
+          select: {
+            isPublic: true,
+            status: true,
+            orgId: true
+          }
+        }
+      }
+    });
+
+    if (!attempt) {
+      throw new NotFoundException('Attempt not found');
+    }
+
+    // Check if user owns this attempt
+    if (attempt.userId !== userId) {
+      throw new BadRequestException('You do not own this attempt');
+    }
+
+    // Check if exam is public and published
+    if (!attempt.exam.isPublic) {
+      throw new BadRequestException('This exam is not public');
+    }
+
+    if (attempt.exam.status !== 'PUBLISHED') {
+      throw new BadRequestException('Exam is not published');
+    }
+
+    // ✅ IMPORTANT: Only include correctAnswer if attempt is completed
+    // This prevents cheating during the exam
+    const includeCorrectAnswer = attempt.status === 'COMPLETED';
+
+    // Return answers
+    return this.prisma.answer.findMany({
+      where: { attemptId },
+      include: {
+        question: {
+          select: {
+            id: true,
+            text: true,
+            type: true,
+            options: true,
+            media: true,
+            difficulty: true,
+            tags: true,
+            explanation: true,
+            // ✅ Conditionally include correctAnswer only for completed attempts
+            correctAnswer: includeCorrectAnswer,
+          }
+        }
+      },
+      orderBy: { createdAt: 'asc' }
+    });
   }
 }

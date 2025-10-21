@@ -166,54 +166,71 @@ export class ExamsController {
 
 
   @Get('export/csv')
-@UseGuards(PermissionsGuard)
-@Permissions('EXAM_VIEW')
-async exportCsv(
-  @Param('orgId') orgId: string,
-  @Query() query: any,
-  @Res() res: Response,
-) {
-  const exams = await this.exams.list(orgId, query); // use the service
+  @UseGuards(PermissionsGuard)
+  @Permissions('EXAM_VIEW')
+  async exportCsv(
+    @Param('orgId') orgId: string,
+    @Query() query: any,
+    @Res() res: Response,
+  ) {
+    const exams = await this.exams.list(orgId, query); // use the service
 
-  const header = 'title,description,duration,passingScore,maxAttempts,status\n';
-  const rows = exams.items
-    .map(
-      (e) =>
-        `${e.title},${e.description},${e.duration},${e.passingScore},${e.maxAttempts},${e.status}`,
-    )
-    .join('\n');
+    const header = 'title,description,duration,passingScore,maxAttempts,status\n';
+    const rows = exams.items
+      .map(
+        (e) =>
+          `${e.title},${e.description},${e.duration},${e.passingScore},${e.maxAttempts},${e.status}`,
+      )
+      .join('\n');
 
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename=exams-export.csv');
-  res.send(header + rows);
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename=exams-export.csv');
+    res.send(header + rows);
+  }
+
+  @Get('export/xlsx')
+  @UseGuards(PermissionsGuard)
+  @Permissions('EXAM_VIEW')
+  async exportXlsx(
+    @Param('orgId') orgId: string,
+    @Query() query: any,
+    @Res() res: Response,
+  ) {
+    const exams = await this.exams.list(orgId, query); // use the service
+
+    const worksheet = xlsx.utils.json_to_sheet(exams.items);
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, worksheet, 'Exams');
+
+    const buffer = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename=exams-export.xlsx',
+    );
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.send(buffer);
+  }
+
+
 }
 
-@Get('export/xlsx')
-@UseGuards(PermissionsGuard)
-@Permissions('EXAM_VIEW')
-async exportXlsx(
-  @Param('orgId') orgId: string,
-  @Query() query: any,
-  @Res() res: Response,
-) {
-  const exams = await this.exams.list(orgId, query); // use the service
 
-  const worksheet = xlsx.utils.json_to_sheet(exams.items);
-  const workbook = xlsx.utils.book_new();
-  xlsx.utils.book_append_sheet(workbook, worksheet, 'Exams');
+@Controller('exams')
+@UseGuards(JwtAuthGuard)
+export class PublicExamsController {
+  constructor(private examsService: ExamsService) { }
 
-  const buffer = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  @Get(':examId')
+  async getPublicExam(@Param('examId') examId: string) {
+    return this.examsService.getPublicExam(examId);
+  }
 
-  res.setHeader(
-    'Content-Disposition',
-    'attachment; filename=exams-export.xlsx',
-  );
-  res.setHeader(
-    'Content-Type',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  );
-  res.send(buffer);
-}
-
-
+  @Get()
+  async getPublicExams() {
+    return this.examsService.getPublicExams();
+  }
 }

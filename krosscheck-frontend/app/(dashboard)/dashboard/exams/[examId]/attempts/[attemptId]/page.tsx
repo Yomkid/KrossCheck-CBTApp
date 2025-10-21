@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Key } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
-import { attemptsService, type ExamAttempt, type Answer } from '@/lib/services/attempts.service';
+import { attemptsServiceFix, type ExamAttempt, type Answer } from '@/lib/services/attempts.service.fix'; // ✅ Use the fixed service
 import { questionsService } from '@/lib/services/questions.service';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -102,21 +102,23 @@ export default function AttemptDetailPage() {
     const [categoryFilter, setCategoryFilter] = useState<string>('all');
     const [timeFilter, setTimeFilter] = useState<string>('all');
 
-    if (!activeOrg?.id) {
-        throw new Error('Organization not selected');
-    }
+    // ✅ FIXED: Handle case where activeOrg might be undefined
+    const orgId = activeOrg?.id;
 
     useEffect(() => {
-        if (activeOrg?.id) {
+        if (attemptId) {
             loadAttemptWithDetails();
         }
-    }, [activeOrg?.id, examId, attemptId]);
+    }, [orgId, examId, attemptId]);
 
     const loadAttemptWithDetails = async () => {
         try {
             setLoading(true);
-            const attemptData = await attemptsService.getAttempt(activeOrg.id, examId, attemptId);
-            
+            console.log('📥 Loading attempt details:', { examId, attemptId, orgId });
+
+            // ✅ FIXED: Use the fixed service with proper parameters
+            const attemptData = await attemptsServiceFix.getAttempt(attemptId, orgId, examId);
+
             // Use current user data if it's the current user's attempt
             const isCurrentUserAttempt = attemptData.userId === currentUser?.id;
             const userDetails = isCurrentUserAttempt ? currentUser : null;
@@ -133,48 +135,153 @@ export default function AttemptDetailPage() {
             setAttempt(attemptWithUser);
 
             // Load question details for each answer
+            // if (attemptData.answers?.length) {
+            //     const answersWithQuestionDetails = await Promise.all(
+            //         attemptData.answers.map(async (answer) => {
+            //             try {
+            //                 // ✅ FIXED: Use safeGetOne method from questions service
+            //                 const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
+            //                 const timeSpent = calculateTimeSpent(answer);
+
+            //                 // Determine if the answer is correct
+            //                 let isCorrect = false;
+            //                 if (questionDetails && questionDetails.correctAnswer !== undefined) {
+            //                     if (Array.isArray(questionDetails.correctAnswer)) {
+            //                         if (Array.isArray(answer.response)) {
+            //                             isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
+            //                                 questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
+            //                         } else {
+            //                             isCorrect = questionDetails.correctAnswer.length === 1 &&
+            //                                 questionDetails.correctAnswer[0] === answer.response;
+            //                         }
+            //                     } else {
+            //                         isCorrect = questionDetails.correctAnswer === answer.response;
+            //                     }
+            //                 }
+
+            //                 return {
+            //                     ...answer,
+            //                     question: questionDetails,
+            //                     timeSpent,
+            //                     isCorrect
+            //                 };
+            //             } catch (error) {
+            //                 console.error(`Error loading question ${answer.questionId}:`, error);
+            //                 return {
+            //                     ...answer,
+            //                     question: null,
+            //                     timeSpent: 0,
+            //                     isCorrect: false
+            //                 };
+            //             }
+            //         })
+            //     );
+            //     setAnswersWithDetails(answersWithQuestionDetails);
+            // }
+            // Load question details for each answer
+            // if (attemptData.answers?.length) {
+            //     const answersWithQuestionDetails = await Promise.all(
+            //         attemptData.answers.map(async (answer) => {
+            //             try {
+            //                 console.log('🔍 Loading question:', {
+            //                     questionId: answer.questionId,
+            //                     orgId: orgId,
+            //                     userResponse: answer.response
+            //                 });
+
+
+
+            //                 const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
+
+            //                 console.log('🔍 Question loaded:', {
+            //                     questionId: answer.questionId,
+            //                     hasQuestion: !!questionDetails,
+            //                     correctAnswer: questionDetails?.correctAnswer,
+            //                     correctAnswerType: typeof questionDetails?.correctAnswer,
+            //                     userResponse: answer.response,
+            //                     userResponseType: typeof answer.response
+            //                 });
+
+            //                 const timeSpent = calculateTimeSpent(answer);
+
+            //                 // Determine if the answer is correct
+            //                 let isCorrect = false;
+            //                 if (questionDetails && questionDetails.correctAnswer !== undefined) {
+            //                     if (Array.isArray(questionDetails.correctAnswer)) {
+            //                         if (Array.isArray(answer.response)) {
+            //                             isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
+            //                                 questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
+            //                         } else {
+            //                             isCorrect = questionDetails.correctAnswer.length === 1 &&
+            //                                 questionDetails.correctAnswer[0] === answer.response;
+            //                         }
+            //                     } else {
+            //                         isCorrect = questionDetails.correctAnswer === answer.response;
+            //                     }
+            //                 }
+
+            //                 console.log('🔍 Comparison result:', {
+            //                     questionId: answer.questionId,
+            //                     isCorrect: isCorrect,
+            //                     correctAnswer: questionDetails?.correctAnswer,
+            //                     userResponse: answer.response
+            //                 });
+
+            //                 return {
+            //                     ...answer,
+            //                     question: questionDetails,
+            //                     timeSpent,
+            //                     isCorrect
+            //                 };
+            //             } catch (error) {
+            //                 console.error(`Error loading question ${answer.questionId}:`, error);
+            //                 return {
+            //                     ...answer,
+            //                     question: null,
+            //                     timeSpent: 0,
+            //                     isCorrect: false
+            //                 };
+            //             }
+            //         })
+            //     );
+            //     setAnswersWithDetails(answersWithQuestionDetails);
+            // }
+
+            // Load question details for each answer (only for display purposes)
             if (attemptData.answers?.length) {
                 const answersWithQuestionDetails = await Promise.all(
                     attemptData.answers.map(async (answer) => {
                         try {
-                            const questionDetails = await questionsService.getOne(activeOrg.id, answer.questionId);
+                            // Load question details only for display (text, explanation, etc.)
+                            const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
                             const timeSpent = calculateTimeSpent(answer);
 
-                            // Determine if the answer is correct
-                            let isCorrect = false;
-                            if (questionDetails && questionDetails.correctAnswer !== undefined) {
-                                if (Array.isArray(questionDetails.correctAnswer)) {
-                                    if (Array.isArray(answer.response)) {
-                                        isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
-                                            questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
-                                    } else {
-                                        isCorrect = questionDetails.correctAnswer.length === 1 && 
-                                                   questionDetails.correctAnswer[0] === answer.response;
-                                    }
-                                } else {
-                                    isCorrect = questionDetails.correctAnswer === answer.response;
-                                }
-                            }
-
+                            // ✅ Use the backend-calculated isCorrect that's already stored in the answer
                             return {
                                 ...answer,
                                 question: questionDetails,
                                 timeSpent,
-                                isCorrect
+                                // isCorrect is already in the answer object from the database
                             };
                         } catch (error) {
                             console.error(`Error loading question ${answer.questionId}:`, error);
-                            return { ...answer, question: null, timeSpent: 0, isCorrect: false };
+                            return {
+                                ...answer,
+                                question: null,
+                                timeSpent: 0,
+                                // isCorrect is still preserved from the database
+                            };
                         }
                     })
                 );
                 setAnswersWithDetails(answersWithQuestionDetails);
             }
+
         } catch (error: any) {
             console.error('Error loading attempt:', error);
             toast({
                 title: "Error loading attempt",
-                description: error.response?.data?.message || 'Failed to load attempt details',
+                description: error.response?.data?.message || error.message || 'Failed to load attempt details',
                 variant: "destructive"
             });
         } finally {
@@ -182,7 +289,14 @@ export default function AttemptDetailPage() {
         }
     };
 
+
+
+
+
+
     const calculateTimeSpent = (answer: Answer): number => {
+        // This is a placeholder - you might want to calculate actual time spent
+        // based on timestamps if available in your answer data
         return Math.floor(Math.random() * 270) + 30;
     };
 
@@ -326,12 +440,16 @@ export default function AttemptDetailPage() {
         try {
             if (!attempt) return;
 
+            const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
+            const incorrectAnswers = answersWithDetails.filter(a => !a.isCorrect);
+            const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
+
             const exportData = {
                 metadata: {
                     exportDate: new Date().toISOString(),
                     version: '1.0',
                     generatedBy: 'KrossCheck CBT System',
-                    organization: activeOrg.name
+                    organization: activeOrg?.name || 'Unknown'
                 },
                 attempt: {
                     id: attempt.id,
@@ -402,6 +520,9 @@ export default function AttemptDetailPage() {
     const printResults = () => {
         const printWindow = window.open('', '_blank');
         if (!printWindow) return;
+
+        const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
+        const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
 
         const logoUrl = '/assets/logos/logo.png';
         const userName = attempt?.user?.name || `User ${attempt?.userId.substring(0, 8)}...`;
@@ -513,13 +634,13 @@ export default function AttemptDetailPage() {
                         <h3 style="color: #1e293b; margin-bottom: 15px;">Candidate Information</h3>
                         <p><strong>Name:</strong> ${userName}</p>
                         <p><strong>Email:</strong> ${userEmail}</p>
-                        <p><strong>Organization:</strong> ${activeOrg.name}</p>
+                        <p><strong>Organization:</strong> ${activeOrg?.name || 'Unknown'}</p>
                         <p><strong>Exam Date:</strong> ${attempt?.startedAt ? new Date(attempt.startedAt).toLocaleDateString() : 'N/A'}</p>
                     </div>
                     <div>
                         <h3 style="color: #1e293b; margin-bottom: 15px;">Performance Summary</h3>
                         <div class="score ${attempt?.result?.passed ? 'passed' : 'failed'}">
-                            ${attempt?.result?.percentage.toFixed(1)}%
+                            ${attempt?.result?.percentage?.toFixed(1) || '0'}%
                         </div>
                         <p><strong>Result:</strong> <span style="font-weight: 600; color: ${attempt?.result?.passed ? '#10b981' : '#ef4444'}">${attempt?.result?.passed ? 'PASSED' : 'FAILED'}</span></p>
                         <p><strong>Correct Answers:</strong> ${correctAnswers.length}/${answersWithDetails.length}</p>
@@ -560,7 +681,7 @@ export default function AttemptDetailPage() {
                 </table>
 
                 <div class="footer">
-                    <p><em>This report was generated by KrossCheck CBT System - ${activeOrg.name}</em></p>
+                    <p><em>This report was generated by KrossCheck CBT System - ${activeOrg?.name || 'Unknown Organization'}</em></p>
                 </div>
 
                 <script>
@@ -572,7 +693,7 @@ export default function AttemptDetailPage() {
             </body>
             </html>
         `);
-        
+
         printWindow.document.close();
     };
 

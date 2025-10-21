@@ -14,10 +14,21 @@ export interface Question {
 
 export const questionsService = {
   // 📌 List
-  list(orgId: string, query: any) {
-    return apiClient
-      .get(`/orgs/${orgId}/questions`, { params: query })
-      .then((res) => res.data);
+  // list(orgId: string, query: any) {
+  //   return apiClient
+  //     .get(`/orgs/${orgId}/questions`, { params: query })
+  //     .then((res) => res.data);
+  // },
+
+    // ✅ UPDATED: orgId is now optional
+  async list(orgId?: string, query: any = {}): Promise<{ items: Question[]; total: number }> {
+    if (orgId) {
+      const res = await apiClient.get(`/orgs/${orgId}/questions`, { params: query });
+      return res.data;
+    } else {
+      // For public questions listing, you might want to implement this later
+      throw new Error('Public questions listing not implemented');
+    }
   },
 
   // // Update the list method to handle the response format
@@ -38,11 +49,35 @@ export const questionsService = {
   // },
 
   // 📌 Get one
-  getOne(orgId: string, id: string) {
-    return apiClient
-      .get(`/orgs/${orgId}/questions/${id}`)
-      .then((res) => res.data);
+  // getOne(orgId: string, id: string) {
+  //   return apiClient
+  //     .get(`/orgs/${orgId}/questions/${id}`)
+  //     .then((res) => res.data);
+  // },
+
+    // In questions.service.ts - ensure you have:
+// async getOne(questionId: string, orgId?: string) {
+//   if (orgId) {
+//     return apiClient.get(`/orgs/${orgId}/questions/${questionId}`).then((res) => res.data);
+//   } else {
+//     return apiClient.get(`/questions/${questionId}`);
+//   }
+// },
+
+
+
+ // ✅ UPDATED: orgId is now optional
+  async getOne(questionId: string, orgId?: string): Promise<Question> {
+    if (orgId) {
+      const res = await apiClient.get(`/orgs/${orgId}/questions/${questionId}`);
+      return res.data;
+    } else {
+      const res = await apiClient.get(`/questions/${questionId}`);
+      return res.data;
+    }
   },
+
+
 
   // 📌 Create
   create(orgId: string, dto: any) {
@@ -141,4 +176,50 @@ export const questionsService = {
       })
       .then((res) => res.data);
   },
+
+
+
+
+
+
+
+
+
+
+
+
+
+   // ✅ NEW: Get multiple questions for public access
+  async getBatch(questionIds: string[], orgId?: string): Promise<Question[]> {
+    if (orgId) {
+      // For org context, get questions individually
+      const promises = questionIds.map(id => this.getOne(id, orgId));
+      return Promise.all(promises);
+    } else {
+      const res = await apiClient.post(`/questions/public/batch`, { questionIds });
+      return res.data;
+    }
+  },
+
+  // ✅ NEW: Safe method that automatically chooses the right route
+  async safeGetOne(questionId: string, orgId?: string): Promise<Question> {
+    try {
+      if (orgId) {
+        try {
+          return await this.getOne(questionId, orgId);
+        } catch (error: any) {
+          // If org route fails, try public route
+          if (error.response?.status === 400 || error.response?.status === 404) {
+            return await this.getOne(questionId, undefined);
+          }
+          throw error;
+        }
+      }
+      // If no orgId, use public route
+      return await this.getOne(questionId, undefined);
+    } catch (error) {
+      console.error('Error in safeGetOne:', error);
+      throw error;
+    }
+  }
 };

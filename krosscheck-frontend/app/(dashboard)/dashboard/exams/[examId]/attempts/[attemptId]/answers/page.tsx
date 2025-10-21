@@ -48,7 +48,13 @@ export default function AttemptAnswersPage() {
 
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [attempt, setAttempt] = useState<any>(null);
-  const [questions, setQuestions] = useState<any[]>([]);
+  // const [questions, setQuestions] = useState<any[]>([]);
+  // Change the state type to match the service response
+  const [questions, setQuestions] = useState<{
+    items: any[];
+    total: number;
+  } | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedAnswer, setSelectedAnswer] = useState<Answer | null>(null);
@@ -77,9 +83,13 @@ export default function AttemptAnswersPage() {
       setAttempt(attemptData);
 
       // Load questions for context
+      // if (attemptData.examId) {
+      //   const questionsData = await questionsService.list(activeOrg?.id, {});
+      //   setQuestions(questionsData);
+      // }
       if (attemptData.examId) {
         const questionsData = await questionsService.list(activeOrg?.id, {});
-        setQuestions(questionsData);
+        setQuestions(questionsData); // ✅ Now this matches the type
       }
     } catch (error: any) {
       console.error('Error loading data:', error);
@@ -130,10 +140,17 @@ export default function AttemptAnswersPage() {
     }
   };
 
+  // const getQuestionText = (questionId: string) => {
+  //   const question = questions.find(q => q.id === questionId);
+  //   return question?.text || question?.title || `Question ${questionId}`;
+  // };
+
+  // Update the getQuestionText function:
   const getQuestionText = (questionId: string) => {
-    const question = questions.find(q => q.id === questionId);
+    const question = questions?.items.find(q => q.id === questionId);
     return question?.text || question?.title || `Question ${questionId}`;
   };
+
 
   const getResponsePreview = (response: any) => {
     if (typeof response === 'string') {
@@ -223,6 +240,7 @@ export default function AttemptAnswersPage() {
           </CardContent>
         </Card>
 
+        // Update the statistics card:
         <Card className="bg-green-50 border-green-200">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-green-800">
@@ -230,7 +248,7 @@ export default function AttemptAnswersPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-900">{questions.length}</div>
+            <div className="text-2xl font-bold text-green-900">{questions?.total || 0}</div>
             <p className="text-xs text-green-700 mt-1">Total questions</p>
           </CardContent>
         </Card>
@@ -243,7 +261,8 @@ export default function AttemptAnswersPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-amber-900">
-              {questions.length > 0 ? Math.round((answers.length / questions.length) * 100) : 0}%
+              {/* {questions.length > 0 ? Math.round((answers.length / questions.length) * 100) : 0}% */}
+              {questions?.total ? Math.round((answers.length / questions.total) * 100) : 0}%
             </div>
             <p className="text-xs text-amber-700 mt-1">Answered</p>
           </CardContent>

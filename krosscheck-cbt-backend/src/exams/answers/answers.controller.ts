@@ -9,7 +9,7 @@ import { SubmitAnswerDto } from './dto/submit-answer.dto';
 @UseGuards(JwtAuthGuard, OrgContextGuard)
 @Controller('orgs/:orgId/exams/:examId/attempts/:attemptId/answers')
 export class AnswersController {
-  constructor(private svc: AnswersService) {}
+  constructor(private svc: AnswersService) { }
 
   @UseGuards(PermissionsGuard)
   @Permissions('ATTEMPT_SUBMIT')
@@ -27,3 +27,34 @@ export class AnswersController {
 }
 
 
+
+@Controller('exams/:examId/attempts/:attemptId/answers')
+@UseGuards(JwtAuthGuard)
+export class PublicAnswersController {
+  constructor(private answersService: AnswersService) { }
+
+  @Get()
+  async listAttemptAnswers(
+    @Param('examId') examId: string,
+    @Param('attemptId') attemptId: string,
+    @Req() req: any,
+  ) {
+    return this.answersService.listPublicAttemptAnswers(attemptId, req.user.id);
+  }
+
+  @Post()
+  async submitAnswer(
+    @Param('examId') examId: string,
+    @Param('attemptId') attemptId: string,
+    @Body() dto: any,
+    @Req() req: any,
+  ) {
+    return this.answersService.submitPublicAnswer(
+      attemptId,
+      req.user.id,
+      dto.questionId,
+      dto.response,
+      req
+    );
+  }
+}

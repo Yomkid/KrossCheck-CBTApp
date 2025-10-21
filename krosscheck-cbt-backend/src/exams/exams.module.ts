@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ExamsController } from './exams.controller';
+import { ExamsController, PublicExamsController } from './exams.controller';
 import { ExamsService } from './exams.service';
 import { QuestionsModule } from './questions/questions.module';
 import { ExamQuestionsModule } from './exam-questions/exam-questions.module';
@@ -10,7 +10,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
 @Module({
-  controllers: [ExamsController],
+  controllers: [ExamsController, PublicExamsController],
   providers: [ExamsService],
   imports: [QuestionsModule, ExamQuestionsModule, AttemptsModule, AnswersModule, ResultsModule, PrismaModule, AuditLogsModule],
   exports: [ExamsService]

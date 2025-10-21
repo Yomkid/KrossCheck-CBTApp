@@ -291,4 +291,94 @@ export class ExamsService {
 
 
 
+  // ✅ NEW: Get public exam
+  async getPublicExam(examId: string) {
+    const exam = await this.prisma.exam.findUnique({
+      where: { id: examId },
+      include: {
+        questions: {
+          include: {
+            question: {
+              select: {
+                id: true,
+                text: true,
+                type: true,
+                options: true,
+                media: true,
+                difficulty: true,
+                tags: true,
+                // Don't include correctAnswer for public access
+              }
+            }
+          },
+          orderBy: { order: 'asc' }
+        },
+        // Include other relations as needed but exclude sensitive data
+      }
+    });
+
+    if (!exam) {
+      throw new NotFoundException('Exam not found');
+    }
+
+    // Only return public exams
+    if (!exam.isPublic) {
+      throw new BadRequestException('This exam is not public');
+    }
+
+    // Only return published exams
+    if (exam.status !== 'PUBLISHED') {
+      throw new BadRequestException('Exam is not published');
+    }
+
+    // Remove sensitive information
+    const { orgId, createdBy, updatedBy, ...publicExam } = exam;
+
+    return publicExam;
+  }
+
+  // ✅ NEW: List public exams
+  async getPublicExams() {
+    const exams = await this.prisma.exam.findMany({
+      where: {
+        isPublic: true,
+        status: 'PUBLISHED'
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        duration: true,
+        passingScore: true,
+        maxAttempts: true,
+        status: true,
+        isPublic: true,
+        publishedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        // Don't include questions for listing
+        _count: {
+          select: {
+            questions: true
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    return exams.map(exam => ({
+      ...exam,
+      questionCount: exam._count.questions
+    }));
+  }
+
+
+
+
+
+
 }
+
+
+
+

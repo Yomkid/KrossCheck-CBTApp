@@ -1,0 +1,82 @@
+// lib/services/attempts.service.fix.ts
+import apiClient from '@/lib/api/client';
+import { resultsService } from './results.service';
+
+export interface ExamAttempt {
+    id: string;
+    examId: string;
+    userId: string;
+    status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
+    startedAt: string;
+    completedAt?: string;
+    answers?: any[];
+    exam?: {
+        id: string;
+        title: string;
+        duration?: number;
+        passingScore?: number;
+    };
+    result?: {
+        id: string;
+        score: number;
+        percentage: number;
+        passed: boolean;
+    };
+    user?: {
+        id: string;
+        name: string;
+        email: string;
+    };
+}
+
+export const attemptsServiceFix = {
+    // Always use public route - IGNORE orgId parameter
+    async listAttempts(examId: string, orgId?: string, asAdmin: boolean = false): Promise<ExamAttempt[]> {
+        console.log('🔧 USING PUBLIC ROUTE for listAttempts - ignoring orgId:', orgId);
+        const res = await apiClient.get(`/exams/${examId}/attempts`, {
+            params: { admin: asAdmin }
+        });
+        return res.data;
+    },
+
+    async startAttempt(examId: string, orgId?: string, dto?: any): Promise<ExamAttempt> {
+        console.log('🔧 USING PUBLIC ROUTE for startAttempt - ignoring orgId:', orgId);
+        const res = await apiClient.post(`/exams/${examId}/attempts`, dto);
+        return res.data;
+    },
+
+    async getAttempt(attemptId: string, orgId?: string): Promise<ExamAttempt> {
+        console.log('🔧 USING PUBLIC ROUTE for getAttempt - ignoring orgId:', orgId);
+        const res = await apiClient.get(`/exams/:examId/attempts/${attemptId}`);
+        return res.data;
+    },
+
+    // async completeAttempt(attemptId: string, orgId?: string) {
+    //     if (orgId) {
+    //         return apiClient.post(`/orgs/${orgId}/exams/:examId/attempts/${attemptId}/complete`);
+    //     } else {
+    //         return apiClient.post(`/exams/:examId/attempts/${attemptId}/complete`);
+    //     }
+    // }
+
+
+    // Temporary fix - update the completeAttempt method in attempts.service.fix.ts
+    // ✅ FIXED: Use results service for completion
+    async completeAttempt(attemptId: string, orgId?: string, examId?: string) {
+        console.log('🔧 Completing attempt via results service:', { attemptId, orgId, examId });
+
+        if (!examId) {
+            // If examId not provided, get it from the attempt
+            try {
+                const attemptRes = await apiClient.get(`/exams/:examId/attempts/${attemptId}`);
+                examId = attemptRes.data.examId;
+            } catch (error) {
+                console.error('Could not get examId from attempt:', error);
+                throw new Error('Could not determine exam ID for completion');
+            }
+        }
+
+        // Use the results service which handles both org and public routes
+        return resultsService.completeAttempt(examId, attemptId, orgId);
+    }
+};

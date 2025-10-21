@@ -31,3 +31,27 @@ export class ResultsController {
     return this.svc.listExamResults(orgId, examId);
   }
 }
+
+
+
+
+@Controller('exams/:examId')
+@UseGuards(JwtAuthGuard)
+export class PublicResultsController {
+  constructor(private svc: ResultsService) {}
+
+  @Post('attempts/:attemptId/complete')
+  complete(@Param('examId') examId: string, @Param('attemptId') attemptId: string, @Req() req: any) {
+    return this.svc.completePublicAttempt(examId, attemptId, req.user.id, req);
+  }
+
+  @Get('results/:resultId')
+  getResult(@Param('examId') examId: string, @Param('resultId') resultId: string) {
+    return this.svc.getPublicResult(examId, resultId);
+  }
+
+  @Get('results')
+  list(@Param('examId') examId: string) {
+    return this.svc.listPublicExamResults(examId);
+  }
+}

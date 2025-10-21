@@ -32,6 +32,7 @@ interface ExamsListProps {
   canManage?: boolean;
   onStartExam?: (examId: string, attemptId?: string) => void;
   onPreviewExam?: (examId: string) => void;
+  isSubscribed?: boolean; // ✅ Add this line
 }
 
 export function ExamsList({ 
@@ -39,7 +40,8 @@ export function ExamsList({
   onRemoveExam, 
   canManage = false,
   onStartExam,
-  onPreviewExam 
+  onPreviewExam, 
+  isSubscribed
 }: ExamsListProps) {
   const formatDuration = (minutes: number) => {
     const hours = Math.floor(minutes / 60);

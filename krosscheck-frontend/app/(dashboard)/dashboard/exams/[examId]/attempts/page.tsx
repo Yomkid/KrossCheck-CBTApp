@@ -6,8 +6,6 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
-import { attemptsService, type ExamAttempt } from '@/lib/services/attempts.service';
-import { examsService } from '@/lib/services/exams.service';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,7 +23,8 @@ import {
     AlertTriangle,
     User,
     Calendar,
-    BarChart3
+    BarChart3,
+    AlertCircle
 } from 'lucide-react';
 import {
     DropdownMenu,
@@ -35,32 +34,50 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import apiClient from '@/lib/api/client';
+
+// Simple interface for the component
+interface SimpleExamAttempt {
+    id: string;
+    examId: string;
+    userId: string;
+    status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
+    startedAt: string;
+    completedAt?: string;
+    result?: {
+        id: string;
+        score: number;
+        percentage: number;
+        passed: boolean;
+    };
+    exam?: {
+        id: string;
+        title: string;
+        duration?: number;
+        passingScore?: number;
+        maxAttempts?: number;
+    };
+}
 
 export default function ExamAttemptsPage() {
     const params = useParams();
-    // const orgId = params.orgId as string;
     const examId = params.examId as string;
+    const orgId = params.orgId as string;
     const { org: activeOrg, user } = useAuth();
     const { toast } = useToast();
 
-    const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
+    const [attempts, setAttempts] = useState<SimpleExamAttempt[]>([]);
     const [exam, setExam] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [startingAttempt, setStartingAttempt] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [viewAsAdmin, setViewAsAdmin] = useState(false);
+    const [examLoadError, setExamLoadError] = useState(false);
 
-    // ✅ Check if activeOrg is available FIRST
-    // if (!user?.id) {
-    //   throw new Error('Organization not selected');
-    // }
     if (!user?.id) {
-      throw new Error('User not found');
+        throw new Error('User not found');
     }
-
-      
-
 
     useEffect(() => {
         if (user?.id) {
@@ -71,13 +88,73 @@ export default function ExamAttemptsPage() {
     const loadData = async () => {
         try {
             setLoading(true);
-            const [attemptsData, examData] = await Promise.all([
-                attemptsService.listAttempts(user?.id, examId, viewAsAdmin),
-                examsService.getOne(user?.id, examId)
-            ]);
+            setExamLoadError(false);
+
+            // First, try to load attempts (this works with public route)
+            let attemptsData = [];
+            try {
+                const attemptsRes = await apiClient.get(`/exams/${examId}/attempts`, {
+                    params: { admin: viewAsAdmin }
+                });
+                attemptsData = attemptsRes.data;
+            } catch (error: any) {
+                // If public route fails, try org route as fallback
+                if (orgId) {
+                    try {
+                        const attemptsRes = await apiClient.get(`/orgs/${orgId}/exams/${examId}/attempts`, {
+                            params: { admin: viewAsAdmin }
+                        });
+                        attemptsData = attemptsRes.data;
+                    } catch (orgError) {
+                        console.error('Both routes failed for attempts:', orgError);
+                        throw error; // Throw the original error
+                    }
+                } else {
+                    throw error;
+                }
+            }
 
             setAttempts(attemptsData);
-            setExam(examData);
+
+            // Try to load exam details - this might fail for public exams
+            try {
+                // First try org route if we have orgId
+                if (orgId) {
+                    const examRes = await apiClient.get(`/orgs/${orgId}/exams/${examId}`);
+                    setExam(examRes.data);
+                } else {
+                    // If no orgId, try public route (even though it might fail)
+                    try {
+                        const examRes = await apiClient.get(`/exams/${examId}`);
+                        setExam(examRes.data);
+                    } catch (publicError) {
+                        setExamLoadError(true);
+                        // Create a minimal exam object from the attempts data
+                        if (attemptsData.length > 0 && attemptsData[0].exam) {
+                            setExam(attemptsData[0].exam);
+                        } else {
+                            setExam({
+                                id: examId,
+                                title: 'Exam',
+                                description: 'Exam details not available'
+                            });
+                        }
+                    }
+                }
+            } catch (examError: any) {
+                setExamLoadError(true);
+                // Create a minimal exam object from the attempts data
+                if (attemptsData.length > 0 && attemptsData[0].exam) {
+                    setExam(attemptsData[0].exam);
+                } else {
+                    setExam({
+                        id: examId,
+                        title: 'Exam',
+                        description: 'Exam details not available'
+                    });
+                }
+            }
+
         } catch (error: any) {
             console.error('Error loading data:', error);
             toast({
@@ -93,7 +170,21 @@ export default function ExamAttemptsPage() {
     const handleStartAttempt = async () => {
         try {
             setStartingAttempt(true);
-            const newAttempt = await attemptsService.startAttempt(user?.id, examId);
+
+            // Try public route first (since we know it works)
+            let newAttempt;
+            try {
+                const res = await apiClient.post(`/exams/${examId}/attempts`);
+                newAttempt = res.data;
+            } catch (error: any) {
+                // If public route fails, try org route as fallback
+                if (orgId) {
+                    const res = await apiClient.post(`/orgs/${orgId}/exams/${examId}/attempts`);
+                    newAttempt = res.data;
+                } else {
+                    throw error;
+                }
+            }
 
             toast({
                 title: "Attempt started",
@@ -101,7 +192,6 @@ export default function ExamAttemptsPage() {
                 className: "bg-green-50 text-green-800 border-green-200"
             });
 
-            // Redirect to the exam taking interface
             window.location.href = `/dashboard/exams/${examId}/attempt/${newAttempt.id}`;
         } catch (error: any) {
             console.error('Error starting attempt:', error);
@@ -115,6 +205,7 @@ export default function ExamAttemptsPage() {
         }
     };
 
+    // Rest of your component remains mostly the same...
     const getStatusBadge = (status: string, result?: any) => {
         if (result) {
             return (
@@ -136,12 +227,12 @@ export default function ExamAttemptsPage() {
         }
     };
 
-    const getTimeRemaining = (attempt: ExamAttempt) => {
-        if (!attempt.exam?.duration || !attempt.startedAt) return null;
+    const getTimeRemaining = (attempt: SimpleExamAttempt) => {
+        const examDuration = attempt.exam?.duration || exam?.duration;
+        if (!examDuration || !attempt.startedAt) return null;
 
         const startedAt = new Date(attempt.startedAt);
-        const durationMinutes = attempt.exam.duration;
-        const endTime = new Date(startedAt.getTime() + durationMinutes * 60000);
+        const endTime = new Date(startedAt.getTime() + examDuration * 60000);
         const now = new Date();
 
         if (now > endTime) return 'Time expired';
@@ -196,11 +287,21 @@ export default function ExamAttemptsPage() {
                 <div className="space-y-1">
                     <h1 className="text-3xl font-bold text-gray-900">Exam Attempts</h1>
                     <p className="text-gray-600">
-                        Attempts for: <span className="font-semibold">{exam?.title || 'Unknown Exam'}</span>
+                        Attempts for: <span className="font-semibold">{exam?.title || 'Exam'}</span>
+                        {examLoadError && (
+                            <Badge variant="outline" className="ml-2 text-orange-600 bg-orange-50">
+                                Limited Information
+                            </Badge>
+                        )}
                     </p>
                     {exam?.maxAttempts && (
                         <p className="text-sm text-gray-500">
                             Maximum attempts: {exam.maxAttempts}
+                        </p>
+                    )}
+                    {examLoadError && (
+                        <p className="text-sm text-orange-600">
+                            Some exam details are not available for public access
                         </p>
                     )}
                 </div>

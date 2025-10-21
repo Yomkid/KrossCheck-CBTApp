@@ -513,3 +513,29 @@ export class QuestionsController {
 
 
 }
+
+
+
+
+
+
+
+
+
+
+
+@Controller('questions')
+@UseGuards(JwtAuthGuard)
+export class PublicQuestionsController {
+  constructor(private readonly questionsService: QuestionsService) {}
+
+  @Get(':questionId')
+  async getPublicQuestion(@Param('questionId') questionId: string) {
+    return this.questionsService.getPublicQuestion(questionId);
+  }
+
+  @Post('batch')
+  async getPublicQuestions(@Body() body: { questionIds: string[] }) {
+    return this.questionsService.getPublicQuestions(body.questionIds);
+  }
+}

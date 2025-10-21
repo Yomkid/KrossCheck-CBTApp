@@ -447,4 +447,127 @@ export class QuestionsService {
         };
         return extension && mimeTypes[extension] ? mimeTypes[extension] : 'application/octet-stream';
     }
+
+
+
+
+
+
+
+    /** ✅ NEW: Get a question for public access (used in public exams) */
+  async getPublicQuestion(questionId: string, userId?: string) {
+    const question = await this.prisma.question.findUnique({ 
+      where: { id: questionId } 
+    });
+    
+    if (!question) {
+      throw new NotFoundException('Question not found');
+    }
+
+    // For public access, we need to check if this question is used in any public exam
+    const examQuestion = await this.prisma.examQuestion.findFirst({
+      where: {
+        questionId: questionId,
+        exam: {
+          isPublic: true,
+          status: 'PUBLISHED'
+        }
+      },
+      include: {
+        exam: {
+          select: {
+            id: true,
+            isPublic: true,
+            status: true
+          }
+        }
+      }
+    });
+
+    if (!examQuestion) {
+      throw new BadRequestException('Question is not available for public access');
+    }
+
+    // Return question but exclude sensitive information
+    const { correctAnswer, createdBy, updatedBy, orgId, ...publicQuestion } = question;
+    
+    return {
+      ...publicQuestion,
+      // Return options as array for consistency
+      options: Array.isArray(question.options) ? question.options : []
+    };
+  }
+
+  /** ✅ NEW: Get multiple questions for public access (used in public exams) */
+  async getPublicQuestions(questionIds: string[], userId?: string) {
+    if (!questionIds || questionIds.length === 0) {
+      return [];
+    }
+
+    // Verify all questions are used in public exams
+    const examQuestions = await this.prisma.examQuestion.findMany({
+      where: {
+        questionId: { in: questionIds },
+        exam: {
+          isPublic: true,
+          status: 'PUBLISHED'
+        }
+      },
+      include: {
+        exam: {
+          select: {
+            id: true,
+            isPublic: true,
+            status: true
+          }
+        },
+        question: true
+      }
+    });
+
+    // Check if we found all questions
+    const foundQuestionIds = examQuestions.map(eq => eq.questionId);
+    const missingQuestions = questionIds.filter(id => !foundQuestionIds.includes(id));
+    
+    if (missingQuestions.length > 0) {
+      throw new BadRequestException(
+        `Some questions are not available for public access: ${missingQuestions.join(', ')}`
+      );
+    }
+
+    // Return questions without sensitive information
+    return examQuestions.map(eq => {
+      const { correctAnswer, createdBy, updatedBy, orgId, ...publicQuestion } = eq.question;
+      return {
+        ...publicQuestion,
+        // Return options as array for consistency
+        options: Array.isArray(eq.question.options) ? eq.question.options : [],
+        points: eq.points || 1,
+        order: eq.order
+      };
+    });
+  }
+
+  /** ✅ NEW: Validate if questions can be accessed publicly */
+  async validatePublicQuestionsAccess(questionIds: string[]): Promise<boolean> {
+    if (!questionIds || questionIds.length === 0) {
+      return true;
+    }
+
+    const examQuestions = await this.prisma.examQuestion.findMany({
+      where: {
+        questionId: { in: questionIds },
+        exam: {
+          isPublic: true,
+          status: 'PUBLISHED'
+        }
+      },
+      select: {
+        questionId: true
+      }
+    });
+
+    const accessibleQuestionIds = examQuestions.map(eq => eq.questionId);
+    return questionIds.every(id => accessibleQuestionIds.includes(id));
+  }
 }

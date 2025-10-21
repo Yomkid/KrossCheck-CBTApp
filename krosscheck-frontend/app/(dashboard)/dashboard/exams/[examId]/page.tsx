@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { examsService } from '@/lib/services/exams.service';
-import { attemptsService } from '@/lib/services/attempts.service';
+import { attemptsServiceFix as attemptsService } from '@/lib/services/attempts.service.fix';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -48,20 +48,23 @@ export default function ExamDetailPage() {
     const [loading, setLoading] = useState(true);
     const [starting, setStarting] = useState(false);
 
-    if (!activeOrg?.id) {
-        throw new Error('Organization not selected');
-    }
+    // ✅ REMOVED: Organization requirement check
+    // if (!activeOrg?.id) {
+    //     throw new Error('Organization not selected');
+    // }
 
     useEffect(() => {
         loadExamData();
-    }, [examId, activeOrg?.id]);
+    }, [examId, user?.id]); // ✅ Changed dependency to user.id instead of activeOrg.id
 
     const loadExamData = async () => {
         try {
             setLoading(true);
+            
+            // ✅ FIXED: Use safe methods that work with or without organization
             const [examData, attemptsData] = await Promise.all([
-                examsService.getOne(activeOrg.id, examId),
-                attemptsService.listAttempts(activeOrg.id, examId, user?.roles?.some(r => r.permissions?.includes('ATTEMPT_READ_ALL')))
+                examsService.safeGetOne(examId, activeOrg?.id), // ✅ Use safeGetOne
+                attemptsService.listAttempts(examId, activeOrg?.id, user?.roles?.some(r => r.permissions?.includes('ATTEMPT_READ_ALL')))
             ]);
 
             setExam(examData);
@@ -74,9 +77,13 @@ export default function ExamDetailPage() {
             // Calculate basic analytics
             if (attemptsData.length > 0) {
                 const completedAttempts = attemptsData.filter((a: any) => a.status === 'COMPLETED');
-                const averageScore = completedAttempts.reduce((acc: number, attempt: any) => 
-                    acc + (attempt.result?.percentage || 0), 0) / completedAttempts.length;
-                const passRate = (completedAttempts.filter((a: any) => a.result?.passed).length / completedAttempts.length) * 100;
+                const averageScore = completedAttempts.length > 0 
+                    ? completedAttempts.reduce((acc: number, attempt: any) => 
+                        acc + (attempt.result?.percentage || 0), 0) / completedAttempts.length
+                    : 0;
+                const passRate = completedAttempts.length > 0
+                    ? (completedAttempts.filter((a: any) => a.result?.passed).length / completedAttempts.length) * 100
+                    : 0;
 
                 setAnalytics({
                     totalAttempts: attemptsData.length,
@@ -123,7 +130,8 @@ export default function ExamDetailPage() {
 
         setStarting(true);
         try {
-            const attempt = await attemptsService.startAttempt(activeOrg.id, examId);
+            // ✅ FIXED: Use fix service that ignores orgId
+            const attempt = await attemptsService.startAttempt(examId, activeOrg?.id);
             router.push(`/dashboard/exams/${examId}/attempt/${attempt.id}`);
         } catch (error: any) {
             console.error('Error starting exam:', error);
@@ -204,6 +212,11 @@ export default function ExamDetailPage() {
                                 <Badge variant={getExamStatusColor(exam.status)} className="text-sm">
                                     {exam.status}
                                 </Badge>
+                                {exam.isPublic && (
+                                    <Badge variant="default" className="text-sm bg-green-100 text-green-800">
+                                        Public
+                                    </Badge>
+                                )}
                                 <Badge variant="outline" className="text-sm">
                                     <FileText className="h-3 w-3 mr-1" />
                                     {exam.questions?.length || exam.questionCount || 0} questions
@@ -433,16 +446,16 @@ export default function ExamDetailPage() {
                                             <div key={eq.id} className="p-3 border rounded-lg bg-white">
                                                 <div className="flex items-start justify-between mb-2">
                                                     <Badge variant="outline" className="text-xs">
-                                                        Q{index + 1} • {eq.question.type?.replace('_', ' ') || 'Question'}
+                                                        Q{index + 1} • {eq.question?.type?.replace('_', ' ') || 'Question'}
                                                     </Badge>
                                                     <Badge variant="secondary" className="text-xs">
                                                         {eq.points || 1} pts
                                                     </Badge>
                                                 </div>
                                                 <p className="text-sm font-medium line-clamp-2">
-                                                    {eq.question.text}
+                                                    {eq.question?.text || 'Question text not available'}
                                                 </p>
-                                                {eq.question.difficulty && (
+                                                {eq.question?.difficulty && (
                                                     <Badge 
                                                         variant={
                                                             eq.question.difficulty === 'EASY' ? 'success' :
@@ -543,7 +556,7 @@ export default function ExamDetailPage() {
                                                     {getAttemptStatusIcon(attempt.status, attempt.result?.passed)}
                                                     <div>
                                                         <p className="text-sm font-medium">
-                                                            User {attempt.userId.substring(0, 8)}...
+                                                            User {attempt.userId?.substring(0, 8) || 'Unknown'}...
                                                         </p>
                                                         <p className="text-xs text-gray-500">
                                                             {new Date(attempt.startedAt).toLocaleDateString()}

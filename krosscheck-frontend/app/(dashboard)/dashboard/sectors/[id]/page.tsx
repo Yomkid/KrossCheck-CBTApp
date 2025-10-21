@@ -525,7 +525,7 @@ export default function SectorDetailPage() {
             {/* Sector Info Card */}
             <Card className="border-0 shadow-sm rounded-2xl">
               <CardContent className="p-4">
-                <h3 className="font-semibold text-gray-900 mb-3">About this Sector</h3>
+                <h3 className="font-semibold text-gray-900 mb-3">About this Exam</h3>
                 <p className="text-sm text-gray-600 leading-relaxed mb-4">
                   {sector.description || 'No description available.'}
                 </p>

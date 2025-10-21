@@ -40,41 +40,77 @@ export interface ResultsSummary {
 }
 
 export const resultsService = {
-  // Get results for a specific exam
-  getExamResults(orgId: string, examId: string): Promise<ExamResult[]> {
-    return apiClient
-      .get(`/orgs/${orgId}/exams/${examId}/results`)
-      .then((res) => res.data);
+  // ✅ UPDATED: orgId is now optional
+  getExamResults(examId: string, orgId?: string): Promise<ExamResult[]> {
+    if (orgId) {
+      return apiClient
+        .get(`/orgs/${orgId}/exams/${examId}/results`)
+        .then((res) => res.data);
+    } else {
+      return apiClient
+        .get(`/exams/${examId}/results`)
+        .then((res) => res.data);
+    }
   },
 
-  // Get a specific result
-  getResult(orgId: string, examId: string, resultId: string): Promise<ExamResult> {
-    return apiClient
-      .get(`/orgs/${orgId}/exams/${examId}/results/${resultId}`)
-      .then((res) => res.data);
+  // ✅ UPDATED: orgId is now optional
+  getResult(examId: string, resultId: string, orgId?: string): Promise<ExamResult> {
+    if (orgId) {
+      return apiClient
+        .get(`/orgs/${orgId}/exams/${examId}/results/${resultId}`)
+        .then((res) => res.data);
+    } else {
+      return apiClient
+        .get(`/exams/${examId}/results/${resultId}`)
+        .then((res) => res.data);
+    }
   },
 
-  // Get results summary/analytics
-  getResultsSummary(orgId: string, examId: string): Promise<ResultsSummary> {
-    return apiClient
-      .get(`/orgs/${orgId}/exams/${examId}/results/summary`)
-      .then((res) => res.data);
+  // ✅ UPDATED: orgId is now optional
+  getResultsSummary(examId: string, orgId?: string): Promise<ResultsSummary> {
+    if (orgId) {
+      return apiClient
+        .get(`/orgs/${orgId}/exams/${examId}/results/summary`)
+        .then((res) => res.data);
+    } else {
+      // For public exams, calculate summary from results
+      return this.getExamResults(examId, orgId).then(results => {
+        const total = results.length;
+        const passed = results.filter(r => r.passed).length;
+        const failed = total - passed;
+        const averageScore = results.reduce((sum, r) => sum + r.percentage, 0) / total;
+        const passRate = (passed / total) * 100;
+
+        return { total, passed, failed, averageScore, passRate };
+      });
+    }
   },
 
-  // Export results
-  exportResults(orgId: string, examId: string, format: 'csv' | 'pdf' = 'csv'): Promise<Blob> {
-    return apiClient
-      .get(`/orgs/${orgId}/exams/${examId}/results/export`, {
-        params: { format },
-        responseType: 'blob'
-      })
-      .then((res) => res.data);
+  // ✅ UPDATED: orgId is now optional
+  exportResults(examId: string, format: 'csv' | 'pdf' = 'csv', orgId?: string): Promise<Blob> {
+    if (orgId) {
+      return apiClient
+        .get(`/orgs/${orgId}/exams/${examId}/results/export`, {
+          params: { format },
+          responseType: 'blob'
+        })
+        .then((res) => res.data);
+    } else {
+      // For public exams, you might want to implement this later
+      throw new Error('Public results export not implemented');
+    }
   },
 
-  // Complete an attempt (if needed from frontend)
-  completeAttempt(orgId: string, examId: string, attemptId: string): Promise<ExamResult> {
-    return apiClient
-      .post(`/orgs/${orgId}/exams/${examId}/attempts/${attemptId}/complete`)
-      .then((res) => res.data);
+  // ✅ UPDATED: orgId is now optional - THIS IS THE KEY FIX
+  completeAttempt(examId: string, attemptId: string, orgId?: string): Promise<ExamResult> {
+    if (orgId) {
+      return apiClient
+        .post(`/orgs/${orgId}/exams/${examId}/attempts/${attemptId}/complete`)
+        .then((res) => res.data);
+    } else {
+      return apiClient
+        .post(`/exams/${examId}/attempts/${attemptId}/complete`)
+        .then((res) => res.data);
+    }
   }
 };
