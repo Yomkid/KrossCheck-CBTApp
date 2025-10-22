@@ -432,9 +432,9 @@ export default function SectorDetailPage() {
                 <Badge className={getTypeColor(sector.type)}>
                   {sector.type}
                 </Badge>
-                <p className="text-sm text-gray-500">
+                {/* <p className="text-sm text-gray-500">
                   {sector.subscriberCount || 0} subscribers
-                </p>
+                </p> */}
               </div>
             </div>
           </div>
