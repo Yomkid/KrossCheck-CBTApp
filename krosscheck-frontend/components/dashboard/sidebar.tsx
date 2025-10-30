@@ -59,8 +59,9 @@ export function DashboardSidebar() {
   const [error, setError] = useState<string | null>(null)
   const [orgsLoading, setOrgsLoading] = useState(false)
   const [expandedMenus, setExpandedMenus] = useState<MenuState>({})
-  const [hoverTimeout, setHoverTimeout] = useState<NodeJS.Timeout | null>(null)
+  const [isHovering, setIsHovering] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
+  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   // Refetch menus whenever active org changes
   useEffect(() => {
@@ -96,9 +97,9 @@ export function DashboardSidebar() {
   // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
-      if (hoverTimeout) clearTimeout(hoverTimeout)
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current)
     }
-  }, [hoverTimeout])
+  }, [])
 
   const handleOrgSwitch = async (orgId: string) => {
     try {
@@ -177,42 +178,25 @@ export function DashboardSidebar() {
     }))
   }
 
-  const handleMouseEnter = (menuId: string) => {
-    // Clear any existing timeout
-    if (hoverTimeout) {
-      clearTimeout(hoverTimeout)
-      setHoverTimeout(null)
-    }
-    
-    // Set a small delay before expanding to prevent flickering
-    const timeout = setTimeout(() => {
-      setExpandedMenus(prev => ({
-        ...prev,
-        [menuId]: true
-      }))
-    }, 50) // Small delay to ensure stable hover
-    
-    setHoverTimeout(timeout)
-  }
-
-  const handleMouseLeave = (menuId: string) => {
-    // Set a timeout before collapsing to allow moving to children
-    const timeout = setTimeout(() => {
-      setExpandedMenus(prev => ({
-        ...prev,
-        [menuId]: false
-      }))
-    }, 200) // Enough time to move cursor to children
-    
-    setHoverTimeout(timeout)
-  }
-
   const hasActiveChild = (children: MenuItem[]): boolean => {
     return children.some(child => {
       if (child.path && isActive(child.path)) return true
       if (child.children && child.children.length > 0) return hasActiveChild(child.children)
       return false
     })
+  }
+
+  const handleSidebarMouseEnter = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current)
+    }
+    setIsHovering(true)
+  }
+
+  const handleSidebarMouseLeave = () => {
+    hoverTimeoutRef.current = setTimeout(() => {
+      setIsHovering(false)
+    }, 300)
   }
 
   const MenuItemComponent = ({ item, level = 0 }: { item: MenuItem; level?: number }) => {
@@ -222,91 +206,93 @@ export function DashboardSidebar() {
     const isExpanded = expandedMenus[item.id] || false
     const hasActiveChildren = hasChildren && hasActiveChild(item.children!)
 
-    return (
-      <li 
-        className="relative"
-        onMouseEnter={() => hasChildren && handleMouseEnter(item.id)}
-        onMouseLeave={() => hasChildren && handleMouseLeave(item.id)}
-      >
-        <div className={cn(
-          'group relative flex items-center',
-          level === 0 && 'mb-1'
-        )}>
-          {/* Main Menu Item - Always clickable for navigation */}
-          <Link
-            href={item.path || '#'}
-            className={cn(
-              'flex flex-1 items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors',
-              active ? 'bg-blue-50 text-blue-600' : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
-              level > 0 && 'ml-4 text-xs',
-              hasActiveChildren && 'bg-blue-50 text-blue-600',
-              !item.path && 'cursor-default hover:bg-transparent hover:text-slate-700'
-            )}
-          >
-            <Icon
-              className={cn(
-                'h-5 w-5 shrink-0',
-                active ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600',
-                level > 0 && 'h-4 w-4',
-                hasActiveChildren && 'text-blue-600'
-              )}
-            />
-            <span className="flex-1 text-left">{item.title}</span>
-          </Link>
+    const handleClick = (e: React.MouseEvent) => {
+      if (hasChildren) {
+        e.preventDefault()
+        toggleMenu(item.id)
+      }
+    }
 
-          {/* Expand/Collapse Indicator (visual only, no click handler) */}
-          {hasChildren && (
-            <div className={cn(
-              'ml-1 flex h-6 w-6 items-center justify-center transition-colors',
-              active || hasActiveChildren ? 'text-blue-600' : 'text-slate-400'
-            )}>
-              <ChevronDown
+    return (
+      <li className="w-full">
+        <div className="w-full">
+          {/* Main Menu Item */}
+          {item.path && !hasChildren ? (
+            <Link
+              href={item.path}
+              className={cn(
+                'group flex w-full items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors',
+                active ? 'bg-blue-50 text-blue-600' : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
+                level > 0 && 'pl-8 text-xs',
+                level > 1 && 'pl-12'
+              )}
+            >
+              <Icon
                 className={cn(
-                  'h-4 w-4 transition-transform duration-200',
-                  isExpanded ? 'rotate-0' : '-rotate-90'
+                  'h-5 w-5 shrink-0',
+                  active ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600',
+                  level > 0 && 'h-4 w-4'
                 )}
               />
-            </div>
+              <span className="flex-1 truncate">{item.title}</span>
+            </Link>
+          ) : (
+            <button
+              onClick={handleClick}
+              className={cn(
+                'group flex w-full items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors text-left',
+                active || hasActiveChildren ? 'bg-blue-50 text-blue-600' : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
+                level > 0 && 'pl-8 text-xs',
+                level > 1 && 'pl-12'
+              )}
+            >
+              <Icon
+                className={cn(
+                  'h-5 w-5 shrink-0',
+                  active || hasActiveChildren ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600',
+                  level > 0 && 'h-4 w-4'
+                )}
+              />
+              <span className="flex-1 truncate">{item.title}</span>
+              {hasChildren && (
+                <ChevronDown
+                  className={cn(
+                    'h-4 w-4 shrink-0 transition-transform duration-200',
+                    isExpanded ? 'rotate-0' : '-rotate-90',
+                    active || hasActiveChildren ? 'text-blue-600' : 'text-slate-400'
+                  )}
+                />
+              )}
+            </button>
           )}
         </div>
 
-        {/* Children with proper hover area */}
-        {hasChildren && (
-          <div
-            className={cn(
-              'overflow-hidden transition-all duration-300 ease-in-out',
-              isExpanded ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
-            )}
-          >
-            <div 
-              className={cn(
-                'ml-4 mt-1 border-l border-slate-200 pl-3',
-                level > 0 && 'ml-2'
-              )}
-              onMouseEnter={() => handleMouseEnter(item.id)} // Keep expanded when hovering children
-            >
-              <ul className="space-y-1">
-                {item.children!
-                  .filter(child => child.isVisible)
-                  .sort((a, b) => a.order - b.order)
-                  .map((child) => (
-                    <MenuItemComponent key={child.id} item={child} level={level + 1} />
-                  ))}
-              </ul>
-            </div>
-          </div>
+        {/* Children */}
+        {hasChildren && isExpanded && (
+          <ul className="mt-1 space-y-1 w-full">
+            {item.children!
+              .filter(child => child.isVisible)
+              .sort((a, b) => a.order - b.order)
+              .map((child) => (
+                <MenuItemComponent key={child.id} item={child} level={level + 1} />
+              ))}
+          </ul>
         )}
       </li>
     )
   }
 
-  const renderMenuItems = (items: MenuItem[], level = 0) =>
-    items
+  const renderMenuItems = (items: MenuItem[], level = 0) => {
+    // Filter out children that have parentId - only show top-level items
+    const topLevelItems = items.filter(item => !item.parentId || level > 0)
+    
+    return topLevelItems
       .filter((i) => i.isVisible)
       .sort((a, b) => a.order - b.order)
       .map((item) => (
         <MenuItemComponent key={item.id} item={item} level={level} />
       ))
+  }
 
   if (isLoading || authLoading) {
     return (
@@ -328,33 +314,47 @@ export function DashboardSidebar() {
   return (
     <div 
       ref={sidebarRef}
-      className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white px-6 pb-4 overflow-hidden"
+      onMouseEnter={handleSidebarMouseEnter}
+      onMouseLeave={handleSidebarMouseLeave}
+      className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white"
     >
-      <div className="flex h-16 items-center mb-1 mt-4">
-        <Link href="/dashboard">
-          <Icons.logo />
-        </Link>
-      </div>
-      <hr />
-
-      {error && (
-        <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-3 py-2 rounded text-sm mb-4">
-          {error}
+      {/* Header - Fixed */}
+      <div className="flex-shrink-0 px-6">
+        <div className="flex h-16 items-center mb-1 mt-4">
+          <Link href="/dashboard">
+            <Icons.logo />
+          </Link>
         </div>
-      )}
+        <hr />
 
-      {/* Org Selector */}
-      <div className="mt-1">
-        <OrgSelector />
+        {error && (
+          <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-3 py-2 rounded text-sm my-4">
+            {error}
+          </div>
+        )}
+
+        {/* Org Selector */}
+        <div className="mt-4 mb-4">
+          <OrgSelector />
+        </div>
       </div>
 
-      {/* Menus */}
-      <nav className="flex flex-1 flex-col overflow-y-auto">
-        <ul className="flex flex-1 flex-col gap-y-7">
+      {/* Scrollable Menu Area */}
+      <nav 
+        className={cn(
+          "flex-1 px-6 pb-4 overflow-x-hidden transition-all duration-200",
+          isHovering ? "overflow-y-auto" : "overflow-y-hidden"
+        )}
+        style={{
+          scrollbarWidth: 'thin',
+          scrollbarColor: '#cbd5e1 transparent'
+        }}
+      >
+        <ul className="flex flex-col gap-y-7 w-full">
           {/* Global Menus */}
           {globalMenus.length > 0 && (
-            <li>
-              <ul className="-mx-2 space-y-1">
+            <li className="w-full">
+              <ul className="space-y-1 w-full">
                 {renderMenuItems(globalMenus)}
               </ul>
             </li>
@@ -362,51 +362,67 @@ export function DashboardSidebar() {
 
           {/* Org Menus */}
           {orgMenus.length > 0 && (
-            <li>
-              <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">
+            <li className="w-full">
+              <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
                 {activeOrg ? activeOrg.name : 'Organization'}
               </h4>
-              <ul className="-mx-2 space-y-1">
+              <ul className="space-y-1 w-full">
                 {renderMenuItems(orgMenus)}
               </ul>
             </li>
           )}
-
-          {/* Footer Links */}
-          <li className="mt-auto">
-            <ul className="-mx-2 space-y-1">
-              <li>
-                <Link
-                  href="/dashboard/settings"
-                  className={cn(
-                    'group flex gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
-                    pathname === '/dashboard/settings'
-                      ? 'bg-blue-50 text-blue-600'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-                  )}
-                >
-                  <Settings className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                  Settings
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/dashboard/help"
-                  className={cn(
-                    'group flex gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
-                    pathname === '/dashboard/help'
-                      ? 'bg-blue-50 text-blue-600'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-                  )}
-                >
-                  <HelpCircle className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                  Help & Support
-                </Link>
-              </li>
-            </ul>
-          </li>
         </ul>
       </nav>
+
+      {/* Footer - Fixed */}
+      <div className="flex-shrink-0 px-6 pb-4 border-t border-slate-200 pt-4">
+        <ul className="space-y-1 w-full">
+          <li>
+            <Link
+              href="/dashboard/settings"
+              className={cn(
+                'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
+                pathname === '/dashboard/settings'
+                  ? 'bg-blue-50 text-blue-600'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+              )}
+            >
+              <Settings className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
+              <span className="truncate">Settings</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              href="/dashboard/help"
+              className={cn(
+                'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
+                pathname === '/dashboard/help'
+                  ? 'bg-blue-50 text-blue-600'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+              )}
+            >
+              <HelpCircle className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
+              <span className="truncate">Help & Support</span>
+            </Link>
+          </li>
+        </ul>
+      </div>
+
+      <style jsx>{`
+        nav::-webkit-scrollbar {
+          width: 6px;
+        }
+        nav::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        nav::-webkit-scrollbar-thumb {
+          background: #cbd5e1;
+          border-radius: 3px;
+        }
+        nav::-webkit-scrollbar-thumb:hover {
+          background: #94a3b8;
+        }
+      `}</style>
     </div>
   )
 }
