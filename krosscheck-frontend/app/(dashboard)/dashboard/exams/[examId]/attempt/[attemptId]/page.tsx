@@ -26,6 +26,11 @@ import { questionsService } from '@/lib/services/questions.service';
 import { AnimatePresence, motion } from 'framer-motion';
 import apiClient from '@/lib/api/client';
 
+import { useOfflineStatus } from '@/lib/utils/offlineHandler';
+
+
+
+
 export default function ExamAttemptPage() {
     const params = useParams();
     const router = useRouter();
@@ -55,6 +60,14 @@ export default function ExamAttemptPage() {
     // if (!activeOrg?.id) {
     //     throw new Error('Organization not selected');
     // }
+
+
+
+    const isOffline = useOfflineStatus((offline) => {
+        if (offline) alert("You’re offline — your answers will sync when back online.");
+    });
+
+
 
     useEffect(() => {
         loadExamData();
@@ -404,6 +417,11 @@ export default function ExamAttemptPage() {
 
     return (
         <div className="min-h-screen bg-white md:bg-gradient-to-br md:from-blue-50 md:to-indigo-100">
+            {isOffline && (
+                <div className="bg-yellow-100 text-yellow-800 p-2 text-center">
+                    Offline mode — answers will be saved locally
+                </div>
+            )}
             {/* Mobile-optimized Header */}
             <div className="bg-white border-b border-gray-200 sticky top-0 z-50 md:bg-white/20 md:backdrop-blur-xl md:border-white/30">
                 <div className="container mx-auto px-4 py-3">

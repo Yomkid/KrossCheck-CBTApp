@@ -46,11 +46,17 @@ export const examsService = {
     if (orgId) {
       const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
       return res.data
-    } else {
-      const res = await apiClient.post(`/exams`, dto)
-      return res.data
     }
   },
+  // async create(examId: string, dto: any, orgId?: string) {
+  //   if (orgId) {
+  //     const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
+  //     return res.data
+  //   } else {
+  //     const res = await apiClient.post(`/exams`, dto)
+  //     return res.data
+  //   }
+  // },
 
   // ✅ UPDATED: examId first, orgId optional
   async update(examId: string, dto: any, orgId?: string) {

@@ -1,0 +1,94 @@
+// components/convert-exam-modal.tsx
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { examsService } from '@/lib/services/exams.service'; // Your existing exam service
+
+interface ConvertExamModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export function ConvertExamModal({ isOpen, onClose, onSuccess }: ConvertExamModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [exams, setExams] = useState<any[]>([]);
+  const [selectedExamId, setSelectedExamId] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      loadExams();
+    }
+  }, [isOpen]);
+
+  const loadExams = async () => {
+    try {
+      // Load available exams that can be converted to novels
+      const examsData = await examsService.listExams(); // Your existing method
+      setExams(examsData);
+    } catch (error) {
+      console.error('Failed to load exams:', error);
+    }
+  };
+
+  const handleConvert = async () => {
+    if (!selectedExamId) return;
+
+    setLoading(true);
+    try {
+      // Convert exam to novel logic
+      const exam = exams.find(e => e.id === selectedExamId);
+      if (exam) {
+        // Create novel from exam data
+        console.log('Converting exam to novel:', exam);
+        // Implementation here
+      }
+      
+      onSuccess();
+      onClose();
+    } catch (error) {
+      console.error('Failed to convert exam:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Convert Exam to Novel</DialogTitle>
+          <DialogDescription>
+            Select an exam to convert into a novel format.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Select Exam</Label>
+            <Select value={selectedExamId} onValueChange={setSelectedExamId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Choose an exam" />
+              </SelectTrigger>
+              <SelectContent>
+                {exams.map((exam) => (
+                  <SelectItem key={exam.id} value={exam.id}>
+                    {exam.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Button onClick={handleConvert} disabled={!selectedExamId || loading} className="w-full">
+            {loading ? 'Converting...' : 'Convert to Novel'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

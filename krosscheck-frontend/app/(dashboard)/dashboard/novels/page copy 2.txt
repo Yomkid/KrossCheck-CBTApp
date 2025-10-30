@@ -1,0 +1,427 @@
+// app/novels/page.tsx
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Novel } from '@/types/novel';
+import { novelsService } from '@/lib/services/novels.service';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Search,
+  Filter,
+  BookOpen,
+  Eye,
+  Star,
+  User,
+  Clock,
+  FileText,
+  GraduationCap,
+  Bookmark,
+  Share2
+} from 'lucide-react';
+
+export default function NovelsListPage() {
+  const router = useRouter();
+  const [novels, setNovels] = useState<Novel[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState<string>('all');
+  const [selectedStatus, setSelectedStatus] = useState<string>('all');
+
+  const genres = ['all', 'fantasy', 'romance', 'sci-fi', 'mystery', 'horror', 'adventure'];
+  const statuses = ['all', 'ongoing', 'completed', 'hiatus'];
+
+  useEffect(() => {
+    loadNovels();
+  }, [searchTerm, selectedGenre, selectedStatus]);
+
+  const loadNovels = async () => {
+    try {
+      setLoading(true);
+      const params: any = {};
+      if (searchTerm) params.search = searchTerm;
+      if (selectedGenre !== 'all') params.genre = selectedGenre;
+      if (selectedStatus !== 'all') params.status = selectedStatus;
+
+      const data = await novelsService.listNovels(params);
+      setNovels(data.novels);
+    } catch (error) {
+      console.error('Failed to load novels:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'ongoing': return 'bg-amber-500/10 text-amber-600 border-amber-200';
+      case 'completed': return 'bg-emerald-500/10 text-emerald-600 border-emerald-200';
+      case 'hiatus': return 'bg-rose-500/10 text-rose-600 border-rose-200';
+      default: return 'bg-gray-500/10 text-gray-600 border-gray-200';
+    }
+  };
+
+  const getGenreGradient = (genre: string) => {
+    const gradients: { [key: string]: string } = {
+      fantasy: 'from-purple-500/20 to-pink-500/20',
+      romance: 'from-rose-500/20 to-pink-500/20',
+      'sci-fi': 'from-blue-500/20 to-cyan-500/20',
+      mystery: 'from-orange-500/20 to-amber-500/20',
+      horror: 'from-red-500/20 to-rose-500/20',
+      adventure: 'from-emerald-500/20 to-green-500/20',
+    };
+    return gradients[genre] || 'from-gray-500/20 to-slate-500/20';
+  };
+
+  const getGenreColor = (genre: string) => {
+    const colors: { [key: string]: string } = {
+      fantasy: 'bg-purple-100 text-purple-800 border-purple-200',
+      romance: 'bg-pink-100 text-pink-800 border-pink-200',
+      'sci-fi': 'bg-blue-100 text-blue-800 border-blue-200',
+      mystery: 'bg-orange-100 text-orange-800 border-orange-200',
+      horror: 'bg-red-100 text-red-800 border-red-200',
+      adventure: 'bg-green-100 text-green-800 border-green-200',
+    };
+    return colors[genre] || 'bg-gray-100 text-gray-800 border-gray-200';
+  };
+
+  const handleReadNovel = (novelId: string, event: React.MouseEvent) => {
+    event.stopPropagation();
+    router.push(`/novels/${novelId}`);
+  };
+
+  const handlePracticeQuestions = (novelId: string, event: React.MouseEvent) => {
+    event.stopPropagation();
+    router.push(`/novels/${novelId}?tab=practice`);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50/30">
+        <div className="container mx-auto p-6 space-y-8">
+          {/* Header Skeleton */}
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-64" />
+              <Skeleton className="h-5 w-48" />
+            </div>
+            <Skeleton className="h-12 w-40 rounded-2xl" />
+          </div>
+
+          {/* Filters Skeleton */}
+          <div className="flex flex-col md:flex-row gap-4">
+            <Skeleton className="h-12 flex-1 rounded-2xl" />
+            <Skeleton className="h-12 w-40 rounded-2xl" />
+            <Skeleton className="h-12 w-40 rounded-2xl" />
+          </div>
+
+          {/* Cards Skeleton */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
+            {[...Array(6)].map((_, i) => (
+              <Card key={i} className="border-0 shadow-lg rounded-3xl overflow-hidden bg-white/80 backdrop-blur-sm">
+                <CardHeader className="p-0">
+                  <Skeleton className="h-48 w-full rounded-none" />
+                </CardHeader>
+                <CardContent className="p-6 space-y-4">
+                  <div className="space-y-2">
+                    <Skeleton className="h-6 w-3/4" />
+                    <Skeleton className="h-4 w-1/2" />
+                  </div>
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-2/3" />
+                  <div className="flex gap-2">
+                    <Skeleton className="h-6 w-20 rounded-full" />
+                    <Skeleton className="h-6 w-16 rounded-full" />
+                  </div>
+                  <div className="flex justify-between">
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-4 w-16" />
+                  </div>
+                </CardContent>
+                <CardFooter className="p-6 pt-0">
+                  <div className="flex gap-3 w-full">
+                    <Skeleton className="h-10 flex-1 rounded-xl" />
+                    <Skeleton className="h-10 flex-1 rounded-xl" />
+                  </div>
+                </CardFooter>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50/30">
+      <div className="container mx-auto p-6 space-y-8">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          <div className="space-y-3">
+            <h1 className="text-4xl font-bold bg-gradient-to-br from-gray-900 to-blue-600 bg-clip-text text-transparent">
+              Discover Novels
+            </h1>
+            <p className="text-lg text-gray-600 font-medium">
+              Explore {novels.length} captivating stories with integrated practice questions
+            </p>
+          </div>
+          <Button 
+            className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-8 py-3 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 font-semibold"
+            size="lg"
+          >
+            <BookOpen className="h-5 w-5 mr-2" />
+            Start Reading
+          </Button>
+        </div>
+
+        {/* Search and Filters */}
+        <div className="flex flex-col md:flex-row gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <Input
+              placeholder="Search novels by title, author, or genre..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-12 h-12 rounded-2xl border-2 border-gray-200/50 bg-white/80 backdrop-blur-sm focus:border-blue-500/50 transition-all duration-300 text-lg shadow-sm"
+            />
+          </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button 
+                variant="outline" 
+                className="h-12 rounded-2xl border-2 border-gray-200/50 bg-white/80 backdrop-blur-sm hover:bg-white transition-all duration-300 shadow-sm"
+              >
+                <Filter className="h-5 w-5 mr-2" />
+                <span className="font-medium">Genre: {selectedGenre}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="rounded-2xl border-2 border-gray-200/50 bg-white/95 backdrop-blur-sm">
+              {genres.map((genre) => (
+                <DropdownMenuItem
+                  key={genre}
+                  onClick={() => setSelectedGenre(genre)}
+                  className="capitalize rounded-lg font-medium hover:bg-gray-50/80 transition-colors"
+                >
+                  {genre}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button 
+                variant="outline" 
+                className="h-12 rounded-2xl border-2 border-gray-200/50 bg-white/80 backdrop-blur-sm hover:bg-white transition-all duration-300 shadow-sm"
+              >
+                <Filter className="h-5 w-5 mr-2" />
+                <span className="font-medium">Status: {selectedStatus}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="rounded-2xl border-2 border-gray-200/50 bg-white/95 backdrop-blur-sm">
+              {statuses.map((status) => (
+                <DropdownMenuItem
+                  key={status}
+                  onClick={() => setSelectedStatus(status)}
+                  className="capitalize rounded-lg font-medium hover:bg-gray-50/80 transition-colors"
+                >
+                  {status}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        {/* Novels Grid */}
+        {novels.length === 0 ? (
+          <Card className="border-0 shadow-xl rounded-3xl bg-white/80 backdrop-blur-sm text-center py-16">
+            <CardContent className="space-y-6">
+              <div className="w-24 h-24 bg-gradient-to-br from-blue-100 to-purple-100 rounded-3xl flex items-center justify-center mx-auto">
+                <BookOpen className="h-12 w-12 text-blue-500" />
+              </div>
+              <div className="space-y-3">
+                <h3 className="text-2xl font-bold text-gray-900">No novels found</h3>
+                <p className="text-gray-600 text-lg max-w-md mx-auto">
+                  Try adjusting your search criteria or explore all available novels.
+                </p>
+              </div>
+              <Button 
+                onClick={() => {
+                  setSearchTerm('');
+                  setSelectedGenre('all');
+                  setSelectedStatus('all');
+                }}
+                className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-8 py-3 rounded-2xl shadow-lg"
+                size="lg"
+              >
+                Clear All Filters
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
+            {novels.map((novel) => (
+              <Card 
+                key={novel.id}
+                className="border-0 shadow-lg rounded-3xl overflow-hidden bg-white/80 backdrop-blur-sm hover:shadow-2xl hover:scale-105 transition-all duration-500 group cursor-pointer"
+                onClick={() => router.push(`/novels/${novel.id}`)}
+              >
+                {/* Cover Image with Overlay */}
+                <CardHeader className="p-0 relative">
+                  <div className="relative h-48 overflow-hidden">
+                    {novel.coverImage ? (
+                      <img
+                        src={novel.coverImage}
+                        alt={novel.title}
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                      />
+                    ) : (
+                      <div className={`w-full h-full bg-gradient-to-br ${getGenreGradient(novel.genre)} flex items-center justify-center`}>
+                        <BookOpen className="h-16 w-16 text-white/60" />
+                      </div>
+                    )}
+                    
+                    {/* Gradient Overlay */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                    
+                    {/* Status Badge */}
+                    <div className="absolute top-4 right-4">
+                      <Badge className={`${getStatusColor(novel.status)} border-2 font-semibold px-3 py-1 rounded-full shadow-lg`}>
+                        {novel.status}
+                      </Badge>
+                    </div>
+
+                    {/* Quick Actions Overlay */}
+                    <div className="absolute bottom-4 left-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-500 translate-y-4 group-hover:translate-y-0">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1 bg-white/90 backdrop-blur-sm hover:bg-white text-gray-700 rounded-xl font-medium shadow-lg border-0"
+                        onClick={(e) => handleReadNovel(novel.id, e)}
+                      >
+                        <BookOpen className="h-4 w-4 mr-1" />
+                        Read
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1 bg-white/90 backdrop-blur-sm hover:bg-white text-gray-700 rounded-xl font-medium shadow-lg border-0"
+                        onClick={(e) => handlePracticeQuestions(novel.id, e)}
+                      >
+                        <GraduationCap className="h-4 w-4 mr-1" />
+                        Practice
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="p-6 space-y-4">
+                  {/* Title and Author */}
+                  <div className="space-y-2">
+                    <CardTitle className="text-xl font-bold text-gray-900 line-clamp-2 group-hover:text-blue-600 transition-colors">
+                      {novel.title}
+                    </CardTitle>
+                    <CardDescription className="flex items-center gap-2 text-sm font-medium">
+                      <User className="h-4 w-4" />
+                      <span className="text-gray-600">{novel.author}</span>
+                    </CardDescription>
+                  </div>
+
+                  {/* Description */}
+                  <p className="text-gray-600 leading-relaxed line-clamp-3 text-sm">
+                    {novel.description}
+                  </p>
+
+                  {/* Tags */}
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="secondary" className={`${getGenreColor(novel.genre)} font-medium px-3 py-1 rounded-full border-2`}>
+                      {novel.genre}
+                    </Badge>
+                    {novel.tags.slice(0, 2).map((tag) => (
+                      <Badge key={tag} variant="outline" className="font-medium px-2 py-1 rounded-full border-2 text-xs">
+                        {tag}
+                      </Badge>
+                    ))}
+                    {novel.tags.length > 2 && (
+                      <Badge variant="outline" className="font-medium px-2 py-1 rounded-full border-2 text-xs">
+                        +{novel.tags.length - 2}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {/* Stats */}
+                  <div className="flex items-center justify-between text-sm text-gray-500">
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-1">
+                        <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
+                        <span className="font-semibold">{novel.rating.toFixed(1)}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Eye className="h-4 w-4" />
+                        <span>{novel.readCount.toLocaleString()}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Clock className="h-4 w-4" />
+                      <span>{Math.ceil(novel.totalChapters * 10)}min</span>
+                    </div>
+                  </div>
+
+                  {/* Progress Bar */}
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-xs text-gray-500">
+                      <span>Progress</span>
+                      <span>{novel.readChapters}/{novel.totalChapters} chapters</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+                      <div
+                        className="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full transition-all duration-1000 ease-out"
+                        style={{
+                          width: `${(novel.readChapters / novel.totalChapters) * 100}%`
+                        }}
+                      />
+                    </div>
+                  </div>
+                </CardContent>
+
+                <CardFooter className="p-6 pt-0">
+                  <div className="flex gap-3 w-full">
+                    <Button
+                      onClick={(e) => handleReadNovel(novel.id, e)}
+                      className="flex-1 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-xl py-3 font-semibold shadow-lg border-0 transition-all duration-300"
+                      size="lg"
+                    >
+                      <BookOpen className="h-5 w-5 mr-2" />
+                      Read Novel
+                    </Button>
+                    <Button
+                      onClick={(e) => handlePracticeQuestions(novel.id, e)}
+                      variant="outline"
+                      className="flex-1 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white rounded-xl py-3 font-semibold shadow-lg border-0 transition-all duration-300"
+                      size="lg"
+                      disabled={novel.examCount === 0}
+                    >
+                      <GraduationCap className="h-5 w-5 mr-2" />
+                      Practice {novel.examCount > 0 && `(${novel.examCount})`}
+                    </Button>
+                  </div>
+                </CardFooter>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

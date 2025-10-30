@@ -1,0 +1,45 @@
+import type { NextConfig } from 'next';
+import createNextPWA from 'next-pwa';
+
+const withPWA = createNextPWA({
+  dest: 'public',
+  register: true,
+  skipWaiting: true,
+  disable: process.env.NODE_ENV === 'development',
+  runtimeCaching: [
+    {
+      urlPattern: /^https:\/\/krosscheckapp\.com\/api\/.*$/,
+      handler: 'NetworkFirst',
+      options: {
+        cacheName: 'api-cache',
+        networkTimeoutSeconds: 10,
+        expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 },
+        cacheableResponse: { statuses: [0, 200] },
+      },
+    },
+    {
+      urlPattern: /^https:\/\/krosscheckapp\.com\/.*\.(png|jpg|jpeg|svg|gif|webp)$/,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'image-cache',
+        expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+      },
+    },
+    {
+      urlPattern: /^https:\/\/krosscheckapp\.com\/.*$/,
+      handler: 'StaleWhileRevalidate',
+      options: { cacheName: 'pages-cache' },
+    },
+  ],
+  fallbacks: {
+    document: '/_offline',
+  },
+});
+
+const nextConfig: NextConfig = {
+  typescript: { ignoreBuildErrors: true },
+  eslint: { ignoreDuringBuilds: true },
+  reactStrictMode: true,
+};
+
+export default withPWA(nextConfig);

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KrossCheck</string>
+    <string name="title_activity_main">KrossCheck</string>
+    <string name="package_name">com.krosscheckapp.app</string>
+    <string name="custom_url_scheme">com.krosscheckapp.app</string>
+</resources>

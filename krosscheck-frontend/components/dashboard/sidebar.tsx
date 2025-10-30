@@ -328,7 +328,7 @@ export function DashboardSidebar() {
   return (
     <div 
       ref={sidebarRef}
-      className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white px-6 pb-4"
+      className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white px-6 pb-4 overflow-hidden"
     >
       <div className="flex h-16 items-center mb-1 mt-4">
         <Link href="/dashboard">
@@ -349,7 +349,7 @@ export function DashboardSidebar() {
       </div>
 
       {/* Menus */}
-      <nav className="flex flex-1 flex-col">
+      <nav className="flex flex-1 flex-col overflow-y-auto">
         <ul className="flex flex-1 flex-col gap-y-7">
           {/* Global Menus */}
           {globalMenus.length > 0 && (

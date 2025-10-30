@@ -15,6 +15,8 @@ import {
   Home,
   Building2,
   ChevronDown,
+  CreditCard,
+  ChevronsUp,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -43,6 +45,10 @@ const iconComponents = {
   Settings,
   HelpCircle,
   Building2,
+  CreditCard,
+  ChevronDown,
+  ChevronsUp,
+  
 }
 
 const getInitials = (name: string) =>
