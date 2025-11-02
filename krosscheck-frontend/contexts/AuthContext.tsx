@@ -3,7 +3,20 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { authService } from '@/lib/services/auth.service'
 import { menuService, MenuItem } from '@/lib/services/menu.service'
-import { UserProfile, ProfileResponse, Role } from '@/types/auth'
+import { UserProfile, ProfileResponse, Role, User } from '@/types/auth'
+
+// Add these missing interfaces
+interface UpdateProfileData {
+  firstName?: string
+  lastName?: string
+  timezone?: string
+  locale?: string
+}
+
+interface UpdatePasswordData {
+  currentPassword: string
+  newPassword: string
+}
 
 interface Membership {
   orgId: string
@@ -26,6 +39,9 @@ interface AuthContextType {
   switchOrg: (orgId: string) => Promise<void>
   refreshProfile: () => Promise<void>
   refreshMenus: () => Promise<void>
+  updateProfile: (data: UpdateProfileData) => Promise<{ message: string }>
+  updatePassword: (data: UpdatePasswordData) => Promise<{ message: string }>
+  uploadAvatar: (file: File) => Promise<{ message: string }>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -53,108 +69,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return orgObj && typeof orgObj === 'object' && orgObj.id && orgObj.name
   }
 
-  // helper to apply profile everywhere
-  // const applyProfile = (profile: ProfileResponse) => {
-  //   console.log('🔍 Applying profile:', profile) // Debug log
+  // Helper to convert backend User to UserProfile
+  const userToUserProfile = (userData: User): UserProfile => {
+    return {
+      id: userData.id,
+      email: userData.email,
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(), // Generate name from first + last
+      role: userData.role,
+      studentId: userData.studentId,
+      image: userData.image,
+      organization: userData.organization,
+      emailVerified: false, // Default value, adjust as needed
+      createdAt: '', // You'll need to get these from your backend
+      updatedAt: ''
+    }
+  }
 
-  //   setUser(profile.user)
-
-  //   // FIX: Properly handle org data
-  //   if (profile.org && profile.org.id && profile.org.name) {
-  //     const validOrg = { id: profile.org.id, name: profile.org.name }
-  //     setOrg(validOrg)
-  //     localStorage.setItem('org_data', JSON.stringify(validOrg))
-  //   } else {
-  //     setOrg(null)
-  //     localStorage.setItem('org_data', 'null') // Store as string 'null'
-  //   }
-
-  //   setRole(profile.role ?? null)
-  //   localStorage.setItem('role_data', JSON.stringify(profile.role ?? null))
-
-  //   if (profile.memberships) {
-  //     const validMemberships = profile.memberships
-  //       .filter(m => m.org && m.org.id && m.org.name)
-  //       .map(m => ({
-  //         orgId: m.org.id,
-  //         orgName: m.org.name,
-  //         role: m.role,
-  //         isDefault: m.isDefault,
-  //         status: m.status,
-  //       }))
-  //     setMemberships(validMemberships)
-  //     localStorage.setItem('memberships', JSON.stringify(validMemberships))
-  //   } else {
-  //     setMemberships([])
-  //     localStorage.setItem('memberships', '[]')
-  //   }
-
-  //   // persist user data
-  //   localStorage.setItem('user_data', JSON.stringify(profile.user))
-  // }
-
-  // const applyProfile = (profile: any) => { // Use 'any' temporarily to avoid type issues
-  //   console.log('🔍 Applying profile:', profile)
-
-  //   setUser(profile.user)
-
-  //   // Set org
-  //   if (profile.org && profile.org.id && profile.org.name) {
-  //     const validOrg = { id: profile.org.id, name: profile.org.name }
-  //     setOrg(validOrg)
-  //     localStorage.setItem('org_data', JSON.stringify(validOrg))
-  //   }
-
-  //   // FIX: Handle the role data correctly
-  //   let userRole = null
-
-  //   // If role is a boolean (true/false), get the actual role from memberships
-  //   if (typeof profile.role === 'boolean') {
-  //     // Get role from memberships for the current org
-  //     if (profile.memberships && profile.memberships.length > 0) {
-  //       // Find membership that matches current org
-  //       const currentMembership = profile.memberships.find((m: any) =>
-  //         m.org.id === profile.org?.id
-  //       )
-  //       userRole = currentMembership?.role || profile.memberships[0]?.role
-  //     }
-  //   } else if (profile.role && typeof profile.role === 'object') {
-  //     // If role is already an object, use it directly
-  //     userRole = profile.role
-  //   }
-
-  //   console.log('🔍 Setting role:', userRole)
-  //   setRole(userRole)
-  //   localStorage.setItem('role_data', JSON.stringify(userRole))
-
-  //   // Set memberships
-  //   if (profile.memberships) {
-  //     const validMemberships = profile.memberships
-  //       .filter((m: any) => m.org && m.org.id && m.org.name)
-  //       .map((m: any) => ({
-  //         orgId: m.org.id,
-  //         orgName: m.org.name,
-  //         role: m.role,
-  //         isDefault: m.isDefault || false, // Add default value
-  //         status: m.status || 'ACTIVE',
-  //       }))
-  //     setMemberships(validMemberships)
-  //     localStorage.setItem('memberships', JSON.stringify(validMemberships))
-  //   }
-
-  //   // Store permissions if available
-  //   if (profile.permissions) {
-  //     localStorage.setItem('user_permissions', JSON.stringify(profile.permissions))
-  //   }
-
-  //   localStorage.setItem('user_data', JSON.stringify(profile.user))
-  // }
-
+  // Helper to normalize user data from backend to UserProfile
+  const normalizeUser = (userData: any): UserProfile => {
+    // If it's already a UserProfile, return it
+    if (userData.name) {
+      return userData
+    }
+    
+    // If it's a User type (from backend), convert it
+    return {
+      id: userData.id,
+      email: userData.email,
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
+      role: userData.role,
+      studentId: userData.studentId,
+      image: userData.image,
+      organization: userData.organization,
+      emailVerified: userData.emailVerified || false,
+      createdAt: userData.createdAt || '',
+      updatedAt: userData.updatedAt || '',
+      roles: userData.roles || [],
+      organizations: userData.organizations || []
+    }
+  }
 
   const applyProfile = (profile: any) => {
     console.log('🔍 [AUTH] RAW PROFILE FROM BACKEND:', profile)
 
-    setUser(profile.user)
+    // Normalize user data before setting it
+    const normalizedUser = normalizeUser(profile.user)
+    setUser(normalizedUser)
 
     // Set org
     if (profile.org && profile.org.id && profile.org.name) {
@@ -220,7 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('user_permissions', JSON.stringify(profile.permissions))
     }
 
-    localStorage.setItem('user_data', JSON.stringify(profile.user))
+    localStorage.setItem('user_data', JSON.stringify(normalizedUser))
   }
 
   // fetch fresh profile
@@ -337,6 +301,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshProfile()
   }
 
+  // NEW: Update user profile - simplified to avoid type conflicts
+  const updateProfile = async (data: UpdateProfileData): Promise<{ message: string }> => {
+    try {
+      const response = await authService.updateProfile(data)
+      // Refresh the entire profile to get updated data
+      await refreshProfile()
+      return { message: response.message }
+    } catch (error: any) {
+      console.error('Failed to update profile:', error)
+      throw error
+    }
+  }
+
+  // NEW: Update user password
+  const updatePassword = async (data: UpdatePasswordData): Promise<{ message: string }> => {
+    try {
+      const response = await authService.updatePassword(data)
+      return response
+    } catch (error: any) {
+      console.error('Failed to update password:', error)
+      throw error
+    }
+  }
+
+  // NEW: Upload avatar
+  const uploadAvatar = async (file: File): Promise<{ message: string }> => {
+    try {
+      const response = await authService.uploadAvatar(file)
+      // Refresh the entire profile to get updated user data
+      await refreshProfile()
+      return { message: response.message }
+    } catch (error: any) {
+      console.error('Failed to upload avatar:', error)
+      throw error
+    }
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -352,6 +353,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         switchOrg,
         refreshProfile,
         refreshMenus,
+        updateProfile,
+        updatePassword,
+        uploadAvatar,
       }}
     >
       {children}

@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../../audit-logs/audit-logs.service';
+import { ResultSummaryDto } from './dto/result-summary.dto';
+import { OrgResultSummaryDto } from './dto/org-result-summary.dto';
 
 @Injectable()
 export class ResultsService {
@@ -458,5 +460,154 @@ export class ResultsService {
             },
             orderBy: { createdAt: 'desc' },
         });
+    }
+
+
+
+
+    // ✅ Get all results for a specific user
+    async getUserResults(userId: string) {
+        return this.prisma.examResult.findMany({
+            where: {
+                attempt: { userId },
+            },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                attempt: {
+                    include: {
+                        exam: true,
+                    },
+                },
+            },
+        });
+    }
+
+    // ✅ Get summarized analytics for user dashboard
+    async getUserResultsSummary(userId: string): Promise<ResultSummaryDto> {
+        const results = await this.prisma.examResult.findMany({
+            where: { attempt: { userId } },
+            include: { attempt: { include: { exam: true } } },
+            orderBy: { createdAt: 'desc' },
+        });
+
+        if (!results.length) {
+            return {
+                totalAttempts: 0,
+                averageScore: 0,
+                passedCount: 0,
+                passRate: 0,
+                exams: [],
+            };
+        }
+
+        const totalAttempts = results.length;
+        const totalScore = results.reduce((sum, r) => sum + (r.percentage ?? 0), 0);
+        const passedCount = results.filter((r) => r.passed).length;
+        const passRate = (passedCount / totalAttempts) * 100;
+
+        const exams = results.map((r) => ({
+            examId: r.attempt.exam.id,
+            examTitle: r.attempt.exam.title,
+            score: r.percentage ?? 0,
+            passed: r.passed,
+            date: r.createdAt,
+        }));
+
+        return {
+            totalAttempts,
+            averageScore: parseFloat((totalScore / totalAttempts).toFixed(2)),
+            passedCount,
+            passRate: parseFloat(passRate.toFixed(2)),
+            exams,
+        };
+    }
+
+
+
+    /**
+   * Get overall analytics summary for an organization
+   */
+    async getOrgResultsSummary(orgId: string): Promise<OrgResultSummaryDto> {
+        const results = await this.prisma.examResult.findMany({
+            where: { attempt: { exam: { orgId } } },
+            include: {
+                attempt: {
+                    include: {
+                        exam: true,
+                        user: { select: { id: true, lastName: true, firstName: true, email: true } },
+                    },
+                },
+            },
+        });
+
+        if (!results.length) {
+            return {
+                totalExams: 0,
+                totalAttempts: 0,
+                averageScore: 0,
+                passRate: 0,
+                examBreakdown: [],
+                topPerformers: [],
+            };
+        }
+
+        const totalAttempts = results.length;
+        const totalScore = results.reduce((sum, r) => sum + (r.percentage ?? 0), 0);
+        const passedCount = results.filter((r) => r.passed).length;
+        const passRate = (passedCount / totalAttempts) * 100;
+
+        // Group by Exam
+        const examMap = new Map<string, { title: string; scores: number[]; passes: number }>();
+        for (const r of results) {
+            const examId = r.attempt.exam.id;
+            const examTitle = r.attempt.exam.title;
+            const entry = examMap.get(examId) || { title: examTitle, scores: [], passes: 0 };
+            entry.scores.push(r.percentage ?? 0);
+            if (r.passed) entry.passes++;
+            examMap.set(examId, entry);
+        }
+
+        const examBreakdown = Array.from(examMap.entries()).map(([examId, data]) => {
+            const total = data.scores.length;
+            const avg = data.scores.reduce((a, b) => a + b, 0) / total;
+            return {
+                examId,
+                examTitle: data.title,
+                averageScore: parseFloat(avg.toFixed(2)),
+                passRate: parseFloat(((data.passes / total) * 100).toFixed(2)),
+                totalAttempts: total,
+            };
+        });
+
+        // Group by User for Top Performers
+        const userMap = new Map<string, { name: string; scores: number[] }>();
+        for (const r of results) {
+            const userId = r.attempt.user.id;
+            const name = r.attempt.user.firstName + ' ' + r.attempt.user.lastName;
+            const entry = userMap.get(userId) || { name, scores: [] };
+            entry.scores.push(r.percentage ?? 0);
+            userMap.set(userId, entry);
+        }
+
+        const topPerformers = Array.from(userMap.entries())
+            .map(([userId, data]) => ({
+                userId,
+                fullName: data.name,
+                averageScore: parseFloat(
+                    (data.scores.reduce((a, b) => a + b, 0) / data.scores.length).toFixed(2),
+                ),
+                totalAttempts: data.scores.length,
+            }))
+            .sort((a, b) => b.averageScore - a.averageScore)
+            .slice(0, 5); // top 5
+
+        return {
+            totalExams: examMap.size,
+            totalAttempts,
+            averageScore: parseFloat((totalScore / totalAttempts).toFixed(2)),
+            passRate: parseFloat(passRate.toFixed(2)),
+            examBreakdown,
+            topPerformers,
+        };
     }
 }

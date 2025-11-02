@@ -375,7 +375,7 @@ export function DashboardSidebar() {
       </nav>
 
       {/* Footer - Fixed */}
-      <div className="flex-shrink-0 px-6 pb-4 border-t border-slate-200 pt-4">
+      {/* <div className="flex-shrink-0 px-6 pb-4 border-t border-slate-200 pt-4">
         <ul className="space-y-1 w-full">
           <li>
             <Link
@@ -406,7 +406,7 @@ export function DashboardSidebar() {
             </Link>
           </li>
         </ul>
-      </div>
+      </div> */}
 
       <style jsx>{`
         nav::-webkit-scrollbar {

@@ -1,0 +1,646 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { resultsService, UserResult, UserResultsSummary, ExamResult } from '@/lib/services/results.service';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Loader2, TrendingUp, Trophy, Activity, Clock, Award, Target, BarChart3, FileText, User } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } from 'recharts';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { CertificateGenerator } from '@/components/certificate/CertificateGenerator';
+import { ReportGenerator } from '@/components/reports/ReportGenerator';
+import { PDFReportService } from '@/lib/services/pdf-report.service';
+
+const COLORS = ['#10b981', '#ef4444'];
+
+// Type guard functions
+const isUserResult = (result: any): result is UserResult => {
+    return result && typeof result === 'object' && 'examTitle' in result;
+};
+
+const isExamResult = (result: any): result is ExamResult => {
+    return result && typeof result === 'object' && 'attempt' in result;
+};
+
+// Safe number formatting function
+const safeToFixed = (value: number | undefined | null, decimals: number = 1): string => {
+    if (value === undefined || value === null || isNaN(value)) {
+        return '0.0';
+    }
+    return value.toFixed(decimals);
+};
+
+export default function StudentResults() {
+    const { user } = useAuth();
+    const [results, setResults] = useState<(UserResult | ExamResult)[]>([]);
+    const [summary, setSummary] = useState<UserResultsSummary | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState<'overview' | 'detailed'>('overview');
+    const [userDetails, setUserDetails] = useState({
+        name: user?.name,
+        email: user?.email,
+        firstName: user?.firstName,
+        lastName: user?.lastName
+    });
+    const [selectedResult, setSelectedResult] = useState<UserResult | ExamResult | null>(null);
+
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                let resultsData: (UserResult | ExamResult)[] = [];
+                let summaryData: UserResultsSummary | null = null;
+
+                try {
+                    const data = await resultsService.getMyResults();
+                    resultsData = Array.isArray(data) ? data : [];
+                    console.log('Results data:', resultsData);
+
+                    // Set first result as selected by default
+                    if (resultsData.length > 0) {
+                        setSelectedResult(resultsData[0]);
+                    }
+                } catch (error) {
+                    console.log('User results endpoint not available');
+                }
+
+                try {
+                    summaryData = await resultsService.getMyResultsSummary();
+                    console.log('Summary data:', summaryData);
+                } catch (error) {
+                    console.log('Summary endpoint not available');
+                }
+
+                // In a real app, you would fetch actual user details from your user service
+                const userDetails = {
+                    name: user?.name,
+                    email: user?.email,
+                    firstName: user?.firstName,
+                    lastName: user?.lastName
+                };
+                setUserDetails(userDetails);
+
+                setResults(resultsData);
+                setSummary(summaryData);
+            } catch (error) {
+                console.error('Failed to fetch results', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchData();
+    }, []);
+
+    // Helper functions
+    const getExamTitle = (result: UserResult | ExamResult): string => {
+        if (isUserResult(result)) {
+            return result.examTitle || 'Unknown Exam';
+        } else if (isExamResult(result)) {
+            return result.attempt?.exam?.title || 'Unknown Exam';
+        }
+        return 'Unknown Exam';
+    };
+
+    const getPercentage = (result: UserResult | ExamResult): number => {
+        if (isUserResult(result)) {
+            return result.percentage || 0;
+        } else if (isExamResult(result)) {
+            return result.score || 0;
+        }
+        return 0;
+    };
+
+    const getCompletedDate = (result: UserResult | ExamResult): string => {
+        if (isUserResult(result)) {
+            return result.completedAt || result.createdAt || new Date().toISOString();
+        } else if (isExamResult(result)) {
+            return result.createdAt || new Date().toISOString();
+        }
+        return new Date().toISOString();
+    };
+
+    const isPassed = (result: UserResult | ExamResult): boolean => {
+        if (isUserResult(result)) {
+            return result.passed || false;
+        } else if (isExamResult(result)) {
+            return (result.score || 0) >= (result.attempt?.exam?.passingScore || 70);
+        }
+        return false;
+    };
+
+    const getExamId = (result: UserResult | ExamResult): string => {
+        if (isUserResult(result)) {
+            return result.examId || 'unknown';
+        } else if (isExamResult(result)) {
+            return result.examId || 'unknown';
+        }
+        return 'unknown';
+    };
+
+    const getResultId = (result: UserResult | ExamResult): string => {
+        if (isUserResult(result)) {
+            return result.id || 'unknown';
+        } else if (isExamResult(result)) {
+            return result.attemptId || result.id || 'unknown';
+        }
+        return 'unknown';
+    };
+
+    const getScore = (result: UserResult | ExamResult): number | string => {
+        if (isUserResult(result)) {
+            return result.score || 'N/A';
+        } else if (isExamResult(result)) {
+            return result.score || 'N/A';
+        }
+        return 'N/A';
+    };
+
+    const getTimeSpent = (result: UserResult | ExamResult): string => {
+        if (isUserResult(result) && result.timeSpent) {
+            return `${Math.round(result.timeSpent)} min`;
+        }
+        return 'N/A';
+    };
+
+    const getRank = (result: UserResult | ExamResult): string => {
+        if (isUserResult(result) && result.rank) {
+            return `#${result.rank}`;
+        }
+        return 'N/A';
+    };
+
+    const handleRowClick = (result: UserResult | ExamResult) => {
+        setSelectedResult(result);
+    };
+
+    if (loading)
+        return (
+            <div className="flex justify-center items-center h-96">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+        );
+
+    if (!results.length)
+        return (
+            <div className="text-center py-12">
+                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
+                    <Activity className="h-8 w-8 text-gray-400" />
+                </div>
+                <h3 className="text-lg font-semibold mb-2">No Results Yet</h3>
+                <p className="text-muted-foreground">Complete your first exam to see your results here.</p>
+            </div>
+        );
+
+    // Calculate summary from results with safe defaults
+    const calculatedSummary = {
+        totalExamsTaken: results.length,
+        totalPassed: results.filter(r => isPassed(r)).length,
+        totalFailed: results.filter(r => !isPassed(r)).length,
+        averageScore: results.length ? results.reduce((sum, r) => sum + getPercentage(r), 0) / results.length : 0,
+        overallPassRate: results.length ? (results.filter(r => isPassed(r)).length / results.length) * 100 : 0,
+        totalTimeSpent: results.reduce((sum, r) => {
+            if (isUserResult(r) && r.timeSpent) {
+                return sum + r.timeSpent;
+            }
+            return sum;
+        }, 0),
+        recentResults: results.slice(0, 5),
+        strengths: [],
+        weaknesses: []
+    };
+
+    // Safe display summary with nullish coalescing
+    const displaySummary = {
+        totalExamsTaken: summary?.totalExamsTaken ?? calculatedSummary.totalExamsTaken,
+        totalPassed: summary?.totalPassed ?? calculatedSummary.totalPassed,
+        totalFailed: summary?.totalFailed ?? calculatedSummary.totalFailed,
+        averageScore: summary?.averageScore ?? calculatedSummary.averageScore,
+        overallPassRate: summary?.overallPassRate ?? calculatedSummary.overallPassRate,
+        totalTimeSpent: summary?.totalTimeSpent ?? calculatedSummary.totalTimeSpent,
+        recentResults: summary?.recentResults ?? calculatedSummary.recentResults,
+        strengths: summary?.strengths ?? calculatedSummary.strengths,
+        weaknesses: summary?.weaknesses ?? calculatedSummary.weaknesses
+    };
+
+    // Prepare data for charts
+    const performanceData = results.map((r, index) => ({
+        name: `Exam ${index + 1}`,
+        score: getPercentage(r),
+        exam: getExamTitle(r),
+        date: new Date(getCompletedDate(r)).toLocaleDateString()
+    }));
+
+    const statusData = [
+        { name: 'Passed', value: displaySummary.totalPassed },
+        { name: 'Failed', value: displaySummary.totalFailed }
+    ];
+
+    // Calculate additional stats with safe defaults
+    const scores = results.map(r => getPercentage(r));
+    const bestScore = scores.length > 0 ? Math.max(...scores) : 0;
+    const worstScore = scores.length > 0 ? Math.min(...scores) : 0;
+    const improvement = results.length > 1 ?
+        getPercentage(results[results.length - 1]) - getPercentage(results[0]) : 0;
+
+    return (
+        <div className="space-y-8 p-4 sm:p-6">
+            {/* Header with User Info */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <h1 className="text-2xl sm:text-3xl font-bold">My Exam Results</h1>
+                    <p className="text-muted-foreground mt-2">Track your performance and download certificates</p>
+                </div>
+                <div className="flex items-center gap-3 bg-muted/50 px-4 py-2 rounded-lg">
+                    <User className="h-5 w-5 text-muted-foreground" />
+                    <div className="text-sm">
+                        <p className="font-medium">{userDetails.name}</p>
+                        <p className="text-muted-foreground">{userDetails.email}</p>
+                    </div>
+                </div>
+            </div>
+
+            {/* Tab Navigation */}
+            <div className="flex border-b">
+                <button
+                    onClick={() => setActiveTab('overview')}
+                    className={cn(
+                        'flex-1 sm:flex-none sm:px-6 py-3 text-sm font-medium border-b-2 transition-colors',
+                        activeTab === 'overview'
+                            ? 'border-primary text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    )}
+                >
+                    <BarChart3 className="h-4 w-4 inline mr-2" />
+                    Overview
+                </button>
+                <button
+                    onClick={() => setActiveTab('detailed')}
+                    className={cn(
+                        'flex-1 sm:flex-none sm:px-6 py-3 text-sm font-medium border-b-2 transition-colors',
+                        activeTab === 'detailed'
+                            ? 'border-primary text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    )}
+                >
+                    <FileText className="h-4 w-4 inline mr-2" />
+                    Detailed Results
+                </button>
+            </div>
+
+            {activeTab === 'overview' ? (
+                <>
+                    {/* Summary Cards */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <Card>
+                            <CardContent className="p-4 sm:p-6">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center">
+                                        <Activity className="h-5 w-5 text-blue-600" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Exams Taken</p>
+                                        <p className="text-xl sm:text-2xl font-semibold">{displaySummary.totalExamsTaken}</p>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardContent className="p-4 sm:p-6">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-full bg-green-50 flex items-center justify-center">
+                                        <Trophy className="h-5 w-5 text-green-600" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Pass Rate</p>
+                                        <p className="text-xl sm:text-2xl font-semibold">
+                                            {safeToFixed(displaySummary.overallPassRate)}%
+                                        </p>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardContent className="p-4 sm:p-6">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-full bg-yellow-50 flex items-center justify-center">
+                                        <TrendingUp className="h-5 w-5 text-yellow-600" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Avg Score</p>
+                                        <p className="text-xl sm:text-2xl font-semibold">
+                                            {safeToFixed(displaySummary.averageScore)}%
+                                        </p>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardContent className="p-4 sm:p-6">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-full bg-purple-50 flex items-center justify-center">
+                                        <Clock className="h-5 w-5 text-purple-600" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Study Time</p>
+                                        <p className="text-xl sm:text-2xl font-semibold">
+                                            {Math.round((displaySummary.totalTimeSpent || 0) / 60)}h
+                                        </p>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    {/* Charts Grid */}
+                    <div className="grid gap-6 lg:grid-cols-2">
+                        {/* Performance Trend */}
+                        <Card>
+                            <CardHeader className="pb-4">
+                                <CardTitle className="flex items-center gap-2">
+                                    <TrendingUp className="h-5 w-5" />
+                                    Performance Trend
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="h-64">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <LineChart data={performanceData}>
+                                            <CartesianGrid strokeDasharray="3 3" />
+                                            <XAxis
+                                                dataKey="name"
+                                                fontSize={12}
+                                                tick={{ fill: '#64748b' }}
+                                            />
+                                            <YAxis
+                                                domain={[0, 100]}
+                                                fontSize={12}
+                                                tick={{ fill: '#64748b' }}
+                                            />
+                                            <Tooltip
+                                                formatter={(value: number) => [`${safeToFixed(value)}%`, 'Score']}
+                                                labelFormatter={(label, payload) => {
+                                                    if (payload?.[0]?.payload) {
+                                                        return `${payload[0].payload.exam}`;
+                                                    }
+                                                    return label;
+                                                }}
+                                            />
+                                            <Line
+                                                type="monotone"
+                                                dataKey="score"
+                                                stroke="#2563eb"
+                                                strokeWidth={2}
+                                                dot={{ r: 4 }}
+                                                activeDot={{ r: 6 }}
+                                            />
+                                        </LineChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* Results Distribution */}
+                        <Card>
+                            <CardHeader className="pb-4">
+                                <CardTitle className="flex items-center gap-2">
+                                    <Target className="h-5 w-5" />
+                                    Results Distribution
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="h-64 flex items-center justify-center">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={statusData}
+                                                cx="50%"
+                                                cy="50%"
+                                                outerRadius={80}
+                                                dataKey="value"
+                                                label={({ name, value }) => `${name}: ${value}`}
+                                            >
+                                                {statusData.map((entry, index) => (
+                                                    <Cell key={`cell-${index}`} fill={COLORS[index]} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    {/* Additional Stats */}
+                    <div className="grid gap-6 md:grid-cols-3">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-sm font-medium">Best Score</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-2xl font-bold text-green-600">{safeToFixed(bestScore)}%</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-sm font-medium">Improvement</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className={cn(
+                                    "text-2xl font-bold",
+                                    improvement > 0 ? "text-green-600" : improvement < 0 ? "text-red-600" : "text-gray-600"
+                                )}>
+                                    {improvement > 0 ? '+' : ''}{safeToFixed(improvement)}%
+                                </p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-sm font-medium">Completion Rate</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-2xl font-bold text-blue-600">100%</p>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </>
+            ) : (
+                /* Detailed Results with Sidebar */
+                <div className="grid gap-6 lg:grid-cols-3">
+                    {/* Results Table */}
+                    <div className="lg:col-span-2">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>All Exam Results</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="overflow-x-auto">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Exam Title</TableHead>
+                                                <TableHead>Score</TableHead>
+                                                <TableHead>Percentage</TableHead>
+                                                <TableHead className="hidden sm:table-cell">Status</TableHead>
+                                                <TableHead className="hidden md:table-cell">Date Completed</TableHead>
+                                                <TableHead className="hidden lg:table-cell">Time Spent</TableHead>
+                                                <TableHead className="hidden xl:table-cell">Rank</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {results.map((result) => {
+                                                const passed = isPassed(result);
+                                                const percentage = getPercentage(result);
+                                                const examTitle = getExamTitle(result);
+                                                const completedDate = getCompletedDate(result);
+                                                const score = getScore(result);
+                                                const timeSpent = getTimeSpent(result);
+                                                const rank = getRank(result);
+                                                const isSelected = selectedResult && getResultId(selectedResult) === getResultId(result);
+
+                                                return (
+                                                    <TableRow
+                                                        key={getResultId(result)}
+                                                        className={cn(
+                                                            "cursor-pointer transition-colors",
+                                                            isSelected ? "bg-muted/50" : "hover:bg-muted/30"
+                                                        )}
+                                                        onClick={() => handleRowClick(result)}
+                                                    >
+                                                        <TableCell className="font-medium">
+                                                            <div className="max-w-[200px] sm:max-w-none truncate sm:whitespace-normal">
+                                                                {examTitle}
+                                                            </div>
+                                                        </TableCell>
+                                                        <TableCell>{score}</TableCell>
+                                                        <TableCell>
+                                                            <span className={cn(
+                                                                'font-semibold',
+                                                                passed ? 'text-green-600' : 'text-red-600'
+                                                            )}>
+                                                                {safeToFixed(percentage)}%
+                                                            </span>
+                                                        </TableCell>
+                                                        <TableCell className="hidden sm:table-cell">
+                                                            <Badge variant={passed ? "default" : "destructive"}>
+                                                                {passed ? 'Passed' : 'Failed'}
+                                                            </Badge>
+                                                        </TableCell>
+                                                        <TableCell className="hidden md:table-cell">
+                                                            {new Date(completedDate).toLocaleDateString()}
+                                                        </TableCell>
+                                                        <TableCell className="hidden lg:table-cell">
+                                                            {timeSpent}
+                                                        </TableCell>
+                                                        <TableCell className="hidden xl:table-cell">
+                                                            {rank}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            })}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+
+                                {/* Selection Hint */}
+                                <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                    <div className="flex items-start gap-3">
+                                        <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                            <FileText className="h-3 w-3 text-blue-600" />
+                                        </div>
+                                        <div>
+                                            <h4 className="font-semibold text-blue-900">Download Options</h4>
+                                            <p className="text-sm text-blue-700 mt-1">
+                                                Click on any exam result to view and download certificates and reports.
+                                                Selected exam: <strong>{selectedResult ? getExamTitle(selectedResult) : 'None'}</strong>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    {/* Actions Sidebar */}
+                    <div className="space-y-6">
+                        {selectedResult && (
+                            <>
+                                <ReportGenerator
+                                    result={selectedResult}
+                                    userDetails={userDetails}
+                                    examId={getExamId(selectedResult)}
+                                    resultId={getResultId(selectedResult)}
+                                    showAnalysis={true}
+                                    className="w-full"
+                                />
+
+                                <CertificateGenerator
+                                    result={selectedResult}
+                                    userDetails={userDetails}
+                                    className="w-full"
+                                />
+
+                                {/* Quick Stats Card */}
+                                <Card>
+                                    <CardContent className="p-6">
+                                        <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                                            <Award className="h-5 w-5" />
+                                            Selected Exam Stats
+                                        </h3>
+                                        <div className="space-y-3">
+                                            <div className="flex justify-between">
+                                                <span className="text-sm text-muted-foreground">Score:</span>
+                                                <span className="font-semibold">{getScore(selectedResult)}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-sm text-muted-foreground">Percentage:</span>
+                                                <span className={cn(
+                                                    "font-semibold",
+                                                    isPassed(selectedResult) ? "text-green-600" : "text-red-600"
+                                                )}>
+                                                    {safeToFixed(getPercentage(selectedResult))}%
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-sm text-muted-foreground">Status:</span>
+                                                <Badge variant={isPassed(selectedResult) ? "default" : "destructive"}>
+                                                    {isPassed(selectedResult) ? 'Passed' : 'Failed'}
+                                                </Badge>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-sm text-muted-foreground">Date:</span>
+                                                <span className="text-sm">
+                                                    {new Date(getCompletedDate(selectedResult)).toLocaleDateString()}
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-sm text-muted-foreground">Time Spent:</span>
+                                                <span className="text-sm">{getTimeSpent(selectedResult)}</span>
+                                            </div>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </>
+                        )}
+
+                        {!selectedResult && (
+                            <Card>
+                                <CardContent className="p-6 text-center">
+                                    <FileText className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
+                                    <h3 className="text-lg font-semibold mb-2">Select an Exam</h3>
+                                    <p className="text-muted-foreground">
+                                        Click on any exam result in the table to view download options and certificates.
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -30,6 +30,7 @@ export class ResultsController {
   list(@Param('orgId') orgId: string, @Param('examId') examId: string) {
     return this.svc.listExamResults(orgId, examId);
   }
+  
 }
 
 
@@ -53,5 +54,49 @@ export class PublicResultsController {
   @Get('results')
   list(@Param('examId') examId: string) {
     return this.svc.listPublicExamResults(examId);
+  }
+}
+
+
+
+@Controller('me/results')
+@UseGuards(JwtAuthGuard)
+export class MyResultsController {
+  constructor(private readonly resultsService: ResultsService) {}
+
+  /**
+   * @route GET /me/results
+   * Returns all exam results for the logged-in user
+   */
+  @Get()
+  async getAll(@Req() req) {
+    const userId = req.user.id;
+    return this.resultsService.getUserResults(userId);
+  }
+
+  /**
+   * @route GET /me/results/summary
+   * Returns overall progress and analytics for the logged-in user
+   */
+  @Get('summary')
+  async getSummary(@Req() req) {
+    const userId = req.user.id;
+    return this.resultsService.getUserResultsSummary(userId);
+  }
+}
+
+@Controller('orgs/:orgId/results')
+@UseGuards(JwtAuthGuard, OrgContextGuard)
+export class OrgResultsController {
+  constructor(private readonly resultsService: ResultsService) {}
+
+  /**
+   * @route GET /orgs/:orgId/results/summary
+   * Returns org-wide analytics (average scores, top performers, etc.)
+   */
+  @Get('summary')
+  @Permissions('RESULT_READ')
+  async getOrgSummary(@Param('orgId') orgId: string) {
+    return this.resultsService.getOrgResultsSummary(orgId);
   }
 }

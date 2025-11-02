@@ -1,0 +1,645 @@
+// lib/services/pdf-report.service.ts
+import { UserResult, ExamResult, resultsService } from './results.service';
+import { attemptsServiceFix } from './attempts.service.fix';
+
+export interface ReportData {
+  examTitle: string;
+  userName: string;
+  userEmail: string;
+  score: number;
+  percentage: number;
+  passed: boolean;
+  completedDate: string;
+  timeSpent: string;
+  rank: string;
+  appLogo?: string;
+  detailedAnalysis?: any;
+  userDetails: any;
+  attemptDetails?: any;
+}
+
+export interface CertificateData {
+  userName: string;
+  examTitle: string;
+  completionDate: string;
+  score: number;
+  certificateId: string;
+  issuedDate: string;
+}
+
+// Type guard functions to properly type-check results
+const isUserResult = (result: any): result is UserResult => {
+  return result && typeof result === 'object' && 'examTitle' in result;
+};
+
+const isExamResult = (result: any): result is ExamResult => {
+  return result && typeof result === 'object' && 'attempt' in result;
+};
+
+export class PDFReportService {
+  static async generateExamReport(
+    result: UserResult | ExamResult,
+    userDetails: any,
+    detailedAnalysis?: any
+  ): Promise<Blob> {
+    const reportData = await this.prepareReportData(result, userDetails, detailedAnalysis);
+
+    try {
+      // Try server-side PDF generation first using your results service
+      return await resultsService.downloadCertificate(
+        this.getResultId(result),
+        this.getExamId(result)
+      );
+    } catch (error) {
+      console.warn('Server certificate not available, generating client PDF:', error);
+      return await this.generateClientReportPDF(reportData);
+    }
+  }
+
+  static async generateDetailedReport(
+    resultId: string,
+    examId: string,
+    userDetails: any,
+    orgId?: string
+  ): Promise<Blob> {
+    try {
+      // Get detailed analysis from your results service
+      const analysis = await resultsService.getResultAnalysis(resultId, examId, orgId);
+      const result = await resultsService.getResult(examId, resultId, orgId);
+
+      const reportData = await this.prepareReportData(result, userDetails, analysis);
+      return await this.generateClientDetailedPDF(reportData);
+    } catch (error) {
+      console.error('Failed to generate detailed report:', error);
+      throw new Error('Could not generate detailed report');
+    }
+  }
+
+  static async generateCertificate(
+    result: UserResult | ExamResult,
+    userDetails: any
+  ): Promise<Blob> {
+    const certificateData = this.prepareCertificateData(result, userDetails);
+    return await this.generateClientCertificatePDF(certificateData);
+  }
+
+  private static async prepareReportData(
+    result: UserResult | ExamResult,
+    userDetails: any,
+    detailedAnalysis?: any
+  ): Promise<ReportData> {
+    // Get attempt details for more comprehensive report
+    let attemptDetails = null;
+    try {
+      const attemptId = this.getAttemptId(result);
+      const examId = this.getExamId(result);
+      if (attemptId && examId && attemptId !== 'unknown' && examId !== 'unknown') {
+        attemptDetails = await attemptsServiceFix.getAttempt(
+          attemptId,
+          undefined,
+          examId
+        );
+      }
+    } catch (error) {
+      console.warn('Could not fetch attempt details:', error);
+    }
+
+    return {
+      examTitle: this.getExamTitle(result),
+      userName: userDetails?.name || `${userDetails?.firstName || ''} ${userDetails?.lastName || ''}`.trim() || 'Student',
+      userEmail: userDetails?.email || 'N/A',
+      score: this.getScore(result),
+      percentage: this.getPercentage(result),
+      passed: this.isPassed(result),
+      completedDate: this.getCompletedDate(result),
+      timeSpent: this.getTimeSpent(result),
+      rank: this.getRank(result),
+      appLogo: this.getAppLogo(),
+      detailedAnalysis,
+      userDetails,
+      attemptDetails
+    };
+  }
+
+  private static prepareCertificateData(result: UserResult | ExamResult, userDetails: any): CertificateData {
+    return {
+      userName: userDetails?.name || `${userDetails?.firstName || ''} ${userDetails?.lastName || ''}`.trim() || 'Student',
+      examTitle: this.getExamTitle(result),
+      completionDate: new Date(this.getCompletedDate(result)).toLocaleDateString(),
+      score: this.getPercentage(result),
+      certificateId: `CERT-${this.getResultId(result).slice(0, 8).toUpperCase()}`,
+      issuedDate: new Date().toLocaleDateString()
+    };
+  }
+
+  private static async generateClientReportPDF(data: ReportData): Promise<Blob> {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF();
+
+    // Set margins and dimensions
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 20;
+    const contentWidth = pageWidth - (margin * 2);
+
+    // Add header with logo
+    await this.addHeader(doc, data);
+
+    // Exam Information
+    let yPosition = 80;
+    doc.setFontSize(16);
+    doc.setTextColor(33, 37, 41);
+    doc.text('EXAM RESULT REPORT', margin, yPosition);
+
+    yPosition += 10;
+    doc.setFontSize(12);
+    doc.setTextColor(108, 117, 125);
+    doc.text(data.examTitle, margin, yPosition);
+
+    // Student Information Section
+    yPosition += 20;
+    this.addSectionHeader(doc, 'Student Information', margin, yPosition);
+    yPosition += 10;
+
+    doc.setFontSize(10);
+    doc.setTextColor(33, 37, 41);
+    doc.text(`Name: ${data.userName}`, margin, yPosition);
+    yPosition += 6;
+    doc.text(`Email: ${data.userEmail}`, margin, yPosition);
+    yPosition += 6;
+    doc.text(`Completion Date: ${new Date(data.completedDate).toLocaleDateString()}`, margin, yPosition);
+
+    // Performance Summary Section
+    yPosition += 15;
+    this.addSectionHeader(doc, 'Performance Summary', margin, yPosition);
+    yPosition += 10;
+
+    const performanceData = [
+      { label: 'Score', value: `${data.score}` },
+      { label: 'Percentage', value: `${data.percentage.toFixed(1)}%` },
+      { label: 'Status', value: data.passed ? 'PASSED' : 'FAILED' },
+      { label: 'Time Spent', value: data.timeSpent },
+      { label: 'Rank', value: data.rank }
+    ];
+
+    performanceData.forEach(item => {
+      doc.text(`${item.label}:`, margin, yPosition);
+      doc.text(item.value, margin + 40, yPosition);
+      yPosition += 6;
+    });
+
+    // Result Box
+    yPosition += 10;
+    const resultText = data.passed ? 'PASSED' : 'FAILED';
+    const resultColor = data.passed ? [34, 197, 94] : [239, 68, 68];
+
+    doc.setFillColor(...resultColor as [number, number, number]);
+    doc.setTextColor(255, 255, 255);
+    doc.roundedRect(margin, yPosition, 30, 8, 2, 2, 'F');
+    doc.text(resultText, margin + 15, yPosition + 5.5, { align: 'center' });
+
+    // Detailed Analysis Section (if available)
+    if (data.detailedAnalysis) {
+      yPosition = this.addDetailedAnalysis(doc, data, yPosition + 20, margin, contentWidth);
+    }
+
+    // Remarks Section
+    yPosition += 20;
+    this.addSectionHeader(doc, 'Remarks', margin, yPosition);
+    yPosition += 10;
+
+    const remarks = data.passed
+      ? 'Congratulations! You have successfully passed this exam. Your performance demonstrates a strong understanding of the material. Keep up the excellent work and continue building on this success.'
+      : 'You did not meet the passing criteria for this exam. We recommend reviewing the study materials, focusing on areas that need improvement, and attempting the exam again after thorough preparation.';
+
+    doc.setFontSize(10);
+    doc.setTextColor(33, 37, 41);
+    const splitRemarks = doc.splitTextToSize(remarks, contentWidth);
+    doc.text(splitRemarks, margin, yPosition);
+
+    // Footer
+    this.addFooter(doc, data);
+
+    return doc.output('blob');
+  }
+
+  private static async generateClientDetailedPDF(data: ReportData): Promise<Blob> {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF();
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 20;
+    const contentWidth = pageWidth - (margin * 2);
+
+    // Add header
+    await this.addHeader(doc, data);
+
+    let yPosition = 80;
+
+    // Title
+    doc.setFontSize(18);
+    doc.setTextColor(33, 37, 41);
+    doc.text('DETAILED EXAM ANALYSIS REPORT', margin, yPosition);
+
+    yPosition += 15;
+    doc.setFontSize(12);
+    doc.setTextColor(108, 117, 125);
+    doc.text(data.examTitle, margin, yPosition);
+
+    // Student Info
+    yPosition += 20;
+    this.addSectionHeader(doc, 'Examinee Details', margin, yPosition);
+    yPosition += 10;
+
+    doc.setFontSize(10);
+    doc.setTextColor(33, 37, 41);
+    doc.text(`Student Name: ${data.userName}`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Email: ${data.userEmail}`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Exam Date: ${new Date(data.completedDate).toLocaleDateString()}`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Exam Time: ${new Date(data.completedDate).toLocaleTimeString()}`, margin, yPosition);
+
+    // Performance Overview
+    yPosition += 15;
+    this.addSectionHeader(doc, 'Performance Overview', margin, yPosition);
+    yPosition += 10;
+
+    const overviewData = [
+      ['Overall Score', `${data.percentage.toFixed(1)}%`],
+      ['Raw Score', `${data.score}`],
+      ['Passing Status', data.passed ? 'PASSED' : 'FAILED'],
+      ['Time Spent', data.timeSpent],
+      ['Rank Position', data.rank],
+      ['Passing Criteria', '70% and above']
+    ];
+
+    overviewData.forEach(([label, value], index) => {
+      const x = margin + (index % 2) * (contentWidth / 2);
+      const y = yPosition + Math.floor(index / 2) * 6;
+
+      doc.text(`${label}:`, x, y);
+      doc.text(value, x + 40, y);
+    });
+
+    yPosition += 20;
+
+    // Topic Breakdown (if available)
+    if (data.detailedAnalysis?.topicBreakdown) {
+      yPosition = this.addTopicBreakdown(doc, data.detailedAnalysis.topicBreakdown, yPosition, margin, contentWidth);
+    }
+
+    // Time Analysis (if available)
+    if (data.detailedAnalysis?.timeAnalysis) {
+      yPosition = this.addTimeAnalysis(doc, data.detailedAnalysis.timeAnalysis, yPosition, margin);
+    }
+
+    // Comparison Data (if available)
+    if (data.detailedAnalysis?.comparison) {
+      yPosition = this.addComparisonData(doc, data.detailedAnalysis.comparison, yPosition, margin);
+    }
+
+    // Footer
+    this.addFooter(doc, data);
+
+    return doc.output('blob');
+  }
+
+  private static async generateClientCertificatePDF(data: CertificateData): Promise<Blob> {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF('landscape');
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+
+    // Add border
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(1);
+    doc.rect(10, 10, pageWidth - 20, pageHeight - 20);
+
+    // Add decorative elements
+    doc.setFillColor(240, 240, 240);
+    doc.roundedRect(15, 15, pageWidth - 30, pageHeight - 30, 5, 5, 'F');
+
+    // Add KrossCheck logo to certificate
+    try {
+      const logoUrl = this.getAppLogo();
+      const logoWidth = 40;
+      const logoHeight = 40;
+      doc.addImage(logoUrl, 'PNG', pageWidth / 2 - 20, 25, logoWidth, logoHeight);
+    } catch (error) {
+      console.warn('Could not add logo to certificate:', error);
+      // Fallback text logo for certificate
+      doc.setFillColor(59, 130, 246);
+      doc.roundedRect(pageWidth / 2 - 25, 25, 50, 40, 4, 4, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(12);
+      doc.setFont(undefined, 'bold');
+      doc.text('KROSS', pageWidth / 2, 40, { align: 'center' });
+      doc.text('CHECK', pageWidth / 2, 50, { align: 'center' });
+      doc.setFont(undefined, 'normal');
+    }
+
+    // Certificate title
+    doc.setFontSize(28);
+    doc.setTextColor(33, 37, 41);
+    doc.text('CERTIFICATE OF ACHIEVEMENT', pageWidth / 2, 90, { align: 'center' });
+
+    // Issued by KrossCheck
+    doc.setFontSize(12);
+    doc.setTextColor(108, 117, 125);
+    doc.text('Issued by KrossCheck', pageWidth / 2, 105, { align: 'center' });
+
+    // This certifies that
+    doc.setFontSize(16);
+    doc.setTextColor(108, 117, 125);
+    doc.text('This is to certify that', pageWidth / 2, 125, { align: 'center' });
+
+    // Student name
+    doc.setFontSize(24);
+    doc.setTextColor(33, 37, 41);
+    doc.text(data.userName, pageWidth / 2, 145, { align: 'center' });
+
+    // Achievement text
+    doc.setFontSize(16);
+    doc.setTextColor(108, 117, 125);
+    const achievementText = `has successfully completed the ${data.examTitle} examination`;
+    doc.text(achievementText, pageWidth / 2, 165, { align: 'center' });
+
+    // Score and date
+    doc.setFontSize(14);
+    doc.text(`with a score of ${data.score}%`, pageWidth / 2, 185, { align: 'center' });
+    doc.text(`on ${data.completionDate}`, pageWidth / 2, 200, { align: 'center' });
+
+    // Certificate ID and KrossCheck branding
+    doc.setFontSize(10);
+    doc.setTextColor(158, 158, 158);
+    doc.text(`Certificate ID: ${data.certificateId}`, pageWidth / 2, pageHeight - 40, { align: 'center' });
+    doc.text(`Issued by KrossCheck on ${data.issuedDate}`, pageWidth / 2, pageHeight - 30, { align: 'center' });
+
+    return doc.output('blob');
+  }
+
+  private static async addHeader(doc: any, data: ReportData): Promise<void> {
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 20;
+
+    // Add actual KrossCheck logo
+    try {
+      const logoUrl = this.getAppLogo();
+      const logoWidth = 30;
+      const logoHeight = 30;
+
+      // Try to add the logo directly
+      doc.addImage(logoUrl, 'PNG', margin, 20, logoWidth, logoHeight);
+
+    } catch (error) {
+      console.warn('Could not load KrossCheck logo, using fallback:', error);
+
+      // Fallback: Use a styled KrossCheck text logo
+      doc.setFillColor(59, 130, 246); // Blue background
+      doc.roundedRect(margin, 20, 35, 30, 4, 4, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'bold');
+      doc.text('KROSS', margin + 17.5, 32, { align: 'center' });
+      doc.text('CHECK', margin + 17.5, 39, { align: 'center' });
+      doc.setFont(undefined, 'normal');
+    }
+
+    // App name and title - using KrossCheck
+    doc.setTextColor(59, 130, 246);
+    doc.setFontSize(16);
+    doc.setFont(undefined, 'bold');
+    doc.text('KrossCheck', margin + 40, 30);
+    doc.setFont(undefined, 'normal');
+
+    doc.setTextColor(108, 117, 125);
+    doc.setFontSize(10);
+    doc.text('Detailed Result Report', margin + 40, 37);
+
+    // Report metadata
+    doc.setTextColor(158, 158, 158);
+    doc.setFontSize(8);
+    doc.text(`Report Generated: ${new Date().toLocaleDateString()}`, pageWidth - margin, 25, { align: 'right' });
+    doc.text(`ID: RPT-${this.getResultIdFromData(data).slice(0, 8)}`, pageWidth - margin, 30, { align: 'right' });
+  }
+
+  private static addSectionHeader(doc: any, text: string, x: number, y: number): void {
+    doc.setFillColor(59, 130, 246);
+    doc.roundedRect(x, y - 6, 60, 8, 2, 2, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(9);
+    doc.text(text, x + 5, y - 1);
+    doc.setTextColor(33, 37, 41);
+  }
+
+  private static addFooter(doc: any, data: ReportData): void {
+    const pageHeight = doc.internal.pageSize.getHeight();
+
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.5);
+    doc.line(20, pageHeight - 30, doc.internal.pageSize.getWidth() - 20, pageHeight - 30);
+
+    doc.setTextColor(108, 117, 125);
+    doc.setFontSize(8);
+    doc.text('This is an official automated report generated by KrossCheck from your exam results.', 20, pageHeight - 20);
+    doc.text('For official documentation and verification, please contact your educational institution.', 20, pageHeight - 15);
+
+    doc.setTextColor(158, 158, 158);
+    doc.text(`KrossCheck Report ID: RPT-${this.getResultIdFromData(data).slice(0, 8)}`, doc.internal.pageSize.getWidth() - 20, pageHeight - 15, { align: 'right' });
+  }
+
+  private static addDetailedAnalysis(doc: any, data: ReportData, yPosition: number, margin: number, contentWidth: number): number {
+    this.addSectionHeader(doc, 'Detailed Analysis', margin, yPosition);
+    yPosition += 10;
+
+    if (data.detailedAnalysis?.topicBreakdown) {
+      doc.setFontSize(9);
+      doc.setTextColor(33, 37, 41);
+      doc.text('Topic Performance:', margin, yPosition);
+      yPosition += 6;
+
+      data.detailedAnalysis.topicBreakdown.forEach((topic: any, index: number) => {
+        if (yPosition > 250) {
+          doc.addPage();
+          yPosition = 20;
+        }
+
+        const performance = topic.percentage >= 80 ? 'Excellent' :
+          topic.percentage >= 60 ? 'Good' :
+            topic.percentage >= 40 ? 'Average' : 'Needs Improvement';
+
+        const text = `${topic.topic}: ${topic.correct}/${topic.total} (${topic.percentage}%) - ${performance}`;
+        const lines = doc.splitTextToSize(text, contentWidth - 20);
+        doc.text(lines, margin + 5, yPosition);
+        yPosition += (lines.length * 5) + 2;
+      });
+    }
+
+    return yPosition;
+  }
+
+  // Helper functions to extract data from results
+  private static getExamTitle(result: UserResult | ExamResult): string {
+    if (isUserResult(result)) {
+      return result.examTitle || 'Unknown Exam';
+    } else if (isExamResult(result)) {
+      return result.attempt?.exam?.title || 'Unknown Exam';
+    }
+    return 'Unknown Exam';
+  }
+
+  private static getPercentage(result: UserResult | ExamResult): number {
+    if (isUserResult(result)) {
+      return result.percentage || 0;
+    } else if (isExamResult(result)) {
+      return result.score || 0;
+    }
+    return 0;
+  }
+
+  private static getScore(result: UserResult | ExamResult): number {
+    if (isUserResult(result)) {
+      return result.score || 0;
+    } else if (isExamResult(result)) {
+      return result.score || 0;
+    }
+    return 0;
+  }
+
+  private static isPassed(result: UserResult | ExamResult): boolean {
+    if (isUserResult(result)) {
+      return result.passed || false;
+    } else if (isExamResult(result)) {
+      return (result.score || 0) >= 70; // Assuming 70% passing score
+    }
+    return false;
+  }
+
+  private static getCompletedDate(result: UserResult | ExamResult): string {
+    if (isUserResult(result)) {
+      return result.completedAt || result.createdAt || new Date().toISOString();
+    } else if (isExamResult(result)) {
+      return result.createdAt || new Date().toISOString();
+    }
+    return new Date().toISOString();
+  }
+
+  private static getTimeSpent(result: UserResult | ExamResult): string {
+    if (isUserResult(result) && result.timeSpent) {
+      return `${Math.round(result.timeSpent)} minutes`;
+    }
+    return 'N/A';
+  }
+
+  private static getRank(result: UserResult | ExamResult): string {
+    if (isUserResult(result) && result.rank) {
+      return `#${result.rank}`;
+    }
+    return 'N/A';
+  }
+
+  private static getExamId(result: UserResult | ExamResult): string {
+    if (isUserResult(result)) {
+      return result.examId || 'unknown';
+    } else if (isExamResult(result)) {
+      return result.examId || 'unknown';
+    }
+    return 'unknown';
+  }
+
+  private static getResultId(result: UserResult | ExamResult): string {
+    if (isUserResult(result)) {
+      return result.id || 'unknown';
+    } else if (isExamResult(result)) {
+      return result.attemptId || result.id || 'unknown';
+    }
+    return 'unknown';
+  }
+
+  private static getAttemptId(result: UserResult | ExamResult): string {
+    if (isUserResult(result)) {
+      return result.attemptId || 'unknown';
+    } else if (isExamResult(result)) {
+      return result.attempt?.id || 'unknown';
+    }
+    return 'unknown';
+  }
+
+  private static getResultIdFromData(data: ReportData): string {
+    return 'result-' + Date.now();
+  }
+
+  private static getAppLogo(): string {
+    return '/assets/logos/logo.png';
+  }
+
+  private static addTopicBreakdown(doc: any, topicBreakdown: any[], yPosition: number, margin: number, contentWidth: number): number {
+    this.addSectionHeader(doc, 'Topic Performance Breakdown', margin, yPosition);
+    yPosition += 10;
+
+    doc.setFontSize(9);
+    topicBreakdown.forEach((topic, index) => {
+      if (yPosition > 250) {
+        doc.addPage();
+        yPosition = 20;
+      }
+
+      // Topic name and score
+      doc.setTextColor(33, 37, 41);
+      doc.text(`${topic.topic}:`, margin, yPosition);
+      doc.text(`${topic.percentage}%`, margin + 80, yPosition);
+
+      // Progress bar background
+      doc.setDrawColor(200, 200, 200);
+      doc.setLineWidth(1);
+      doc.rect(margin + 90, yPosition - 3, 60, 4);
+
+      // Progress bar fill
+      const fillWidth = (topic.percentage / 100) * 60;
+      const fillColor = topic.percentage >= 80 ? [34, 197, 94] :
+        topic.percentage >= 60 ? [59, 130, 246] :
+          topic.percentage >= 40 ? [245, 158, 11] : [239, 68, 68];
+
+      doc.setFillColor(...fillColor as [number, number, number]);
+      doc.rect(margin + 90, yPosition - 3, fillWidth, 4, 'F');
+
+      yPosition += 8;
+    });
+
+    return yPosition;
+  }
+
+  private static addTimeAnalysis(doc: any, timeAnalysis: any, yPosition: number, margin: number): number {
+    this.addSectionHeader(doc, 'Time Management', margin, yPosition);
+    yPosition += 10;
+
+    doc.setFontSize(9);
+    doc.setTextColor(33, 37, 41);
+    doc.text(`Total Time Spent: ${Math.round(timeAnalysis.totalTimeSpent / 60)} minutes`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Average Time per Question: ${Math.round(timeAnalysis.averageTimePerQuestion)} seconds`, margin, yPosition);
+    yPosition += 10;
+
+    return yPosition;
+  }
+
+  private static addComparisonData(doc: any, comparison: any, yPosition: number, margin: number): number {
+    this.addSectionHeader(doc, 'Performance Comparison', margin, yPosition);
+    yPosition += 10;
+
+    doc.setFontSize(9);
+    doc.setTextColor(33, 37, 41);
+    doc.text(`Your Score: ${comparison.userScore}%`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Class Average: ${comparison.averageScore}%`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Your Rank: ${comparison.rank} out of ${comparison.totalParticipants}`, margin, yPosition);
+    yPosition += 5;
+    doc.text(`Percentile: ${comparison.percentile}%`, margin, yPosition);
+    yPosition += 10;
+
+    return yPosition;
+  }
+}

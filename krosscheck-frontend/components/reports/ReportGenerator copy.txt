@@ -1,0 +1,138 @@
+// components/reports/ReportGenerator.tsx
+'use client';
+
+import React from 'react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { FileText, Download, Loader2, BarChart3 } from 'lucide-react';
+import { PDFReportService } from '@/lib/services/pdf-report.service';
+import { resultsService, UserResult, ExamResult } from '@/lib/services/results.service';
+
+interface ReportGeneratorProps {
+  result: UserResult | ExamResult;
+  userDetails: any;
+  examId: string;
+  resultId: string;
+  showAnalysis?: boolean;
+  className?: string;
+}
+
+export const ReportGenerator: React.FC<ReportGeneratorProps> = ({
+  result,
+  userDetails,
+  examId,
+  resultId,
+  showAnalysis = true,
+  className
+}) => {
+  const [generatingReport, setGeneratingReport] = React.useState(false);
+  const [generatingAnalysis, setGeneratingAnalysis] = React.useState(false);
+
+  const handleDownloadReport = async () => {
+    setGeneratingReport(true);
+    try {
+      const blob = await PDFReportService.generateExamReport(result, userDetails);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = `exam-report-${getExamTitle(result).replace(/\s+/g, '-')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error) {
+      console.error('Failed to generate report:', error);
+      alert('Failed to generate report. Please try again.');
+    } finally {
+      setGeneratingReport(false);
+    }
+  };
+
+  const handleDownloadDetailedAnalysis = async () => {
+    setGeneratingAnalysis(true);
+    try {
+      const blob = await PDFReportService.generateDetailedReport(resultId, examId, userDetails);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = `detailed-analysis-${getExamTitle(result).replace(/\s+/g, '-')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error) {
+      console.error('Failed to generate detailed analysis:', error);
+      alert('Detailed analysis is not available for this exam.');
+    } finally {
+      setGeneratingAnalysis(false);
+    }
+  };
+
+  const getExamTitle = (result: UserResult | ExamResult): string => {
+    if ('examTitle' in result) return result.examTitle;
+    return (result as ExamResult).attempt?.exam?.title || 'Unknown Exam';
+  };
+
+  const getScore = (result: UserResult | ExamResult): number => {
+    if ('percentage' in result) return result.percentage;
+    return (result as ExamResult).score;
+  };
+
+  return (
+    <Card className={className}>
+      <CardContent className="p-6">
+        <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+          <FileText className="h-5 w-5" />
+          Exam Reports
+        </h3>
+        
+        <div className="space-y-3">
+          <Button
+            onClick={handleDownloadReport}
+            disabled={generatingReport}
+            variant="outline"
+            className="w-full justify-start gap-2"
+          >
+            {generatingReport ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            Download Result Report
+          </Button>
+
+          {showAnalysis && (
+            <Button
+              onClick={handleDownloadDetailedAnalysis}
+              disabled={generatingAnalysis}
+              variant="outline"
+              className="w-full justify-start gap-2"
+            >
+              {generatingAnalysis ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <BarChart3 className="h-4 w-4" />
+              )}
+              Download Detailed Analysis
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <h4 className="font-semibold text-blue-900 text-sm mb-1">Report Includes:</h4>
+          <ul className="text-xs text-blue-700 space-y-1">
+            <li>• Official result with app logo</li>
+            <li>• Student information and exam details</li>
+            <li>• Performance metrics and scoring</li>
+            <li>• Professional formatting for printing</li>
+            {showAnalysis && <li>• Detailed topic-wise breakdown</li>}
+            {showAnalysis && <li>• Time management analysis</li>}
+            {showAnalysis && <li>• Performance comparison data</li>}
+          </ul>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};

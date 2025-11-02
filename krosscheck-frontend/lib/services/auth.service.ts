@@ -8,6 +8,19 @@ interface NormalizedOrgsResponse {
   activeOrg?: Organization
 }
 
+// Add these interfaces for the new methods
+interface UpdateProfileData {
+  firstName?: string
+  lastName?: string
+  timezone?: string
+  locale?: string
+}
+
+interface UpdatePasswordData {
+  currentPassword: string
+  newPassword: string
+}
+
 function normalizeOrgsMe(data: unknown): NormalizedOrgsResponse {
   if (!data) return { list: [] }
   const d = data as any
@@ -44,8 +57,6 @@ export const authService = {
       const res = await apiClient.post<{ access_token: string; user: User }>('/auth/login', credentials);
       return res.data;
     } catch (error: any) {
-      // ⚠️ IMPORTANT: Don't create new errors that lose the response data
-      // Just re-throw the original error so the response data is preserved
       throw error;
     }
   },
@@ -91,7 +102,6 @@ export const authService = {
       return res.data
     } catch (error: any) {
       if (error.response?.status === 401) {
-        // Clear tokens on 401 from refresh
         this.clearAuthData()
       }
       throw error
@@ -103,31 +113,11 @@ export const authService = {
     await apiClient.post(`/auth/switch-org/${orgId}`)
   },
 
-  // 🔹 Always use /auth/me for profile
-  // async getProfile(): Promise<{
-  //   user: User
-  //   org?: Organization
-  //   role?: Role
-  //   memberships: any[]
-  // }> {
-  //   const res = await apiClient.get<{
-  //     user: User
-  //     org?: Organization
-  //     role?: Role
-  //     memberships?: any[]
-  //   }>('/auth/me')
-
-  //   return {
-  //     ...res.data,
-  //     memberships: res.data.memberships ?? [],
-  //   }
-  // },
-
-  // In auth.service.ts, update the getProfile return type
+  // 🔹 Get user profile
   async getProfile(): Promise<{
     user: User
     org?: Organization
-    role?: any // Change from Role to any since backend returns boolean
+    role?: any
     memberships: any[]
     permissions?: any[]
   }> {
@@ -143,6 +133,35 @@ export const authService = {
       ...res.data,
       memberships: res.data.memberships ?? [],
     }
+  },
+
+  // 🔹 NEW: Update user profile
+  async updateProfile(data: UpdateProfileData): Promise<{ user: User; message: string }> {
+    const res = await apiClient.patch<{ user: User; message: string }>('/auth/profile', data)
+    return res.data
+  },
+
+  // 🔹 NEW: Update user password
+  async updatePassword(data: UpdatePasswordData): Promise<{ message: string }> {
+    const res = await apiClient.patch<{ message: string }>('/auth/password', data)
+    return res.data
+  },
+
+  // 🔹 NEW: Upload avatar
+  async uploadAvatar(file: File): Promise<{ avatarUrl: string; message: string }> {
+    const formData = new FormData()
+    formData.append('avatar', file)
+    
+    const res = await apiClient.post<{ avatarUrl: string; message: string }>(
+      '/auth/avatar', 
+      formData, 
+      {
+        headers: { 
+          'Content-Type': 'multipart/form-data' 
+        }
+      }
+    )
+    return res.data
   },
 
   async getUserOrganizations(): Promise<NormalizedOrgsResponse> {
@@ -166,5 +185,7 @@ export const authService = {
     localStorage.removeItem('org_data')
     localStorage.removeItem('role_data')
     localStorage.removeItem('memberships')
+    localStorage.removeItem('user_permissions')
+    localStorage.removeItem('menus')
   },
 }

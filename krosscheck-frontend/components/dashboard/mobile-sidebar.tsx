@@ -33,6 +33,10 @@ interface MobileSidebarProps {
   onClose: () => void
 }
 
+interface MenuState {
+  [key: string]: boolean
+}
+
 // Map API menu icons to Lucide icons
 const iconComponents = {
   Home,
@@ -48,16 +52,7 @@ const iconComponents = {
   CreditCard,
   ChevronDown,
   ChevronsUp,
-  
 }
-
-const getInitials = (name: string) =>
-  name
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
 
 export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const pathname = usePathname()
@@ -67,6 +62,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [orgsLoading, setOrgsLoading] = useState(false)
+  const [expandedMenus, setExpandedMenus] = useState<MenuState>({})
 
   // Refetch menus whenever active org changes
   useEffect(() => {
@@ -74,6 +70,32 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
       fetchMenus()
     }
   }, [activeOrg?.id, isOpen])
+
+  // Auto-expand menus that contain the current active path
+  useEffect(() => {
+    if (menus.length > 0) {
+      const newExpandedState: MenuState = {}
+      
+      const findAndExpandParent = (items: MenuItem[], targetPath: string) => {
+        for (const item of items) {
+          if (item.children && item.children.length > 0) {
+            const hasActiveChild = item.children.some(child => 
+              child.path && pathname.startsWith(child.path)
+            )
+            
+            if (hasActiveChild) {
+              newExpandedState[item.id] = true
+            }
+            
+            findAndExpandParent(item.children, targetPath)
+          }
+        }
+      }
+      
+      findAndExpandParent(menus, pathname)
+      setExpandedMenus(newExpandedState)
+    }
+  }, [menus, pathname])
 
   const handleOrgSwitch = async (orgId: string) => {
     try {
@@ -142,48 +164,120 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
     return pathname.startsWith(menuPath)
   }
 
-  const renderMenuItems = (items: MenuItem[], level = 0) =>
-    items
-      .filter((i) => i.isVisible)
-      .sort((a, b) => a.order - b.order)
-      .map((item) => {
-        const Icon = iconComponents[item.icon as keyof typeof iconComponents] || LayoutDashboard
-        const active = item.path ? isActive(item.path) : false
+  const toggleMenu = (menuId: string, e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    setExpandedMenus(prev => ({
+      ...prev,
+      [menuId]: !prev[menuId]
+    }))
+  }
 
-        return (
-          <li key={item.id}>
-            {item.path ? (
-              <Link
-                href={item.path}
+  const hasActiveChild = (children: MenuItem[]): boolean => {
+    return children.some(child => {
+      if (child.path && isActive(child.path)) return true
+      if (child.children && child.children.length > 0) return hasActiveChild(child.children)
+      return false
+    })
+  }
+
+  const MenuItemComponent = ({ item, level = 0 }: { item: MenuItem; level?: number }) => {
+    const Icon = iconComponents[item.icon as keyof typeof iconComponents] || LayoutDashboard
+    const active = item.path ? isActive(item.path) : false
+    const hasChildren = item.children && item.children.length > 0
+    const isExpanded = expandedMenus[item.id] || false
+    const hasActiveChildren = hasChildren && hasActiveChild(item.children!)
+
+    const handleClick = (e: React.MouseEvent) => {
+      if (hasChildren) {
+        e.preventDefault()
+        toggleMenu(item.id)
+      }
+    }
+
+    return (
+      <li className="w-full">
+        <div className="w-full">
+          {/* Main Menu Item */}
+          {item.path && !hasChildren ? (
+            <Link
+              href={item.path}
+              className={cn(
+                'group flex w-full items-center gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
+                active ? 'bg-blue-50 text-blue-600' : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
+                level > 0 && 'pl-10 text-sm',
+                level > 1 && 'pl-16'
+              )}
+              onClick={onClose}
+            >
+              <Icon
                 className={cn(
-                  'group flex items-center gap-x-3 rounded-md p-2 text-base font-medium transition-colors',
-                  active ? 'bg-blue-50 text-blue-600' : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
-                  level > 0 && 'ml-4 text-sm'
+                  'h-6 w-6 shrink-0',
+                  active ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600',
+                  level > 0 && 'h-5 w-5'
                 )}
-                onClick={onClose}
-              >
-                <Icon
+              />
+              <span className="flex-1 truncate">{item.title}</span>
+            </Link>
+          ) : (
+            <button
+              onClick={handleClick}
+              className={cn(
+                'group flex w-full items-center gap-x-3 rounded-md p-3 text-base font-medium transition-colors text-left',
+                active || hasActiveChildren ? 'bg-blue-50 text-blue-600' : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
+                level > 0 && 'pl-10 text-sm',
+                level > 1 && 'pl-16'
+              )}
+            >
+              <Icon
+                className={cn(
+                  'h-6 w-6 shrink-0',
+                  active || hasActiveChildren ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600',
+                  level > 0 && 'h-5 w-5'
+                )}
+              />
+              <span className="flex-1 truncate">{item.title}</span>
+              {hasChildren && (
+                <ChevronDown
                   className={cn(
-                    'h-6 w-6 shrink-0',
-                    active ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600',
-                    level > 0 && 'h-4 w-4'
+                    'h-5 w-5 shrink-0 transition-transform duration-200',
+                    isExpanded ? 'rotate-0' : '-rotate-90',
+                    active || hasActiveChildren ? 'text-blue-600' : 'text-slate-400'
                   )}
                 />
-                <span>{item.title}</span>
-              </Link>
-            ) : (
-              <div className="flex items-center gap-x-3 p-2 text-base font-medium text-slate-500">
-                <Icon className="h-6 w-6 text-slate-400" />
-                <span>{item.title}</span>
-              </div>
-            )}
+              )}
+            </button>
+          )}
+        </div>
 
-            {item.children && item.children.length > 0 && (
-              <ul className="ml-6 mt-1 space-y-1">{renderMenuItems(item.children, level + 1)}</ul>
-            )}
-          </li>
-        )
-      })
+        {/* Children */}
+        {hasChildren && isExpanded && (
+          <ul className="mt-1 space-y-1 w-full">
+            {item.children!
+              .filter(child => child.isVisible)
+              .sort((a, b) => a.order - b.order)
+              .map((child) => (
+                <MenuItemComponent key={child.id} item={child} level={level + 1} />
+              ))}
+          </ul>
+        )}
+      </li>
+    )
+  }
+
+  const renderMenuItems = (items: MenuItem[], level = 0) => {
+    // Filter out children that have parentId - only show top-level items
+    const topLevelItems = items.filter(item => !item.parentId || level > 0)
+    
+    return topLevelItems
+      .filter((i) => i.isVisible)
+      .sort((a, b) => a.order - b.order)
+      .map((item) => (
+        <MenuItemComponent key={item.id} item={item} level={level} />
+      ))
+  }
 
   if (!isOpen) return null
 
@@ -196,9 +290,9 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
       <div className="fixed inset-0 bg-black bg-opacity-25" onClick={onClose} />
 
       {/* Sidebar */}
-      <div className="fixed inset-y-0 left-0 w-full max-w-xs bg-white shadow-xl">
-        <div className="flex h-full flex-col">
-          {/* Header */}
+      <div className="fixed inset-y-0 left-0 w-full max-w-xs bg-white shadow-xl flex flex-col">
+        {/* Header - Fixed */}
+        <div className="flex-shrink-0">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
             <Link href="/dashboard" className="flex items-center space-x-2" onClick={onClose}>
               <Icons.logo />
@@ -208,89 +302,105 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
             </Button>
           </div>
 
-          {/* Content */}
-          <div className="flex-1 flex flex-col overflow-hidden">
-            {error && (
-              <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-3 py-2 rounded text-sm m-4 mb-0">
-                {error}
-              </div>
-            )}
-
-            {/* Org Selector */}
-            <div className="mt-1">
-              <OrgSelector />
+          {error && (
+            <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-4 py-2 rounded text-sm mx-4 mt-4">
+              {error}
             </div>
+          )}
 
-            {/* Navigation */}
-            <nav className="flex-1 px-4 py-4 overflow-y-auto">
-              {isLoading ? (
-                <div className="space-y-3">
-                  {[...Array(5)].map((_, i) => (
-                    <div key={i} className="h-8 bg-slate-200 rounded animate-pulse" />
-                  ))}
-                </div>
-              ) : (
-                <ul className="flex flex-1 flex-col gap-y-6">
-                  {/* Global Menus */}
-                  {globalMenus.length > 0 && (
-                    <li>
-                      <h4 className="px-2 text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                        Global
-                      </h4>
-                      <ul className="-mx-2 space-y-1">{renderMenuItems(globalMenus)}</ul>
-                    </li>
-                  )}
-
-                  {/* Org Menus */}
-                  {orgMenus.length > 0 && (
-                    <li>
-                      <h4 className="px-2 text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                        {activeOrg ? activeOrg.name : 'Organization'}
-                      </h4>
-                      <ul className="-mx-2 space-y-1">{renderMenuItems(orgMenus)}</ul>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </nav>
-
-            {/* Footer Links */}
-            <div className="p-4 border-t border-slate-200">
-              <ul className="space-y-1">
-                <li>
-                  <Link
-                    href="/dashboard/settings"
-                    className={cn(
-                      'group flex gap-x-3 rounded-md p-2 text-base font-medium transition-colors',
-                      pathname === '/dashboard/settings'
-                        ? 'bg-blue-50 text-blue-600'
-                        : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-                    )}
-                    onClick={onClose}
-                  >
-                    <Settings className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                    Settings
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/dashboard/help"
-                    className={cn(
-                      'group flex gap-x-3 rounded-md p-2 text-base font-medium transition-colors',
-                      pathname === '/dashboard/help'
-                        ? 'bg-blue-50 text-blue-600'
-                        : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-                    )}
-                    onClick={onClose}
-                  >
-                    <HelpCircle className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                    Help & Support
-                  </Link>
-                </li>
-              </ul>
-            </div>
+          {/* Org Selector */}
+          <div className="px-4 pt-4">
+            <OrgSelector />
           </div>
         </div>
+
+        {/* Navigation - Scrollable */}
+        <nav 
+          className="flex-1 px-4 py-4 overflow-y-auto overflow-x-hidden"
+          style={{
+            scrollbarWidth: 'thin',
+            scrollbarColor: '#cbd5e1 transparent'
+          }}
+        >
+          {isLoading ? (
+            <div className="space-y-3">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="h-10 bg-slate-200 rounded animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-y-6 w-full">
+              {/* Global Menus */}
+              {globalMenus.length > 0 && (
+                <li className="w-full">
+                  <ul className="space-y-1 w-full">{renderMenuItems(globalMenus)}</ul>
+                </li>
+              )}
+
+              {/* Org Menus */}
+              {orgMenus.length > 0 && (
+                <li className="w-full">
+                  <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+                    {activeOrg ? activeOrg.name : 'Organization'}
+                  </h4>
+                  <ul className="space-y-1 w-full">{renderMenuItems(orgMenus)}</ul>
+                </li>
+              )}
+            </ul>
+          )}
+        </nav>
+
+        {/* Footer Links - Fixed */}
+        {/* <div className="flex-shrink-0 p-4 border-t border-slate-200">
+          <ul className="space-y-1 w-full">
+            <li>
+              <Link
+                href="/dashboard/settings"
+                className={cn(
+                  'group flex w-full gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
+                  pathname === '/dashboard/settings'
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                )}
+                onClick={onClose}
+              >
+                <Settings className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                <span className="truncate">Settings</span>
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/dashboard/help"
+                className={cn(
+                  'group flex w-full gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
+                  pathname === '/dashboard/help'
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                )}
+                onClick={onClose}
+              >
+                <HelpCircle className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                <span className="truncate">Help & Support</span>
+              </Link>
+            </li>
+          </ul>
+        </div> */}
+
+        <style jsx>{`
+          nav::-webkit-scrollbar {
+            width: 6px;
+          }
+          nav::-webkit-scrollbar-track {
+            background: transparent;
+          }
+          nav::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+          }
+          nav::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+          }
+        `}</style>
       </div>
     </div>
   )

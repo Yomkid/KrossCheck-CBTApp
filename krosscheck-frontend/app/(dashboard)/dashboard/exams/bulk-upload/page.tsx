@@ -111,9 +111,11 @@ export default function BulkUploadExamsPage() {
         if (!activeOrg?.id) return
 
         try {
-            const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_URL}orgs/${activeOrg.id}/exams/bulk/template${type === 'xlsx' ? '/xlsx' : ''}`
-            )
+            // const response = await fetch(
+            //     `${process.env.NEXT_PUBLIC_API_URL}/orgs/${activeOrg.id}/exams/bulk/template${type === 'xlsx' ? '/xlsx' : ''}`
+            // )
+
+            const response = await examsService.bulkUploadJson(activeOrg.id, { exams: preview })
 
             if (!response.ok) throw new Error('Failed to download template')
 
