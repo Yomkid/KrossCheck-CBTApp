@@ -239,15 +239,15 @@ export const SectorCard: React.FC<Props> = ({
   };
 
   const getIconGradient = () => {
-    if (subscribed) return 'from-green-500 to-emerald-600';
-    if (sector.isPremium) return 'from-purple-500 to-indigo-600';
-    return 'from-blue-500 to-cyan-600';
+    if (subscribed) return 'from-green-100 to-white-600';
+    if (sector.isPremium) return 'from-white-400 to-white-600';
+    return 'from-white-500 to-white-600';
   };
 
   const getButtonStyle = () => {
     if (subscribed) return 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white';
-    if (sector.isPremium) return 'bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white';
-    return 'bg-gradient-to-r from-blue-500 to-cyan-600 hover:from-blue-600 hover:to-cyan-700 text-white';
+    if (sector.isPremium) return 'bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-lue-700 text-white';
+    return 'bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white';
   };
 
   if (checkingSubscription) {

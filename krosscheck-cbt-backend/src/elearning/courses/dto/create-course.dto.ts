@@ -1,12 +1,19 @@
-import { IsString, IsOptional, IsNumber, IsDecimal, IsEnum, IsUUID } from 'class-validator';
-import { Decimal } from '@prisma/client/runtime/library';
+import { IsString, IsOptional, IsNumber, IsEnum, IsDecimal } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export enum CourseStatus {
+  DRAFT = 'DRAFT',
+  PUBLISHED = 'PUBLISHED',
+  ARCHIVED = 'ARCHIVED' // Note: Your model doesn't have ARCHIVED, but you can add it
+}
 
 export class CreateCourseDto {
   @IsString()
   title: string;
 
+  @IsOptional()
   @IsString()
-  slug: string;
+  slug?: string;
 
   @IsOptional()
   @IsString()
@@ -18,19 +25,20 @@ export class CreateCourseDto {
 
   @IsOptional()
   @IsString()
-  level?: string;
+  level?: string; // Based on your model
 
   @IsOptional()
   @IsNumber()
+  @Type(() => Number)
   duration?: number;
 
   @IsOptional()
-  price?: any; // For decimal handling
+  @Type(() => Number)
+  price?: number; // Changed from Decimal to number
 
   @IsOptional()
-  @IsString()
-  @IsEnum(['DRAFT', 'PUBLISHED', 'ARCHIVED'])
-  status?: string;
+  @IsEnum(['DRAFT', 'PUBLISHED']) // Based on your model
+  status?: string = 'DRAFT';
 
   @IsOptional()
   @IsString()
@@ -40,7 +48,10 @@ export class CreateCourseDto {
   @IsString()
   finalExamId?: string;
 
-  @IsString()
-  createdBy: string;
-    orgId: any;
+  // No category field in your model
+  // No credits field in your model
+  // No code field in your model
+
+  // Removed createdBy - will come from request
+  // Removed orgId - will come from route param
 }

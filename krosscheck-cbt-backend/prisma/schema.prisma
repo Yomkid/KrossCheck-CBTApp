@@ -127,8 +127,8 @@ model Organization {
   questions         Question[]
 
   // E-LEARNING RELATIONS
-  courses           Course[]
-  certificates      Certificate[]
+  courses      Course[]
+  certificates Certificate[]
 
   // Org-scoped custom permissions
   permissions Permission[]
@@ -301,19 +301,19 @@ model ContentVersion {
 }
 
 model Attachment {
-  id          String  @id @default(uuid())
-  contentId   String?
-  courseId    String?
-  lessonId    String?
+  id           String  @id @default(uuid())
+  contentId    String?
+  courseId     String?
+  lessonId     String?
   assignmentId String?
-  name        String
-  url         String
-  type        String
-  size        Int
+  name         String
+  url          String
+  type         String
+  size         Int
 
-  content   Content?   @relation(fields: [contentId], references: [id])
-  course    Course?    @relation("CourseAttachments", fields: [courseId], references: [id])
-  lesson    Lesson?    @relation("LessonAttachments", fields: [lessonId], references: [id])
+  content    Content?    @relation(fields: [contentId], references: [id])
+  course     Course?     @relation("CourseAttachments", fields: [courseId], references: [id])
+  lesson     Lesson?     @relation("LessonAttachments", fields: [lessonId], references: [id])
   assignment Assignment? @relation("AssignmentAttachments", fields: [assignmentId], references: [id])
 
   createdAt DateTime @default(now())
@@ -324,7 +324,7 @@ model Attachment {
 // ======================
 
 model Course {
-  id            String       @id @default(uuid())
+  id            String    @id @default(uuid())
   orgId         String
   title         String
   slug          String
@@ -332,73 +332,73 @@ model Course {
   thumbnail     String?
   level         String?
   duration      Int?
-  price         Decimal?     @default(0)
-  status        String       @default("DRAFT")
+  price         Decimal?  @default(0)
+  status        String    @default("DRAFT")
   publishedAt   DateTime?
   certificateId String?
   finalExamId   String?
 
-  org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  modules       CourseModule[]
-  enrollments   CourseEnrollment[]
-  attachments   Attachment[]    @relation("CourseAttachments")
-  certificate   Certificate?    @relation(fields: [certificateId], references: [id])
-  finalExam     Exam?           @relation(fields: [finalExamId], references: [id])
-  instructors   CourseInstructor[]
-  reviews       CourseReview[]
+  org         Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  modules     CourseModule[]
+  enrollments CourseEnrollment[]
+  attachments Attachment[]       @relation("CourseAttachments")
+  certificate Certificate?       @relation(fields: [certificateId], references: [id])
+  finalExam   Exam?              @relation(fields: [finalExamId], references: [id])
+  instructors CourseInstructor[]
+  reviews     CourseReview[]
 
-  createdBy     String
-  updatedBy     String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdBy String
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([orgId, slug])
   @@index([orgId])
 }
 
 model CourseModule {
-  id          String       @id @default(uuid())
+  id          String    @id @default(uuid())
   courseId    String
   title       String
   slug        String?
-  order       Int          @default(1)
+  order       Int       @default(1)
   type        String?
   date        DateTime?
-  isPublished Boolean       @default(false)
+  isPublished Boolean   @default(false)
   examId      String?
 
-  course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lessons     Lesson[]
   assignments Assignment[]
-  exam        Exam?         @relation(fields: [examId], references: [id])
+  exam        Exam?        @relation(fields: [examId], references: [id])
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([courseId, order])
 }
 
 model Lesson {
-  id          String    @id @default(uuid())
+  id          String  @id @default(uuid())
   moduleId    String
   title       String
   type        String
   contentId   String?
   examId      String?
   linkUrl     String?
-  order       Int       @default(1)
+  order       Int     @default(1)
   duration    Int?
-  isOptional  Boolean   @default(false)
-  isPublished Boolean   @default(false)
+  isOptional  Boolean @default(false)
+  isPublished Boolean @default(false)
 
-  module      CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  content     Content?     @relation(fields: [contentId], references: [id])
-  exam        Exam?        @relation(fields: [examId], references: [id])
+  module      CourseModule     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  content     Content?         @relation(fields: [contentId], references: [id])
+  exam        Exam?            @relation(fields: [examId], references: [id])
   progress    LessonProgress[]
-  attachments Attachment[] @relation("LessonAttachments")
+  attachments Attachment[]     @relation("LessonAttachments")
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([moduleId, order])
 }
@@ -413,24 +413,24 @@ model Assignment {
   totalMarks  Int?
   attachments Attachment[] @relation("AssignmentAttachments")
 
-  module      CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  module      CourseModule           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   submissions AssignmentSubmission[]
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model AssignmentSubmission {
-  id            String       @id @default(cuid())
-  assignmentId  String
-  userId        String
-  fileUrl       String?
-  grade         Float?
-  feedback      String?
-  submittedAt   DateTime @default(now())
+  id           String   @id @default(cuid())
+  assignmentId String
+  userId       String
+  fileUrl      String?
+  grade        Float?
+  feedback     String?
+  submittedAt  DateTime @default(now())
 
-  assignment    Assignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  user          User        @relation(fields: [userId], references: [id])
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
 
   @@unique([assignmentId, userId])
 }
@@ -449,8 +449,8 @@ model CourseEnrollment {
   progressLogs LessonProgress[]
   examResults  ExamResult[]
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([courseId, userId])
   @@index([userId])
@@ -464,8 +464,8 @@ model LessonProgress {
   completed    Boolean   @default(false)
   completedAt  DateTime?
 
-  lesson       Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  enrollment   CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson     Lesson           @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  enrollment CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
 
   @@unique([lessonId, enrollmentId])
   @@index([enrollmentId])
@@ -482,33 +482,33 @@ model Certificate {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  org    Organization? @relation(fields: [orgId], references: [id])
+  org     Organization? @relation(fields: [orgId], references: [id])
   courses Course[]
 }
 
 model CourseReview {
-  id          String    @id @default(uuid())
-  courseId    String
-  userId      String
-  rating      Int
-  comment     String?
-  createdAt   DateTime  @default(now())
+  id        String   @id @default(uuid())
+  courseId  String
+  userId    String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
 
-  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  user        User      @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
 
   @@unique([courseId, userId])
 }
 
 model CourseInstructor {
-  id          String   @id @default(uuid())
-  courseId    String
-  userId      String
-  role        String?
-  assignedAt  DateTime @default(now())
+  id         String   @id @default(uuid())
+  courseId   String
+  userId     String
+  role       String?
+  assignedAt DateTime @default(now())
 
-  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  user        User     @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
 
   @@unique([courseId, userId])
   @@index([userId])
@@ -529,14 +529,14 @@ model Exam {
   status       String  @default("DRAFT")
   isPublic     Boolean @default(false)
 
-  org         Organization   @relation(fields: [orgId], references: [id])
-  questions   ExamQuestion[]
-  attempts    ExamAttempt[]
-  results     ExamResult[]
-  sectorExams SectorExam[]
-  lessons     Lesson[]
+  org           Organization   @relation(fields: [orgId], references: [id])
+  questions     ExamQuestion[]
+  attempts      ExamAttempt[]
+  results       ExamResult[]
+  sectorExams   SectorExam[]
+  lessons       Lesson[]
   courseModules CourseModule[]
-  courses     Course[]
+  courses       Course[]
 
   createdBy   String
   updatedBy   String?
@@ -621,16 +621,16 @@ model Answer {
 }
 
 model ExamResult {
-  id         String  @id @default(uuid())
-  attemptId  String  @unique
-  examId     String
+  id           String  @id @default(uuid())
+  attemptId    String  @unique
+  examId       String
   enrollmentId String?
-  score      Float
-  percentage Float
-  passed     Boolean
+  score        Float
+  percentage   Float
+  passed       Boolean
 
-  attempt   ExamAttempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  exam      Exam             @relation(fields: [examId], references: [id])
+  attempt    ExamAttempt       @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exam       Exam              @relation(fields: [examId], references: [id])
   enrollment CourseEnrollment? @relation(fields: [enrollmentId], references: [id])
 
   createdAt DateTime @default(now())

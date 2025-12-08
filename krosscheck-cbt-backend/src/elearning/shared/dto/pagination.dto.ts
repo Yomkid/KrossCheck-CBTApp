@@ -15,6 +15,8 @@ export class PaginationDto {
     limit?: number = 10;
 
     get skip(): number {
-        return (this.page - 1) * this.limit;
+        const pageNum = this.page ?? 1;
+        const limitNum = this.limit ?? 10;
+        return (pageNum - 1) * limitNum;
     }
 }

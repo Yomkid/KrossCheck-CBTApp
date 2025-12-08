@@ -6,4 +6,5 @@ export class UpdateCourseDto extends PartialType(CreateCourseDto) {
   @IsOptional()
   @IsString()
   updatedBy?: string;
+  reasonForUpdate?: string; // Optional: track why course was updated
 }
