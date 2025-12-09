@@ -19,6 +19,28 @@ export interface Exam {
 }
 
 export const examsService = {
+ // ✅ UPDATED: orgId is now optional
+  async create(orgId: string, dto: any) {
+    const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
+    return res.data
+  },
+  // async create(examId: string, dto: any, orgId?: string) {
+  //   if (orgId) {
+  //     const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
+  //     return res.data
+  //   }
+  // },
+  // async create(examId: string, dto: any, orgId?: string) {
+  //   if (orgId) {
+  //     const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
+  //     return res.data
+  //   } else {
+  //     const res = await apiClient.post(`/exams`, dto)
+  //     return res.data
+  //   }
+  // },
+
+
   // ✅ UPDATED: orgId is now optional and comes after examId where applicable
   async list(orgId?: string, query: any = {}) {
     if (orgId) {
@@ -41,22 +63,7 @@ export const examsService = {
     }
   },
 
-  // ✅ UPDATED: orgId is now optional
-  async create(examId: string, dto: any, orgId?: string) {
-    if (orgId) {
-      const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
-      return res.data
-    }
-  },
-  // async create(examId: string, dto: any, orgId?: string) {
-  //   if (orgId) {
-  //     const res = await apiClient.post(`/orgs/${orgId}/exams`, dto)
-  //     return res.data
-  //   } else {
-  //     const res = await apiClient.post(`/exams`, dto)
-  //     return res.data
-  //   }
-  // },
+
 
   // ✅ UPDATED: examId first, orgId optional
   async update(examId: string, dto: any, orgId?: string) {
