@@ -11,6 +11,7 @@ import { answersService } from '@/lib/services/answers.service';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { EditorContentDisplay } from '@/components/ui/editor-content-display'
 import { Progress } from '@/components/ui/progress';
 import {
     ChevronLeft,
@@ -711,9 +712,16 @@ export default function ExamAttemptPage() {
 
                                                         {/* Question Text - Mobile Optimized */}
                                                         <div className="space-y-4">
+                                                            
                                                             <CardTitle className="text-xl leading-relaxed text-gray-900 md:text-2xl">
-                                                                {currentQuestion.text}
-                                                            </CardTitle>
+    <EditorContentDisplay
+        content={currentQuestion.text}
+        format="auto-detect"
+        className="prose prose-sm max-w-none"
+        showTooltip={false}
+        allowBasicFormatting={true}
+    />
+</CardTitle>
 
                                                             {/* Question Media */}
                                                             {currentQuestion.media?.url && (
@@ -792,70 +800,102 @@ export default function ExamAttemptPage() {
                                                 </div>
 
                                                 {/* Options List - Mobile Optimized */}
-                                                {currentQuestion.options && currentQuestion.options.length > 0 && (
-                                                    <div className="space-y-2">
-                                                        {currentQuestion.options.map((option: any) => {
-                                                            const isSelected = currentAnswer?.response === option.key;
-                                                            return (
-                                                                <motion.button
-                                                                    key={option.key}
-                                                                    onClick={() => handleAnswerSelect(option.key)}
-                                                                    whileHover={{ scale: 1.01 }}
-                                                                    whileTap={{ scale: 0.99 }}
-                                                                    className={`
-                                                                    w-full text-left p-3 rounded-xl border-2 transition-all duration-150
-                                                                    hover:border-blue-300 hover:bg-blue-50
-                                                                    ${isSelected
-                                                                            ? 'border-blue-500 bg-blue-50 shadow-sm'
-                                                                            : 'border-gray-200 bg-white'
-                                                                        }
-                                                                    cursor-pointer
-                                                                `}
-                                                                >
-                                                                    <div className="flex items-start gap-3">
-                                                                        <div className={`
-                                                                        flex-shrink-0 flex items-center justify-center w-7 h-7 rounded-lg font-medium text-sm
-                                                                        ${isSelected
-                                                                                ? 'bg-blue-600 text-white'
-                                                                                : 'bg-gray-100 text-gray-700 border border-gray-300'
-                                                                            }
-                                                                    `}>
-                                                                            {option.key}
-                                                                        </div>
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <div className="font-medium text-gray-900 break-words text-sm">
-                                                                                {option.text}
-                                                                            </div>
-                                                                            {/* Option Media */}
-                                                                            {option.media?.url && (
-                                                                                <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200 option-media-container">
-                                                                                    <div className="flex justify-center">
-                                                                                        <img
-                                                                                            src={option.media.url}
-                                                                                            alt={option.media.caption || `Option ${option.key} media`}
-                                                                                            className="max-w-full h-auto max-h-24 rounded-lg object-contain border option-media"
-                                                                                            onError={(e) => {
-                                                                                                const container = e.currentTarget.closest('.option-media-container');
-                                                                                                if (container) {
-                                                                                                    (container as HTMLElement).style.display = 'none';
-                                                                                                }
-                                                                                            }}
-                                                                                        />
-                                                                                    </div>
-                                                                                    {option.media.caption && (
-                                                                                        <p className="text-xs text-gray-600 text-center mt-1">
-                                                                                            {option.media.caption}
-                                                                                        </p>
-                                                                                    )}
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                </motion.button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                )}
+                                                {/* Options List - Mobile Optimized with EditorContentDisplay */}
+{currentQuestion.options && currentQuestion.options.length > 0 && (
+    <div className="space-y-2">
+        {currentQuestion.options.map((option: any) => {
+            const isSelected = currentAnswer?.response === option.key;
+            return (
+                <motion.button
+                    key={option.key}
+                    onClick={() => handleAnswerSelect(option.key)}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
+                    className={`
+                        w-full text-left p-3 rounded-xl border-2 transition-all duration-150
+                        hover:border-blue-300 hover:bg-blue-50
+                        ${isSelected
+                            ? 'border-blue-500 bg-blue-50 shadow-sm'
+                            : 'border-gray-200 bg-white'
+                        }
+                        cursor-pointer
+                    `}
+                >
+                    <div className="flex items-start gap-3">
+                        <div className={`
+                            flex-shrink-0 flex items-center justify-center w-7 h-7 rounded-lg font-medium text-sm
+                            ${isSelected
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-gray-100 text-gray-700 border border-gray-300'
+                            }
+                        `}>
+                            {option.key}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <div className="font-medium text-gray-900 break-words text-sm">
+                                <EditorContentDisplay
+                                    content={option.text}
+                                    format="auto-detect"
+                                    className="prose prose-sm max-w-none"
+                                    showTooltip={false}
+                                    allowBasicFormatting={true}
+                                />
+                            </div>
+                            {/* Option Media */}
+                            {option.media?.url && (
+                                <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200 option-media-container">
+                                    <div className="flex justify-center">
+                                        <img
+                                            src={option.media.url}
+                                            alt={option.media.caption || `Option ${option.key} media`}
+                                            className="max-w-full h-auto max-h-24 rounded-lg object-contain border option-media"
+                                            onError={(e) => {
+                                                const container = e.currentTarget.closest('.option-media-container');
+                                                if (container) {
+                                                    (container as HTMLElement).style.display = 'none';
+                                                }
+                                            }}
+                                        />
+                                    </div>
+                                    {option.media.caption && (
+                                        <p className="text-xs text-gray-600 text-center mt-1">
+                                            {option.media.caption}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </motion.button>
+            );
+        })}
+    </div>
+)}
+
+
+{/* If you have an explanation field that shows after submission, add this: */}
+{/* Explanation Section (typically shown after exam completion) */}
+{/* {currentQuestion.explanation && (
+    <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+        <div className="flex items-start gap-2 mb-2">
+            <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+            </svg>
+            <div className="flex-1">
+                <h4 className="font-semibold text-blue-900 mb-1">Explanation</h4>
+                <div className="text-blue-800 text-sm">
+                    <EditorContentDisplay
+                        content={currentQuestion.explanation}
+                        format="auto-detect"
+                        className="prose prose-sm max-w-none prose-blue"
+                        showTooltip={false}
+                        allowBasicFormatting={true}
+                    />
+                </div>
+            </div>
+        </div>
+    </div>
+)} */}
                                             </CardContent>
                                         </Card>
                                     </motion.div>

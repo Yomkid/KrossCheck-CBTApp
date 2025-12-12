@@ -3,6 +3,7 @@ import apiClient from '@/lib/api/client';
 import { resultsService } from './results.service';
 
 export interface ExamAttempt {
+    duration: number;
     id: string;
     examId: string;
     userId: string;

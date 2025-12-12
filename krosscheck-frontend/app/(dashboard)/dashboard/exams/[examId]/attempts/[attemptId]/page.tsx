@@ -10,6 +10,7 @@ import { questionsService } from '@/lib/services/questions.service';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { EditorContentDisplay } from '@/components/ui/editor-content-display'
 import {
     ChevronLeft,
     Clock,
@@ -110,6 +111,11 @@ export default function AttemptDetailPage() {
             loadAttemptWithDetails();
         }
     }, [orgId, examId, attemptId]);
+    // useEffect(() => {
+    //     console.log('🔍 Answers with details:', answersWithDetails);
+    //     console.log('🔍 Filtered answers:', filteredAnswers);
+    //     console.log('🔍 First answer structure:', answersWithDetails[0]);
+    // }, [answersWithDetails, filteredAnswers]);
 
     const loadAttemptWithDetails = async () => {
         try {
@@ -730,6 +736,8 @@ export default function AttemptDetailPage() {
         return filtered;
     };
 
+
+
     if (loading) {
         return (
             <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
@@ -764,6 +772,8 @@ export default function AttemptDetailPage() {
     const categoryBreakdown = getCategoryBreakdown();
     const timeAnalysis = getTimeAnalysis();
     const filteredAnswers = getFilteredAnswers();
+
+
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -938,7 +948,11 @@ export default function AttemptDetailPage() {
                                             <CardDescription>Analyze each question with explanations</CardDescription>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="text-sm border rounded px-2 py-1">
+                                            <select
+                                                value={categoryFilter}
+                                                onChange={(e) => setCategoryFilter(e.target.value)}
+                                                className="text-sm border rounded px-2 py-1"
+                                            >
                                                 <option value="all">All Categories</option>
                                                 {Object.keys(categoryBreakdown).map(category => (
                                                     <option key={category} value={category}>{category}</option>
@@ -951,46 +965,260 @@ export default function AttemptDetailPage() {
                                     {filteredAnswers.length > 0 ? (
                                         <div className="space-y-4">
                                             {filteredAnswers.map((answer, index) => (
-                                                <Card key={answer.id} className={`border-l-4 ${answer.isCorrect ? 'border-l-green-500 bg-green-50' : 'border-l-red-500 bg-red-50'} transition-all hover:shadow-md`}>
+                                                <Card
+                                                    key={answer.id}
+                                                    className={`border-l-4 ${answer.isCorrect
+                                                            ? 'border-l-green-500 bg-green-50/50'
+                                                            : 'border-l-red-500 bg-red-50/50'
+                                                        } transition-all hover:shadow-md`}
+                                                >
                                                     <CardHeader className="pb-3">
-                                                        <div className="flex items-center justify-between">
-                                                            <CardTitle className="text-base flex items-center gap-2">
-                                                                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-sm ${answer.isCorrect ? 'bg-green-500' : 'bg-red-500'}`}>
+                                                        <div className="flex items-start justify-between gap-4">
+                                                            <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                                <div className={`
+                                            w-8 h-8 rounded-full flex items-center justify-center 
+                                            text-white text-sm font-semibold flex-shrink-0
+                                            ${answer.isCorrect ? 'bg-green-500' : 'bg-red-500'}
+                                        `}>
                                                                     {index + 1}
                                                                 </div>
-                                                                {answer.question?.text || `Question ${index + 1}`}
-                                                            </CardTitle>
-                                                            <Badge variant={answer.isCorrect ? 'success' : 'destructive'}>
-                                                                {answer.isCorrect ? 'Correct' : 'Incorrect'}
+                                                                <div className="flex-1 min-w-0">
+                                                                    <CardTitle className="text-base mb-2">
+                                                                        <EditorContentDisplay
+                                                                            content={answer.question?.text || `Question ${index + 1}`}
+                                                                            format="auto-detect"
+                                                                            className="prose prose-sm max-w-none"
+                                                                            showTooltip={false}
+                                                                            allowBasicFormatting={true}
+                                                                        />
+                                                                    </CardTitle>
+                                                                    {answer.question?.difficulty && (
+                                                                        <Badge
+                                                                            variant={
+                                                                                answer.question.difficulty === 'EASY' ? 'success' :
+                                                                                    answer.question.difficulty === 'MEDIUM' ? 'warning' :
+                                                                                        'destructive'
+                                                                            }
+                                                                            className="text-xs"
+                                                                        >
+                                                                            {answer.question.difficulty}
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                            <Badge
+                                                                variant={answer.isCorrect ? 'success' : 'destructive'}
+                                                                className="flex-shrink-0"
+                                                            >
+                                                                {answer.isCorrect ? (
+                                                                    <>
+                                                                        <CheckCircle className="h-3 w-3 mr-1" />
+                                                                        Correct
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <XCircle className="h-3 w-3 mr-1" />
+                                                                        Incorrect
+                                                                    </>
+                                                                )}
                                                             </Badge>
                                                         </div>
                                                     </CardHeader>
-                                                    <CardContent className="pt-0 space-y-3">
-                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                            <div>
-                                                                <strong className="text-sm">Your Answer:</strong>
-                                                                <p className={`text-sm mt-1 font-medium ${answer.isCorrect ? 'text-green-700' : 'text-red-700'}`}>
-                                                                    {typeof answer.response === 'object' ? JSON.stringify(answer.response) : String(answer.response)}
-                                                                </p>
+
+                                                    <CardContent className="pt-0 space-y-4">
+                                                        {/* Question Media */}
+                                                        {answer.question?.media?.url && (
+                                                            <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                                                                <div className="flex justify-center">
+                                                                    <img
+                                                                        src={answer.question.media.url}
+                                                                        alt={answer.question.media.caption || "Question media"}
+                                                                        className="max-w-full h-auto max-h-48 rounded-lg object-contain border shadow-sm"
+                                                                    />
+                                                                </div>
+                                                                {answer.question.media.caption && (
+                                                                    <p className="text-xs text-gray-600 text-center mt-2">
+                                                                        {answer.question.media.caption}
+                                                                    </p>
+                                                                )}
                                                             </div>
-                                                            <div>
-                                                                <strong className="text-sm">Correct Answer:</strong>
-                                                                <p className="text-sm mt-1 text-green-700 font-medium">
-                                                                    {answer.question?.correctAnswer?.join(', ') || 'N/A'}
-                                                                </p>
+                                                        )}
+
+                                                        {/* Options Display */}
+                                                        {answer.question?.options && answer.question.options.length > 0 && (
+                                                            <div className="space-y-2">
+                                                                <strong className="text-sm text-gray-700">Options:</strong>
+                                                                <div className="space-y-2">
+                                                                    {answer.question.options.map((option: any) => {
+                                                                        const isUserAnswer = answer.response === option.key ||
+                                                                            (Array.isArray(answer.response) && answer.response.includes(option.key));
+                                                                        const isCorrectOption = answer.question?.correctAnswer?.includes(option.key);
+
+                                                                        return (
+                                                                            <div
+                                                                                key={option.key}
+                                                                                className={`
+                                                            p-3 rounded-lg border-2 transition-all
+                                                            ${isUserAnswer && isCorrectOption
+                                                                                        ? 'border-green-500 bg-green-50'
+                                                                                        : isUserAnswer && !isCorrectOption
+                                                                                            ? 'border-red-500 bg-red-50'
+                                                                                            : isCorrectOption
+                                                                                                ? 'border-green-500 bg-green-50/50'
+                                                                                                : 'border-gray-200 bg-white'
+                                                                                    }
+                                                        `}
+                                                                            >
+                                                                                <div className="flex items-start gap-3">
+                                                                                    <div className={`
+                                                                flex-shrink-0 flex items-center justify-center 
+                                                                w-7 h-7 rounded-lg font-medium text-sm
+                                                                ${isCorrectOption
+                                                                                            ? 'bg-green-600 text-white'
+                                                                                            : isUserAnswer
+                                                                                                ? 'bg-red-600 text-white'
+                                                                                                : 'bg-gray-100 text-gray-700 border border-gray-300'
+                                                                                        }
+                                                            `}>
+                                                                                        {option.key}
+                                                                                    </div>
+                                                                                    <div className="flex-1 min-w-0">
+                                                                                        <div className="font-medium text-gray-900 text-sm">
+                                                                                            <EditorContentDisplay
+                                                                                                content={option.text}
+                                                                                                format="auto-detect"
+                                                                                                className="prose prose-sm max-w-none"
+                                                                                                showTooltip={false}
+                                                                                                allowBasicFormatting={true}
+                                                                                            />
+                                                                                        </div>
+                                                                                        {option.media?.url && (
+                                                                                            <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200">
+                                                                                                <div className="flex justify-center">
+                                                                                                    <img
+                                                                                                        src={option.media.url}
+                                                                                                        alt={option.media.caption || `Option ${option.key} media`}
+                                                                                                        className="max-w-full h-auto max-h-24 rounded-lg object-contain border"
+                                                                                                    />
+                                                                                                </div>
+                                                                                                {option.media.caption && (
+                                                                                                    <p className="text-xs text-gray-600 text-center mt-1">
+                                                                                                        {option.media.caption}
+                                                                                                    </p>
+                                                                                                )}
+                                                                                            </div>
+                                                                                        )}
+                                                                                    </div>
+                                                                                    <div className="flex-shrink-0">
+                                                                                        {isUserAnswer && (
+                                                                                            <Badge
+                                                                                                variant="outline"
+                                                                                                className={`text-xs ${isCorrectOption
+                                                                                                        ? 'bg-green-100 text-green-700 border-green-300'
+                                                                                                        : 'bg-red-100 text-red-700 border-red-300'
+                                                                                                    }`}
+                                                                                            >
+                                                                                                Your Answer
+                                                                                            </Badge>
+                                                                                        )}
+                                                                                        {!isUserAnswer && isCorrectOption && (
+                                                                                            <Badge
+                                                                                                variant="outline"
+                                                                                                className="text-xs bg-green-100 text-green-700 border-green-300"
+                                                                                            >
+                                                                                                Correct
+                                                                                            </Badge>
+                                                                                        )}
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                        {answer.question?.explanation && (
-                                                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                                                                <div className="flex items-start gap-2">
-                                                                    <Lightbulb className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
-                                                                    <div>
-                                                                        <strong className="text-sm text-blue-900">Explanation:</strong>
-                                                                        <p className="text-sm text-blue-800 mt-1">{answer.question.explanation}</p>
+                                                        )}
+
+                                                        {/* Answer Summary for non-MCQ questions */}
+                                                        {(!answer.question?.options || answer.question.options.length === 0) && (
+                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                                <div className={`p-3 rounded-lg border-2 ${answer.isCorrect
+                                                                        ? 'border-green-300 bg-green-50'
+                                                                        : 'border-red-300 bg-red-50'
+                                                                    }`}>
+                                                                    <strong className="text-sm block mb-2">Your Answer:</strong>
+                                                                    <div className={`text-sm font-medium ${answer.isCorrect ? 'text-green-700' : 'text-red-700'
+                                                                        }`}>
+                                                                        <EditorContentDisplay
+                                                                            content={typeof answer.response === 'object'
+                                                                                ? JSON.stringify(answer.response)
+                                                                                : String(answer.response)}
+                                                                            format="auto-detect"
+                                                                            className="prose prose-sm max-w-none"
+                                                                            showTooltip={false}
+                                                                            allowBasicFormatting={true}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                <div className="p-3 rounded-lg border-2 border-green-300 bg-green-50">
+                                                                    <strong className="text-sm block mb-2">Correct Answer:</strong>
+                                                                    <div className="text-sm text-green-700 font-medium">
+                                                                        <EditorContentDisplay
+                                                                            content={answer.question?.correctAnswer?.join(', ') || 'N/A'}
+                                                                            format="auto-detect"
+                                                                            className="prose prose-sm max-w-none"
+                                                                            showTooltip={false}
+                                                                            allowBasicFormatting={true}
+                                                                        />
                                                                     </div>
                                                                 </div>
                                                             </div>
                                                         )}
+
+                                                        {/* Explanation */}
+                                                        {answer.question?.explanation && (
+                                                            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+                                                                <div className="flex items-start gap-3">
+                                                                    <div className="flex-shrink-0">
+                                                                        <Lightbulb className="h-5 w-5 text-blue-600 mt-0.5" />
+                                                                    </div>
+                                                                    <div className="flex-1 min-w-0">
+                                                                        <strong className="text-sm text-blue-900 block mb-2">
+                                                                            Explanation:
+                                                                        </strong>
+                                                                        <div className="text-sm text-blue-800">
+                                                                            <EditorContentDisplay
+                                                                                content={answer.question.explanation}
+                                                                                format="auto-detect"
+                                                                                className="prose prose-sm max-w-none prose-blue"
+                                                                                showTooltip={false}
+                                                                                allowBasicFormatting={true}
+                                                                            />
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        {/* Time Spent & Tags */}
+                                                        <div className="flex items-center justify-between pt-2 border-t border-gray-200">
+                                                            <div className="flex items-center gap-4 text-xs text-gray-500">
+                                                                {answer.timeSpent && (
+                                                                    <div className="flex items-center gap-1">
+                                                                        <Clock className="h-3 w-3" />
+                                                                        <span>{answer.timeSpent}s</span>
+                                                                    </div>
+                                                                )}
+                                                                {answer.question?.tags && answer.question.tags.length > 0 && (
+                                                                    <div className="flex items-center gap-1 flex-wrap">
+                                                                        {answer.question.tags.map((tag: string) => (
+                                                                            <Badge key={tag} variant="outline" className="text-xs">
+                                                                                {tag}
+                                                                            </Badge>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
                                                     </CardContent>
                                                 </Card>
                                             ))}
