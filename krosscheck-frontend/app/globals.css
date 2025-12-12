@@ -203,6 +203,210 @@ body {
   background: #c53030;
 }
 
+/* Add these styles to your global CSS or component styles */
+
+/* Prose styling for editor content */
+.prose {
+    max-width: 100% !important;
+}
+
+.prose p {
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
+    line-height: 1.6;
+}
+
+.prose ul, .prose ol {
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
+    padding-left: 1.5em;
+}
+
+.prose li {
+    margin-top: 0.25em;
+    margin-bottom: 0.25em;
+}
+
+/* Code blocks in questions/options */
+.prose code {
+    background-color: #f3f4f6;
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    font-size: 0.875em;
+    font-family: 'Courier New', monospace;
+    color: #1f2937;
+}
+
+.prose pre {
+    background-color: #1f2937;
+    color: #f9fafb;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    overflow-x: auto;
+    margin-top: 0.75em;
+    margin-bottom: 0.75em;
+}
+
+.prose pre code {
+    background-color: transparent;
+    color: inherit;
+    padding: 0;
+}
+
+/* Headings */
+.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
+    margin-top: 1em;
+    margin-bottom: 0.5em;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.prose h1 { font-size: 1.5em; }
+.prose h2 { font-size: 1.25em; }
+.prose h3 { font-size: 1.125em; }
+.prose h4 { font-size: 1em; }
+
+/* Blockquotes */
+.prose blockquote {
+    border-left: 4px solid #3b82f6;
+    padding-left: 1rem;
+    margin: 1em 0;
+    font-style: italic;
+    color: #4b5563;
+}
+
+/* Tables */
+.prose table {
+    width: 100%;
+    margin-top: 1em;
+    margin-bottom: 1em;
+    border-collapse: collapse;
+    font-size: 0.875em;
+}
+
+.prose th, .prose td {
+    border: 1px solid #e5e7eb;
+    padding: 0.5rem;
+    text-align: left;
+}
+
+.prose th {
+    background-color: #f3f4f6;
+    font-weight: 600;
+}
+
+.prose tbody tr:nth-child(even) {
+    background-color: #f9fafb;
+}
+
+/* Images */
+.prose img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+    margin-top: 0.75em;
+    margin-bottom: 0.75em;
+}
+
+/* Links */
+.prose a {
+    color: #3b82f6;
+    text-decoration: underline;
+    transition: color 0.2s;
+}
+
+.prose a:hover {
+    color: #2563eb;
+}
+
+/* Strong and emphasis */
+.prose strong {
+    font-weight: 600;
+    color: #111827;
+}
+
+.prose em {
+    font-style: italic;
+}
+
+/* Horizontal rules */
+.prose hr {
+    border: none;
+    border-top: 2px solid #e5e7eb;
+    margin: 1.5em 0;
+}
+
+/* Blue prose variant for explanations */
+.prose-blue {
+    color: #1e40af;
+}
+
+.prose-blue strong {
+    color: #1e3a8a;
+}
+
+.prose-blue a {
+    color: #2563eb;
+}
+
+.prose-blue code {
+    background-color: #dbeafe;
+    color: #1e40af;
+}
+
+/* Ensure content doesn't break layout */
+.prose * {
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+/* Mobile responsive adjustments */
+@media (max-width: 768px) {
+    .prose {
+        font-size: 0.875rem;
+    }
+    
+    .prose h1 { font-size: 1.25em; }
+    .prose h2 { font-size: 1.125em; }
+    .prose h3 { font-size: 1em; }
+    
+    .prose p, .prose ul, .prose ol {
+        margin-top: 0.375em;
+        margin-bottom: 0.375em;
+    }
+    
+    .prose table {
+        font-size: 0.75em;
+    }
+    
+    .prose th, .prose td {
+        padding: 0.375rem;
+    }
+}
+
+/* Print styles for the print report */
+@media print {
+    .prose {
+        color: black;
+    }
+    
+    .prose a {
+        color: #000;
+        text-decoration: none;
+    }
+    
+    .prose code {
+        background-color: #f5f5f5;
+        border: 1px solid #ddd;
+    }
+    
+    .prose pre {
+        background-color: #f5f5f5;
+        color: #000;
+        border: 1px solid #ddd;
+    }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
