@@ -62,7 +62,7 @@ export default function Home() {
               <Link href="/login">Sign In</Link>
             </Button>
             <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
-              <Link href="/signup">
+              <Link href="/register">
                 Register <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -124,7 +124,7 @@ export default function Home() {
                   </Link>
                 </Button>
                 <Button asChild className="w-full h-12 text-base bg-blue-600 hover:bg-blue-700 text-white shadow-md">
-                  <Link href="/signup" onClick={() => setIsMobileMenuOpen(false)}>
+                  <Link href="/register" onClick={() => setIsMobileMenuOpen(false)}>
                     Register <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
                 </Button>
@@ -193,7 +193,7 @@ export default function Home() {
                   asChild 
                   className="bg-blue-600 hover:bg-blue-700 text-white px-8 h-12 sm:h-14 text-base sm:text-lg shadow-lg hover:shadow-xl transition-shadow w-full sm:w-auto"
                 >
-                  <Link href="/signup">
+                  <Link href="/register">
                     Start Free Trial <ArrowRight className="ml-2 h-5 w-5" />
                   </Link>
                 </Button>
@@ -379,7 +379,7 @@ export default function Home() {
                 className="bg-white text-blue-600 hover:bg-slate-100 px-8 h-12 md:h-14 text-base md:text-lg font-semibold shadow-xl w-full sm:w-auto"
                 asChild
               >
-                <Link href="/signup">
+                <Link href="/register">
                   Register Now <ArrowRight className="ml-2 h-5 w-5" />
                 </Link>
               </Button>

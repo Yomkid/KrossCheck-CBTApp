@@ -4,19 +4,24 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Settings,
-  HelpCircle,
-  LayoutDashboard,
-  ClipboardList,
-  BookText,
-  FileQuestion,
-  BarChart3,
-  Users,
-  Home,
-  Building2,
-  ChevronDown,
-  ChevronRight,
-} from 'lucide-react'
+  Home, LayoutDashboard, ClipboardList, BookText, FileQuestion, BarChart3,
+  Users, Settings, HelpCircle, Building2, ChevronDown, ChevronRight,
+  GraduationCap, BookOpen, Library, CreditCard, Layers, Banknote, FolderOpen,
+  FileText, FileCheck, FilePlus, FileStack, FileCog, Wallet, Receipt, DollarSign,
+  ShoppingCart, Store, PiggyBank, Coins, ChartPie, UserCircle, UserCog,
+  Search, Bell, Globe, Shield, Lock, Unlock, FileArchive, FileSearch,
+  FileSpreadsheet, FileSignature, ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
+  RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
+  Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
+  Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
+  CheckCircle, ClipboardCheck, ClipboardSignature,
+} from "lucide-react";
+
+
+
+
+
+
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
 import { menuService, MenuItem } from '@/lib/services/menu.service'
@@ -26,17 +31,18 @@ import { OrgSelector } from './org-selector'
 
 // Map API menu icons to Lucide icons
 const iconComponents = {
-  Home,
-  LayoutDashboard,
-  ClipboardList,
-  BookText,
-  FileQuestion,
-  BarChart3,
-  Users,
-  Settings,
-  HelpCircle,
-  Building2,
-}
+  Home, LayoutDashboard, ClipboardList, BookText, FileQuestion, BarChart3,
+  Users, Settings, HelpCircle, Building2, ChevronDown, ChevronRight,
+  GraduationCap, BookOpen, Library, CreditCard, Layers, Banknote, FolderOpen,
+  FileText, FileCheck, FilePlus, FileStack, FileCog, Wallet, Receipt, DollarSign,
+  ShoppingCart, Store, PiggyBank, Coins, ChartPie, UserCircle, UserCog,
+  Search, Bell, Globe, Shield, Lock, Unlock, FileArchive, FileSearch,
+  FileSpreadsheet, FileSignature, ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
+  RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
+  Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
+  Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
+  CheckCircle, ClipboardCheck, ClipboardSignature,
+};
 
 const getInitials = (name: string) =>
   name
@@ -72,23 +78,23 @@ export function DashboardSidebar() {
   useEffect(() => {
     if (menus.length > 0) {
       const newExpandedState: MenuState = {}
-      
+
       const findAndExpandParent = (items: MenuItem[], targetPath: string) => {
         for (const item of items) {
           if (item.children && item.children.length > 0) {
-            const hasActiveChild = item.children.some(child => 
+            const hasActiveChild = item.children.some(child =>
               child.path && pathname.startsWith(child.path)
             )
-            
+
             if (hasActiveChild) {
               newExpandedState[item.id] = true
             }
-            
+
             findAndExpandParent(item.children, targetPath)
           }
         }
       }
-      
+
       findAndExpandParent(menus, pathname)
       setExpandedMenus(newExpandedState)
     }
@@ -285,7 +291,7 @@ export function DashboardSidebar() {
   const renderMenuItems = (items: MenuItem[], level = 0) => {
     // Filter out children that have parentId - only show top-level items
     const topLevelItems = items.filter(item => !item.parentId || level > 0)
-    
+
     return topLevelItems
       .filter((i) => i.isVisible)
       .sort((a, b) => a.order - b.order)
@@ -312,7 +318,7 @@ export function DashboardSidebar() {
   const orgMenus = menus.filter((m) => m.orgId)
 
   return (
-    <div 
+    <div
       ref={sidebarRef}
       onMouseEnter={handleSidebarMouseEnter}
       onMouseLeave={handleSidebarMouseLeave}
@@ -340,7 +346,7 @@ export function DashboardSidebar() {
       </div>
 
       {/* Scrollable Menu Area */}
-      <nav 
+      <nav
         className={cn(
           "flex-1 px-6 pb-4 overflow-x-hidden transition-all duration-200",
           isHovering ? "overflow-y-auto" : "overflow-y-hidden"
