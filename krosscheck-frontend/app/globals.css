@@ -203,208 +203,309 @@ body {
   background: #c53030;
 }
 
-/* Add these styles to your global CSS or component styles */
+/* Add these styles to your global CSS or component */
 
-/* Prose styling for editor content */
+/* Enhanced table styles */
+.group:hover .group-hover\:text-blue-600 {
+    transition: color 0.2s ease-in-out;
+}
+
+/* Prose styling for editor content in tables */
 .prose {
     max-width: 100% !important;
 }
 
 .prose p {
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
-    line-height: 1.6;
+    margin: 0;
+    line-height: 1.5;
 }
 
-.prose ul, .prose ol {
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
-    padding-left: 1.5em;
-}
-
-.prose li {
-    margin-top: 0.25em;
-    margin-bottom: 0.25em;
-}
-
-/* Code blocks in questions/options */
-.prose code {
-    background-color: #f3f4f6;
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.25rem;
-    font-size: 0.875em;
-    font-family: 'Courier New', monospace;
-    color: #1f2937;
-}
-
-.prose pre {
-    background-color: #1f2937;
-    color: #f9fafb;
-    padding: 1rem;
-    border-radius: 0.5rem;
-    overflow-x: auto;
-    margin-top: 0.75em;
-    margin-bottom: 0.75em;
-}
-
-.prose pre code {
-    background-color: transparent;
-    color: inherit;
-    padding: 0;
-}
-
-/* Headings */
-.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
-    margin-top: 1em;
-    margin-bottom: 0.5em;
-    font-weight: 600;
-    line-height: 1.3;
-}
-
-.prose h1 { font-size: 1.5em; }
-.prose h2 { font-size: 1.25em; }
-.prose h3 { font-size: 1.125em; }
-.prose h4 { font-size: 1em; }
-
-/* Blockquotes */
-.prose blockquote {
-    border-left: 4px solid #3b82f6;
-    padding-left: 1rem;
-    margin: 1em 0;
-    font-style: italic;
-    color: #4b5563;
-}
-
-/* Tables */
-.prose table {
-    width: 100%;
-    margin-top: 1em;
-    margin-bottom: 1em;
-    border-collapse: collapse;
-    font-size: 0.875em;
-}
-
-.prose th, .prose td {
-    border: 1px solid #e5e7eb;
-    padding: 0.5rem;
-    text-align: left;
-}
-
-.prose th {
-    background-color: #f3f4f6;
-    font-weight: 600;
-}
-
-.prose tbody tr:nth-child(even) {
-    background-color: #f9fafb;
-}
-
-/* Images */
-.prose img {
-    max-width: 100%;
-    height: auto;
-    border-radius: 0.5rem;
-    margin-top: 0.75em;
-    margin-bottom: 0.75em;
-}
-
-/* Links */
-.prose a {
-    color: #3b82f6;
-    text-decoration: underline;
-    transition: color 0.2s;
-}
-
-.prose a:hover {
-    color: #2563eb;
-}
-
-/* Strong and emphasis */
 .prose strong {
     font-weight: 600;
-    color: #111827;
+    color: inherit;
 }
 
 .prose em {
     font-style: italic;
 }
 
-/* Horizontal rules */
-.prose hr {
-    border: none;
-    border-top: 2px solid #e5e7eb;
-    margin: 1.5em 0;
+.prose code {
+    background-color: #f3f4f6;
+    padding: 0.125rem 0.25rem;
+    border-radius: 0.25rem;
+    font-size: 0.875em;
+    color: #1f2937;
 }
 
-/* Blue prose variant for explanations */
-.prose-blue {
-    color: #1e40af;
+.prose ul, .prose ol {
+    margin: 0.25em 0;
+    padding-left: 1.25em;
 }
 
-.prose-blue strong {
-    color: #1e3a8a;
+.prose li {
+    margin: 0.125em 0;
 }
 
-.prose-blue a {
-    color: #2563eb;
+/* Line clamp utilities */
+.line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
-.prose-blue code {
-    background-color: #dbeafe;
-    color: #1e40af;
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
-/* Ensure content doesn't break layout */
-.prose * {
-    word-wrap: break-word;
-    overflow-wrap: break-word;
+/* Table row hover gradient effect */
+@keyframes shimmer {
+    0% {
+        background-position: -200% center;
+    }
+    100% {
+        background-position: 200% center;
+    }
 }
 
-/* Mobile responsive adjustments */
+.hover\:bg-gradient-to-r:hover {
+    background-size: 200% 100%;
+}
+
+/* Smooth transitions for interactive elements */
+.transition-all {
+    transition-property: all;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 200ms;
+}
+
+/* Enhanced badge styles */
+.badge-shimmer {
+    position: relative;
+    overflow: hidden;
+}
+
+.badge-shimmer::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.3),
+        transparent
+    );
+    transition: left 0.5s;
+}
+
+.badge-shimmer:hover::before {
+    left: 100%;
+}
+
+/* Number badge styles */
+.number-badge {
+    background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+}
+
+/* Status badge enhancements */
+.status-badge {
+    font-weight: 500;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    font-size: 0.7rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 0.375rem;
+}
+
+/* Icon container styles */
+.icon-container {
+    transition: transform 0.2s ease-in-out;
+}
+
+.icon-container:hover {
+    transform: scale(1.1);
+}
+
+/* Dropdown menu enhancements */
+.dropdown-item {
+    transition: all 0.15s ease-in-out;
+}
+
+.dropdown-item:hover {
+    transform: translateX(2px);
+}
+
+/* Mobile card enhancements */
+.mobile-card {
+    position: relative;
+    overflow: hidden;
+}
+
+.mobile-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(180deg, #3b82f6 0%, #6366f1 100%);
+}
+
+/* Stats grid styling */
+.stats-grid-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    transition: all 0.2s ease-in-out;
+}
+
+.stats-grid-item:hover {
+    background-color: rgba(59, 130, 246, 0.05);
+    transform: translateY(-2px);
+}
+
+/* Gradient backgrounds */
+.gradient-blue {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+}
+
+.gradient-purple {
+    background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+}
+
+.gradient-green {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+}
+
+.gradient-yellow {
+    background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%);
+}
+
+/* Smooth scroll for mobile cards */
 @media (max-width: 768px) {
+    .mobile-cards-container {
+        scroll-behavior: smooth;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+/* Loading skeleton animation */
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.animate-pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Focus visible for accessibility */
+*:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+}
+
+/* Print styles */
+@media print {
+    .no-print {
+        display: none !important;
+    }
+    
+    .print\:text-black {
+        color: #000 !important;
+    }
+    
+    .gradient-blue,
+    .gradient-purple,
+    .gradient-green,
+    .gradient-yellow {
+        background: white !important;
+        border: 1px solid #e5e7eb !important;
+    }
+}
+
+/* Responsive typography */
+@media (max-width: 640px) {
     .prose {
         font-size: 0.875rem;
     }
-    
-    .prose h1 { font-size: 1.25em; }
-    .prose h2 { font-size: 1.125em; }
-    .prose h3 { font-size: 1em; }
-    
-    .prose p, .prose ul, .prose ol {
-        margin-top: 0.375em;
-        margin-bottom: 0.375em;
+}
+
+/* Dark mode support (if needed) */
+@media (prefers-color-scheme: dark) {
+    .dark\:bg-gray-800 {
+        background-color: #1f2937;
     }
     
-    .prose table {
-        font-size: 0.75em;
-    }
-    
-    .prose th, .prose td {
-        padding: 0.375rem;
+    .dark\:text-gray-100 {
+        color: #f3f4f6;
     }
 }
 
-/* Print styles for the print report */
-@media print {
-    .prose {
-        color: black;
-    }
-    
-    .prose a {
-        color: #000;
-        text-decoration: none;
-    }
-    
-    .prose code {
-        background-color: #f5f5f5;
-        border: 1px solid #ddd;
-    }
-    
-    .prose pre {
-        background-color: #f5f5f5;
-        color: #000;
-        border: 1px solid #ddd;
-    }
+/* Custom scrollbar for table */
+.overflow-x-auto::-webkit-scrollbar {
+    height: 8px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 4px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* Tooltip styles for truncated text */
+[data-tooltip] {
+    position: relative;
+    cursor: help;
+}
+
+[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.5rem 0.75rem;
+    background-color: #1f2937;
+    color: white;
+    font-size: 0.75rem;
+    border-radius: 0.375rem;
+    white-space: nowrap;
+    z-index: 50;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+[data-tooltip]:hover::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 4px solid transparent;
+    border-top-color: #1f2937;
+    z-index: 50;
 }
 
 @layer base {
