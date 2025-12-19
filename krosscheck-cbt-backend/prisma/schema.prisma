@@ -80,6 +80,8 @@ model User {
   EmailVerificationToken EmailVerificationToken[]
   Upload                 Upload[]
   Subscription           Subscription[]
+  academicProfiles       AcademicProfile[]
+  crosscheckRequests     CrosscheckRequest[]
 }
 
 model EmailVerificationToken {
@@ -806,6 +808,326 @@ model SectorExam {
 
   sector Sector @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   exam   Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
+
+// ======================
+// CROSSCHECK MODELS
+// ======================
+
+// O'LEVEL SUBJECTS (FOUNDATION)
+model OlevelSubject {
+  id                 String  @id @default(uuid())
+  name               String
+  code               String? @unique
+  isGlobalCompulsory Boolean @default(false) // English = true
+  status             Boolean @default(true)
+
+  // Relations
+  courseOlevelRequirements CourseOlevelRequirement[]
+  olevelResults            OlevelResult[]
+  courseJambSubjects       CourseJambSubject[]
+  jambSubjects             JambSubject[]
+  schoolSubjectOverrides   SchoolCourseSubjectOverride[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// CROSSCHECK COURSES
+model CrosscheckCourse {
+  id          String  @id @default(uuid())
+  name        String
+  category    String // Science, Arts, Engineering, etc.
+  description String?
+  status      Boolean @default(true)
+
+  // Relations
+  olevelRequirements     CourseOlevelRequirement[]
+  jambSubjects           CourseJambSubject[]
+  cutoffs                CourseCutoff[]
+  schoolCourses          SchoolCourse[]
+  schoolCourseCutoffs    SchoolCourseCutoff[]
+  crosscheckRequests     CrosscheckRequest[]
+  schoolSubjectOverrides SchoolCourseSubjectOverride[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// COURSE ↔ O'LEVEL REQUIREMENTS
+model CourseOlevelRequirement {
+  id           String  @id @default(uuid())
+  courseId     String
+  subjectId    String
+  minGrade     Int // 1 = A1, 2 = B2, 3 = B3, 4 = C4, 5 = C5, 6 = C6
+  isCompulsory Boolean @default(false)
+  groupKey     String? // e.g., "SCIENCE_ANY_2", "ARTS_ANY_1", "ANY_3"
+
+  course  CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  subject OlevelSubject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId, subjectId])
+  @@index([courseId])
+  @@index([subjectId])
+}
+
+// COURSE ↔ JAMB SUBJECT STANDARD
+model CourseJambSubject {
+  id           String  @id @default(uuid())
+  courseId     String
+  subjectId    String
+  isCompulsory Boolean @default(false)
+  groupKey     String?
+  order        Int     @default(0)
+
+  course  CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  subject OlevelSubject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId, subjectId])
+  @@index([courseId])
+  @@index([subjectId])
+}
+
+// SCHOOL CATEGORY
+model SchoolCategory {
+  id   String @id @default(uuid())
+  name String // University, Polytechnic, COE
+  code String @unique
+
+  schools            School[]
+  jambGeneralCutoffs JambGeneralCutoff[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// SCHOOL STRUCTURE
+model School {
+  id         String  @id @default(uuid())
+  name       String
+  categoryId String
+  ownership  String // Federal, State, Private
+  status     Boolean @default(true)
+
+  category           SchoolCategory                @relation(fields: [categoryId], references: [id])
+  courses            SchoolCourse[]
+  cutoffs            SchoolCourseCutoff[]
+  subjectOverrides   SchoolCourseSubjectOverride[]
+  crosscheckRequests CrosscheckRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// SCHOOL ↔ COURSE OFFERINGS
+model SchoolCourse {
+  id       String  @id @default(uuid())
+  schoolId String
+  courseId String
+  status   Boolean @default(true)
+
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  course CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([schoolId, courseId])
+  @@index([schoolId])
+  @@index([courseId])
+}
+
+// ADMISSION YEAR
+model AdmissionYear {
+  id       String  @id @default(uuid())
+  year     Int     @unique
+  isActive Boolean @default(false)
+
+  jambGeneralCutoffs  JambGeneralCutoff[]
+  schoolCourseCutoffs SchoolCourseCutoff[]
+  crosscheckRequests  CrosscheckRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// JAMB GENERAL CUT-OFF (YEARLY)
+model JambGeneralCutoff {
+  id               String @id @default(uuid())
+  admissionYearId  String
+  schoolCategoryId String
+  minScore         Int
+
+  year     AdmissionYear  @relation(fields: [admissionYearId], references: [id], onDelete: Cascade)
+  category SchoolCategory @relation(fields: [schoolCategoryId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([admissionYearId, schoolCategoryId])
+  @@index([admissionYearId])
+  @@index([schoolCategoryId])
+}
+
+// COURSE BENCHMARK CUT-OFF
+model CourseCutoff {
+  id               String @id @default(uuid())
+  courseId         String
+  recommendedScore Int
+
+  course CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseId])
+  @@index([courseId])
+}
+
+// SCHOOL + COURSE CUT-OFF (FINAL AUTHORITY)
+model SchoolCourseCutoff {
+  id              String @id @default(uuid())
+  admissionYearId String
+  schoolId        String
+  courseId        String
+  cutoffScore     Int
+
+  year   AdmissionYear    @relation(fields: [admissionYearId], references: [id], onDelete: Cascade)
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  course CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([admissionYearId, schoolId, courseId])
+  @@index([admissionYearId])
+  @@index([schoolId])
+  @@index([courseId])
+}
+
+// SCHOOL SUBJECT OVERRIDES (OPTIONAL)
+model SchoolCourseSubjectOverride {
+  id        String  @id @default(uuid())
+  schoolId  String
+  courseId  String
+  subjectId String
+  ruleType  String // "required" | "forbidden" | "optional"
+  note      String?
+
+  school  School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  course  CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  subject OlevelSubject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([schoolId, courseId, subjectId])
+  @@index([schoolId])
+  @@index([courseId])
+  @@index([subjectId])
+}
+
+// USER ACADEMIC PROFILE (TIED TO USER)
+model AcademicProfile {
+  id              String @id @default(uuid())
+  createdByUserId String
+
+  fullName  String?
+  jambScore Int?
+  jambYear  Int?
+  sittings  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  createdBy     User                @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  olevelResults OlevelResult[]
+  jambSubjects  JambSubject[]
+  crosschecks   CrosscheckRequest[]
+
+  @@index([createdByUserId])
+}
+
+// USER O'LEVEL RESULTS
+model OlevelResult {
+  id        String @id @default(uuid())
+  profileId String
+  subjectId String
+  grade     Int // 1 = A1, 2 = B2, 3 = B3, 4 = C4, 5 = C5, 6 = C6
+  sitting   Int    @default(1)
+
+  profile AcademicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  subject OlevelSubject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([profileId, subjectId, sitting])
+  @@index([profileId])
+  @@index([subjectId])
+}
+
+// USER JAMB SUBJECTS
+model JambSubject {
+  id        String @id @default(uuid())
+  profileId String
+  subjectId String
+  score     Int?
+
+  profile AcademicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  subject OlevelSubject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([profileId, subjectId])
+  @@index([profileId])
+  @@index([subjectId])
+}
+
+// CROSSCHECK HISTORY
+model CrosscheckRequest {
+  id              String  @id @default(uuid())
+  userId          String
+  profileId       String
+  courseId        String
+  schoolId        String?
+  admissionYearId String
+
+  finalCutoff       Int?
+  eligibilityStatus String
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile AcademicProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  course  CrosscheckCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  school  School?          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  year    AdmissionYear    @relation(fields: [admissionYearId], references: [id], onDelete: Cascade)
+
+  failReasons CrosscheckFailReason[]
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([courseId])
+  @@index([admissionYearId])
+}
+
+// FAILURE REASONS (EXPLANATION ENGINE)
+model CrosscheckFailReason {
+  id           String @id @default(uuid())
+  crosscheckId String
+  reasonType   String // "olevel" | "jamb" | "cutoff" | "subject"
+  message      String
+  details      Json?
+
+  crosscheck CrosscheckRequest @relation(fields: [crosscheckId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 }

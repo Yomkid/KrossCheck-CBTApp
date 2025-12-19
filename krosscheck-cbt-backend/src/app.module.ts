@@ -22,6 +22,7 @@ import { MenusModule } from './menus/menus.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { SectorsModule } from './sectors/sectors.module';
 import { SectorExamsModule } from './sectors/sector-exams/sector-exams.module';
+import { CrossCheckModule } from './crosscheck/crosscheck.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 
@@ -53,6 +54,7 @@ import { join } from 'path';
     SectorsModule,
     SectorExamsModule,
     TransactionsModule,
+    CrossCheckModule,
   ],
   controllers: [AppController],
   providers: [AppService],
