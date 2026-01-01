@@ -1,0 +1,25 @@
+import { Controller, Get, Query, Post, Body, UseGuards } from '@nestjs/common'
+import { AdminService } from './admin.service'
+import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard'
+import { GetWalletsDto, GetTransactionsDto, ReconcileDto } from './dto'
+
+@Controller('admin')
+@UseGuards(JwtAuthGuard)
+export class AdminController {
+  constructor(private adminService: AdminService) {}
+
+  @Get('wallets')
+  getWallets(@Query() query: GetWalletsDto) {
+    return this.adminService.getWallets(query)
+  }
+
+  @Get('transactions')
+  getTransactions(@Query() query: GetTransactionsDto) {
+    return this.adminService.getTransactions(query)
+  }
+
+  @Post('reconcile')
+  reconcile(@Body() body: ReconcileDto) {
+    return this.adminService.reconcile(body.date)
+  }
+}

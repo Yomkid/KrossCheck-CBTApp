@@ -16,18 +16,13 @@ import {
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
   CheckCircle, ClipboardCheck, ClipboardSignature,
 } from "lucide-react";
-
-
-
-
-
-
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
 import { menuService, MenuItem } from '@/lib/services/menu.service'
 import { handleApiError } from '@/lib/utils/error-handler'
 import { useAuth } from '@/contexts/AuthContext'
 import { OrgSelector } from './org-selector'
+import FeedbackFormModal from './FeedbackFormModal'
 
 // Map API menu icons to Lucide icons
 const iconComponents = {
@@ -68,6 +63,12 @@ export function DashboardSidebar() {
   const [isHovering, setIsHovering] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false)
+
+  const handleFeedbackClick = (e: React.MouseEvent) => {
+    e.preventDefault()
+    setIsFeedbackModalOpen(true)
+  }
 
   // Refetch menus whenever active org changes
   useEffect(() => {
@@ -318,117 +319,138 @@ export function DashboardSidebar() {
   const orgMenus = menus.filter((m) => m.orgId)
 
   return (
-    <div
-      ref={sidebarRef}
-      onMouseEnter={handleSidebarMouseEnter}
-      onMouseLeave={handleSidebarMouseLeave}
-      className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white"
-    >
-      {/* Header - Fixed */}
-      <div className="flex-shrink-0 px-6">
-        <div className="flex h-16 items-center mb-1 mt-4">
-          <Link href="/dashboard">
-            <Icons.logo />
-          </Link>
-        </div>
-        <hr />
-
-        {error && (
-          <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-3 py-2 rounded text-sm my-4">
-            {error}
+    <>
+      <div
+        ref={sidebarRef}
+        onMouseEnter={handleSidebarMouseEnter}
+        onMouseLeave={handleSidebarMouseLeave}
+        className="hidden lg:fixed lg:inset-y-0 lg:w-72 lg:flex lg:flex-col border-r border-slate-200 bg-white"
+      >
+        {/* Header - Fixed */}
+        <div className="flex-shrink-0 px-6">
+          <div className="flex h-16 items-center mb-1 mt-4">
+            <Link href="/dashboard">
+              <Icons.logo />
+            </Link>
           </div>
-        )}
+          <hr />
 
-        {/* Org Selector */}
-        <div className="mt-4 mb-4">
-          <OrgSelector />
+          {error && (
+            <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-3 py-2 rounded text-sm my-4">
+              {error}
+            </div>
+          )}
+
+          {/* Org Selector */}
+          <div className="mt-4 mb-4">
+            <OrgSelector />
+          </div>
         </div>
+
+        {/* Scrollable Menu Area */}
+        <nav
+          className={cn(
+            "flex-1 px-6 pb-4 overflow-x-hidden transition-all duration-200",
+            isHovering ? "overflow-y-auto" : "overflow-y-hidden"
+          )}
+          style={{
+            scrollbarWidth: 'thin',
+            scrollbarColor: '#cbd5e1 transparent'
+          }}
+        >
+          <ul className="flex flex-col gap-y-7 w-full">
+            {/* Global Menus */}
+            {globalMenus.length > 0 && (
+              <li className="w-full">
+                <ul className="space-y-1 w-full">
+                  {renderMenuItems(globalMenus)}
+                </ul>
+              </li>
+            )}
+
+            {/* Org Menus */}
+            {orgMenus.length > 0 && (
+              <li className="w-full">
+                <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+                  {activeOrg ? activeOrg.name : 'Organization'}
+                </h4>
+                <ul className="space-y-1 w-full">
+                  {renderMenuItems(orgMenus)}
+                </ul>
+              </li>
+            )}
+          </ul>
+        </nav>
+
+        {/* Footer - Fixed */}
+        <div className="flex-shrink-0 px-6 pb-4 border-t border-slate-200 pt-4">
+          <ul className="space-y-1 w-full">
+            {/* <li>
+              <Link
+                href="/dashboard/settings"
+                className={cn(
+                  'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
+                  pathname === '/dashboard/settings'
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                )}
+              >
+                <Settings className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                <span className="truncate">Settings</span>
+              </Link>
+            </li> */}
+            {/* <li>
+              <Link
+                href="/dashboard/help"
+                className={cn(
+                  'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
+                  pathname === '/dashboard/help'
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                )}
+              >
+                <HelpCircle className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                <span className="truncate">Help & Support</span>
+              </Link>
+            </li> */}
+            {/* Feedback Item */}
+            <li>
+              <button
+                onClick={handleFeedbackClick}
+                className={cn(
+                  'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
+                  'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                )}
+              >
+                <MessageSquare className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                <span className="truncate">Give Feedback</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <style jsx>{`
+          nav::-webkit-scrollbar {
+            width: 6px;
+          }
+          nav::-webkit-scrollbar-track {
+            background: transparent;
+          }
+          nav::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+          }
+          nav::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+          }
+        `}</style>
       </div>
 
-      {/* Scrollable Menu Area */}
-      <nav
-        className={cn(
-          "flex-1 px-6 pb-4 overflow-x-hidden transition-all duration-200",
-          isHovering ? "overflow-y-auto" : "overflow-y-hidden"
-        )}
-        style={{
-          scrollbarWidth: 'thin',
-          scrollbarColor: '#cbd5e1 transparent'
-        }}
-      >
-        <ul className="flex flex-col gap-y-7 w-full">
-          {/* Global Menus */}
-          {globalMenus.length > 0 && (
-            <li className="w-full">
-              <ul className="space-y-1 w-full">
-                {renderMenuItems(globalMenus)}
-              </ul>
-            </li>
-          )}
-
-          {/* Org Menus */}
-          {orgMenus.length > 0 && (
-            <li className="w-full">
-              <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
-                {activeOrg ? activeOrg.name : 'Organization'}
-              </h4>
-              <ul className="space-y-1 w-full">
-                {renderMenuItems(orgMenus)}
-              </ul>
-            </li>
-          )}
-        </ul>
-      </nav>
-
-      {/* Footer - Fixed */}
-      {/* <div className="flex-shrink-0 px-6 pb-4 border-t border-slate-200 pt-4">
-        <ul className="space-y-1 w-full">
-          <li>
-            <Link
-              href="/dashboard/settings"
-              className={cn(
-                'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
-                pathname === '/dashboard/settings'
-                  ? 'bg-blue-50 text-blue-600'
-                  : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-              )}
-            >
-              <Settings className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
-              <span className="truncate">Settings</span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/dashboard/help"
-              className={cn(
-                'group flex w-full gap-x-3 rounded-md p-2 text-sm font-medium transition-colors',
-                pathname === '/dashboard/help'
-                  ? 'bg-blue-50 text-blue-600'
-                  : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-              )}
-            >
-              <HelpCircle className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
-              <span className="truncate">Help & Support</span>
-            </Link>
-          </li>
-        </ul>
-      </div> */}
-
-      <style jsx>{`
-        nav::-webkit-scrollbar {
-          width: 6px;
-        }
-        nav::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        nav::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 3px;
-        }
-        nav::-webkit-scrollbar-thumb:hover {
-          background: #94a3b8;
-        }
-      `}</style>
-    </div>
+      {/* Feedback Modal */}
+      <FeedbackFormModal
+        isOpen={isFeedbackModalOpen}
+        onClose={() => setIsFeedbackModalOpen(false)}
+      />
+    </>
   )
 }

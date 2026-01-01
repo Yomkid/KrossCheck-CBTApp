@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common'
+import { AdminService } from './admin.service'
+import { AdminController } from './admin.controller'
+import { WalletModule } from '../wallet/wallet.module'
+import { TransactionsModule } from '../billing/transactions/transactions.module'
+import { VTPassModule } from '../vtpass/vtpass.module'
+
+@Module({
+  imports: [WalletModule, TransactionsModule, VTPassModule],
+  providers: [AdminService],
+  controllers: [AdminController],
+})
+export class AdminModule {}

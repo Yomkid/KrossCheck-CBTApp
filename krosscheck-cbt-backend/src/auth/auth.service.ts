@@ -25,21 +25,44 @@ export class AuthService {
 
   /** REGISTER */
   async register(data: RegisterDto, req: Request) {
-    const existing = await this.prisma.user.findUnique({ where: { email: data.email } });
+    // 1️⃣ Check if email already exists
+    const existing = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
     if (existing) throw new UnauthorizedException('Email already taken');
 
+    // 2️⃣ Hash password
     const hashed = await bcrypt.hash(data.password, 10);
-    const user = await this.prisma.user.create({
-      data: {
-        email: data.email,
-        password: hashed,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        emailVerified: false,
-      },
+
+    // 3️⃣ Create user + wallet atomically (safer)
+    const user = await this.prisma.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          email: data.email,
+          password: hashed,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          emailVerified: false,
+        },
+      });
+
+      // 4️⃣ Create wallet immediately after user creation
+      await tx.wallet.create({
+        data: {
+          userId: newUser.id,
+          balance: 0,
+          currency: 'NGN',
+          status: 'ACTIVE',
+          maxBalance: 1000000,
+          maxTransaction: 500000,
+          dailyLimit: 200000,
+        },
+      });
+
+      return newUser;
     });
 
-    // create verification token (JWT)
+    // 5️⃣ Create verification token (JWT)
     const token = this.signToken(user.id, user.email, {
       expiresIn: '24h',
       purpose: 'email_verification',
@@ -53,13 +76,13 @@ export class AuthService {
       },
     });
 
-    // send verification mail (if configured)
+    // 6️⃣ Send verification email
     await this.mail.sendEmailVerification(user.email, token, {
       firstName: user.firstName ?? '',
       lastName: user.lastName ?? '',
     });
 
-    // audit: register
+    // 7️⃣ Audit: register
     await this.auditLogsService.log({
       userId: user.id,
       action: 'REGISTER',
@@ -73,7 +96,7 @@ export class AuthService {
       mail: false,
     });
 
-    // audit: verification sent
+    // 8️⃣ Audit: verification sent
     await this.auditLogsService.log({
       userId: user.id,
       action: 'EMAIL_VERIFICATION_SENT',
@@ -86,10 +109,15 @@ export class AuthService {
       mail: false,
     });
 
-    // return user (no password) and a friendly message
-    const { password, ...publicUser } = (user as any);
-    return { message: 'Registration successful. Verification email sent.', user: publicUser };
+    // 9️⃣ Return user (without password)
+    const { password, ...publicUser } = user as any;
+
+    return {
+      message: 'Registration successful. Verification email sent.',
+      user: publicUser,
+    };
   }
+
 
   /** LOGIN */
   async login(data: LoginDto, req: Request) {
@@ -625,7 +653,12 @@ export class AuthService {
       permissions.push(...rolePerms);
     }
 
-    // 8️⃣ Determine active organization
+    // 7️⃣ Wallet
+    const wallet = await this.prisma.wallet.findUnique({
+      where: { userId },
+    })
+
+
     // 8️⃣ Determine active organization - FIX THE TYPE
     let activeOrg: {
       id: string;
@@ -676,6 +709,7 @@ export class AuthService {
       currentPlan,
       metrics,
       permissions,
+      wallet,
     };
   }
 

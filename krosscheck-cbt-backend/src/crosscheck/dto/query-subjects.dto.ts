@@ -1,26 +1,26 @@
 // /src/crosscheck/dto/query-subjects.dto.ts
-import { IsString, IsOptional, IsEnum, IsInt, Min, Max } from 'class-validator';
+import { IsOptional, IsString, IsIn, IsInt, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class QuerySubjectsDto {
-  @IsString()
   @IsOptional()
+  @IsString()
   search?: string;
 
-  @IsEnum(['active', 'inactive', 'all'])
   @IsOptional()
-  status?: string;
+  @IsIn(['active', 'inactive', 'all'])
+  status?: string = 'all'; // Add default value
 
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1; // Add default value
+
+  @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  @IsOptional()
-  @Type(() => Number)
-  limit?: number = 20;
-
-  @IsInt()
-  @Min(1)
-  @IsOptional()
-  @Type(() => Number)
-  page?: number = 1;
+  limit?: number = 20; // Add default value
 }

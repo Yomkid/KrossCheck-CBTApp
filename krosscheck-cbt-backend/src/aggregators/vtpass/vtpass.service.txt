@@ -1,0 +1,240 @@
+import { Injectable, Logger } from '@nestjs/common'
+import axios from 'axios'
+import * as crypto from 'crypto'
+
+@Injectable()
+export class VTPassService {
+  private readonly logger = new Logger(VTPassService.name)
+  private readonly baseUrl = process.env.VTPASS_BASE_URL || 'https://sandbox.vtpass.com'
+  private readonly apiKey = process.env.VTPASS_API_KEY
+  private readonly publicKey = process.env.VTPASS_PUBLIC_KEY
+  private readonly secretKey = process.env.VTPASS_SECRET_KEY
+
+  async vendJambPin(params: {
+    phone: string
+    variationCode: string
+    amount: number
+    reference: string
+  }) {
+    try {
+      const requestData = {
+        request_id: params.reference,
+        serviceID: 'jamb', // ✅ FIXED: Always 'jamb' for JAMB service
+        amount: params.amount,
+        phone: params.phone,
+        variation_code: params.variationCode, // ✅ This is 'utme-mock' or 'utme-no-mock'
+      }
+
+      this.logger.debug(`VTPASS JAMB Request:`, JSON.stringify(requestData, null, 2))
+
+      const response = await axios.post(
+        `${this.baseUrl}/api/pay`,
+        requestData,
+        {
+          headers: this.getHeaders(),
+        }
+      )
+
+      this.logger.debug(`VTPASS JAMB Response:`, JSON.stringify(response.data, null, 2))
+
+      const data = response.data
+
+      // VTPASS success codes
+      if (data.code === '000' || data.response_description === '000') {
+        return {
+          pin: data.purchased_code || data.pin, // ✅ VTPASS might use 'purchased_code'
+          serial: data.serialNumber || data.serial,
+          profileCode: data.profileCode || data.profile_code,
+          transactionId: data.transactionId,
+          aggregatorReference: data.requestId || params.reference,
+          rawResponse: data,
+        }
+      } else {
+        throw new Error(
+          data.response_description || 
+          data.message || 
+          'VTPASS purchase failed'
+        )
+      }
+    } catch (error) {
+      this.logger.error(`VTPASS JAMB vend failed: ${error.message}`, error.stack)
+      
+      if (error.response) {
+        this.logger.error(`VTPASS Error Response:`, error.response.data)
+      }
+      
+      throw error
+    }
+  }
+
+  async vendWaecPin(params: {
+    phone: string
+    variationCode: string
+    amount: number
+    reference: string
+  }) {
+    try {
+      const requestData = {
+        request_id: params.reference,
+        serviceID: 'waec', // ✅ FIXED: Service ID for WAEC
+        amount: params.amount,
+        phone: params.phone,
+        variation_code: params.variationCode,
+      }
+
+      this.logger.debug(`VTPASS WAEC Request:`, JSON.stringify(requestData, null, 2))
+
+      const response = await axios.post(
+        `${this.baseUrl}/api/pay`,
+        requestData,
+        {
+          headers: this.getHeaders(),
+        }
+      )
+
+      this.logger.debug(`VTPASS WAEC Response:`, JSON.stringify(response.data, null, 2))
+
+      const data = response.data
+
+      if (data.code === '000' || data.response_description === '000') {
+        return {
+          pin: data.purchased_code || data.pin,
+          serial: data.serialNumber || data.serial,
+          profileCode: data.profileCode || data.profile_code,
+          transactionId: data.transactionId,
+          aggregatorReference: data.requestId || params.reference,
+          rawResponse: data,
+        }
+      } else {
+        throw new Error(
+          data.response_description || 
+          data.message || 
+          'VTPASS purchase failed'
+        )
+      }
+    } catch (error) {
+      this.logger.error(`VTPASS WAEC vend failed: ${error.message}`, error.stack)
+      
+      if (error.response) {
+        this.logger.error(`VTPASS Error Response:`, error.response.data)
+      }
+      
+      throw error
+    }
+  }
+
+  async vendNecoPin(params: {
+    phone: string
+    variationCode: string
+    amount: number
+    reference: string
+  }) {
+    try {
+      const requestData = {
+        request_id: params.reference,
+        serviceID: 'neco', // ✅ FIXED: Service ID for NECO
+        amount: params.amount,
+        phone: params.phone,
+        variation_code: params.variationCode,
+      }
+
+      this.logger.debug(`VTPASS NECO Request:`, JSON.stringify(requestData, null, 2))
+
+      const response = await axios.post(
+        `${this.baseUrl}/api/pay`,
+        requestData,
+        {
+          headers: this.getHeaders(),
+        }
+      )
+
+      this.logger.debug(`VTPASS NECO Response:`, JSON.stringify(response.data, null, 2))
+
+      const data = response.data
+
+      if (data.code === '000' || data.response_description === '000') {
+        return {
+          pin: data.purchased_code || data.pin,
+          serial: data.serialNumber || data.serial,
+          profileCode: data.profileCode || data.profile_code,
+          transactionId: data.transactionId,
+          aggregatorReference: data.requestId || params.reference,
+          rawResponse: data,
+        }
+      } else {
+        throw new Error(
+          data.response_description || 
+          data.message || 
+          'VTPASS purchase failed'
+        )
+      }
+    } catch (error) {
+      this.logger.error(`VTPASS NECO vend failed: ${error.message}`, error.stack)
+      
+      if (error.response) {
+        this.logger.error(`VTPASS Error Response:`, error.response.data)
+      }
+      
+      throw error
+    }
+  }
+
+  async checkServiceStatus(serviceId: string): Promise<'available' | 'unavailable'> {
+    try {
+      const response = await axios.get(
+        `${this.baseUrl}/api/service-availability`,
+        {
+          params: { serviceID: serviceId },
+          headers: this.getHeaders(),
+        }
+      )
+      
+      return response.data?.content?.Status === 'available' ? 'available' : 'unavailable'
+    } catch (error) {
+      this.logger.error(`Failed to check service status: ${error.message}`)
+      return 'unavailable'
+    }
+  }
+
+  async getServicePricing(serviceId: string, variationCode?: string) {
+    try {
+      const response = await axios.get(
+        `${this.baseUrl}/api/service-variations`,
+        {
+          params: { serviceID: serviceId },
+          headers: this.getHeaders(),
+        }
+      )
+      
+      const variations = response.data?.content?.variations || 
+                        response.data?.content?.varations || // ✅ Handle VTPASS typo
+                        []
+      
+      if (variationCode) {
+        const variation = variations.find((v: any) => v.variation_code === variationCode)
+        return variation || null
+      }
+      
+      return variations
+    } catch (error) {
+      this.logger.error(`Failed to get VTPASS pricing: ${error.message}`)
+      throw error
+    }
+  }
+
+  private getHeaders() {
+    const timestamp = new Date().toISOString()
+    const hash = crypto
+      .createHash('md5')
+      .update(timestamp + this.secretKey)
+      .digest('hex')
+
+    return {
+      'Content-Type': 'application/json',
+      'api-key': this.apiKey,
+      'public-key': this.publicKey,
+      'timestamp': timestamp,
+      'hash': hash,
+    }
+  }
+}

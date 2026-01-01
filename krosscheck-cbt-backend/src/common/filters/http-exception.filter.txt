@@ -1,0 +1,120 @@
+// src/common/filters/http-exception.filter.ts
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
+import { Response } from 'express';
+import { AxiosError } from 'axios';
+
+@Catch()
+export class AllExceptionsFilter implements ExceptionFilter {
+  private readonly logger = new Logger(AllExceptionsFilter.name);
+
+  catch(exception: unknown, host: ArgumentsHost) {
+    const ctx = host.switchToHttp();
+    const response = ctx.getResponse<Response>();
+    const request = ctx.getRequest();
+
+    let status = HttpStatus.INTERNAL_SERVER_ERROR;
+    let message = 'An unexpected error occurred';
+    let details: string | undefined;
+    let errorCode: string | undefined;
+
+    // 1️⃣ Handle NestJS HTTP Exceptions
+    if (exception instanceof HttpException) {
+      status = exception.getStatus();
+      const exceptionResponse = exception.getResponse();
+
+      if (typeof exceptionResponse === 'string') {
+        message = exceptionResponse;
+      } else if (typeof exceptionResponse === 'object') {
+        message = (exceptionResponse as any).message || message;
+        details = (exceptionResponse as any).details;
+      }
+    }
+    // 2️⃣ Handle Axios/Network Errors (Paystack, VTPASS, etc.)
+    else if (this.isAxiosError(exception)) {
+      const axiosError = exception as AxiosError;
+
+      if (axiosError.code === 'ECONNRESET' || axiosError.code === 'ECONNREFUSED') {
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        message = 'Service temporarily unavailable';
+        details = 'We\'re having trouble connecting to our payment provider. Please try again in a moment.';
+        errorCode = 'NETWORK_ERROR';
+      } else if (axiosError.code === 'ETIMEDOUT' || axiosError.code === 'ENOTFOUND') {
+        status = HttpStatus.GATEWAY_TIMEOUT;
+        message = 'Request timed out';
+        details = 'The service took too long to respond. Please check your internet connection and try again.';
+        errorCode = 'TIMEOUT_ERROR';
+      } else if (axiosError.response) {
+        // API returned an error response
+        status = axiosError.response.status;
+        message = 'Payment service error';
+        details = axiosError.response.data?.message || 'Unable to process payment at this time. Please try again.';
+        errorCode = 'EXTERNAL_API_ERROR';
+      } else {
+        status = HttpStatus.BAD_GATEWAY;
+        message = 'Unable to connect to payment service';
+        details = 'Please check your internet connection and try again. If the problem persists, contact support.';
+        errorCode = 'CONNECTION_ERROR';
+      }
+    }
+    // 3️⃣ Handle Database Errors
+    else if (this.isDatabaseError(exception)) {
+      status = HttpStatus.SERVICE_UNAVAILABLE;
+      message = 'Database service unavailable';
+      details = 'We\'re experiencing technical difficulties. Please try again in a moment.';
+      errorCode = 'DATABASE_ERROR';
+    }
+    // 4️⃣ Handle Unknown Errors
+    else {
+      this.logger.error('Unhandled exception:', exception);
+      message = 'An unexpected error occurred';
+      details = 'Something went wrong on our end. Our team has been notified.';
+      errorCode = 'INTERNAL_ERROR';
+    }
+
+    // 5️⃣ Log error details for debugging
+    this.logger.error(
+      `${request.method} ${request.url} - Status: ${status}`,
+      {
+        error: exception instanceof Error ? exception.message : exception,
+        stack: exception instanceof Error ? exception.stack : undefined,
+        user: request.user?.id,
+        body: request.body,
+      }
+    );
+
+    // 6️⃣ Send user-friendly response
+    response.status(status).json({
+      statusCode: status,
+      message,
+      details,
+      errorCode,
+      timestamp: new Date().toISOString(),
+      path: request.url,
+      // Only include in development
+      ...(process.env.NODE_ENV === 'development' && {
+        debug: exception instanceof Error ? exception.message : String(exception),
+      }),
+    });
+  }
+
+  private isAxiosError(error: any): error is AxiosError {
+    return error?.isAxiosError === true || error?.config?.url !== undefined;
+  }
+
+  private isDatabaseError(error: any): boolean {
+    return (
+      error?.code === 'P2002' || // Prisma unique constraint
+      error?.code === 'P2025' || // Prisma record not found
+      error?.code?.startsWith('P') || // Other Prisma errors
+      error?.message?.includes('database') ||
+      error?.message?.includes('connection')
+    );
+  }
+}

@@ -2,10 +2,95 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CheckEligibilityDto } from '../dto/check-eligibility.dto';
+import {
+  AcademicProfile,
+  CrosscheckCourse,
+  School,
+  AdmissionYear,
+  OlevelResult,
+  CourseOlevelRequirement,
+  JambSubject as UserJambSubject,
+  CourseJambSubject
+} from '@prisma/client';
+
+// Define types for check results
+interface CheckResult {
+  passed: boolean;
+  message: string;
+  details: any;
+}
+
+interface OlevelCheckResult extends CheckResult {
+  details: {
+    fails: string[];
+    warnings: string[];
+    totalRequirements: number;
+    metRequirements: number;
+  };
+}
+
+// Define SubjectType first
+type SubjectType = {
+  id: string;
+  name: string;
+  isGlobalCompulsory: boolean;
+  code?: string | null;
+  status: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+interface JambCheckResult extends CheckResult {
+  details: {
+    fails: string[];
+    totalRequired: number;
+    metCount: number;
+  };
+}
+
+interface CutoffCheckResult extends CheckResult {
+  cutoff: number | null;
+  details: {
+    jambScore: number;
+    requiredCutoff: number | null;
+    difference: number | null;
+  };
+}
+
+interface FailReason {
+  type: string;
+  message: string;
+  details: any;
+}
+
+interface EligibilityResults {
+  isEligible: boolean;
+  finalCutoff: number | null;
+  failReasons: FailReason[];
+  olevel: OlevelCheckResult;
+  jamb: JambCheckResult;
+  cutoff: CutoffCheckResult;
+}
+
+// Extended types for included relations
+type ProfileWithRelations = AcademicProfile & {
+  olevelResults: (OlevelResult & { subject: SubjectType })[];
+  jambSubjects: (UserJambSubject & { subject: SubjectType })[];
+};
+
+type CourseWithRelations = CrosscheckCourse & {
+  olevelRequirements: (CourseOlevelRequirement & { subject: SubjectType })[];
+  jambSubjects: (CourseJambSubject & { subject: SubjectType })[];
+  cutoffs: { id: string; courseId: string; recommendedScore: number; createdAt: Date; updatedAt: Date }[];
+};
+
+type SchoolWithCategory = School & {
+  category: { id: string; name: string; code: string; createdAt: Date; updatedAt: Date };
+};
 
 @Injectable()
 export class PublicService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async checkEligibility(dto: CheckEligibilityDto) {
     const { profileId, courseId, schoolId, admissionYearId } = dto;
@@ -22,7 +107,7 @@ export class PublicService {
             include: { subject: true },
           },
         },
-      }),
+      }) as Promise<ProfileWithRelations | null>,
       this.prisma.crosscheckCourse.findUnique({
         where: { id: courseId },
         include: {
@@ -34,7 +119,7 @@ export class PublicService {
           },
           cutoffs: true,
         },
-      }),
+      }) as Promise<CourseWithRelations | null>,
       this.prisma.admissionYear.findUnique({
         where: { id: admissionYearId },
       }),
@@ -45,14 +130,14 @@ export class PublicService {
     if (!admissionYear) throw new NotFoundException('Admission year not found');
 
     // Check school if provided
-    let school = null;
+    let school: SchoolWithCategory | null = null;
     if (schoolId) {
       school = await this.prisma.school.findUnique({
         where: { id: schoolId },
         include: {
           category: true,
         },
-      });
+      }) as SchoolWithCategory | null;
       if (!school) throw new NotFoundException('School not found');
     }
 
@@ -88,10 +173,15 @@ export class PublicService {
     };
   }
 
-  private async performChecks(profile, course, school, admissionYear) {
-    const failReasons = [];
+  private async performChecks(
+    profile: ProfileWithRelations,
+    course: CourseWithRelations,
+    school: SchoolWithCategory | null,
+    admissionYear: AdmissionYear
+  ): Promise<EligibilityResults> {
+    const failReasons: FailReason[] = [];
     let isEligible = true;
-    let finalCutoff = null;
+    let finalCutoff: number | null = null;
 
     // 1. Check O'Level requirements
     const olevelResult = this.checkOlevelRequirements(profile.olevelResults, course.olevelRequirements);
@@ -117,12 +207,12 @@ export class PublicService {
 
     // 3. Check JAMB score cutoff
     const cutoffResult = await this.checkCutoff(
-      profile.jambScore,
+      profile.jambScore || 0,
       course,
       school,
       admissionYear
     );
-    
+
     if (!cutoffResult.passed) {
       isEligible = false;
       failReasons.push({
@@ -143,12 +233,15 @@ export class PublicService {
     };
   }
 
-  private checkOlevelRequirements(studentResults, courseRequirements) {
-    const fails = [];
-    const warnings = [];
+  private checkOlevelRequirements(
+    studentResults: (OlevelResult & { subject: { id: string; name: string } })[],
+    courseRequirements: (CourseOlevelRequirement & { subject: { id: string; name: string } })[]
+  ): OlevelCheckResult {
+    const fails: string[] = [];
+    const warnings: string[] = [];
 
     // Group requirements by group
-    const groupedRequirements = courseRequirements.reduce((acc, req) => {
+    const groupedRequirements = courseRequirements.reduce((acc: Record<string, typeof courseRequirements>, req) => {
       const groupKey = req.groupKey || 'individual';
       if (!acc[groupKey]) acc[groupKey] = [];
       acc[groupKey].push(req);
@@ -161,7 +254,7 @@ export class PublicService {
         // Check individual requirements
         for (const req of requirements) {
           const studentResult = studentResults.find(r => r.subjectId === req.subjectId);
-          
+
           if (!studentResult) {
             if (req.isCompulsory) {
               fails.push(`Missing compulsory subject: ${req.subject.name}`);
@@ -207,9 +300,13 @@ export class PublicService {
     };
   }
 
-  private checkJambSubjects(studentSubjects, courseSubjects) {
-    const fails = [];
-    
+  // Update the checkJambSubjects method
+  private checkJambSubjects(
+    studentSubjects: (UserJambSubject & { subject: SubjectType })[],
+    courseSubjects: (CourseJambSubject & { subject: SubjectType })[]
+  ): JambCheckResult {
+    const fails: string[] = [];
+
     // Check English (must be present and compulsory)
     const englishSubject = courseSubjects.find(s => s.subject.isGlobalCompulsory);
     if (englishSubject) {
@@ -229,7 +326,7 @@ export class PublicService {
     }
 
     // Check group requirements
-    const groupedSubjects = courseSubjects.reduce((acc, sub) => {
+    const groupedSubjects = courseSubjects.reduce((acc: Record<string, typeof courseSubjects>, sub) => {
       const groupKey = sub.groupKey || 'individual';
       if (!acc[groupKey]) acc[groupKey] = [];
       acc[groupKey].push(sub);
@@ -240,8 +337,8 @@ export class PublicService {
       if (groupKey !== 'individual') {
         const match = groupKey.match(/ANY_(\d+)/);
         const requiredCount = match ? parseInt(match[1]) : 1;
-        
-        const matchingSubjects = subjects.filter(sub => 
+
+        const matchingSubjects = subjects.filter(sub =>
           studentSubjects.some(s => s.subjectId === sub.subjectId)
         );
 
@@ -264,8 +361,14 @@ export class PublicService {
     };
   }
 
-  private async checkCutoff(jambScore, course, school, admissionYear) {
-    let cutoff = null;
+
+  private async checkCutoff(
+    jambScore: number,
+    course: CourseWithRelations,
+    school: SchoolWithCategory | null,
+    admissionYear: AdmissionYear
+  ): Promise<CutoffCheckResult> {
+    let cutoff: number | null = null;
     let message = '';
     let passed = false;
 
@@ -287,7 +390,7 @@ export class PublicService {
       if (schoolCutoff) {
         cutoff = schoolCutoff.cutoffScore;
         passed = jambScore >= cutoff;
-        message = passed 
+        message = passed
           ? `Meets school cutoff (${cutoff})`
           : `Below school cutoff: ${jambScore} < ${cutoff}`;
       }
@@ -349,7 +452,7 @@ export class PublicService {
     return [];
   }
 
-  async getCrosscheckResult(id: number) {
+  async getCrosscheckResult(id: string) { // Changed from number to string
     const result = await this.prisma.crosscheckRequest.findUnique({
       where: { id },
       include: {

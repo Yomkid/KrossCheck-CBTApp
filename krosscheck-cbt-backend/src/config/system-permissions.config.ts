@@ -52,6 +52,10 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
     { name: 'TRANSACTION_STATS_VIEW', description: 'View transaction statistics' },
     { name: 'TRANSACTION_MANAGE', description: 'Manage transactions (refunds, etc.)' },
     { name: 'BILLING_OVERVIEW_VIEW', description: 'View billing overview and analytics' },
+    { name: 'FEEDBACK_READ', description: 'View user feedback' },
+    { name: 'FEEDBACK_MANAGE', description: 'Manage feedback (update status, delete)' },
+    { name: 'FEEDBACK_EXPORT', description: 'Export feedback data' },
+    { name: 'FEEDBACK_STATS_VIEW', description: 'View feedback statistics' },
 ];
 
 /**

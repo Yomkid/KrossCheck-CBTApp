@@ -1,0 +1,19 @@
+import { Injectable } from '@nestjs/common'
+import { InviteFlow } from './workflows/invite.flow.tXT'
+import { ApprovalFlow } from './workflows/approval.flow'
+
+@Injectable()
+export class AgentsService {
+  constructor(
+    private inviteFlow: InviteFlow,
+    private approvalFlow: ApprovalFlow,
+  ) {}
+
+  inviteAgent(data) {
+    return this.inviteFlow.invite(data)
+  }
+
+  approveAgent(data) {
+    return this.approvalFlow.approve(data.agentId, data.approved)
+  }
+}

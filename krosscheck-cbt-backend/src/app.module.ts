@@ -1,4 +1,8 @@
 import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
+// import { SentryModule } from './sentry/sentry.module';
+import { SentryModule } from '@sentry/nestjs/setup';
+import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { APP_FILTER } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -23,8 +27,16 @@ import { UploadsModule } from './uploads/uploads.module';
 import { SectorsModule } from './sectors/sectors.module';
 import { SectorExamsModule } from './sectors/sector-exams/sector-exams.module';
 import { CrossCheckModule } from './crosscheck/crosscheck.module';
+import { FeedbackModule } from './feedback/feedback.module';
+import { WalletModule } from './wallet/wallet.module';
+import { ReportsModule } from './reports/reports.module';
+import { ServicesModule } from './multiservice/services.module';
+import { VTPassModule } from './aggregators/vtpass/vtpass.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { WalletWebhookModule } from './wallet/webhook/wallet-webhook.module';
+import { ServiceProductsModule } from './service-products/service-products.module'
+
 
 @Module({
   imports: [
@@ -55,8 +67,22 @@ import { join } from 'path';
     SectorExamsModule,
     TransactionsModule,
     CrossCheckModule,
+    FeedbackModule,
+    WalletModule,
+    ReportsModule,
+    ServicesModule,
+    VTPassModule,
+    WalletWebhookModule,
+    ServiceProductsModule,
+    SentryModule.forRoot(),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: AllExceptionsFilter,
+    },
+    AppService
+  ],
 })
 export class AppModule { }

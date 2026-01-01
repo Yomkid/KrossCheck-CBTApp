@@ -21,7 +21,7 @@ main()
   });
 
 // O’LEVEL SUBJECTS (VERY IMPORTANT)
-  async function seedOlevelSubjects() {
+async function seedOlevelSubjects() {
   const subjects = [
     { name: 'English Language', code: 'ENG', isGlobalCompulsory: true },
     { name: 'Mathematics', code: 'MTH' },
@@ -48,42 +48,44 @@ main()
   }
 }
 
-
-// SCHOOL CATEGORIES
+// SCHOOL CATEGORIES - FIXED
 async function seedSchoolCategories() {
   const categories = [
-    'University',
-    'Polytechnic',
-    'College of Education',
-    'Technical Institution',
+    { name: 'University', code: 'UNI' },
+    { name: 'Polytechnic', code: 'POLY' },
+    { name: 'College of Education', code: 'COE' },
+    { name: 'Technical Institution', code: 'TECH' },
   ];
 
-  for (const name of categories) {
+  for (const category of categories) {
     await prisma.schoolCategory.upsert({
-      where: { name },
+      where: { code: category.code }, // Use code for unique constraint
       update: {},
-      create: { name },
+      create: category,
     });
   }
 }
 
-
-// COURSES (START SMALL)
+// COURSES (START SMALL) - FIXED
 async function seedCourses() {
   const courses = [
-    { name: 'Computer Science', category: 'Science' },
-    { name: 'Nursing', category: 'Science' },
-    { name: 'Medicine and Surgery', category: 'Science' },
-    { name: 'Law', category: 'Arts' },
-    { name: 'Accounting', category: 'Commercial' },
-    { name: 'Business Administration', category: 'Commercial' },
+    { name: 'Computer Science', category: 'Science', status: true },
+    { name: 'Nursing', category: 'Science', status: true },
+    { name: 'Medicine and Surgery', category: 'Science', status: true },
+    { name: 'Law', category: 'Arts', status: true },
+    { name: 'Accounting', category: 'Commercial', status: true },
+    { name: 'Business Administration', category: 'Commercial', status: true },
   ];
 
   for (const course of courses) {
-    await prisma.course.upsert({
-      where: { name: course.name },
+    await prisma.crosscheckCourse.upsert({ // Changed from 'course' to 'crosscheckCourse'
+      where: { name: course.name }, // This will only work if 'name' is @unique in your schema
       update: {},
-      create: course,
+      create: {
+        name: course.name,
+        category: course.category,
+        status: course.status,
+      },
     });
   }
 }
@@ -100,23 +102,30 @@ async function seedAdmissionYear() {
   });
 }
 
-
-// JAMB GENERAL CUT-OFFS (YEARLY RULE)
+// JAMB GENERAL CUT-OFFS (YEARLY RULE) - FIXED
 async function seedJambGeneralCutoffs() {
   const year = await prisma.admissionYear.findFirst({
     where: { year: 2025 },
   });
 
+  if (!year) {
+    console.error('Admission year not found!');
+    return;
+  }
+
   const categories = await prisma.schoolCategory.findMany();
 
   const cutoffs = {
-    University: 200,
-    Polytechnic: 150,
+    'University': 200,
+    'Polytechnic': 150,
     'College of Education': 100,
     'Technical Institution': 100,
   };
 
   for (const category of categories) {
+    // Convert category name to proper key
+    const categoryName = category.name as keyof typeof cutoffs;
+    
     await prisma.jambGeneralCutoff.upsert({
       where: {
         admissionYearId_schoolCategoryId: {
@@ -124,18 +133,17 @@ async function seedJambGeneralCutoffs() {
           schoolCategoryId: category.id,
         },
       },
-      update: { minScore: cutoffs[category.name] },
+      update: { minScore: cutoffs[categoryName] || 100 },
       create: {
         admissionYearId: year.id,
         schoolCategoryId: category.id,
-        minScore: cutoffs[category.name],
+        minScore: cutoffs[categoryName] || 100,
       },
     });
   }
 }
 
-
-// COURSE BENCHMARK CUT-OFFS
+// COURSE BENCHMARK CUT-OFFS - FIXED
 async function seedCourseBenchmarks() {
   const benchmarks = [
     { course: 'Medicine and Surgery', score: 250 },
@@ -147,11 +155,14 @@ async function seedCourseBenchmarks() {
   ];
 
   for (const item of benchmarks) {
-    const course = await prisma.course.findFirst({
+    const course = await prisma.crosscheckCourse.findFirst({ // Changed from 'course' to 'crosscheckCourse'
       where: { name: item.course },
     });
 
-    if (!course) continue;
+    if (!course) {
+      console.warn(`Course ${item.course} not found, skipping...`);
+      continue;
+    }
 
     await prisma.courseCutoff.upsert({
       where: { courseId: course.id },
@@ -163,4 +174,3 @@ async function seedCourseBenchmarks() {
     });
   }
 }
-

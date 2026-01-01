@@ -1,0 +1,175 @@
+// src/feedback/feedback.controller.ts
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  Req,
+  HttpCode,
+  HttpStatus,
+  Res,
+} from '@nestjs/common';
+import { Response } from 'express';
+import { FeedbackService } from './feedback.service';
+import { CreateFeedbackDto } from './dto/create-feedback.dto';
+import { UpdateFeedbackDto } from './dto/update-feedback.dto';
+import { QueryFeedbackDto } from './dto/query-feedback.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { Permissions } from '../auth/decorators/permissions.decorator';
+import { BulkUpdateFeedbackDto } from './dto/bulk-update-feedback.dto';
+
+@Controller('feedback')
+export class FeedbackController {
+  constructor(private readonly feedbackService: FeedbackService) {}
+
+  // ======================
+  // PUBLIC ENDPOINTS (No auth required)
+  // ======================
+
+  /**
+   * Submit feedback (Public endpoint - no auth required)
+   */
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async create(@Body() dto: CreateFeedbackDto, @Req() req: any) {
+    // Get userId from JWT if user is authenticated
+    const userId = req.user?.id;
+    return this.feedbackService.create(dto, userId);
+  }
+
+  // ======================
+  // ADMIN ENDPOINTS (Require specific permissions)
+  // ======================
+
+  /**
+   * Get all feedback with pagination and filters
+   * Requires: FEEDBACK_READ
+   */
+  @Get()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_READ')
+  async findAll(@Query() query: QueryFeedbackDto) {
+    return this.feedbackService.findAll(query);
+  }
+
+  /**
+   * Get feedback statistics
+   * Requires: FEEDBACK_STATS_VIEW
+   */
+  @Get('stats')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_STATS_VIEW')
+  async getStats() {
+    return this.feedbackService.getFeedbackStats();
+  }
+
+  /**
+   * Get recent feedback
+   * Requires: FEEDBACK_READ
+   */
+  @Get('recent')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_READ')
+  async getRecent(@Query('limit') limit?: number) {
+    return this.feedbackService.getRecentFeedback(limit || 10);
+  }
+
+  /**
+   * Get single feedback by ID
+   * Requires: FEEDBACK_READ
+   */
+  @Get(':id')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_READ')
+  async findOne(@Param('id') id: string) {
+    return this.feedbackService.findOne(id);
+  }
+
+  /**
+   * Update feedback
+   * Requires: FEEDBACK_MANAGE
+   */
+  @Put(':id')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_MANAGE')
+  async update(@Param('id') id: string, @Body() dto: UpdateFeedbackDto) {
+    return this.feedbackService.update(id, dto);
+  }
+
+  /**
+   * Delete feedback
+   * Requires: FEEDBACK_MANAGE
+   */
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_MANAGE')
+  async remove(@Param('id') id: string) {
+    return this.feedbackService.remove(id);
+  }
+
+  /**
+   * Bulk update feedback status
+   * Requires: FEEDBACK_MANAGE
+   */
+  @Post('bulk/update')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_MANAGE')
+  async bulkUpdate(@Body() dto: BulkUpdateFeedbackDto) {
+    return this.feedbackService.bulkUpdateStatus(dto.ids, dto.status, dto.adminNotes);
+  }
+
+  /**
+   * Export feedback as CSV
+   * Requires: FEEDBACK_EXPORT
+   */
+  @Get('export/csv')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('FEEDBACK_EXPORT')
+  async exportCsv(@Query() query: QueryFeedbackDto, @Res() res: Response) {
+    const feedbackData = await this.feedbackService.exportFeedback(query);
+    
+    // Set headers
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename=feedback-export-${new Date().toISOString().split('T')[0]}.csv`);
+    
+    // Create CSV manually (simpler than fast-csv)
+    const headers = [
+      'ID', 'Rating', 'Category', 'Status', 'Message', 'User Email', 
+      'User Name', 'User ID', 'Created At', 'Updated At', 'Reviewed At',
+      'Resolved At', 'App Version', 'Page URL', 'Admin Notes'
+    ].join(',');
+    
+    const rows = feedbackData.map(item => {
+      // Escape quotes in message for CSV
+      const escapedMessage = `"${item.Message.replace(/"/g, '""')}"`;
+      
+      return [
+        item.ID,
+        item.Rating,
+        item.Category,
+        item.Status,
+        escapedMessage,
+        item.UserEmail,
+        `"${item.UserName}"`,
+        item.UserID,
+        item.CreatedAt,
+        item.UpdatedAt,
+        item.ReviewedAt,
+        item.ResolvedAt,
+        item.AppVersion,
+        item.PageURL,
+        `"${item.adminNotes.replace(/"/g, '""')}"`
+      ].join(',');
+    });
+    
+    const csvContent = [headers, ...rows].join('\n');
+    
+    res.send(csvContent);
+  }
+}

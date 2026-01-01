@@ -10,7 +10,7 @@ export class SubjectsService {
   constructor(private prisma: PrismaService) {}
 
   async list(query: QuerySubjectsDto) {
-    const { search, status, page, limit } = query;
+    const { search, status, page = 1, limit = 20 } = query; // Default values
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -183,11 +183,11 @@ export class SubjectsService {
       throw new NotFoundException('Subject not found');
     }
 
-    // Check usage
+    // Check usage - use optional chaining and default values
     const totalUsage = 
-      subject._count.courseOlevelRequirements + 
-      subject._count.courseJambSubjects + 
-      subject._count.olevelResults;
+      (subject._count?.courseOlevelRequirements || 0) + 
+      (subject._count?.courseJambSubjects || 0) + 
+      (subject._count?.olevelResults || 0);
 
     if (totalUsage > 0) {
       throw new BadRequestException('Cannot delete subject that is in use');
@@ -216,8 +216,11 @@ export class SubjectsService {
       },
     });
 
-    return counts?._count.courseOlevelRequirements + 
-           counts?._count.courseJambSubjects + 
-           counts?._count.olevelResults || 0;
+    // Use optional chaining and provide default values
+    const olevelCount = counts?._count?.courseOlevelRequirements || 0;
+    const jambCount = counts?._count?.courseJambSubjects || 0;
+    const resultCount = counts?._count?.olevelResults || 0;
+
+    return olevelCount + jambCount + resultCount;
   }
 }

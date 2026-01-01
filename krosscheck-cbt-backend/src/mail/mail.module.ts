@@ -15,7 +15,7 @@ import { MailService } from './mail.service';
                 transport: {
                     host: config.get('SMTP_HOST'),
                     port: config.get<number>('SMTP_PORT'),
-                    secure: false, // Gmail uses TLS on port 587
+                    secure: false,
                     auth: {
                         user: config.get('SMTP_USER'),
                         pass: config.get('SMTP_PASS'),
@@ -25,12 +25,12 @@ import { MailService } from './mail.service';
                     from: `"KrossCheck" <${config.get('SMTP_USER')}>`,
                 },
                 template: {
-                    dir: join(__dirname, '..', '..', 'templates'),
+                    // ✅ CHANGE THIS LINE
+                    dir: join(process.cwd(), 'templates'),  // Instead of: join(__dirname, '..', '..', 'templates')
                     adapter: new HandlebarsAdapter(),
                     options: { strict: true },
                 },
             }),
-
             inject: [ConfigService],
         }),
     ],

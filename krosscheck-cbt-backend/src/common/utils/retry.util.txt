@@ -1,0 +1,51 @@
+// src/common/utils/retry.util.ts
+export async function retryAsync<T>(
+  fn: () => Promise<T>,
+  options: {
+    maxRetries?: number;
+    delay?: number;
+    shouldRetry?: (error: any) => boolean;
+  } = {}
+): Promise<T> {
+  const { maxRetries = 3, delay = 1000, shouldRetry } = options;
+
+  let lastError: any;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+
+      // Check if we should retry
+      if (shouldRetry && !shouldRetry(error)) {
+        throw error;
+      }
+
+      // Don't retry on last attempt
+      if (attempt === maxRetries) {
+        break;
+      }
+
+      // Wait before retry (exponential backoff)
+      await new Promise(resolve => setTimeout(resolve, delay * attempt));
+    }
+  }
+
+  throw lastError;
+}
+
+// Usage in service
+async vendPin(params: any) {
+  return retryAsync(
+    () => this.vtpassApi.vendPin(params),
+    {
+      maxRetries: 3,
+      delay: 2000,
+      shouldRetry: (error) => {
+        // Only retry on network errors
+        return error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT';
+      },
+    }
+  );
+}

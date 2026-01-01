@@ -1,0 +1,22 @@
+import { Controller, Post, Body, UseGuards } from '@nestjs/common'
+import { AgentsService } from './agents.service'
+import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard'
+import { InviteAgentDto } from './dto/invite-agent.dto';
+import { ApproveAgentDto } from './dto/approve-agent.dto';
+
+
+@Controller('agents')
+@UseGuards(JwtAuthGuard)
+export class AgentsController {
+  constructor(private agentsService: AgentsService) {}
+
+  @Post('invite')
+  invite(@Body() body: InviteAgentDto) {
+    return this.agentsService.inviteAgent(body)
+  }
+
+  @Post('approve')
+  approve(@Body() body: ApproveAgentDto) {
+    return this.agentsService.approveAgent(body)
+  }
+}

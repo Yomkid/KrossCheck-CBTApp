@@ -1,5 +1,5 @@
 // crosscheck.service.ts
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RunCrosscheckDto } from './dto/run-crosscheck.dto';
 import { EligibilityResult } from './types/eligibility-result.type';
@@ -11,13 +11,14 @@ export class CrosscheckService {
   constructor(private prisma: PrismaService) {}
 
   async run(
-    userId: number,
+    userId: string,
     dto: RunCrosscheckDto,
   ): Promise<EligibilityResult> {
     const reasons: string[] = [];
+    const reasonTypes: string[] = []; // Track reason types
 
     /* ---------------- LOAD USER DATA ---------------- */
-    const profile = await this.prisma.userAcademicProfile.findUnique({
+    const profile = await this.prisma.academicProfile.findUnique({
       where: { id: dto.profileId },
       include: {
         olevelResults: true,
@@ -25,12 +26,20 @@ export class CrosscheckService {
       },
     });
 
-    const jambScore = profile.jambScore;
+    if (!profile) {
+      throw new NotFoundException('Academic profile not found');
+    }
+
+    const jambScore = profile.jambScore ?? 0;
 
     /* ---------------- LOAD COURSE DATA ---------------- */
     const course = await this.prisma.course.findUnique({
       where: { id: dto.courseId },
     });
+
+    if (!course) {
+      throw new NotFoundException('Course not found');
+    }
 
     const olevelReqs = await this.prisma.courseOlevelRequirement.findMany({
       where: { courseId: dto.courseId },
@@ -41,29 +50,34 @@ export class CrosscheckService {
     });
 
     /* ---------------- SCHOOL DATA (OPTIONAL) ---------------- */
-    let generalCutoff = null;
-    let schoolCutoff = null;
-    let effectiveJambReqs = jambReqs;
+    let generalCutoff: number | null = null;
+    let schoolCutoff: number | null = null;
+    let hasSchoolOverrides = false;
+    
+    // Store overrides separately instead of reassigning
+    let schoolOverrides: any[] = [];
 
     if (dto.schoolId) {
       const school = await this.prisma.school.findUnique({
         where: { id: dto.schoolId },
       });
 
-      const overrides = await this.prisma.schoolCourseSubjectOverride.findMany({
+      if (!school) {
+        throw new NotFoundException('School not found');
+      }
+
+      schoolOverrides = await this.prisma.schoolCourseSubjectOverride.findMany({
         where: {
           schoolId: dto.schoolId,
           courseId: dto.courseId,
         },
       });
 
-      if (overrides.length > 0) {
-        effectiveJambReqs = overrides;
-      }
+      hasSchoolOverrides = schoolOverrides.length > 0;
 
       const jambGeneral = await this.prisma.jambGeneralCutoff.findFirst({
         where: {
-          yearId: dto.yearId,
+          admissionYearId: dto.admissionYearId,
           schoolCategoryId: school.categoryId,
         },
       });
@@ -72,7 +86,7 @@ export class CrosscheckService {
 
       const scCutoff = await this.prisma.schoolCourseCutoff.findFirst({
         where: {
-          yearId: dto.yearId,
+          admissionYearId: dto.admissionYearId,
           schoolId: dto.schoolId,
           courseId: dto.courseId,
         },
@@ -93,41 +107,58 @@ export class CrosscheckService {
     );
 
     if (!olevelOk) {
+      reasonTypes.push('olevel'); // Track reason type
       return this.saveAndReturn(
         userId,
         dto,
         'not_eligible',
         null,
         reasons,
+        reasonTypes,
       );
     }
 
     /* ---------------- STEP 2: JAMB SUBJECTS ---------------- */
-    const jambOk = validateJambSubjects(
-      profile.jambSubjects,
-      effectiveJambReqs,
-      reasons,
-    );
+    let jambOk: boolean;
+    
+    if (hasSchoolOverrides) {
+      // Create a custom validator for school overrides or adapt existing one
+      jambOk = this.validateJambWithOverrides(
+        profile.jambSubjects,
+        schoolOverrides,
+        reasons,
+      );
+    } else {
+      jambOk = validateJambSubjects(
+        profile.jambSubjects,
+        jambReqs,
+        reasons,
+      );
+    }
 
     if (!jambOk) {
+      reasonTypes.push('jamb'); // Track reason type
       return this.saveAndReturn(
         userId,
         dto,
         'not_eligible',
         null,
         reasons,
+        reasonTypes,
       );
     }
 
     /* ---------------- STEP 3: GENERAL CUTOFF ---------------- */
     if (generalCutoff !== null && jambScore < generalCutoff) {
-      reasons.push('Below JAMB general cutoff for institution');
+      reasons.push(`Below JAMB general cutoff for institution (${jambScore} < ${generalCutoff})`);
+      reasonTypes.push('cutoff'); // Track reason type
       return this.saveAndReturn(
         userId,
         dto,
         'not_eligible',
         generalCutoff,
         reasons,
+        reasonTypes,
       );
     }
 
@@ -140,14 +171,20 @@ export class CrosscheckService {
     /* ---------------- STEP 5: FINAL DECISION ---------------- */
     let status: EligibilityResult['status'];
 
-    if (jambScore >= finalCutoff) {
+    if (finalCutoff === null) {
+      status = 'not_eligible'; // Change from 'no_cutoff_data' to valid status
+      reasons.push('No cutoff information available for this selection');
+      reasonTypes.push('cutoff'); // Track reason type
+    } else if (jambScore >= finalCutoff) {
       status = 'eligible';
     } else if (jambScore >= finalCutoff - 10) {
       status = 'partial';
-      reasons.push('Score slightly below cutoff');
+      reasons.push(`Score slightly below cutoff (${jambScore} < ${finalCutoff})`);
+      reasonTypes.push('cutoff'); // Track reason type
     } else {
       status = 'not_eligible';
-      reasons.push('Score below cutoff');
+      reasons.push(`Score below cutoff (${jambScore} < ${finalCutoff})`);
+      reasonTypes.push('cutoff'); // Track reason type
     }
 
     return this.saveAndReturn(
@@ -156,28 +193,66 @@ export class CrosscheckService {
       status,
       finalCutoff,
       reasons,
+      reasonTypes,
     );
+  }
+
+  /* ---------------- CUSTOM VALIDATOR FOR SCHOOL OVERRIDES ---------------- */
+  private validateJambWithOverrides(
+    studentSubjects: any[],
+    overrides: any[],
+    reasons: string[],
+  ): boolean {
+    const fails: string[] = [];
+    
+    for (const override of overrides) {
+      const studentHasSubject = studentSubjects.some(
+        (s) => s.subjectId === override.subjectId
+      );
+      
+      if (override.ruleType === 'required' && !studentHasSubject) {
+        fails.push(`Required by school: ${override.subjectId}`);
+      }
+      
+      if (override.ruleType === 'forbidden' && studentHasSubject) {
+        fails.push(`Forbidden by school: ${override.subjectId}`);
+      }
+    }
+    
+    if (fails.length > 0) {
+      reasons.push(...fails);
+      return false;
+    }
+    
+    return true;
   }
 
   /* ---------------- SAVE HISTORY ---------------- */
   private async saveAndReturn(
-    userId: number,
+    userId: string,
     dto: RunCrosscheckDto,
-    status: EligibilityResult['status'],
+    status: 'eligible' | 'partial' | 'not_eligible', // Fixed: removed 'no_cutoff_data'
     finalCutoff: number | null,
     reasons: string[],
+    reasonTypes: string[] = [], // Added reasonTypes parameter
   ): Promise<EligibilityResult> {
+    // Prepare fail reasons with both message and reasonType
+    const failReasonsData = reasons.map((message, index) => ({
+      message,
+      reasonType: reasonTypes[index] || 'general', // Default to 'general' if no type
+    }));
+
     const record = await this.prisma.crosscheckRequest.create({
       data: {
-        userId,
+        userId: userId,
         profileId: dto.profileId,
         courseId: dto.courseId,
         schoolId: dto.schoolId,
-        yearId: dto.yearId,
+        admissionYearId: dto.admissionYearId,
         finalCutoff,
         eligibilityStatus: status,
         failReasons: {
-          create: reasons.map((r) => ({ message: r })),
+          create: failReasonsData,
         },
       },
     });

@@ -1,0 +1,31 @@
+import { Injectable, BadRequestException } from '@nestjs/common'
+import { UsersService } from '../../users/users.service'
+import { WalletService } from '../../wallet/wallet.service'
+
+@Injectable()
+export class ApprovalFlow {
+  constructor(
+    private usersService: UsersService,
+    private walletService: WalletService,
+  ) {}
+
+  async approve(agentId: string, approved: boolean) {
+    const user = await this.usersService.getUserById(agentId)
+    if (!user || user.role !== 'AGENT') throw new BadRequestException('Invalid agent')
+
+    if (approved) {
+      // 1️⃣ Update status
+      await this.usersService.updateUserStatus(agentId, 'ACTIVE')
+
+      // 2️⃣ Create wallet
+      await this.walletService.createWallet(agentId)
+
+      // 3️⃣ Optional: set default commission rate
+      await this.walletService.setAgentCommission(agentId, 0)
+    } else {
+      await this.usersService.updateUserStatus(agentId, 'REJECTED')
+    }
+
+    return { agentId, status: approved ? 'ACTIVE' : 'REJECTED' }
+  }
+}

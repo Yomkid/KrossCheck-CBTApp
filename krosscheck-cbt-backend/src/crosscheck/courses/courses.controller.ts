@@ -18,6 +18,8 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { OrgContextGuard } from '../../auth/guards/org-context.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { Permissions } from '../../auth/decorators/permissions.decorator';
+import { OlevelRequirementDto } from '../dto/olevel-requirement.dto';
+import { JambSubjectDto } from '../dto/jamb-subject.dto';
 
 @Controller('crosscheck/courses')
 @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)

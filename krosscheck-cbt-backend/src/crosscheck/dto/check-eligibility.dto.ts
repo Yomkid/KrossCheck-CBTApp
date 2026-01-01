@@ -3,15 +3,15 @@ import { IsInt, IsOptional } from 'class-validator';
 
 export class CheckEligibilityDto {
   @IsInt()
-  profileId: number;
+  profileId: string;
 
   @IsInt()
-  courseId: number;
+  courseId: string;
 
   @IsInt()
-  admissionYearId: number;
+  admissionYearId: string;
 
   @IsInt()
   @IsOptional()
-  schoolId?: number;
+  schoolId?: string;
 }

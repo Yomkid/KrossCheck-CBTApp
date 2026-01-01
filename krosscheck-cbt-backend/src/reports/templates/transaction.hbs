@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Transaction Receipt</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    .header { text-align: center; margin-bottom: 30px; }
+    .details { margin-top: 20px; }
+    .details table { width: 100%; border-collapse: collapse; }
+    .details table, .details th, .details td { border: 1px solid #ddd; }
+    .details th, .details td { padding: 8px; text-align: left; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>KrossCheck Transaction Receipt</h2>
+  </div>
+  <div class="details">
+    <table>
+      <tr><th>Transaction ID</th><td>{{txId}}</td></tr>
+      <tr><th>User</th><td>{{user.name}} ({{user.email}})</td></tr>
+      <tr><th>Type</th><td>{{type}}</td></tr>
+      <tr><th>Category</th><td>{{category}}</td></tr>
+      <tr><th>Status</th><td>{{status}}</td></tr>
+      <tr><th>Amount</th><td>₦{{amount}}</td></tr>
+      <tr><th>Balance Before</th><td>₦{{balanceBefore}}</td></tr>
+      <tr><th>Balance After</th><td>₦{{balanceAfter}}</td></tr>
+      <tr><th>Date</th><td>{{date}}</td></tr>
+    </table>
+  </div>
+</body>
+</html>

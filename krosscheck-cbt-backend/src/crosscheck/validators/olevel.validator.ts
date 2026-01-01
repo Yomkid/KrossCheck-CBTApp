@@ -11,8 +11,8 @@ export function validateOlevel(
     grouped[req.groupKey].push(req);
   }
 
-  for (const group of Object.values(grouped)) {
-    const compulsory = group.filter((r) => r.isCompulsory);
+  for (const group of Object.values(grouped) as any[][]) {
+    const compulsory = (group as any[]).filter((r) => r.isCompulsory);
     for (const req of compulsory) {
       const found = userResults.find(
         (u) => u.subjectId === req.subjectId && u.grade <= req.minGrade,

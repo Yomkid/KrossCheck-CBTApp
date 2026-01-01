@@ -1,0 +1,138 @@
+import {
+    Controller,
+    Post,
+    Req,
+    Headers,
+    BadRequestException,
+} from '@nestjs/common';
+import { WalletService } from '../wallet.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { TransactionCategory } from '@prisma/client';
+import * as crypto from 'crypto';
+
+@Controller('wallet/webhook')
+export class WalletWebhookController {
+    logger: any;
+    constructor(
+        private walletService: WalletService,
+        private prisma: PrismaService,
+    ) { }
+
+    @Post('paystack')
+    async webhook(
+        @Req() req: any,
+        @Headers('x-paystack-signature') signature: string,
+    ) {
+        const secret = process.env.PAYSTACK_SECRET_KEY;
+
+        if (!secret) {
+            this.logger.error('PAYSTACK_SECRET_KEY is missing');
+            return { message: 'Server configuration error' };
+        }
+
+        // 1️⃣ VERIFY SIGNATURE
+        const hash = crypto
+            .createHmac('sha512', secret)
+            .update(req.rawBody)
+            .digest('hex');
+
+        if (hash !== signature) {
+            this.logger.warn('Invalid Paystack signature');
+            return { message: 'Invalid signature, ignored' };
+        }
+
+        // 2️⃣ PARSE EVENT
+        const event = JSON.parse(req.rawBody.toString());
+        const eventType = event.event;
+        const data = event.data;
+
+        this.logger.log(`📩 Paystack Event Received: ${eventType}`);
+
+        // 3️⃣ DISPATCH BASED ON METADATA
+        const metadata = data.metadata || {};
+
+        switch (metadata.type) {
+
+            // ⭐ WALLET FUNDING
+            case 'wallet_funding':
+                await this.walletService.credit({
+                    userId: metadata.userId,
+                    amount: data.amount / 100,
+                    reference: data.reference,
+                    category: TransactionCategory.WALLET_FUNDING,
+                    narration: 'Wallet funding via Paystack',
+                    meta: data,
+                });
+                this.logger.log('💰 Wallet funding processed');
+                break;
+
+            // // ⭐ CBT EXAM PAYMENT
+            // case 'cbt_exam_payment':
+            //   await this.cbtPaymentsService.handleExamPayment({
+            //     userId: metadata.userId,
+            //     examId: metadata.examId,
+            //     reference: data.reference,
+            //     amount: data.amount / 100,
+            //     meta: data,
+            //   });
+            //   this.logger.log('📝 CBT exam payment processed');
+            //   break;
+
+            // // ⭐ SUBSCRIPTION PAYMENT
+            // case 'subscription_payment':
+            //   await this.subscriptionService.activateSubscription({
+            //     userId: metadata.userId,
+            //     planId: metadata.planId,
+            //     reference: data.reference,
+            //     amount: data.amount / 100,
+            //     meta: data,
+            //   });
+            //   this.logger.log('📦 Subscription payment processed');
+            //   break;
+
+            // // ⭐ PIN VENDING (KrossCheck)
+            // case 'pin_purchase':
+            //   await this.krossCheckService.handlePinPurchase({
+            //     userId: metadata.userId,
+            //     serviceId: metadata.serviceId,
+            //     reference: data.reference,
+            //     amount: data.amount / 100,
+            //     meta: data,
+            //   });
+            //   this.logger.log('🔑 PIN purchase processed');
+            //   break;
+
+            // // ⭐ MALLKET ORDER PAYMENT
+            // case 'mallket_order':
+            //   await this.mallketService.handleOrderPayment({
+            //     userId: metadata.userId,
+            //     orderId: metadata.orderId,
+            //     reference: data.reference,
+            //     amount: data.amount / 100,
+            //     meta: data,
+            //   });
+            //   this.logger.log('🛒 MallKet order payment processed');
+            //   break;
+
+            // // ⭐ LEARNXA COURSE PAYMENT
+            // case 'learnxa_course':
+            //   await this.learnXaService.handleCoursePayment({
+            //     userId: metadata.userId,
+            //     courseId: metadata.courseId,
+            //     reference: data.reference,
+            //     amount: data.amount / 100,
+            //     meta: data,
+            //   });
+            //   this.logger.log('📚 LearnXa course payment processed');
+            //   break;
+
+            // // ⭐ DEFAULT HANDLER
+            default:
+                this.logger.warn('⚠️ Unknown metadata.type, event ignored');
+                break;
+        }
+
+        return { message: 'Webhook processed successfully' };
+    }
+
+}

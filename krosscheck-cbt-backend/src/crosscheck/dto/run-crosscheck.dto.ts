@@ -3,15 +3,15 @@ import { IsInt, IsOptional } from 'class-validator';
 
 export class RunCrosscheckDto {
   @IsInt()
-  profileId: number;
+  profileId: string;
 
   @IsInt()
-  courseId: number;
+  courseId: string;
 
   @IsOptional()
   @IsInt()
-  schoolId?: number;
+  schoolId?: string;
 
   @IsInt()
-  yearId: number;
+  admissionYearId: string;
 }

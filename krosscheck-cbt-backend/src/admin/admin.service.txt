@@ -1,0 +1,62 @@
+import { Injectable } from '@nestjs/common'
+import { PrismaService } from '../prisma/prisma.service'
+import { Prisma } from '@prisma/client'
+
+@Injectable()
+export class AdminService {
+  constructor(private prisma: PrismaService) {}
+
+  // Wallet overview
+  async getWallets(filters) {
+    return this.prisma.wallet.findMany({
+      where: {
+        balance: { gte: filters.minBalance || 0 },
+      },
+      include: { user: true },
+      take: filters.limit || 50,
+      skip: ((filters.page || 1) - 1) * (filters.limit || 50),
+    })
+  }
+
+  // Transaction ledger
+  async getTransactions(filters) {
+    return this.prisma.walletTransaction.findMany({
+      where: {
+        createdAt: {
+          gte: filters.from ? new Date(filters.from) : undefined,
+          lte: filters.to ? new Date(filters.to) : undefined,
+        },
+        category: filters.category as Prisma.TransactionCategory,
+        status: filters.status as Prisma.TransactionStatus,
+        wallet: filters.userId ? { userId: filters.userId } : undefined,
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+  }
+
+  // Daily reconciliation
+  async reconcile(date: string) {
+    const start = new Date(date)
+    start.setHours(0, 0, 0, 0)
+    const end = new Date(date)
+    end.setHours(23, 59, 59, 999)
+
+    // Wallet credits
+    const walletCredits = await this.prisma.walletTransaction.aggregate({
+      where: { category: 'WALLET_FUNDING', status: 'SUCCESS', createdAt: { gte: start, lte: end } },
+      _sum: { amount: true },
+    })
+
+    // VTPass debits
+    const vtpassDebits = await this.prisma.walletTransaction.aggregate({
+      where: { category: 'PIN_PURCHASE', status: 'SUCCESS', createdAt: { gte: start, lte: end } },
+      _sum: { amount: true },
+    })
+
+    return {
+      walletCredits: walletCredits._sum.amount || 0,
+      vtpassDebits: vtpassDebits._sum.amount || 0,
+      difference: (walletCredits._sum.amount || 0) - (vtpassDebits._sum.amount || 0),
+    }
+  }
+}

@@ -12,7 +12,7 @@ export class CoursesService {
   constructor(private prisma: PrismaService) {}
 
   async list(query: QueryCoursesDto) {
-    const { search, category, status, page, limit } = query;
+    const { search, category, status, page = 1, limit = 10 } = query;
     const skip = (page - 1) * limit;
 
     const where: any = {};
@@ -64,7 +64,7 @@ export class CoursesService {
     };
   }
 
-  async findOne(id: number) {
+  async findOne(id: string) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id },
       include: {
@@ -102,7 +102,7 @@ export class CoursesService {
     });
   }
 
-  async update(id: number, dto: UpdateCourseDto) {
+  async update(id: string, dto: UpdateCourseDto) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id },
     });
@@ -117,7 +117,7 @@ export class CoursesService {
     });
   }
 
-  async remove(id: number) {
+  async remove(id: string) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id },
       include: {
@@ -158,7 +158,7 @@ export class CoursesService {
     });
   }
 
-  async getOlevelRequirements(courseId: number) {
+  async getOlevelRequirements(courseId: string) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: courseId },
     });
@@ -174,7 +174,7 @@ export class CoursesService {
     });
   }
 
-  async updateOlevelRequirements(courseId: number, requirements: OlevelRequirementDto[]) {
+  async updateOlevelRequirements(courseId: string, requirements: OlevelRequirementDto[]) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: courseId },
     });
@@ -244,7 +244,7 @@ export class CoursesService {
     });
   }
 
-  async getJambSubjects(courseId: number) {
+  async getJambSubjects(courseId: string) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: courseId },
     });
@@ -260,7 +260,7 @@ export class CoursesService {
     });
   }
 
-  async updateJambSubjects(courseId: number, subjects: JambSubjectDto[]) {
+  async updateJambSubjects(courseId: string, subjects: JambSubjectDto[]) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: courseId },
     });
@@ -327,7 +327,7 @@ export class CoursesService {
     });
   }
 
-  async getCutoff(courseId: number) {
+  async getCutoff(courseId: string) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: courseId },
     });
@@ -341,7 +341,7 @@ export class CoursesService {
     });
   }
 
-  async updateCutoff(courseId: number, recommendedScore: number) {
+  async updateCutoff(courseId: string, recommendedScore: number) {
     const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: courseId },
     });
