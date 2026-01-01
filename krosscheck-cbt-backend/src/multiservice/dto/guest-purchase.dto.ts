@@ -20,7 +20,7 @@ export class GuestPurchaseDto {
 
   @IsOptional()
   @IsString()
-  candidateName?: string // ✅ Add this
+  customerName?: string // ✅ Add this
 
   @IsOptional()
   @IsString()

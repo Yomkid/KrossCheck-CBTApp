@@ -38,6 +38,7 @@ export class ServicesService {
     phone: string;
     email?: string;
     profileId?: string;
+    customerName?: string;
     payWithWallet?: boolean;
     agentId?: string;
   }) {
@@ -48,6 +49,7 @@ export class ServicesService {
       phone,
       email,
       profileId,
+      customerName,
       payWithWallet,
       agentId,
     } = params;
@@ -141,6 +143,7 @@ export class ServicesService {
         variationCode: variation.variationCode,
         phone,
         email: customerEmail, // ✅ CUSTOMER email
+        customerName: customerName || null,
         profileId: profileId || null,
         agentId: agentId || null,
       };
@@ -250,7 +253,7 @@ export class ServicesService {
               pin: this.encryptPin(result.pin),
               serialNumber: result.serial,
               profileCode: profileId,
-              candidateName: candidateName || null, // ✅ Add this
+              customerName: customerName || null, // ✅ Add this
               amount: variation.sellingPrice,
               costPrice: variation.aggregatorPrice,
               sellingPrice: variation.sellingPrice,
@@ -288,6 +291,7 @@ export class ServicesService {
         pin: result.pin,
         serial: result.serial,
         profileCode: profileId,
+        customerName: customerName || null,
         aggregatorReference: result.aggregatorReference,
         vendedPinId: vendedPin.id,
       };
@@ -303,6 +307,7 @@ export class ServicesService {
             variation,
             reference,
             profileId,
+            customerName,
             serviceName: variation.ServiceProduct.name,
             amount: Number(variation.sellingPrice), // ✅ Convert Decimal to number
           });
@@ -344,11 +349,11 @@ export class ServicesService {
     variation: any;
     reference: string;
     profileId?: string;
+    customerName?: string;
     serviceName: string;
     amount: number | string; // ✅ Accept both number and Decimal
   }) {
-    const { customerEmail, userId, pin, serial, variation, reference, profileId, serviceName } = params;
-
+    const { customerEmail, userId, pin, serial, variation, reference, profileId, customerName, serviceName } = params;
     // ✅ Convert amount to string (handle both number and Decimal)
     const amountString = typeof params.amount === 'number'
       ? params.amount.toString()
@@ -1023,7 +1028,7 @@ export class ServicesService {
               pin: this.encryptPin(result.pin),
               serialNumber: result.serial,
               profileCode: profileId,
-              candidateName: candidateName || null, // ✅ Add this
+              customerName: customerName || null, // ✅ Add this
               amount: variation.sellingPrice,
               costPrice: variation.aggregatorPrice,
               sellingPrice: variation.sellingPrice,
@@ -1347,7 +1352,7 @@ export class ServicesService {
       return {
         valid: true,
         profileId,
-        candidateName: result.name,
+        customerName: result.name,
         phone: result.phone,
         email: result.email,
         message: 'Profile verified successfully',

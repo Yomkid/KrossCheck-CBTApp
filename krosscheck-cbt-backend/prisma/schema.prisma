@@ -1017,7 +1017,7 @@ model VendedPin {
   userId              String?
   pin                 String
   profileCode         String?
-  candidateName       String?
+  customerName        String?
   amount              Decimal
   reference           String            @unique
   createdAt           DateTime          @default(now())
