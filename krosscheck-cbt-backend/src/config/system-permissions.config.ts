@@ -56,6 +56,9 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
     { name: 'FEEDBACK_MANAGE', description: 'Manage feedback (update status, delete)' },
     { name: 'FEEDBACK_EXPORT', description: 'Export feedback data' },
     { name: 'FEEDBACK_STATS_VIEW', description: 'View feedback statistics' },
+    { name: 'AGENT_MANAGE', description: 'Manage agents' },
+    { name: 'AGENT_APPROVE', description: 'Approve agent applications' },
+    { name: 'AGENT_VIEW', description: 'View agent details' },
 ];
 
 /**
@@ -82,21 +85,28 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
         'TRANSACTION_EXPORT',
         'TRANSACTION_STATS_VIEW',
         'BILLING_OVERVIEW_VIEW',
+        'FEEDBACK_READ',
+        'FEEDBACK_MANAGE',
+        'FEEDBACK_EXPORT',
+        'AGENT_MANAGE',
+        'AGENT_APPROVE',
+        'AGENT_VIEW'
     ],
     // New role for system menu management
-    'System Admin': [
-        'MENU_READ',
-        'MENU_SYSTEM_CREATE',
-        'MENU_SYSTEM_UPDATE',
-        'MENU_SYSTEM_DELETE',
-        'MENU_MANAGE_VISIBILITY',
-        'TRANSACTION_READ',
-        'TRANSACTION_EXPORT',
-        'TRANSACTION_STATS_VIEW',
-        'TRANSACTION_MANAGE',
-        'BILLING_OVERVIEW_VIEW',
-        // Plus other system-level permissions
-    ],
+    'System Admin': '*',
+    // 'System Admin': [
+    //     'MENU_READ',
+    //     'MENU_SYSTEM_CREATE',
+    //     'MENU_SYSTEM_UPDATE',
+    //     'MENU_SYSTEM_DELETE',
+    //     'MENU_MANAGE_VISIBILITY',
+    //     'TRANSACTION_READ',
+    //     'TRANSACTION_EXPORT',
+    //     'TRANSACTION_STATS_VIEW',
+    //     'TRANSACTION_MANAGE',
+    //     'BILLING_OVERVIEW_VIEW',
+    //     // Plus other system-level permissions
+    // ],
 
     Member: ['EXAM_READ', 'EXAM_START', 'EXAM_SUBMIT', 'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE', 'RESULT_READ', 'MENU_READ'],
 };

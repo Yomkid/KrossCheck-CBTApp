@@ -16,9 +16,9 @@ export function useAgent() {
   const hasAgentManagementPermission = () => {
     if (!role?.permissions) return false;
     return role.permissions.some((p: any) => 
-      p.name === 'MANAGE_AGENTS' || 
-      p.name === 'manage_agents' ||
-      p.name === 'AGENT_MANAGEMENT'
+      p.name === 'AGENT_MANAGE' || 
+      p.name === 'AGENT_APPROVE' ||
+      p.name === 'AGENT_VIEW'
     );
   };
 

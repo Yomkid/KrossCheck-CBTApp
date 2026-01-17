@@ -22,11 +22,11 @@ export default function AgentApplicationDetail() {
     const [rejectionReason, setRejectionReason] = useState('');
     const [notes, setNotes] = useState('');
 
-    useEffect(() => {
-        if (!canManageAgents) {
-            router.push('/dashboard');
-        }
-    }, [canManageAgents, router]);
+    // useEffect(() => {
+    //     if (!canManageAgents) {
+    //         router.push('/dashboard');
+    //     }
+    // }, [canManageAgents, router]);
 
     const fetchAgentDetails = async () => {
         try {

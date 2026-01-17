@@ -37,13 +37,13 @@ export const hasAllPermissions = (role: Role | null, permissionNames: string[]):
  * Agent-specific permission checks
  */
 export const canManageAgents = (role: Role | null): boolean => {
-  return hasPermission(role, 'MANAGE_AGENTS');
+  return hasPermission(role, 'AGENT_MANAGE');
 };
 
 export const canViewAgents = (role: Role | null): boolean => {
-  return hasAnyPermission(role, ['MANAGE_AGENTS', 'VIEW_AGENTS']);
+  return hasAnyPermission(role, ['AGENT_MANAGE', 'AGENT_VIEW']);
 };
 
 export const canApproveAgents = (role: Role | null): boolean => {
-  return hasPermission(role, 'APPROVE_AGENTS');
+  return hasPermission(role, 'AGENT_APPROVE');
 };

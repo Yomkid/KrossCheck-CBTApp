@@ -17,11 +17,11 @@ export default function AgentApplicationsAdmin() {
   const [statusFilter, setStatusFilter] = useState<AgentStatus | 'ALL'>('PENDING');
 
   // Check admin permission
-  useEffect(() => {
-    if (!canManageAgents) {
-      router.push('/dashboard');
-    }
-  }, [canManageAgents, router]);
+  // useEffect(() => {
+  //   if (!canManageAgents) {
+  //     router.push('/dashboard');
+  //   }
+  // }, [canManageAgents, router]);
 
   const fetchApplications = async () => {
     try {
@@ -44,14 +44,23 @@ export default function AgentApplicationsAdmin() {
   };
 
   useEffect(() => {
-    if (canManageAgents) {
+    // if (canManageAgents) {
       fetchApplications();
-    }
-  }, [page, statusFilter, canManageAgents]);
+    // }
+  }, [page, statusFilter]);
 
-  if (!canManageAgents) {
-    return null;
-  }
+  // if (!canManageAgents) {
+  //   return null;
+  // }
+  // useEffect(() => {
+  //   if (canManageAgents) {
+  //     fetchApplications();
+  //   }
+  // }, [page, statusFilter, canManageAgents]);
+
+  // if (!canManageAgents) {
+  //   return null;
+  // }
 
   return (
     <div className="container mx-auto px-4 py-8">

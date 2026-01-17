@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import ElegantHeroBanner from './sectors/components/ElegantHeroBanner';
+import { WalletBalanceCard, WalletBalanceCompact } from '@/components/wallet/WalletBalance';
 
 export default function SectorsPage() {
   const { user, org: activeOrg, role, memberships } = useAuth();
@@ -114,10 +115,18 @@ export default function SectorsPage() {
     <div className="min-h-screen bg-gray-50">
       {/* Full-width container */}
       <div className="w-full">
-        <div className="px-4">
+        <div className="px-4 flex items-center justify-between">
           <h1 className="text-3xl font-bold text-slate-800">Hi, {user?.firstName}!</h1>
           {/* <p className="text-slate-600 mt-2">Here's what's happening with your exams today.</p>
           <p>Role: {role?.name}</p> */}
+          <WalletBalanceCompact
+            hideBalanceInitially={true}
+            showRefresh={false}
+          />
+          {/* <WalletBalanceCard
+            hideBalanceInitially={false}
+            autoRefresh={30000} // Auto-refresh every 30 seconds
+          /> */}
         </div>
 
         {/* Hero Banner - full width with mobile padding */}
