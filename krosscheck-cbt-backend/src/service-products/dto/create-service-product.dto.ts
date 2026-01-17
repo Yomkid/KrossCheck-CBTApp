@@ -4,7 +4,7 @@ import { AggregatorType } from '@prisma/client'
 export class CreateServiceProductDto {
   @IsString()
   @MinLength(2)
-  @MaxLength(10)
+  @MaxLength(20)
   code: string
   
   @IsString()

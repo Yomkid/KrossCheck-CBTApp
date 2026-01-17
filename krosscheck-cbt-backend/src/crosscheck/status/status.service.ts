@@ -32,7 +32,7 @@ export class StatusService {
       this.prisma.crosscheckCourse.count({
         where: {
           status: true,
-          cutoffs: { some: {} },
+          cutoffs: { isNot: null },
         },
       }),
       this.prisma.olevelSubject.findFirst({

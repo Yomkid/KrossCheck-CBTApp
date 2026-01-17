@@ -1,0 +1,258 @@
+// src/simulator/certificate.service.ts
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from 'src/prisma/prisma.service';
+import * as PDFDocument from 'pdfkit';
+import { Readable } from 'stream';
+
+@Injectable()
+export class CertificateService {
+    constructor(private prisma: PrismaService) {}
+
+    async generateCertificate(simulatorId: string, userId: string): Promise<Buffer> {
+        // Get simulator session with results
+        const session = await this.prisma.simulatorSession.findUnique({
+            where: { id: simulatorId, userId },
+            include: {
+                user: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        otherName: true,
+                        email: true
+                    }
+                },
+                sector: {
+                    select: {
+                        name: true,
+                        code: true
+                    }
+                },
+                attempt: {
+                    include: {
+                        result: true
+                    }
+                }
+            }
+        });
+
+        if (!session) {
+            throw new NotFoundException('Simulator session not found');
+        }
+
+        if (session.status !== 'COMPLETED') {
+            throw new NotFoundException('Simulator must be completed to generate certificate');
+        }
+
+        if (!session.attempt?.result) {
+            throw new NotFoundException('Results not found');
+        }
+
+        const result = session.attempt.result;
+        const metadata = result.metadata as any;
+
+        // Check if eligible for certificate (70% or above)
+        if (result.score < 70) {
+            throw new NotFoundException(
+                `Certificate requires minimum 70% score. Your score: ${result.score.toFixed(2)}%`
+            );
+        }
+
+        // Generate PDF
+        return this.createPDF(session, result, metadata);
+    }
+
+    private async createPDF(session: any, result: any, metadata: any): Promise<Buffer> {
+        return new Promise((resolve, reject) => {
+            try {
+                const doc = new PDFDocument({
+                    size: 'A4',
+                    layout: 'landscape',
+                    margins: { top: 50, bottom: 50, left: 50, right: 50 }
+                });
+
+                const chunks: Buffer[] = [];
+
+                doc.on('data', (chunk) => chunks.push(chunk));
+                doc.on('end', () => resolve(Buffer.concat(chunks)));
+                doc.on('error', reject);
+
+                // Certificate design
+                this.designCertificate(doc, session, result, metadata);
+
+                doc.end();
+            } catch (error) {
+                reject(error);
+            }
+        });
+    }
+
+    private designCertificate(doc: any, session: any, result: any, metadata: any) {
+        const pageWidth = doc.page.width;
+        const pageHeight = doc.page.height;
+        const centerX = pageWidth / 2;
+
+        // Draw border
+        doc.lineWidth(3);
+        doc.rect(30, 30, pageWidth - 60, pageHeight - 60).stroke('#2c3e50');
+        
+        doc.lineWidth(1);
+        doc.rect(40, 40, pageWidth - 80, pageHeight - 80).stroke('#3498db');
+
+        // Title
+        doc.fontSize(40)
+           .font('Helvetica-Bold')
+           .fillColor('#2c3e50')
+           .text('CERTIFICATE OF ACHIEVEMENT', 50, 80, {
+               width: pageWidth - 100,
+               align: 'center'
+           });
+
+        // Subtitle
+        doc.fontSize(16)
+           .font('Helvetica')
+           .fillColor('#7f8c8d')
+           .text('This is to certify that', 50, 140, {
+               width: pageWidth - 100,
+               align: 'center'
+           });
+
+        // Student name
+        const userName = this.formatUserName(session.user);
+        doc.fontSize(32)
+           .font('Helvetica-Bold')
+           .fillColor('#2c3e50')
+           .text(userName, 50, 170, {
+               width: pageWidth - 100,
+               align: 'center'
+           });
+
+        // Achievement text
+        doc.fontSize(16)
+           .font('Helvetica')
+           .fillColor('#34495e')
+           .text('has successfully completed the simulator examination in', 50, 220, {
+               width: pageWidth - 100,
+               align: 'center'
+           });
+
+        // Sector name
+        doc.fontSize(24)
+           .font('Helvetica-Bold')
+           .fillColor('#3498db')
+           .text(session.sector.name, 50, 250, {
+               width: pageWidth - 100,
+               align: 'center'
+           });
+
+        // Performance details
+        const detailsY = 300;
+        const leftCol = 150;
+        const rightCol = pageWidth - 250;
+
+        doc.fontSize(14)
+           .font('Helvetica-Bold')
+           .fillColor('#2c3e50');
+
+        // Left column
+        doc.text('Score:', leftCol, detailsY);
+        doc.text('Total Questions:', leftCol, detailsY + 25);
+        doc.text('Correct Answers:', leftCol, detailsY + 50);
+        doc.text('Time Spent:', leftCol, detailsY + 75);
+
+        // Right column - values
+        doc.font('Helvetica')
+           .fillColor('#27ae60');
+
+        const timeSpent = metadata?.timeAnalysis?.totalTime || 0;
+        const minutes = Math.floor(timeSpent / 60);
+        const seconds = timeSpent % 60;
+
+        doc.text(`${result.score.toFixed(2)}%`, leftCol + 150, detailsY);
+        doc.text(`${session.totalQuestions}`, leftCol + 150, detailsY + 25);
+        doc.text(`${metadata?.correctAnswers || 0}`, leftCol + 150, detailsY + 50);
+        doc.text(`${minutes}m ${seconds}s`, leftCol + 150, detailsY + 75);
+
+        // Performance grade
+        const grade = this.getGrade(result.score);
+        doc.fontSize(18)
+           .font('Helvetica-Bold')
+           .fillColor('#2c3e50')
+           .text('Performance Grade:', rightCol - 150, detailsY + 20);
+
+        doc.fontSize(36)
+           .fillColor(this.getGradeColor(grade))
+           .text(grade, rightCol - 50, detailsY + 10, {
+               width: 100,
+               align: 'center'
+           });
+
+        // Date and signature section
+        const signatureY = pageHeight - 150;
+
+        doc.fontSize(12)
+           .font('Helvetica')
+           .fillColor('#7f8c8d');
+
+        // Date
+        doc.text(`Date: ${new Date(session.completedAt).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        })}`, 100, signatureY);
+
+        // Certificate ID
+        doc.text(`Certificate ID: ${session.id.substring(0, 8).toUpperCase()}`, 100, signatureY + 20);
+
+        // Signature line
+        doc.moveTo(pageWidth - 300, signatureY + 30)
+           .lineTo(pageWidth - 100, signatureY + 30)
+           .stroke('#95a5a6');
+
+        doc.fontSize(10)
+           .text('Authorized Signature', pageWidth - 300, signatureY + 35, {
+               width: 200,
+               align: 'center'
+           });
+
+        // Footer
+        doc.fontSize(10)
+           .fillColor('#95a5a6')
+           .text('This certificate validates the successful completion of the simulator examination.', 50, pageHeight - 60, {
+               width: pageWidth - 100,
+               align: 'center'
+           });
+
+        doc.text('Visit our platform to verify this certificate.', 50, pageHeight - 45, {
+            width: pageWidth - 100,
+            align: 'center'
+        });
+    }
+
+    private formatUserName(user: any): string {
+        const parts = [
+            user.firstName,
+            user.otherName,
+            user.lastName
+        ].filter(Boolean);
+
+        return parts.join(' ') || user.email || 'Student';
+    }
+
+    private getGrade(score: number): string {
+        if (score >= 90) return 'A+';
+        if (score >= 85) return 'A';
+        if (score >= 80) return 'B+';
+        if (score >= 75) return 'B';
+        if (score >= 70) return 'C+';
+        if (score >= 65) return 'C';
+        if (score >= 60) return 'D';
+        return 'F';
+    }
+
+    private getGradeColor(grade: string): string {
+        if (grade.startsWith('A')) return '#27ae60'; // Green
+        if (grade.startsWith('B')) return '#3498db'; // Blue
+        if (grade.startsWith('C')) return '#f39c12'; // Orange
+        return '#e74c3c'; // Red
+    }
+}

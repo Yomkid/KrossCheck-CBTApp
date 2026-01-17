@@ -47,6 +47,11 @@ export class ServicesController {
     return this.servicesService.getAvailableServices()
   }
 
+  // @Get()
+  // async getAvailableServicesForUsers() {
+  //   return this.servicesService.getAvailableServicesForUsers()
+  // }
+
 
   /* =========================
      GET SERVICE DETAILS
@@ -90,6 +95,8 @@ export class ServicesController {
       profileId: dto.profileId, // ✅ Make sure this is here
       payWithWallet: dto.payWithWallet ?? true,
       email: dto.email,
+      quantity: dto.quantity, // ✅ Pass quantity
+      agentId: dto.agentId,
     })
   }
 
@@ -156,6 +163,7 @@ export class ServicesController {
       profileId: dto.profileId, // ✅ CRITICAL: Pass profileId
       payWithWallet: dto.payWithWallet,
       agentId: undefined, // Guests can't be agents
+      quantity: dto.quantity, // ✅ Pass quantity
     })
   }
 
@@ -184,9 +192,13 @@ export class ServicesController {
       userId: req.user.id,
       service: dto.service,
       variationCode: dto.variationCode,
-      phone: dto.customerPhone || dto.phone,
+      // phone: dto.customerPhone || dto.phone,
+      phone: dto.phone,
       payWithWallet: dto.payWithWallet ?? true,
       agentId: req.user.id,
+      email: dto.email,
+      profileId: dto.profileId, // ✅ Make sure this is here
+      quantity: dto.quantity, // ✅ Pass quantity
     })
   }
 

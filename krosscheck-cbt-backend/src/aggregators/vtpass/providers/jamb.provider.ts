@@ -17,7 +17,13 @@ export class VtpassJambProvider implements AggregatorProvider {
     phone?: string
     reference: string
     profileId?: string // ✅ Add this
+    quantity?: number // ✅ Add this
   }) {
+
+    // ✅ JAMB doesn't support quantity > 1
+    if (params.quantity && params.quantity > 1) {
+      throw new BadRequestException('JAMB PIN only supports quantity of 1');
+    }
     // Validate required fields
     if (!params.phone) {
       throw new BadRequestException('Phone number is required for JAMB PIN purchase')
@@ -105,6 +111,7 @@ export class VtpassJambProvider implements AggregatorProvider {
   async verifyProfile(params: {
     billersCode: string;
     serviceID: string;
+    variationType: string;
   }): Promise<{
     name: string;
     phone?: string;
@@ -112,6 +119,10 @@ export class VtpassJambProvider implements AggregatorProvider {
     valid: boolean;
   }> {
     // Delegate to the VTPassService
-    return this.vtpass.verifyJambProfile(params);
+    return this.vtpass.verifyJambProfile({
+      billersCode: params.billersCode,
+      serviceID: params.serviceID,
+      type: params.variationType || 'utme', // ✅ Pass type
+    });
   }
 }

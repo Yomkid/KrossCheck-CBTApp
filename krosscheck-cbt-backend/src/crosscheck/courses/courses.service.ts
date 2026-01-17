@@ -9,7 +9,7 @@ import { JambSubjectDto } from '../dto/jamb-subject.dto';
 
 @Injectable()
 export class CoursesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async list(query: QueryCoursesDto) {
     const { search, category, status, page = 1, limit = 10 } = query;
@@ -42,9 +42,10 @@ export class CoursesService {
             select: {
               olevelRequirements: true,
               jambSubjects: true,
-              cutoffs: true,
+              // ✅ Remove cutoffs from _count
             },
           },
+          cutoffs: true, // ✅ Include actual cutoff data
         },
         orderBy: { name: 'asc' },
         skip,
@@ -212,7 +213,7 @@ export class CoursesService {
     // Validate all subjects exist
     const subjectIds = requirements.map(r => r.subjectId);
     const subjects = await this.prisma.olevelSubject.findMany({
-      where: { 
+      where: {
         id: { in: subjectIds },
         status: true,
       },
@@ -295,7 +296,7 @@ export class CoursesService {
     // Validate all subjects exist
     const subjectIds = subjects.map(s => s.subjectId);
     const existingSubjects = await this.prisma.olevelSubject.findMany({
-      where: { 
+      where: {
         id: { in: subjectIds },
         status: true,
       },

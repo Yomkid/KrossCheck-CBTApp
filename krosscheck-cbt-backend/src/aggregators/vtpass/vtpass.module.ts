@@ -5,6 +5,7 @@ import { VTPassSyncService } from './vtpass-sync.service'  // Add this
 import { VtpassJambProvider } from './providers/jamb.provider'
 import { VtpassWaecProvider } from './providers/waec.provider'
 import { VtpassNecoProvider } from './providers/neco.provider'
+import { VtpassWaecRegistrationProvider } from './providers/waec-registration.provider'
 
 @Module({
   providers: [
@@ -13,6 +14,7 @@ import { VtpassNecoProvider } from './providers/neco.provider'
     VtpassJambProvider,
     VtpassWaecProvider,
     VtpassNecoProvider,
+    VtpassWaecRegistrationProvider,
   ],
   exports: [
     VTPassService,
@@ -20,6 +22,7 @@ import { VtpassNecoProvider } from './providers/neco.provider'
     VtpassJambProvider,
     VtpassWaecProvider,
     VtpassNecoProvider,
+    VtpassWaecRegistrationProvider,
   ],
 })
 export class VTPassModule {}

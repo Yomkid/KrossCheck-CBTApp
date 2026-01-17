@@ -72,19 +72,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Helper to convert backend User to UserProfile
   const userToUserProfile = (userData: User): UserProfile => {
     return {
-      id: userData.id,
-      email: userData.email,
-      firstName: userData.firstName,
-      lastName: userData.lastName,
-      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(), // Generate name from first + last
-      role: userData.role,
-      studentId: userData.studentId,
-      image: userData.image,
-      organization: userData.organization,
-      emailVerified: false, // Default value, adjust as needed
-      createdAt: '', // You'll need to get these from your backend
-      updatedAt: ''
-    }
+  id: userData.id,
+  email: userData.email,
+  firstName: userData.firstName,
+  lastName: userData.lastName,
+  name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(), // Generate name from first + last
+  role: userData.role,
+  studentId: userData.studentId,
+  image: userData.image,
+  organization: userData.organization,
+  emailVerified: false, // Default value, adjust as needed
+  createdAt: '', // You'll need to get these from your backend
+  updatedAt: '',
+  phone: '',
+}
   }
 
   // Helper to normalize user data from backend to UserProfile
@@ -96,21 +97,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     
     // If it's a User type (from backend), convert it
     return {
-      id: userData.id,
-      email: userData.email,
-      firstName: userData.firstName,
-      lastName: userData.lastName,
-      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
-      role: userData.role,
-      studentId: userData.studentId,
-      image: userData.image,
-      organization: userData.organization,
-      emailVerified: userData.emailVerified || false,
-      createdAt: userData.createdAt || '',
-      updatedAt: userData.updatedAt || '',
-      roles: userData.roles || [],
-      organizations: userData.organizations || []
-    }
+  id: userData.id,
+  email: userData.email,
+  firstName: userData.firstName,
+  lastName: userData.lastName,
+  name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
+  role: userData.role,
+  studentId: userData.studentId,
+  image: userData.image,
+  organization: userData.organization,
+  emailVerified: userData.emailVerified || false,
+  createdAt: userData.createdAt || '',
+  updatedAt: userData.updatedAt || '',
+  roles: userData.roles || [],
+  organizations: userData.organizations || [],
+  phone: '', // Default empty, backend should provide if available
+}
   }
 
   const applyProfile = (profile: any) => {

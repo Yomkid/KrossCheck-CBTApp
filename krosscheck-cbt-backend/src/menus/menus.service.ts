@@ -73,6 +73,8 @@ export class MenusService {
 
   // ✅ Get menus for a user with org + permissions check
   // ✅ Get menus for a user with system admin support - FIXED VERSION
+  // src/menus/menus.service.ts
+
   async getMenusForUser(user: any) {
     // 1. Fetch user memberships WITH organization data
     const userMemberships = await this.prisma.membership.findMany({
@@ -85,52 +87,61 @@ export class MenusService {
             }
           }
         },
-        org: { // ← ADD THIS to include organization data
+        org: {
           select: { id: true, isSystem: true }
         }
       }
     });
 
-    // Get ALL permissions from all user's roles
+    // 2. Get ALL permissions from all user's roles
     const allowedPermissions = userMemberships.flatMap(membership =>
       membership.role.rolePermissions.map(rp => rp.permission.name)
     );
 
-    // 2. Check if user is system admin (has system organization membership)
-    const systemMembership = userMemberships.find(membership =>
-      membership.org?.isSystem // User belongs to system org
+    // 3. ⭐ NEW: Check if user has system menu permissions
+    const hasSystemMenuAccess = allowedPermissions.some(p =>
+      p === 'MENU_SYSTEM_CREATE' ||
+      p === 'MENU_SYSTEM_UPDATE' ||
+      p === 'MENU_SYSTEM_DELETE'
     );
 
-    const isSystemAdmin = !!systemMembership;
-
-    // 3. Get user's current organization ID
+    // 4. Get user's current organization ID
     const userOrgId = user.orgId;
 
-    // 4. Build menu query based on user type
+    // 5. ⭐ NEW: Build menu query based on PERMISSIONS, not org
     let menuWhereClause: any;
 
-    if (isSystemAdmin) {
-      // SYSTEM ADMIN: sees everything - global, all orgs, and system menus
+    if (hasSystemMenuAccess) {
+      // Has MENU_SYSTEM_* permissions: sees global + system menus
       menuWhereClause = {
         OR: [
           { orgId: null }, // Global menus
-          { orgId: userOrgId }, // Current org menus
           { org: { isSystem: true } } // System organization menus
         ],
         isVisible: true
       };
     } else {
-      // REGULAR USER: sees only global + current org menus
+      // No MENU_SYSTEM_* permissions: sees global + their org menus (excluding system)
       menuWhereClause = {
         OR: [
           { orgId: null }, // Global menus
-          { orgId: userOrgId } // Current org menus only
+          {
+            AND: [
+              { orgId: userOrgId }, // Current org menus
+              {
+                OR: [
+                  { org: { isSystem: false } }, // Exclude system org menus
+                  { org: null } // Handle case where org relation might be null
+                ]
+              }
+            ]
+          }
         ],
         isVisible: true
       };
     }
 
-    // 5. Fetch menus with proper filtering
+    // 6. Fetch menus with proper filtering
     const menus = await this.prisma.menu.findMany({
       where: menuWhereClause,
       include: {
@@ -145,20 +156,20 @@ export class MenusService {
           }
         },
         permission: true,
-        org: { // Include org to check if it's system org
+        org: {
           select: { isSystem: true }
         }
       },
       orderBy: { order: 'asc' },
     });
 
-    // 6. Filter menus by user permissions
+    // 7. Filter menus by user permissions
     const filteredMenus = menus.filter(menu => {
       if (!menu.permission) return true;
       return allowedPermissions.includes(menu.permission.name);
     });
 
-    // 7. Filter children by permissions
+    // 8. Filter children by permissions recursively
     const menusWithFilteredChildren = filteredMenus.map(menu => ({
       ...menu,
       children: menu.children.filter(child => {
@@ -173,12 +184,15 @@ export class MenusService {
       }))
     }));
 
-    // 8. Return organized menus
+    // 9. Return organized menus
     return {
       globalMenus: menusWithFilteredChildren.filter(m => m.orgId === null),
-      orgMenus: menusWithFilteredChildren.filter(m => m.orgId === userOrgId),
-      systemMenus: isSystemAdmin ?
-        menusWithFilteredChildren.filter(m => m.org?.isSystem) : [],
+      orgMenus: menusWithFilteredChildren.filter(m =>
+        m.orgId === userOrgId && !m.org?.isSystem
+      ),
+      systemMenus: hasSystemMenuAccess
+        ? menusWithFilteredChildren.filter(m => m.org?.isSystem)
+        : [],
       allMenus: menusWithFilteredChildren
     };
   }

@@ -100,26 +100,263 @@ export class VTPassService implements OnModuleInit {
     }
   }
 
+
+  // async vendWaecPin(params: {
+  //   phone: string
+  //   variationCode: string
+  //   amount: number
+  //   reference: string
+  // }) {
+  //   try {
+  //     const requestData = {
+  //       request_id: params.reference,
+  //       serviceID: 'waec',
+  //       amount: params.amount,
+  //       phone: params.phone,
+  //       variation_code: params.variationCode,
+  //     }
+
+  //     this.logger.debug(`VTPASS WAEC Request:`, JSON.stringify(requestData, null, 2))
+
+  //     const response = await axios.post(
+  //       `${this.baseUrl}/api/pay`,
+  //       requestData,
+  //       {
+  //         auth: {
+  //           username: this.username,
+  //           password: this.password,
+  //         },
+  //         headers: {
+  //           'Content-Type': 'application/json',
+  //         },
+  //       }
+  //     )
+
+  //     this.logger.debug(`VTPASS WAEC Response:`, JSON.stringify(response.data, null, 2))
+
+  //     const data = response.data
+
+  //     if (data.code === '000' || data.response_description === '000') {
+  //       return {
+  //         pin: data.purchased_code || data.pin,
+  //         serial: data.serialNumber || data.serial,
+  //         profileCode: data.profileCode || data.profile_code,
+  //         transactionId: data.transactionId,
+  //         aggregatorReference: data.requestId || params.reference,
+  //         rawResponse: data,
+  //       }
+  //     } else {
+  //       throw new Error(
+  //         data.response_description ||
+  //         data.message ||
+  //         'VTPASS purchase failed'
+  //       )
+  //     }
+  //   } catch (error) {
+  //     this.logger.error(`VTPASS WAEC vend failed: ${error.message}`, error.stack)
+
+  //     if (error.response) {
+  //       this.logger.error(`VTPASS Error Response:`, error.response.data)
+  //     }
+
+  //     throw error
+  //   }
+  // }
+
+
+  /**
+   * Vend WAEC Result Checker PIN
+   */
+  // async vendWaecPin(params: {
+  //   variationCode: string;
+  //   amount: number;
+  //   phone: string;
+  //   requestId: string;
+  //   quantity?: number;
+  // }) {
+  //   try {
+  //     const requestBody = {
+  //       request_id: params.requestId,
+  //       serviceID: 'waec',
+  //       variation_code: params.variationCode,
+  //       amount: params.amount,
+  //       phone: params.phone,
+  //       quantity: params.quantity || 1,
+  //     };
+
+  //     this.logger.debug('VTPASS WAEC Request:', JSON.stringify(requestBody, null, 2));
+
+  //     // ✅ FIX: Use full URL and auth
+  //     const response = await axios.post(
+  //       `${this.baseUrl}/api/pay`,
+  //       requestBody,
+  //       {
+  //         auth: {
+  //           username: this.username,
+  //           password: this.password,
+  //         },
+  //         headers: {
+  //           'Content-Type': 'application/json',
+  //         },
+  //       }
+  //     );
+
+  //     this.logger.debug('VTPASS WAEC Response:', JSON.stringify(response.data, null, 2));
+
+  //     if (response.data.code !== '000') {
+  //       throw new Error(response.data.response_description || 'TRANSACTION FAILED');
+  //     }
+
+  //     const transaction = response.data.content.transactions;
+  //     const purchasedCode = response.data.purchased_code || transaction.purchased_code;
+
+  //     // ✅ Parse cards array if available
+  //     let serial = '';
+  //     let pin = '';
+
+  //     if (response.data.cards && response.data.cards.length > 0) {
+  //       const card = response.data.cards[0];
+  //       serial = card.Serial || '';
+  //       pin = card.Pin || '';
+  //     } else if (purchasedCode) {
+  //       // ✅ Parse from purchased_code string
+  //       // Format: "Serial No:WRN123456790, pin: 098765432112"
+  //       const serialMatch = purchasedCode.match(/Serial No:(\w+)/i);
+  //       const pinMatch = purchasedCode.match(/pin:\s*(\w+)/i);
+
+  //       serial = serialMatch ? serialMatch[1] : '';
+  //       pin = pinMatch ? pinMatch[1] : purchasedCode;
+  //     }
+
+  //     return {
+  //       status: transaction.status,
+  //       transactionId: transaction.transactionId,
+  //       purchased_code: purchasedCode,
+  //       Pin: pin,
+  //       Serial: serial,
+  //       serialNumber: serial,
+  //     };
+  //   } catch (error: any) {
+  //     this.logger.error(`VTPASS WAEC vend failed: ${error.message}`, error.stack);
+  //     throw error;
+  //   }
+  // }
+
+  // src/aggregators/vtpass/vtpass.service.ts
+
+  // async vendWaecPin(params: {
+  //   variationCode: string;
+  //   amount: number;
+  //   phone: string;
+  //   requestId: string;
+  //   quantity?: number;
+  // }): Promise<{
+  //   status: any;
+  //   transactionId: any;
+  //   purchased_code: any;
+  //   Pin: string;
+  //   Serial: string;
+  //   serialNumber: string;
+  //   cards?: Array<{ Pin: string; Serial: string }>; // ✅ Add this
+  // }> {
+  //   try {
+  //     const requestBody = {
+  //       request_id: params.requestId,
+  //       serviceID: 'waec',
+  //       variation_code: params.variationCode,
+  //       amount: params.amount,
+  //       phone: params.phone,
+  //       quantity: params.quantity || 1,
+  //     };
+
+  //     this.logger.debug('VTPASS WAEC Request:', JSON.stringify(requestBody, null, 2));
+
+  //     const response = await axios.post(
+  //       `${this.baseUrl}/api/pay`,
+  //       requestBody,
+  //       {
+  //         auth: {
+  //           username: this.username,
+  //           password: this.password,
+  //         },
+  //         headers: {
+  //           'Content-Type': 'application/json',
+  //         },
+  //       }
+  //     );
+
+  //     this.logger.debug('VTPASS WAEC Response:', JSON.stringify(response.data, null, 2));
+
+  //     if (response.data.code !== '000') {
+  //       throw new Error(response.data.response_description || 'TRANSACTION FAILED');
+  //     }
+
+  //     const transaction = response.data.content.transactions;
+  //     const purchasedCode = response.data.purchased_code || transaction.purchased_code;
+
+  //     // ✅ Parse cards array if available
+  //     let serial = '';
+  //     let pin = '';
+
+  //     if (response.data.cards && response.data.cards.length > 0) {
+  //       const card = response.data.cards[0];
+  //       serial = card.Serial || '';
+  //       pin = card.Pin || '';
+  //     } else if (purchasedCode) {
+  //       const serialMatch = purchasedCode.match(/Serial No:(\w+)/i);
+  //       const pinMatch = purchasedCode.match(/pin:\s*(\w+)/i);
+
+  //       serial = serialMatch ? serialMatch[1] : '';
+  //       pin = pinMatch ? pinMatch[1] : purchasedCode;
+  //     }
+
+  //     return {
+  //       status: transaction.status,
+  //       transactionId: transaction.transactionId,
+  //       purchased_code: purchasedCode,
+  //       Pin: pin,
+  //       Serial: serial,
+  //       serialNumber: serial,
+  //       cards: response.data.cards || [], // ✅ Return cards array
+  //     };
+  //   } catch (error: any) {
+  //     this.logger.error(`VTPASS WAEC vend failed: ${error.message}`, error.stack);
+  //     throw error;
+  //   }
+  // }
+
+  // src/aggregators/vtpass/vtpass.service.ts
+
   async vendWaecPin(params: {
-    phone: string
-    variationCode: string
-    amount: number
-    reference: string
-  }) {
+    variationCode: string;
+    amount: number;
+    phone: string;
+    requestId: string;
+    quantity?: number;
+  }): Promise<{
+    status: any;
+    transactionId: any;
+    purchased_code: any;
+    Pin: string;
+    Serial: string;
+    serialNumber: string;
+    cards?: Array<{ Pin: string; Serial: string }>;
+  }> {
     try {
-      const requestData = {
-        request_id: params.reference,
+      const requestBody = {
+        request_id: params.requestId,
         serviceID: 'waec',
+        variation_code: params.variationCode,
         amount: params.amount,
         phone: params.phone,
-        variation_code: params.variationCode,
-      }
+        quantity: params.quantity || 1,
+      };
 
-      this.logger.debug(`VTPASS WAEC Request:`, JSON.stringify(requestData, null, 2))
+      this.logger.debug('VTPASS WAEC Request:', JSON.stringify(requestBody, null, 2));
 
       const response = await axios.post(
         `${this.baseUrl}/api/pay`,
-        requestData,
+        requestBody,
         {
           auth: {
             username: this.username,
@@ -129,36 +366,121 @@ export class VTPassService implements OnModuleInit {
             'Content-Type': 'application/json',
           },
         }
-      )
+      );
 
-      this.logger.debug(`VTPASS WAEC Response:`, JSON.stringify(response.data, null, 2))
+      this.logger.debug('VTPASS WAEC Response:', JSON.stringify(response.data, null, 2));
 
-      const data = response.data
+      // ✅ Handle duplicate request ID
+      if (response.data.code === '014' || response.data.response_description === 'REQUEST ID ALREADY EXIST') {
+        this.logger.warn(`⚠️ VTPASS says request ID already exists: ${params.requestId}`);
 
-      if (data.code === '000' || data.response_description === '000') {
-        return {
-          pin: data.purchased_code || data.pin,
-          serial: data.serialNumber || data.serial,
-          profileCode: data.profileCode || data.profile_code,
-          transactionId: data.transactionId,
-          aggregatorReference: data.requestId || params.reference,
-          rawResponse: data,
+        // This means the purchase already succeeded in VTPASS
+        // We should query the transaction status instead
+        throw new Error('DUPLICATE_REQUEST_ID');
+      }
+
+      if (response.data.code !== '000') {
+        throw new Error(response.data.response_description || 'TRANSACTION FAILED');
+      }
+
+      const transaction = response.data.content.transactions;
+      const purchasedCode = response.data.purchased_code || transaction.purchased_code;
+
+      let serial = '';
+      let pin = '';
+
+      if (response.data.cards && response.data.cards.length > 0) {
+        const card = response.data.cards[0];
+        serial = card.Serial || '';
+        pin = card.Pin || '';
+      } else if (purchasedCode) {
+        const serialMatch = purchasedCode.match(/Serial No:(\w+)/i);
+        const pinMatch = purchasedCode.match(/pin:\s*(\w+)/i);
+
+        serial = serialMatch ? serialMatch[1] : '';
+        pin = pinMatch ? pinMatch[1] : purchasedCode;
+      }
+
+      return {
+        status: transaction.status,
+        transactionId: transaction.transactionId,
+        purchased_code: purchasedCode,
+        Pin: pin,
+        Serial: serial,
+        serialNumber: serial,
+        cards: response.data.cards || [],
+      };
+    } catch (error: any) {
+      this.logger.error(`VTPASS WAEC vend failed: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  /**
+ * Vend WAEC Registration Token
+ */
+  async vendWaecRegistration(params: {
+    variationCode: string;
+    amount: number;
+    phone: string;
+    requestId: string;
+    quantity?: number;
+  }): Promise<{
+    status: any;
+    transactionId: any;
+    purchased_code: any;
+    tokens: string[];
+  }> {
+    try {
+      const requestBody = {
+        request_id: params.requestId,
+        serviceID: 'waec-registration',
+        variation_code: params.variationCode,
+        amount: params.amount,
+        phone: params.phone,
+        quantity: params.quantity || 1,
+      };
+
+      this.logger.debug('VTPASS WAEC Registration Request:', JSON.stringify(requestBody, null, 2));
+
+      const response = await axios.post(
+        `${this.baseUrl}/api/pay`,
+        requestBody,
+        {
+          auth: {
+            username: this.username,
+            password: this.password,
+          },
+          headers: {
+            'Content-Type': 'application/json',
+          },
         }
-      } else {
-        throw new Error(
-          data.response_description ||
-          data.message ||
-          'VTPASS purchase failed'
-        )
-      }
-    } catch (error) {
-      this.logger.error(`VTPASS WAEC vend failed: ${error.message}`, error.stack)
+      );
 
-      if (error.response) {
-        this.logger.error(`VTPASS Error Response:`, error.response.data)
+      this.logger.debug('VTPASS WAEC Registration Response:', JSON.stringify(response.data, null, 2));
+
+      // ✅ Handle duplicate request
+      if (response.data.code === '014' || response.data.response_description === 'REQUEST ID ALREADY EXIST') {
+        this.logger.warn(`⚠️ VTPASS says request ID already exists: ${params.requestId}`);
+        throw new Error('DUPLICATE_REQUEST_ID');
       }
 
-      throw error
+      if (response.data.code !== '000') {
+        throw new Error(response.data.response_description || 'TRANSACTION FAILED');
+      }
+
+      const transaction = response.data.content.transactions;
+      const tokens = response.data.tokens || [];
+
+      return {
+        status: transaction.status,
+        transactionId: transaction.transactionId,
+        purchased_code: response.data.purchased_code,
+        tokens: tokens,
+      };
+    } catch (error: any) {
+      this.logger.error(`VTPASS WAEC Registration vend failed: ${error.message}`, error.stack);
+      throw error;
     }
   }
 
@@ -302,60 +624,119 @@ export class VTPassService implements OnModuleInit {
     }
   }
 
+  // Verify JAMB Profile (Check candidate details before purchase)
 
-
-  // src/aggregators/vtpass/vtpass.service.ts
-
-  /**
-   * Verify JAMB Profile (Check candidate details before purchase)
-   */
   async verifyJambProfile(params: {
-    billersCode: string // Profile ID
-    serviceID: string    // 'jamb'
+    billersCode: string
+    serviceID: string
+    type?: string
   }): Promise<{
     name: string
     phone?: string
     email?: string
     valid: boolean
+    error?: string  // Add this
   }> {
     try {
+      const requestBody = {
+        billersCode: params.billersCode,
+        serviceID: params.serviceID,
+        type: params.type || 'utme',
+      }
+
       const response = await axios.post(
-        `${this.baseUrl}/api/pay/merchant-verify`,
+        `${this.baseUrl}/api/merchant-verify`,
+        requestBody,
         {
-          billersCode: params.billersCode,
-          serviceID: params.serviceID,
+          auth: {
+            username: this.username,
+            password: this.password,
+          },
+          headers: {
+            'Content-Type': 'application/json',
+          },
         }
       )
 
-      this.logger.debug('VTPASS Profile Verification Response:', response.data)
+      this.logger.debug('=== VTPASS VERIFICATION RESPONSE ===')
+      this.logger.debug(`Status: ${response.status}`)
+      this.logger.debug(`Data: ${JSON.stringify(response.data, null, 2)}`)
+      this.logger.debug('=====================================')
 
       if (response.data.code === '000' && response.data.content) {
-        const customer = response.data.content.Customer_Name ||
+        // ✅ Check for provider errors
+        if (response.data.content.error) {
+          return {
+            valid: false,
+            name: 'Verification Failed',
+            error: response.data.content.error, // Pass VTPass's error message
+          }
+        }
+
+        const customerName = response.data.content.Customer_Name ||
           response.data.content.customer_name ||
           response.data.content.name
 
-        return {
-          valid: true,
-          name: customer || 'N/A',
-          phone: response.data.content.Customer_Phone || response.data.content.customer_phone,
-          email: response.data.content.Customer_Email || response.data.content.customer_email,
+        // ✅ Only return valid: true if we have actual customer data
+        if (customerName) {
+          return {
+            valid: true,
+            name: customerName,
+            phone: response.data.content.Customer_Phone || response.data.content.customer_phone,
+            email: response.data.content.Customer_Email || response.data.content.customer_email,
+          }
         }
       }
 
       return {
         valid: false,
         name: 'Invalid Profile',
+        error: 'Profile not found or invalid',
       }
 
     } catch (error: any) {
-      this.logger.error(`VTPASS profile verification failed: ${error.message}`)
+      this.logger.error('=== VTPASS VERIFICATION ERROR ===')
+      this.logger.error(`Message: ${error.message}`)
+      this.logger.error(`Status: ${error.response?.status}`)
+      this.logger.error(`Response: ${JSON.stringify(error.response?.data, null, 2)}`)
+      this.logger.error('==================================')
 
-      // If verification endpoint fails, don't block purchase
-      // Just return invalid flag
       return {
         valid: false,
         name: 'Unable to verify',
+        error: 'Service temporarily unavailable. Please try again.',
       }
+    }
+  }
+
+
+  /**
+ * Query transaction status from VTPASS
+ */
+  async queryTransactionStatus(requestId: string): Promise<any> {
+    try {
+      this.logger.debug(`Querying VTPASS transaction status: ${requestId}`);
+
+      const response = await axios.post(
+        `${this.baseUrl}/api/requery`,
+        { request_id: requestId },
+        {
+          auth: {
+            username: this.username,
+            password: this.password,
+          },
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      this.logger.debug('VTPASS Requery Response:', JSON.stringify(response.data, null, 2));
+
+      return response.data;
+    } catch (error: any) {
+      this.logger.error(`VTPASS requery failed: ${error.message}`);
+      throw error;
     }
   }
 }

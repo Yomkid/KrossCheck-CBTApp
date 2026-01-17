@@ -1,5 +1,5 @@
 // src/services/dto/guest-purchase.dto.ts
-import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsBoolean, IsNotEmpty } from 'class-validator'
+import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsBoolean, IsNotEmpty, IsInt, Max, Min } from 'class-validator'
 
 export class GuestPurchaseDto {
   @IsString()
@@ -29,4 +29,11 @@ export class GuestPurchaseDto {
   @IsOptional()
   @IsBoolean()
   payWithWallet?: boolean // Will default to false for guests
+
+  // ✅ ADD QUANTITY SUPPORT
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10) // Reasonable limit
+  quantity?: number;
 }

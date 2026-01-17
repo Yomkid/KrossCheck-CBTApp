@@ -23,6 +23,7 @@ import { handleApiError } from '@/lib/utils/error-handler'
 import { useAuth } from '@/contexts/AuthContext'
 import { OrgSelector } from './org-selector'
 import FeedbackFormModal from './FeedbackFormModal'
+import { AgentMenuItems } from './AgentMenuItems';
 
 // Map API menu icons to Lucide icons
 const iconComponents = {
@@ -380,6 +381,8 @@ export function DashboardSidebar() {
               </li>
             )}
           </ul>
+          {/* Agent Menu Items - Add here */}
+          <AgentMenuItems />
         </nav>
 
         {/* Footer - Fixed */}

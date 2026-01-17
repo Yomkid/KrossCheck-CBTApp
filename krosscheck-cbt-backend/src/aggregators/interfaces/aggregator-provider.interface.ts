@@ -7,10 +7,13 @@ export interface AggregatorProvider {
     phone?: string
     reference: string
     profileId?: string
+    quantity?: number // ✅ Add quantity support
     aggregator?: string
     meta?: Record<string, any>
   }): Promise<{
     pin: string
+    pins?: Array<{ pin: string; serial?: string }>; // ✅ Support multiple
+    cards?: Array<{ Pin: string; Serial: string }>; // ✅ Support VTPASS format
     serial: string
     profileCode?: string
     aggregatorReference: string
@@ -21,6 +24,7 @@ export interface AggregatorProvider {
   verifyProfile?(params: {
     billersCode: string
     serviceID: string
+    variationType: string
   }): Promise<{
     name: string
     phone?: string

@@ -15,6 +15,7 @@ import * as crypto from 'crypto';
 import { AggregatorRegistry } from '../aggregators/aggregator.registry';
 import { PaystackService } from '../wallet/payment-gateways/paystack.service';
 import { MailService } from 'src/mail/mail.service';
+import { AgentCommissionService } from 'src/agent/agent-commission.service';
 
 @Injectable()
 export class ServicesService {
@@ -26,11 +27,16 @@ export class ServicesService {
     private aggregatorRegistry: AggregatorRegistry,
     private paystackService: PaystackService,
     private mailService: MailService,
+    private agentCommissionService: AgentCommissionService,
   ) { }
 
   /* =========================
     PURCHASE SERVICE (CORE)
  ========================== */
+
+  /* =========================
+      PURCHASE SERVICE (CORE)
+   ========================== */
   async purchaseService(params: {
     userId?: string;
     service: string;
@@ -41,6 +47,7 @@ export class ServicesService {
     customerName?: string;
     payWithWallet?: boolean;
     agentId?: string;
+    quantity?: number;
   }) {
     const {
       userId,
@@ -51,7 +58,8 @@ export class ServicesService {
       profileId,
       customerName,
       payWithWallet,
-      agentId,
+      agentId, // ✅ This comes from params (explicit agent assignment)
+      quantity,
     } = params;
 
     this.logger.debug('Purchase params received:', JSON.stringify(params, null, 2));
@@ -102,9 +110,26 @@ export class ServicesService {
       });
     }
 
+    /* 5️⃣ Calculate total based on quantity */
+    const qty = quantity && quantity > 0 ? quantity : 1;
+
+    // ✅ Validate quantity for specific services
+    if (service.toUpperCase() === 'JAMB' && qty > 1) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'JAMB PIN only supports quantity of 1',
+        details: 'You can only purchase one JAMB PIN per transaction',
+      });
+    }
+
+    const unitPrice = Number(variation.sellingPrice);
+    const totalPrice = unitPrice * qty;
+
+    this.logger.log(`📦 Purchasing ${qty}x ${service} - Total: ₦${totalPrice}`);
+
     const reference = this.generateReference(service);
 
-    /* 5️⃣ Validate JAMB Profile ID BEFORE PAYMENT */
+    /* 6️⃣ Validate JAMB Profile ID BEFORE PAYMENT */
     if (service.toUpperCase() === 'JAMB' && !profileId) {
       throw new BadRequestException({
         statusCode: 400,
@@ -113,7 +138,36 @@ export class ServicesService {
       });
     }
 
-    /* 6️⃣ Card payment - Initialize Paystack */
+    /* 7️⃣ Determine agentId - either from params OR auto-detect from userId */
+    let effectiveAgentId: string | null = agentId || null; // ✅ Use different variable name
+
+    // If agentId not explicitly provided, check if current user is an agent
+    if (!effectiveAgentId && userId) {
+      const agentProfile = await this.prisma.agentProfile.findUnique({
+        where: { userId },
+        select: { status: true, userId: true },
+      });
+
+      if (agentProfile && agentProfile.status === 'APPROVED') {
+        effectiveAgentId = agentProfile.userId;
+        this.logger.log(`🎯 Agent sale detected: ${effectiveAgentId}`);
+      }
+    }
+
+    // Validate agentId if provided
+    if (effectiveAgentId) {
+      const agent = await this.prisma.agentProfile.findUnique({
+        where: { userId: effectiveAgentId },
+        select: { status: true },
+      });
+
+      if (!agent || agent.status !== 'APPROVED') {
+        this.logger.warn(`Invalid or non-approved agent: ${effectiveAgentId}`);
+        effectiveAgentId = null; // Clear invalid agent
+      }
+    }
+
+    /* 8️⃣ Card payment - Initialize Paystack */
     if (payWithWallet === false) {
       this.logger.log(`💳 Initializing card payment${userId ? ' (user)' : ' (guest)'}`);
 
@@ -135,25 +189,25 @@ export class ServicesService {
         });
       }
 
-      // ✅ Ensure profile ID is passed in metadata for JAMB
       const metadata: any = {
         type: 'pin_purchase',
         userId: userId || null,
         service: variation.ServiceProduct.code,
         variationCode: variation.variationCode,
         phone,
-        email: customerEmail, // ✅ CUSTOMER email
+        email: customerEmail,
         customerName: customerName || null,
         profileId: profileId || null,
-        agentId: agentId || null,
+        agentId: effectiveAgentId || null, // ✅ Use effectiveAgentId
+        quantity: qty,
       };
 
       this.logger.debug(`Paystack metadata: ${JSON.stringify(metadata)}`);
 
-      // Initialize Paystack payment
+      // Initialize Paystack payment with total price
       const paystackPayment = await this.paystackService.initializeTransaction({
         email: customerEmail,
-        amount: Number(variation.sellingPrice) * 100,
+        amount: totalPrice * 100,
         reference,
         callback_url: `${process.env.FRONTEND_URL}/services/payment-callback`,
         metadata,
@@ -164,11 +218,14 @@ export class ServicesService {
         paymentUrl: paystackPayment.data.authorization_url,
         reference: paystackPayment.data.reference,
         accessCode: paystackPayment.data.access_code,
-        message: 'Complete payment to receive your PIN',
+        quantity: qty,
+        unitPrice: unitPrice,
+        totalPrice: totalPrice,
+        message: `Complete payment to receive your ${qty} PIN${qty > 1 ? 's' : ''}`,
       };
     }
 
-    /* 7️⃣ Check if Profile ID was used before (warning only) */
+    /* 9️⃣ Check if Profile ID was used before (JAMB only, warning) */
     if (service.toUpperCase() === 'JAMB' && profileId) {
       const previousPurchase = await this.prisma.vendedPin.findFirst({
         where: {
@@ -192,22 +249,22 @@ export class ServicesService {
       }
     }
 
-    /* 8️⃣ Debit wallet (authenticated users only) */
+    /* 🔟 Debit wallet (authenticated users only) */
     if (userId && payWithWallet) {
-      this.logger.log(`💳 Processing wallet payment for user ${userId}`);
+      this.logger.log(`💳 Processing wallet payment for user ${userId} - ₦${totalPrice}`);
 
       await this.walletService.debit({
         userId,
-        amount: Number(variation.sellingPrice),
+        amount: totalPrice,
         reference,
         category: TransactionCategory.PIN_PURCHASE,
-        narration: `${service} - ${variation.name}${profileId ? ` (Profile: ${profileId})` : ''}`,
-        meta: { service, variationCode, profileId },
+        narration: `${service} - ${variation.name}${qty > 1 ? ` (${qty}x)` : ''}${profileId ? ` (Profile: ${profileId})` : ''}`,
+        meta: { service, variationCode, profileId, quantity: qty },
       });
     }
 
     try {
-      /* 9️⃣ Resolve aggregator provider */
+      /* 1️⃣1️⃣ Resolve aggregator provider */
       const provider = this.aggregatorRegistry.getProvider({
         aggregator: variation.ServiceProduct.activeAggregator,
         service: variation.ServiceProduct.code,
@@ -217,9 +274,9 @@ export class ServicesService {
         throw new BadRequestException('Service provider not configured');
       }
 
-      /* 🔟 Call aggregator to purchase PIN */
+      /* 1️⃣2️⃣ Call aggregator to purchase PIN(s) */
       this.logger.log(
-        `Calling ${variation.ServiceProduct.activeAggregator} for ${service}${profileId ? ` with Profile ${profileId}` : ''}`,
+        `Calling ${variation.ServiceProduct.activeAggregator} for ${qty}x ${service}${profileId ? ` with Profile ${profileId}` : ''}`,
       );
 
       const result = await provider.purchase({
@@ -230,86 +287,125 @@ export class ServicesService {
         phone: normalizedPhone,
         reference,
         profileId,
+        quantity: qty,
       });
 
       this.logger.log(`✅ Purchase successful: ${reference}`);
 
-      /* 1️⃣1️⃣ Save to database & process commission */
-      const vendedPin = await this.prisma.$transaction(
+      /* 1️⃣3️⃣ Save to database & process commission */
+      const vendedPins: any[] = await this.prisma.$transaction(
         async (tx) => {
           /* Mark wallet transaction as success */
           if (userId && payWithWallet) {
             await this.walletService.markSuccess(reference);
           }
 
-          /* Save vended PIN */
-          const pin = await tx.vendedPin.create({
-            data: {
-              reference,
+          /* Determine how many PINs to save */
+          const pinsToSave = this.determinePinsToSave(result, qty);
+          const savedPins: any[] = [];
+
+          this.logger.log(`💾 Saving ${pinsToSave.length} PIN(s) to database`);
+
+          /* Save each PIN as separate record */
+          for (let i = 0; i < pinsToSave.length; i++) {
+            const pinData = pinsToSave[i];
+
+            const vendedPin = await tx.vendedPin.create({
+              data: {
+                reference: pinsToSave.length > 1 ? `${reference}-${i + 1}` : reference,
+                batchReference: pinsToSave.length > 1 ? reference : null,
+                pinIndex: i,
+                serviceProductId: variation.ServiceProduct.id,
+                serviceVariationId: variation.id,
+                aggregator: variation.ServiceProduct.activeAggregator,
+                aggregatorReference: result.aggregatorReference || reference,
+                pin: this.encryptPin(pinData.pin),
+                serialNumber: pinData.serial || null,
+                profileCode: profileId || null,
+                customerName: customerName || null,
+                amount: variation.sellingPrice,
+                costPrice: variation.aggregatorPrice,
+                sellingPrice: variation.sellingPrice,
+                userId: userId ?? null,
+                agentId: effectiveAgentId ?? null, // ✅ Use effectiveAgentId
+                customerEmail: email || null,
+                customerPhone: normalizedPhone,
+                status: TransactionStatus.VENDED,
+              },
+            });
+
+            savedPins.push(vendedPin);
+          }
+
+          /* Process commission */
+          if (effectiveAgentId) {
+            // ✅ Use effectiveAgentId
+            // Agent sale - split commission
+            await this.processAgentCommission(tx, {
+              agentId: effectiveAgentId,
               serviceProductId: variation.ServiceProduct.id,
-              serviceVariationId: variation.id,
-              aggregator: variation.ServiceProduct.activeAggregator,
-              aggregatorReference: result.aggregatorReference,
-              pin: this.encryptPin(result.pin),
-              serialNumber: result.serial,
-              profileCode: profileId,
-              customerName: customerName || null, // ✅ Add this
-              amount: variation.sellingPrice,
-              costPrice: variation.aggregatorPrice,
-              sellingPrice: variation.sellingPrice,
-              userId: userId ?? null,
-              agentId: agentId ?? null,
-              customerEmail: email, // ✅ CUSTOMER email
-              customerPhone: phone,
-              status: TransactionStatus.VENDED,
-            },
-          });
+              variationId: variation.id,
+              quantity: qty,
+              sellingPrice: Number(variation.sellingPrice),
+              aggregatorPrice: Number(variation.aggregatorPrice),
+              reference,
+              vendedPinId: savedPins[0]?.id,
+            });
+          } else {
+            // Regular sale - system gets 100%
+            await this.processCommissionTx(tx, {
+              userId,
+              agentId: undefined,
+              variation,
+              reference,
+              quantity: qty,
+            });
+          }
 
-          /* Process commission distribution */
-          await this.processCommissionTx(tx, {
-            userId,
-            agentId,
-            variation,
-            reference,
-          });
-
-          return pin;
+          return savedPins;
         },
-        {
-          timeout: 15000,
-        },
+        { timeout: 120000 }
       );
 
-      /* 1️⃣2️⃣ Return success response */
+      /* 1️⃣4️⃣ Return success response */
+      const pinsData = this.determinePinsToSave(result, qty);
+
       const response = {
         success: true,
         reference,
         service: variation.ServiceProduct.code,
         serviceName: variation.ServiceProduct.name,
         variation: variation.name,
-        amountPaid: variation.sellingPrice,
-        pin: result.pin,
-        serial: result.serial,
+        quantity: qty,
+        unitPrice: unitPrice,
+        totalPrice: totalPrice,
+        amountPaid: totalPrice,
+        pins: pinsData.map((p, i) => ({
+          pin: p.pin,
+          serial: p.serial,
+          index: i + 1,
+        })),
         profileCode: profileId,
         customerName: customerName || null,
-        aggregatorReference: result.aggregatorReference,
-        vendedPinId: vendedPin.id,
+        aggregatorReference: result.aggregatorReference || reference,
+        vendedPinIds: vendedPins.map((p) => p.id),
       };
 
-      /* 1️⃣3️⃣ CRITICAL: Send PIN email to CUSTOMER (not admin/agent) */
+      /* 1️⃣5️⃣ Send PIN email to CUSTOMER */
       setImmediate(async () => {
         try {
           await this.sendPinEmailToCustomer({
-            customerEmail: email, // ✅ This is the CUSTOMER email
+            customerEmail: email,
             userId,
-            pin: result.pin,
-            serial: result.serial,
+            pins: pinsData,
             variation,
             reference,
             profileId,
             customerName,
             serviceName: variation.ServiceProduct.name,
-            amount: Number(variation.sellingPrice), // ✅ Convert Decimal to number
+            amount: totalPrice,
+            unitPrice: unitPrice,
+            quantity: qty,
           });
         } catch (emailError) {
           this.logger.error(
@@ -336,37 +432,91 @@ export class ServicesService {
   }
 
   /* =========================
-   SEND PIN EMAIL TO CUSTOMER
-========================== */
+     DETERMINE PINS TO SAVE
+     (Handles different aggregator response formats)
+  ========================== */
+  private determinePinsToSave(result: any, requestedQty: number): Array<{ pin: string; serial?: string }> {
+    const pins: Array<{ pin: string; serial?: string }> = [];
+
+    // ✅ Format 1: result.cards array (WAEC/NECO format)
+    if (result.cards && Array.isArray(result.cards) && result.cards.length > 0) {
+      for (const card of result.cards) {
+        pins.push({
+          pin: card.Pin || card.pin || '',
+          serial: card.Serial || card.serial || '',
+        });
+      }
+      return pins;
+    }
+
+    // ✅ Format 2: Single PIN (JAMB format)
+    if (result.pin) {
+      pins.push({
+        pin: result.pin,
+        serial: result.serial || result.serialNumber || '',
+      });
+      return pins;
+    }
+
+    // ✅ Format 3: purchased_code with multiple PINs (fallback parsing)
+    if (result.purchased_code && typeof result.purchased_code === 'string') {
+      // Parse format: "Serial No:WRN123, pin: 456||Serial No:WRN789, pin: 012"
+      const pinParts = result.purchased_code.split('||');
+
+      for (const part of pinParts) {
+        const serialMatch = part.match(/Serial No:(\w+)/i);
+        const pinMatch = part.match(/pin:\s*(\w+)/i);
+
+        if (pinMatch) {
+          pins.push({
+            pin: pinMatch[1],
+            serial: serialMatch ? serialMatch[1] : undefined,
+          });
+        }
+      }
+
+      if (pins.length > 0) {
+        return pins;
+      }
+    }
+
+    // ✅ Fallback: Return requested quantity of default values
+    this.logger.warn(`⚠️ Could not parse PIN data from aggregator response, using defaults`);
+    for (let i = 0; i < requestedQty; i++) {
+      pins.push({
+        pin: 'PIN_PARSE_ERROR',
+        serial: undefined,
+      });
+    }
+
+    return pins;
+  }
+
   /* =========================
-   SEND PIN EMAIL TO CUSTOMER
-========================== */
+     SEND PIN EMAIL TO CUSTOMER
+  ========================== */
   private async sendPinEmailToCustomer(params: {
     customerEmail?: string;
     userId?: string;
-    pin: string;
-    serial?: string;
+    pins: Array<{ pin: string; serial?: string }>;
     variation: any;
     reference: string;
     profileId?: string;
     customerName?: string;
     serviceName: string;
-    amount: number | string; // ✅ Accept both number and Decimal
+    amount: number; // Total amount
+    unitPrice?: number; // ✅ Add this
+    quantity?: number;
   }) {
-    const { customerEmail, userId, pin, serial, variation, reference, profileId, customerName, serviceName } = params;
-    // ✅ Convert amount to string (handle both number and Decimal)
-    const amountString = typeof params.amount === 'number'
-      ? params.amount.toString()
-      : String(params.amount);
+    const { customerEmail, userId, pins, variation, reference, profileId, serviceName, amount, unitPrice, quantity } = params;
 
-    // ✅ DETERMINE CUSTOMER EMAIL (Priority Order):
-    // 1. Email provided in purchase request (customerEmail param)
-    // 2. User's registered email (if userId exists)
+    const amountString = amount.toString();
+    const unitPriceString = unitPrice ? unitPrice.toString() : undefined; // ✅ Add this
+
     let finalCustomerEmail = customerEmail;
-    let customerName = 'Valued Customer';
+    let finalCustomerName = params.customerName || 'Valued Customer';
 
     if (!finalCustomerEmail && userId) {
-      // Get user's email from database
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { email: true, firstName: true, lastName: true },
@@ -374,28 +524,27 @@ export class ServicesService {
 
       if (user?.email) {
         finalCustomerEmail = user.email;
-        customerName = `${user.firstName} ${user.lastName || ''}`.trim() || 'Valued Customer';
+        finalCustomerName = `${user.firstName} ${user.lastName || ''}`.trim() || 'Valued Customer';
       }
     }
 
-    // ✅ VALIDATE: We must have an email to send
     if (!finalCustomerEmail) {
       this.logger.warn(`⚠️ No customer email available for PIN notification: ${reference}`);
       return;
     }
 
-    // ✅ SEND PIN EMAIL TO CUSTOMER
     try {
       await this.mailService.sendPinNotification({
-        to: finalCustomerEmail, // ✅ THIS IS CRITICAL: Send to CUSTOMER
-        pin,
-        serial,
+        to: finalCustomerEmail,
+        pins,
         service: serviceName,
         variation: variation.name,
         reference,
-        amount: amountString, // ✅ Now definitely a string
+        amount: amountString, // Total amount
+        unitPrice: unitPriceString, // ✅ Unit price
         profileCode: profileId,
-        customerName,
+        customerName: finalCustomerName,
+        quantity: quantity || 1,
       });
 
       this.logger.log(`📧 PIN notification sent to CUSTOMER: ${finalCustomerEmail}`);
@@ -403,7 +552,6 @@ export class ServicesService {
       this.logger.error(`Failed to send PIN email to ${finalCustomerEmail}:`, error.message);
     }
   }
-
   /* =========================
    COMMISSION PROCESSING (DYNAMIC)
 ========================== */
@@ -414,19 +562,22 @@ export class ServicesService {
       agentId?: string;
       variation: any;
       reference: string;
+      quantity?: number; // ✅ Add this
     },
   ) {
-    const { userId, agentId, variation, reference } = params;
+    const { userId, agentId, variation, reference, quantity } = params;
 
-    // Calculate total profit
-    const totalProfit = Number(variation.sellingPrice) - Number(variation.aggregatorPrice);
+    // ✅ Calculate total profit based on quantity
+    const qty = quantity || 1;
+    const profitPerUnit = Number(variation.sellingPrice) - Number(variation.aggregatorPrice);
+    const totalProfit = profitPerUnit * qty;
 
     if (totalProfit <= 0) {
       this.logger.debug(`No profit to distribute (profit: ₦${totalProfit})`);
       return;
     }
 
-    this.logger.log(`💰 Processing ₦${totalProfit} profit for ${variation.ServiceProduct.code} (Ref: ${reference})`);
+    this.logger.log(`💰 Processing ₦${totalProfit} profit for ${qty}x ${variation.ServiceProduct.code} (Ref: ${reference})`);
 
     /* =========================
        SCENARIO 1: APPROVED AGENT PURCHASE
@@ -642,6 +793,84 @@ export class ServicesService {
   /* =========================
     CREDIT SYSTEM ADMIN
  ========================== */
+  // private async creditSystemAdmin(
+  //   tx: any,
+  //   params: {
+  //     amount: number;
+  //     reference: string;
+  //     service: string;
+  //     narration: string;
+  //     isAgentSale?: boolean;
+  //     agentShare?: string;
+  //     totalProfit?: string;
+  //     customerReference?: string;
+  //   },
+  // ): Promise<any> {
+  //   try {
+  //     const SYSTEM_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@krosscheckapp.com';
+
+  //     let systemAdmin = await tx.user.findUnique({
+  //       where: { email: SYSTEM_ADMIN_EMAIL },
+  //     });
+
+  //     if (!systemAdmin) {
+  //       this.logger.warn(`⚠️ System admin not found by email (${SYSTEM_ADMIN_EMAIL})`);
+
+  //       const systemOrg = await tx.organization.findFirst({
+  //         where: { isSystem: true },
+  //       });
+
+  //       if (systemOrg) {
+  //         const membership = await tx.membership.findFirst({
+  //           where: {
+  //             orgId: systemOrg.id,
+  //             role: {
+  //               name: 'System Administrator',
+  //               isSystem: true,
+  //             },
+  //             status: 'ACTIVE',
+  //           },
+  //           include: { user: true },
+  //         });
+
+  //         systemAdmin = membership?.user;
+  //       }
+  //     }
+
+  //     if (!systemAdmin) {
+  //       this.logger.error('❌ System admin not found');
+  //       return null;
+  //     }
+
+  //     // Ensure wallet exists
+  //     await this.walletService.getWallet(systemAdmin.id);
+
+  //     // Credit system admin wallet
+  //     await this.walletService.credit({
+  //       userId: systemAdmin.id,
+  //       amount: params.amount,
+  //       reference: params.reference,
+  //       category: TransactionCategory.COMMISSION,
+  //       narration: `${params.service} - ${params.narration}`,
+  //       meta: {
+  //         service: params.service,
+  //         type: 'system_commission',
+  //         isAgentSale: params.isAgentSale,
+  //         agentShare: params.agentShare,
+  //       },
+  //     });
+
+  //     this.logger.log(`💰 Credited ₦${params.amount} to system admin (${systemAdmin.email})`);
+
+  //     return systemAdmin;
+  //   } catch (error) {
+  //     this.logger.error(`❌ Failed to credit system admin: ${error.message}`, error.stack);
+  //     return null;
+  //   }
+  // }
+
+  // src/multiservice/services.service.ts
+
   private async creditSystemAdmin(
     tx: any,
     params: {
@@ -663,58 +892,447 @@ export class ServicesService {
       });
 
       if (!systemAdmin) {
-        this.logger.warn(`⚠️ System admin not found by email (${SYSTEM_ADMIN_EMAIL})`);
+        this.logger.error('❌ System admin not found');
 
-        const systemOrg = await tx.organization.findFirst({
-          where: { isSystem: true },
+        // ✅ Log to pending commissions
+        await this.logPendingCommission(tx, {
+          userId: null,
+          amount: params.amount,
+          reference: params.reference,
+          originalTxRef: params.customerReference || params.reference,
+          service: params.service,
+          reason: 'SYSTEM_ADMIN_NOT_FOUND',
+          metadata: params,
         });
 
-        if (systemOrg) {
-          const membership = await tx.membership.findFirst({
-            where: {
-              orgId: systemOrg.id,
-              role: {
-                name: 'System Administrator',
-                isSystem: true,
-              },
-              status: 'ACTIVE',
-            },
-            include: { user: true },
-          });
-
-          systemAdmin = membership?.user;
-        }
-      }
-
-      if (!systemAdmin) {
-        this.logger.error('❌ System admin not found');
         return null;
       }
 
-      // Ensure wallet exists
-      await this.walletService.getWallet(systemAdmin.id);
+      // ✅ Check if wallet exists and is active
+      const wallet = await tx.wallet.findUnique({
+        where: { userId: systemAdmin.id },
+      });
 
-      // Credit system admin wallet
-      await this.walletService.credit({
-        userId: systemAdmin.id,
-        amount: params.amount,
-        reference: params.reference,
-        category: TransactionCategory.COMMISSION,
-        narration: `${params.service} - ${params.narration}`,
-        meta: {
+      if (!wallet) {
+        this.logger.warn(`⚠️ System admin wallet not found, creating...`);
+
+        try {
+          await this.walletService.getWallet(systemAdmin.id);
+        } catch (error) {
+          this.logger.error(`Failed to create wallet: ${error.message}`);
+
+          // ✅ Log to pending commissions
+          await this.logPendingCommission(tx, {
+            userId: systemAdmin.id,
+            amount: params.amount,
+            reference: params.reference,
+            originalTxRef: params.customerReference || params.reference,
+            service: params.service,
+            reason: 'WALLET_CREATION_FAILED',
+            metadata: params,
+          });
+
+          return systemAdmin;
+        }
+      }
+
+      if (wallet && wallet.status === 'SUSPENDED') {
+        this.logger.warn(`⚠️ System admin wallet is SUSPENDED - Commission pending`);
+
+        // ✅ Log to pending commissions (to be processed when wallet is unsuspended)
+        await this.logPendingCommission(tx, {
+          userId: systemAdmin.id,
+          amount: params.amount,
+          reference: params.reference,
+          originalTxRef: params.customerReference || params.reference,
           service: params.service,
-          type: 'system_commission',
-          isAgentSale: params.isAgentSale,
-          agentShare: params.agentShare,
+          reason: 'WALLET_SUSPENDED',
+          metadata: params,
+        });
+
+        return systemAdmin;
+      }
+
+      // ✅ Wallet is active - credit normally
+      try {
+        await this.walletService.credit({
+          userId: systemAdmin.id,
+          amount: params.amount,
+          reference: params.reference,
+          category: TransactionCategory.COMMISSION,
+          narration: `${params.service} - ${params.narration}`,
+          meta: {
+            service: params.service,
+            type: 'system_commission',
+            isAgentSale: params.isAgentSale,
+            agentShare: params.agentShare,
+          },
+        });
+
+        this.logger.log(`💰 Credited ₦${params.amount} to system admin (${systemAdmin.email})`);
+        return systemAdmin;
+
+      } catch (creditError) {
+        this.logger.error(`❌ Failed to credit wallet: ${creditError.message}`);
+
+        // ✅ Log to pending commissions
+        await this.logPendingCommission(tx, {
+          userId: systemAdmin.id,
+          amount: params.amount,
+          reference: params.reference,
+          originalTxRef: params.customerReference || params.reference,
+          service: params.service,
+          reason: `CREDIT_FAILED: ${creditError.message}`,
+          metadata: params,
+        });
+
+        return systemAdmin;
+      }
+
+    } catch (error) {
+      this.logger.error(`❌ System admin credit failed: ${error.message}`, error.stack);
+      return null;
+    }
+  }
+
+
+
+  /**
+   * Process commission for agent sales
+   */
+
+  /**
+   * Process agent commission
+   */
+  private async processAgentCommission(
+    tx: any,
+    params: {
+      agentId: string;
+      serviceProductId: string;
+      variationId: string;
+      quantity: number;
+      sellingPrice: number;
+      aggregatorPrice: number;
+      reference: string;
+      vendedPinId?: string;
+    }
+  ) {
+    const {
+      agentId,
+      serviceProductId,
+      variationId,
+      quantity,
+      sellingPrice,
+      aggregatorPrice,
+      reference,
+      vendedPinId,
+    } = params;
+
+    // Calculate commission breakdown
+    const breakdown = await this.agentCommissionService.calculateCommission({
+      agentId,
+      serviceProductId,
+      variationId,
+      quantity,
+      sellingPrice,
+      aggregatorPrice,
+    });
+
+    if (breakdown.agentShare <= 0) {
+      this.logger.warn(`No agent commission for ${reference}`);
+      return;
+    }
+
+    this.logger.log(
+      `💰 Agent commission: ₦${breakdown.agentShare} (${breakdown.commissionRate}%) for ${reference}`
+    );
+
+    // Get agent's wallet
+    const agentWallet = await tx.wallet.findFirst({
+      where: {
+        userId: agentId,
+        status: 'ACTIVE',
+      },
+    });
+
+    if (!agentWallet) {
+      this.logger.error(`Agent wallet not found for ${agentId}`);
+      throw new Error('Agent wallet not found');
+    }
+
+    // Credit agent wallet
+    const agentCommissionRef = `AGENT-COMM-${reference}`;
+
+    await tx.walletTransaction.create({
+      data: {
+        walletId: agentWallet.id,
+        reference: agentCommissionRef,
+        type: 'CREDIT',
+        amount: breakdown.agentShare,
+        balanceBefore: agentWallet.balance,
+        balanceAfter: Number(agentWallet.balance) + breakdown.agentShare,
+        category: 'COMMISSION',
+        status: TransactionStatus.PAID, // ✅ Use enum instead of string
+        narration: `Commission from ${reference}`,
+      },
+    });
+
+    await tx.wallet.update({
+      where: { id: agentWallet.id },
+      data: {
+        balance: {
+          increment: breakdown.agentShare,
+        },
+      },
+    });
+
+    // Record agent commission
+    await this.agentCommissionService.recordCommission({
+      agentId,
+      amount: breakdown.agentShare,
+      reference: agentCommissionRef,
+      service: serviceProductId,
+      serviceProductId,
+      vendedPinId,
+      customerReference: reference,
+      metadata: {
+        totalProfit: breakdown.totalProfit,
+        commissionRate: breakdown.commissionRate,
+        systemShare: breakdown.systemShare,
+        quantity,
+      },
+    });
+
+    this.logger.log(`✅ Agent commission credited: ${agentCommissionRef}`);
+
+    // ✅ FETCH AGENT DATA INSIDE TRANSACTION (before setImmediate)
+    const agentWithUser = await tx.agentProfile.findUnique({
+      where: { userId: agentId },
+      include: {
+        user: {
+          select: {
+            firstName: true,
+            lastName: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    this.logger.log(`🔍 Agent data fetched: ${agentWithUser?.user?.email || 'NO EMAIL'}`);
+
+    // Credit system wallet with remaining commission
+    if (breakdown.systemShare > 0) {
+      this.logger.log(`💰 Processing system commission: ₦${breakdown.systemShare}`);
+
+      // Get system admin wallet
+      const systemAdminEmail = process.env.SYSTEM_ADMIN_EMAIL || 'admin@krosscheckapp.com';
+      const systemAdmin = await tx.user.findUnique({
+        where: { email: systemAdminEmail },
+        select: { id: true },
+      });
+
+      if (!systemAdmin) {
+        this.logger.warn('⚠️ System admin not found - logging pending commission');
+
+        await this.logPendingCommission(tx, {
+          userId: null,
+          amount: breakdown.systemShare,
+          reference: `SYSTEM-COMM-${reference}`,
+          originalTxRef: reference,
+          service: serviceProductId,
+          reason: 'SYSTEM_ADMIN_NOT_FOUND',
+          metadata: {
+            agentId,
+            agentShare: breakdown.agentShare,
+            totalProfit: breakdown.totalProfit,
+          },
+        });
+        // return;
+      }
+
+      const systemWallet = await tx.wallet.findFirst({
+        where: {
+          userId: systemAdmin.id,
         },
       });
 
-      this.logger.log(`💰 Credited ₦${params.amount} to system admin (${systemAdmin.email})`);
+      if (!systemWallet) {
+        this.logger.warn('⚠️ System wallet not found - logging pending commission');
 
-      return systemAdmin;
-    } catch (error) {
-      this.logger.error(`❌ Failed to credit system admin: ${error.message}`, error.stack);
-      return null;
+        await this.logPendingCommission(tx, {
+          userId: systemAdmin.id,
+          amount: breakdown.systemShare,
+          reference: `SYSTEM-COMM-${reference}`,
+          originalTxRef: reference,
+          service: serviceProductId,
+          reason: 'WALLET_NOT_FOUND',
+          metadata: {
+            agentId,
+            agentShare: breakdown.agentShare,
+            totalProfit: breakdown.totalProfit,
+          },
+        });
+        // return;
+      }
+
+      if (systemWallet.status === 'SUSPENDED') {
+        this.logger.warn('⚠️ System wallet is SUSPENDED - logging pending commission');
+
+        await this.logPendingCommission(tx, {
+          userId: systemAdmin.id,
+          amount: breakdown.systemShare,
+          reference: `SYSTEM-COMM-${reference}`,
+          originalTxRef: reference,
+          service: serviceProductId,
+          reason: 'WALLET_SUSPENDED',
+          metadata: {
+            agentId,
+            agentShare: breakdown.agentShare,
+            totalProfit: breakdown.totalProfit,
+          },
+        });
+        // return;
+      }
+
+      // Credit system wallet
+      const systemCommissionRef = `SYSTEM-COMM-${reference}`;
+
+      await tx.walletTransaction.create({
+        data: {
+          walletId: systemWallet.id,
+          reference: systemCommissionRef,
+          type: 'CREDIT',
+          amount: breakdown.systemShare,
+          balanceBefore: systemWallet.balance,
+          balanceAfter: Number(systemWallet.balance) + breakdown.systemShare,
+          category: 'COMMISSION',
+          status: TransactionStatus.PAID, // ✅ Use enum instead of string
+          narration: `System commission from ${reference}`,
+        },
+      });
+
+      await tx.wallet.update({
+        where: { id: systemWallet.id },
+        data: {
+          balance: {
+            increment: breakdown.systemShare,
+          },
+        },
+      });
+
+      this.logger.log(`✅ System commission credited: ₦${breakdown.systemShare}`);
+
+      // Send notification to admin (async, don't block transaction)
+      setImmediate(async () => {
+        try {
+          await this.mailService.sendSystemCommissionNotification({
+            to: systemAdminEmail,
+            adminName: 'System Administrator',
+            amount: breakdown.systemShare.toString(),
+            service: serviceProductId,
+            reference: systemCommissionRef,
+            totalProfit: breakdown.totalProfit.toString(),
+            customerReference: reference,
+            isAgentSale: true,
+            agentShare: breakdown.agentShare.toString(),
+          });
+        } catch (emailError) {
+          this.logger.error('Failed to send system commission email:', emailError.message);
+        }
+      });
+
+    }
+
+
+    // Send notification to agent (async, don't block transaction)
+    // ✅ Send notification to agent (use already-fetched data)
+    if (agentWithUser?.user?.email) {
+      this.logger.log(`🎯 Setting up agent email for: ${agentWithUser.user.email}`); // ✅ Add this BEFORE setImmediate
+
+      setImmediate(async () => {
+        this.logger.log(`🚀 Inside setImmediate - about to send email`); // ✅ Add this FIRST thing inside
+
+        try {
+          this.logger.log(`📧 Sending commission email to: ${agentWithUser.user.email}`);
+
+          await this.mailService.sendAgentCommissionNotification({
+            to: agentWithUser.user.email,
+            agentName: `${agentWithUser.user.firstName} ${agentWithUser.user.lastName}`,
+            amount: breakdown.agentShare.toString(),
+            service: serviceProductId,
+            reference: agentCommissionRef,
+            commissionRate: breakdown.commissionRate,
+            totalProfit: breakdown.totalProfit.toString(),
+            customerReference: reference,
+          });
+
+          this.logger.log(`✅ Commission email sent successfully to ${agentWithUser.user.email}`);
+        } catch (emailError) {
+          this.logger.error('Failed to send agent commission email:', emailError.message);
+          this.logger.error('Email error stack:', emailError.stack);
+        }
+      });
+    } else {
+      this.logger.warn(`⚠️ No email found for agent ${agentId}`);
+    }
+  }
+
+
+
+  /* =========================
+     LOG PENDING COMMISSION
+  ========================== */
+  private async logPendingCommission(tx: any, params: {
+    userId: string | null;
+    amount: number;
+    reference: string;
+    originalTxRef: string;
+    service: string;
+    reason: string;
+    metadata: any;
+  }) {
+    try {
+      await tx.pendingCommission.create({
+        data: {
+          userId: params.userId,
+          amount: params.amount,
+          reference: params.reference,
+          originalTxRef: params.originalTxRef,
+          service: params.service,
+          reason: params.reason,
+          metadata: params.metadata,
+          status: 'PENDING',
+        },
+      });
+
+      this.logger.warn(`📝 Commission pending: ₦${params.amount} (${params.reason})`);
+
+      // ✅ Move email outside transaction (use setImmediate)
+      setImmediate(async () => {
+        try {
+          await this.mailService.sendGenericEmail(
+            process.env.ADMIN_ALERT_EMAIL || 'admin@krosscheckapp.com',
+            {
+              subject: `⚠️ Pending Commission: ${params.reference}`,
+              body: `
+              <h2>Commission Could Not Be Credited</h2>
+              <p><strong>Amount:</strong> ₦${params.amount}</p>
+              <p><strong>Service:</strong> ${params.service}</p>
+              <p><strong>Reference:</strong> ${params.reference}</p>
+              <p><strong>Reason:</strong> ${params.reason}</p>
+              <p><strong>Original Transaction:</strong> ${params.originalTxRef}</p>
+              <p>This commission will be automatically retried when the wallet issue is resolved.</p>
+            `,
+            }
+          );
+        } catch (emailError) {
+          this.logger.error(`Failed to send pending commission email: ${emailError.message}`);
+        }
+      });
+
+    } catch (logError) {
+      this.logger.error(`Failed to log pending commission: ${logError.message}`);
     }
   }
 
@@ -802,6 +1420,38 @@ export class ServicesService {
     }));
   }
 
+  // In your services.service.ts (backend)
+  async getAvailableServicesForUsers() {
+    const products = await this.prisma.serviceProduct.findMany({
+      where: { isActive: true },
+      include: {
+        variations: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            variationCode: true,
+            name: true,
+            sellingPrice: true, // Only show selling price
+            // DO NOT include: aggregatorPrice, commission info, etc.
+            isActive: true,
+            fixedPrice: true,
+          },
+        },
+      },
+      // DO NOT include aggregator info in response
+    });
+
+    return products.map(product => ({
+      id: product.id,
+      code: product.code,
+      name: product.name,
+      description: product.description,
+      isActive: product.isActive,
+      variations: product.variations,
+      // DO NOT include: activeAggregator, commission fields, etc.
+    }));
+  }
+
   async getServiceDetails(service: string, variationCode?: string) {
     const serviceProduct = await this.prisma.serviceProduct.findUnique({
       where: { code: service.toUpperCase() },
@@ -876,6 +1526,8 @@ export class ServicesService {
       email,
       profileId,
       agentId,
+      customerName,
+      quantity, // ✅ Add this
     } = metadata
 
     // Sanitize metadata
@@ -883,16 +1535,38 @@ export class ServicesService {
       userId = null
     }
 
-    if (agentId === 'null' || agentId === '' || agentId === undefined) {
-      agentId = null
+    // if (agentId === 'null' || agentId === '' || agentId === undefined) {
+    //   agentId = null
+    // }
+
+    // ✅ Validate agent if provided
+    if (agentId) {
+      const agent = await this.prisma.agentProfile.findUnique({
+        where: { userId: agentId },
+      });
+
+      if (!agent) {
+        this.logger.warn(`Agent not found: ${agentId}`);
+        agentId = null; // Clear invalid agentId
+      } else if (agent.status !== 'APPROVED') {
+        this.logger.warn(`Agent not approved: ${agentId} (${agent.status})`);
+        agentId = null; // Clear non-approved agent
+      }
     }
 
     if (profileId === 'null' || profileId === '' || profileId === undefined) {
       profileId = null
     }
 
+    if (customerName === 'null' || customerName === '' || customerName === undefined) {
+      customerName = null
+    }
+
+    // ✅ Add quantity sanitization
+    const qty = quantity && quantity > 0 ? quantity : 1;
+
     this.logger.log(
-      `💳 Completing purchase after payment: ${service} - ${variationCode} (userId: ${userId}, agentId: ${agentId}, profileId: ${profileId})`
+      `💳 Completing purchase after payment: ${service} - ${variationCode} (userId: ${userId}, agentId: ${agentId}, profileId: ${profileId}, quantity: ${qty})`
     )
 
     /* 1️⃣ Load variation + product */
@@ -936,14 +1610,36 @@ export class ServicesService {
     }
 
 
-    /* 2️⃣ Check if already processed (idempotency) */
-    const existingPin = await this.prisma.vendedPin.findUnique({
-      where: { reference: paystackData.reference },
+    /* 2️⃣ Check if already processed (idempotency) - CHECK BATCH TOO */
+    const existingPin = await this.prisma.vendedPin.findFirst({
+      where: {
+        OR: [
+          { reference: paystackData.reference },
+          { batchReference: paystackData.reference }
+        ]
+      },
     })
 
     if (existingPin) {
       this.logger.warn(`⚠️ Purchase already processed: ${paystackData.reference}`)
-      return { skipped: true, reference: paystackData.reference }
+
+      // ✅ Return existing data instead of throwing error
+      const allPins = await this.prisma.vendedPin.findMany({
+        where: {
+          OR: [
+            { reference: paystackData.reference },
+            { batchReference: paystackData.reference }
+          ]
+        },
+        orderBy: { pinIndex: 'asc' }
+      });
+
+      return {
+        skipped: true,
+        reference: paystackData.reference,
+        alreadyProcessed: true,
+        pinsCount: allPins.length,
+      }
     }
 
     /* 3️⃣ Resolve aggregator provider */
@@ -958,13 +1654,13 @@ export class ServicesService {
 
     /* 4️⃣ Call aggregator with RETRY LOGIC */
     this.logger.log(
-      `Calling ${variation.ServiceProduct.activeAggregator} for ${service}${profileId ? ` with Profile ${profileId}` : ''}`
+      `Calling ${variation.ServiceProduct.activeAggregator} for ${qty}x ${service}${profileId ? ` with Profile ${profileId}` : ''}`
     )
 
+    /* 4️⃣ Call aggregator with RETRY LOGIC */
     let result: any
     let lastError: any
 
-    // ✅ RETRY LOGIC: Try up to 3 times with exponential backoff
     const maxRetries = 3
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
@@ -976,26 +1672,67 @@ export class ServicesService {
           phone: phone || '',
           reference: paystackData.reference,
           profileId,
+          quantity: qty,
         })
 
         this.logger.log(`✅ Purchase successful: ${paystackData.reference} (attempt ${attempt}/${maxRetries})`)
-        break // Success, exit retry loop
+        break
 
       } catch (error: any) {
         lastError = error
 
-        // Check if error is retryable (network issues)
+        // ✅ Check for duplicate request ID
+        if (error.message === 'DUPLICATE_REQUEST_ID') {
+          this.logger.warn(`⚠️ VTPASS duplicate request detected. Checking database...`)
+
+          // Check if we saved it in a previous attempt
+          const existing = await this.prisma.vendedPin.findFirst({
+            where: {
+              OR: [
+                { reference: paystackData.reference },
+                { batchReference: paystackData.reference }
+              ]
+            }
+          });
+
+          if (existing) {
+            this.logger.log(`✅ Found existing PINs in database from previous attempt`)
+            return {
+              skipped: true,
+              reference: paystackData.reference,
+              alreadyProcessed: true,
+            }
+          } else {
+            // PINs exist in VTPASS but not in our DB (transaction timeout)
+            // Need to query VTPASS for the PINs
+            this.logger.error(`❌ PINs exist in VTPASS but not in database. Manual intervention required.`)
+
+            await this.logFailedPurchase({
+              reference: paystackData.reference,
+              userId: userId || null,
+              service,
+              variationCode,
+              amount: paystackData.amount / 100,
+              error: 'DUPLICATE_REQUEST_ID - PINs purchased but not saved to DB',
+              metadata: { paystackData, metadata },
+              canRetry: false, // Cannot auto-retry, need manual recovery
+            })
+
+            throw new BadRequestException('Transaction in inconsistent state. Support has been notified.')
+          }
+        }
+
         const isRetryable = this.isRetryableError(error)
 
         if (!isRetryable) {
           this.logger.error(
             `❌ Non-retryable error on attempt ${attempt}: ${error.message}`
           )
-          throw error // Don't retry for non-network errors
+          throw error
         }
 
         if (attempt < maxRetries) {
-          const delay = Math.pow(2, attempt) * 1000 // 2s, 4s, 8s
+          const delay = Math.pow(2, attempt) * 1000
           this.logger.warn(
             `⚠️ Attempt ${attempt}/${maxRetries} failed: ${error.message}. Retrying in ${delay}ms...`
           )
@@ -1012,74 +1749,111 @@ export class ServicesService {
     if (!result) {
       throw lastError || new Error('Purchase failed after retries')
     }
-
     /* 5️⃣ Save to database & process commission */
     try {
-      const vendedPin = await this.prisma.$transaction(
+      const vendedPins = await this.prisma.$transaction(
         async tx => {
-          /* Save vended PIN */
-          const pin = await tx.vendedPin.create({
-            data: {
-              reference: paystackData.reference,
+          /* ✅ Determine how many PINs to save */
+          const pinsToSave = this.determinePinsToSave(result, qty);
+          const savedPins: any[] = [];
+
+          this.logger.log(`💾 Saving ${pinsToSave.length} PIN(s) to database`);
+
+          /* Save each PIN as separate record */
+          for (let i = 0; i < pinsToSave.length; i++) {
+            const pinData = pinsToSave[i];
+
+            const pin = await tx.vendedPin.create({
+              data: {
+                reference: pinsToSave.length > 1 ? `${paystackData.reference}-${i + 1}` : paystackData.reference,
+                batchReference: pinsToSave.length > 1 ? paystackData.reference : null,
+                pinIndex: i,
+                serviceProductId: variation.ServiceProduct.id,
+                serviceVariationId: variation.id,
+                aggregator: variation.ServiceProduct.activeAggregator,
+                aggregatorReference: result.aggregatorReference,
+                pin: this.encryptPin(pinData.pin),
+                serialNumber: pinData.serial,
+                profileCode: profileId,
+                customerName: customerName || null,
+                amount: variation.sellingPrice,
+                costPrice: variation.aggregatorPrice,
+                sellingPrice: variation.sellingPrice,
+                userId,
+                agentId,
+                customerEmail: email,
+                customerPhone: phone,
+                status: TransactionStatus.VENDED,
+              },
+            })
+
+            savedPins.push(pin);
+          }
+
+          // ✅ Process commission
+          if (agentId) {
+            // Agent sale - split commission
+            await this.processAgentCommission(tx, {
+              agentId,
               serviceProductId: variation.ServiceProduct.id,
-              serviceVariationId: variation.id,
-              aggregator: variation.ServiceProduct.activeAggregator,
-              aggregatorReference: result.aggregatorReference,
-              pin: this.encryptPin(result.pin),
-              serialNumber: result.serial,
-              profileCode: profileId,
-              customerName: customerName || null, // ✅ Add this
-              amount: variation.sellingPrice,
-              costPrice: variation.aggregatorPrice,
-              sellingPrice: variation.sellingPrice,
+              variationId: variation.id,
+              quantity: qty,
+              sellingPrice: Number(variation.sellingPrice),
+              aggregatorPrice: Number(variation.aggregatorPrice),
+              reference: paystackData.reference,
+              vendedPinId: savedPins[0]?.id,
+            });
+          } else {
+            // Regular sale - system gets 100%
+            await this.processCommissionTx(tx, {
               userId,
               agentId,
-              customerEmail: email,
-              customerPhone: phone,
-              status: TransactionStatus.VENDED,
-            },
-          })
+              variation,
+              reference: paystackData.reference,
+              quantity: qty,
+            });
+          }
 
-          /* Process commission distribution */
-          await this.processCommissionTx(tx, {
-            userId,
-            agentId,
-            variation,
-            reference: paystackData.reference,
-          })
-
-          return pin
+          return savedPins;
         },
-        {
-          timeout: 15000,
-        }
+        { timeout: 120000 }
+
       )
 
       this.logger.log(`💾 PIN saved and commission processed`)
 
-      // ✅ Send PIN email (async, don't block)
+      // ✅ Send PIN email with all PINs
+      const pinsData = this.determinePinsToSave(result, qty);
+
       setImmediate(async () => {
         if (email) {
           try {
-            let customerName = 'Valued Customer'
-            if (userId) {
+            let emailCustomerName = customerName || 'Valued Customer'
+
+            if (userId && !customerName) {
               const user = await this.prisma.user.findUnique({
                 where: { id: userId },
                 select: { firstName: true, lastName: true },
               })
-              customerName = user ? `${user.firstName} ${user.lastName || ''}`.trim() : customerName
+              emailCustomerName = user ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Valued Customer'
             }
+
+            // ✅ FIX: Calculate total amount
+
+            const unitPrice = Number(variation.sellingPrice);
+            const totalAmount = unitPrice * qty;
 
             await this.mailService.sendPinNotification({
               to: email,
-              pin: result.pin,
-              serial: result.serial,
+              pins: pinsData,
               service: variation.ServiceProduct.name,
               variation: variation.name,
               reference: paystackData.reference,
-              amount: variation.sellingPrice.toString(),
+              amount: totalAmount.toString(), // ✅ Total amount
+              unitPrice: unitPrice.toString(), // ✅ Add unit price
               profileCode: profileId,
-              customerName,
+              customerName: emailCustomerName,
+              quantity: pinsData.length,
             })
 
             this.logger.log(`📧 PIN notification sent to CUSTOMER: ${email}`)
@@ -1092,9 +1866,8 @@ export class ServicesService {
       return {
         success: true,
         reference: paystackData.reference,
-        pin: result.pin,
-        serial: result.serial,
-        vendedPinId: vendedPin.id,
+        pins: pinsData,
+        vendedPinIds: vendedPins.map(p => p.id),
       }
 
     } catch (error: any) {
@@ -1103,7 +1876,6 @@ export class ServicesService {
         error.stack
       )
 
-      // ✅ Log for manual retry - PIN was generated but not saved!
       await this.logFailedPurchase({
         reference: paystackData.reference,
         userId: userId || null,
@@ -1114,7 +1886,7 @@ export class ServicesService {
         metadata: {
           paystackData,
           metadata,
-          vtpassResult: result, // ✅ Save VTPASS result for recovery
+          vtpassResult: result,
         },
         canRetry: true,
       })
@@ -1122,6 +1894,272 @@ export class ServicesService {
       throw error
     }
   }
+  // async completePurchaseAfterPayment(metadata: any, paystackData: any) {
+  //   let {
+  //     userId,
+  //     service,
+  //     variationCode,
+  //     phone,
+  //     email,
+  //     profileId,
+  //     agentId,
+  //     customerName, // ✅ Add this
+  //   } = metadata
+
+  //   // Sanitize metadata
+  //   if (userId === 'null' || userId === '' || userId === undefined) {
+  //     userId = null
+  //   }
+
+  //   if (agentId === 'null' || agentId === '' || agentId === undefined) {
+  //     agentId = null
+  //   }
+
+  //   if (profileId === 'null' || profileId === '' || profileId === undefined) {
+  //     profileId = null
+  //   }
+
+  //   // ✅ Add customerName sanitization
+  //   if (customerName === 'null' || customerName === '' || customerName === undefined) {
+  //     customerName = null
+  //   }
+
+  //   this.logger.log(
+  //     `💳 Completing purchase after payment: ${service} - ${variationCode} (userId: ${userId}, agentId: ${agentId}, profileId: ${profileId})`
+  //   )
+
+  //   /* 1️⃣ Load variation + product */
+  //   const variation = await this.prisma.serviceVariation.findFirst({
+  //     where: {
+  //       variationCode,
+  //       isActive: true,
+  //       ServiceProduct: {
+  //         code: service.toUpperCase(),
+  //         isActive: true,
+  //       },
+  //     },
+  //     include: { ServiceProduct: true },
+  //   })
+
+  //   if (!variation) {
+  //     throw new BadRequestException('Service variation not available')
+  //   }
+
+  //   /* 1.5️⃣ Validate JAMB Profile ID */
+  //   if (service.toUpperCase() === 'JAMB' && !profileId) {
+  //     this.logger.error('❌ JAMB Profile ID missing from payment metadata')
+
+  //     // ✅ Log to failed purchases for manual intervention
+  //     await this.logFailedPurchase({
+  //       reference: paystackData.reference,
+  //       userId: userId || null,
+  //       service,
+  //       variationCode,
+  //       amount: paystackData.amount / 100,
+  //       error: 'JAMB Profile ID missing',
+  //       metadata: { paystackData, metadata },
+  //       canRetry: false, // Cannot retry without profile ID
+  //     })
+
+  //     throw new BadRequestException({
+  //       statusCode: 400,
+  //       message: 'JAMB Profile ID required',
+  //       details: 'Profile ID was not provided. Please contact support with reference: ' + paystackData.reference,
+  //     })
+  //   }
+
+
+  //   /* 2️⃣ Check if already processed (idempotency) */
+  //   const existingPin = await this.prisma.vendedPin.findUnique({
+  //     where: { reference: paystackData.reference },
+  //   })
+
+  //   if (existingPin) {
+  //     this.logger.warn(`⚠️ Purchase already processed: ${paystackData.reference}`)
+  //     return { skipped: true, reference: paystackData.reference }
+  //   }
+
+  //   /* 3️⃣ Resolve aggregator provider */
+  //   const provider = this.aggregatorRegistry.getProvider({
+  //     aggregator: variation.ServiceProduct.activeAggregator,
+  //     service: variation.ServiceProduct.code,
+  //   })
+
+  //   if (!provider) {
+  //     throw new BadRequestException('Service provider not configured')
+  //   }
+
+  //   /* 4️⃣ Call aggregator with RETRY LOGIC */
+  //   this.logger.log(
+  //     `Calling ${variation.ServiceProduct.activeAggregator} for ${service}${profileId ? ` with Profile ${profileId}` : ''}`
+  //   )
+
+  //   let result: any
+  //   let lastError: any
+
+  //   // ✅ RETRY LOGIC: Try up to 3 times with exponential backoff
+  //   const maxRetries = 3
+  //   for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  //     try {
+  //       result = await provider.purchase({
+  //         userId: userId ?? 'GUEST',
+  //         service: variation.ServiceProduct.code,
+  //         variationCode: variation.variationCode,
+  //         amount: Number(variation.aggregatorPrice),
+  //         phone: phone || '',
+  //         reference: paystackData.reference,
+  //         profileId,
+  //       })
+
+  //       this.logger.log(`✅ Purchase successful: ${paystackData.reference} (attempt ${attempt}/${maxRetries})`)
+  //       break // Success, exit retry loop
+
+  //     } catch (error: any) {
+  //       lastError = error
+
+  //       // Check if error is retryable (network issues)
+  //       const isRetryable = this.isRetryableError(error)
+
+  //       if (!isRetryable) {
+  //         this.logger.error(
+  //           `❌ Non-retryable error on attempt ${attempt}: ${error.message}`
+  //         )
+  //         throw error // Don't retry for non-network errors
+  //       }
+
+  //       if (attempt < maxRetries) {
+  //         const delay = Math.pow(2, attempt) * 1000 // 2s, 4s, 8s
+  //         this.logger.warn(
+  //           `⚠️ Attempt ${attempt}/${maxRetries} failed: ${error.message}. Retrying in ${delay}ms...`
+  //         )
+  //         await this.sleep(delay)
+  //       } else {
+  //         this.logger.error(
+  //           `❌ All ${maxRetries} attempts failed: ${error.message}`
+  //         )
+  //         throw error
+  //       }
+  //     }
+  //   }
+
+  //   if (!result) {
+  //     throw lastError || new Error('Purchase failed after retries')
+  //   }
+
+  //   /* 5️⃣ Save to database & process commission */
+  //   try {
+  //     const vendedPin = await this.prisma.$transaction(
+  //       async tx => {
+  //         /* Save vended PIN */
+  //         const pin = await tx.vendedPin.create({
+  //           data: {
+  //             reference: paystackData.reference,
+  //             serviceProductId: variation.ServiceProduct.id,
+  //             serviceVariationId: variation.id,
+  //             aggregator: variation.ServiceProduct.activeAggregator,
+  //             aggregatorReference: result.aggregatorReference,
+  //             pin: this.encryptPin(result.pin),
+  //             serialNumber: result.serial,
+  //             profileCode: profileId,
+  //             customerName: customerName || null,
+  //             amount: variation.sellingPrice,
+  //             costPrice: variation.aggregatorPrice,
+  //             sellingPrice: variation.sellingPrice,
+  //             userId,
+  //             agentId,
+  //             customerEmail: email,
+  //             customerPhone: phone,
+  //             status: TransactionStatus.VENDED,
+  //           },
+  //         })
+
+  //         /* Process commission distribution */
+  //         await this.processCommissionTx(tx, {
+  //           userId,
+  //           agentId,
+  //           variation,
+  //           reference: paystackData.reference,
+  //         })
+
+  //         return pin
+  //       },
+  //       {
+  //         timeout: 15000,
+  //       }
+  //     )
+
+  //     this.logger.log(`💾 PIN saved and commission processed`)
+
+  //     // ✅ Send PIN email (async, don't block)
+  //     // When sending email:
+  //     // src/multiservice/services.service.ts - Line 1362
+
+  //     setImmediate(async () => {
+  //       if (email) {
+  //         try {
+  //           let emailCustomerName = customerName || 'Valued Customer'
+
+  //           if (userId && !customerName) {
+  //             const user = await this.prisma.user.findUnique({
+  //               where: { id: userId },
+  //               select: { firstName: true, lastName: true },
+  //             })
+  //             emailCustomerName = user ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Valued Customer'
+  //           }
+
+  //           // ✅ Fix: Use pins array instead of pin
+  //           await this.mailService.sendPinNotification({
+  //             to: email,
+  //             pins: [{ pin: result.pin, serial: result.serial }], // ✅ Wrap in array
+  //             service: variation.ServiceProduct.name,
+  //             variation: variation.name,
+  //             reference: paystackData.reference,
+  //             amount: variation.sellingPrice.toString(),
+  //             profileCode: profileId,
+  //             customerName: emailCustomerName,
+  //             quantity: 1, // ✅ Add quantity
+  //           })
+
+  //           this.logger.log(`📧 PIN notification sent to CUSTOMER: ${email}`)
+  //         } catch (emailError) {
+  //           this.logger.error(`⚠️ Failed to send PIN email to ${email}:`, emailError.message)
+  //         }
+  //       }
+  //     })
+
+  //     return {
+  //       success: true,
+  //       reference: paystackData.reference,
+  //       pin: result.pin,
+  //       serial: result.serial,
+  //       vendedPinId: vendedPin.id,
+  //     }
+
+  //   } catch (error: any) {
+  //     this.logger.error(
+  //       `❌ Database transaction failed after successful VTPASS: ${error.message}`,
+  //       error.stack
+  //     )
+
+  //     // ✅ Log for manual retry - PIN was generated but not saved!
+  //     await this.logFailedPurchase({
+  //       reference: paystackData.reference,
+  //       userId: userId || null,
+  //       service,
+  //       variationCode,
+  //       amount: paystackData.amount / 100,
+  //       error: `DB Error: ${error.message}`,
+  //       metadata: {
+  //         paystackData,
+  //         metadata,
+  //         vtpassResult: result, // ✅ Save VTPASS result for recovery
+  //       },
+  //       canRetry: true,
+  //     })
+
+  //     throw error
+  //   }
+  // }
 
   /* =========================
      HELPER: Check if Error is Retryable
@@ -1305,8 +2343,12 @@ export class ServicesService {
   /**
    * Verify Profile (JAMB, WAEC, etc.) before purchase
    */
-  async verifyProfile(dto: { service: string; profileId: string }) {
-    const { service, profileId } = dto;
+  async verifyProfile(dto: {
+    service: string;
+    profileId: string;
+    variationCode?: string; // ✅ Add optional variation
+  }) {
+    const { service, profileId, variationCode } = dto;
 
     // Load service product
     const serviceProduct = await this.prisma.serviceProduct.findUnique({
@@ -1318,7 +2360,7 @@ export class ServicesService {
     }
 
     try {
-      // Get the provider using getProvider() method
+      // Get the provider
       const provider = this.aggregatorRegistry.getProvider({
         aggregator: serviceProduct.activeAggregator,
         service: serviceProduct.code,
@@ -1328,7 +2370,7 @@ export class ServicesService {
         throw new BadRequestException('Service provider not configured');
       }
 
-      // Check if provider supports verification (optional method)
+      // Check if provider supports verification
       if (!provider.verifyProfile) {
         return {
           valid: false,
@@ -1340,6 +2382,7 @@ export class ServicesService {
       const result = await provider.verifyProfile({
         billersCode: profileId,
         serviceID: service.toLowerCase(),
+        variationType: variationCode || 'utme', // ✅ Pass variation
       });
 
       if (!result.valid) {
@@ -1368,4 +2411,33 @@ export class ServicesService {
       });
     }
   }
+
+
+
+
+  //   // If VTPASS doesn't honor quantity, make multiple requests
+  // if (qty > 1 && service === 'WAEC') {
+  //   const allPins = [];
+  //   for (let i = 0; i < qty; i++) {
+  //     const result = await provider.purchase({...});
+  //     allPins.push(...result.cards);
+  //   }
+  //   return { cards: allPins };
+  // }
+  // ```
+
+  // **Option B: Trust VTPASS Quantity (Simpler)**
+  // Just use whatever PINs VTPASS returns and inform user.
+
+  // ---
+
+  // ## 🧪 **Expected Logs After Fix**
+  // ```
+  // 📦 Purchasing 4x WAEC - Total: ₦4800
+  // 💳 Completing purchase after payment: WAEC - waecdirect (quantity: 4)
+  // Calling VTPASS for 4x WAEC
+  // VTPASS WAEC Request: { "quantity": 4 }  ✅
+  // 💾 Saving 3 PIN(s) to database  ⚠️ (VTPASS only gave 3)
+  // 💰 Processing ₦1200 profit for 4x WAEC  ✅ (correct profit)
+  // 📧 PIN notification sent (3 PINs)
 }

@@ -14,6 +14,8 @@ model User {
   password               String
   firstName              String?
   lastName               String?
+  otherName              String?
+  phone                  String?
   avatar                 String?
   timezone               String                   @default("UTC")
   locale                 String                   @default("en-US")
@@ -35,12 +37,14 @@ model User {
   Feedback               Feedback[]
   memberships            Membership[]
   notifications          Notification[]
+  PendingCommission      PendingCommission[]
   ServiceTransaction     ServiceTransaction[]
   sessions               Session[]
   Subscription           Subscription[]
   Upload                 Upload[]
   VendedPin              VendedPin[]
   Wallet                 Wallet?
+  simulatorSessions      SimulatorSession[]
 }
 
 model EmailVerificationToken {
@@ -93,6 +97,7 @@ model Organization {
   Sector                 Sector[]
   subscriptions          Subscription[]
   Upload                 Upload[]
+  simulatorTemplates     SimulatorTemplate[]
 }
 
 model Membership {
@@ -422,28 +427,29 @@ model CourseInstructor {
 }
 
 model Exam {
-  id            String         @id @default(uuid())
-  orgId         String
-  title         String
-  description   String?
-  duration      Int?
-  passingScore  Int?
-  maxAttempts   Int?
-  status        String         @default("DRAFT")
-  createdBy     String
-  updatedBy     String?
-  publishedAt   DateTime?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  isPublic      Boolean        @default(false)
-  courses       Course[]
-  courseModules CourseModule[]
-  org           Organization   @relation(fields: [orgId], references: [id])
-  attempts      ExamAttempt[]
-  questions     ExamQuestion[]
-  results       ExamResult[]
-  lessons       Lesson[]
-  sectorExams   SectorExam[]
+  id                 String              @id @default(uuid())
+  orgId              String
+  title              String
+  description        String?
+  duration           Int?
+  passingScore       Int?
+  maxAttempts        Int?
+  status             String              @default("DRAFT")
+  createdBy          String
+  updatedBy          String?
+  publishedAt        DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  isPublic           Boolean             @default(false)
+  courses            Course[]
+  courseModules      CourseModule[]
+  org                Organization        @relation(fields: [orgId], references: [id])
+  attempts           ExamAttempt[]
+  questions          ExamQuestion[]
+  results            ExamResult[]
+  lessons            Lesson[]
+  sectorExams        SectorExam[]
+  simulatorQuestions SimulatorQuestion[]
 }
 
 model ExamQuestion {
@@ -458,40 +464,43 @@ model ExamQuestion {
 }
 
 model Question {
-  id            String         @id @default(uuid())
-  orgId         String?
-  text          String
-  type          String         @default("MULTIPLE_CHOICE")
-  options       Json
-  explanation   String?
-  difficulty    String?
-  tags          String[]
-  createdBy     String
-  updatedBy     String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  isActive      Boolean        @default(true)
-  parentId      String?
-  version       Int            @default(1)
-  media         Json?
-  correctAnswer String[]
-  answers       Answer[]
-  examQuestions ExamQuestion[]
-  org           Organization?  @relation(fields: [orgId], references: [id])
+  id                 String              @id @default(uuid())
+  orgId              String?
+  text               String
+  type               String              @default("MULTIPLE_CHOICE")
+  options            Json
+  explanation        String?
+  difficulty         String?
+  tags               String[]
+  createdBy          String
+  updatedBy          String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  isActive           Boolean             @default(true)
+  parentId           String?
+  version            Int                 @default(1)
+  media              Json?
+  correctAnswer      String[]
+  answers            Answer[]
+  examQuestions      ExamQuestion[]
+  org                Organization?       @relation(fields: [orgId], references: [id])
+  simulatorQuestions SimulatorQuestion[]
 }
 
 model ExamAttempt {
-  id          String      @id @default(uuid())
-  examId      String
-  userId      String
-  status      String      @default("IN_PROGRESS")
-  startedAt   DateTime    @default(now())
-  completedAt DateTime?
-  createdAt   DateTime    @default(now())
-  answers     Answer[]
-  exam        Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
-  user        User        @relation(fields: [userId], references: [id])
-  result      ExamResult?
+  id                String             @id @default(uuid())
+  examId            String
+  userId            String
+  status            String             @default("IN_PROGRESS")
+  startedAt         DateTime           @default(now())
+  completedAt       DateTime?
+  createdAt         DateTime           @default(now())
+  answers           Answer[]
+  exam              Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id])
+  result            ExamResult?
+  simulatorSessions SimulatorSession[]
+  metadata          Json?
 
   @@index([userId])
   @@index([examId])
@@ -504,6 +513,7 @@ model Answer {
   response   Json
   createdAt  DateTime    @default(now())
   isCorrect  Boolean?
+  isFlagged  Boolean     @default(false) // NEW: Flag for review
   attempt    ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
@@ -524,6 +534,7 @@ model ExamResult {
   attempt      ExamAttempt       @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   enrollment   CourseEnrollment? @relation(fields: [enrollmentId], references: [id])
   exam         Exam              @relation(fields: [examId], references: [id])
+  metadata     Json?
 }
 
 model Upload {
@@ -635,24 +646,26 @@ model Payment {
 }
 
 model Sector {
-  id              String         @id @default(uuid())
-  name            String         @unique
-  code            String         @unique
-  description     String?
-  isActive        Boolean        @default(true)
-  isPremium       Boolean        @default(false)
-  isRestricted    Boolean        @default(false)
-  type            SectorType     @default(GENERAL)
-  subscriberCount Int            @default(0)
-  examCount       Int            @default(0)
-  orgId           String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  imageId         String?
-  image           Upload?        @relation(fields: [imageId], references: [id])
-  org             Organization?  @relation(fields: [orgId], references: [id])
-  sectorExams     SectorExam[]
-  Subscription    Subscription[]
+  id                 String              @id @default(uuid())
+  name               String              @unique
+  code               String              @unique
+  description        String?
+  isActive           Boolean             @default(true)
+  isPremium          Boolean             @default(false)
+  isRestricted       Boolean             @default(false)
+  type               SectorType          @default(GENERAL)
+  subscriberCount    Int                 @default(0)
+  examCount          Int                 @default(0)
+  orgId              String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  imageId            String?
+  image              Upload?             @relation(fields: [imageId], references: [id])
+  org                Organization?       @relation(fields: [orgId], references: [id])
+  sectorExams        SectorExam[]
+  Subscription       Subscription[]
+  simulatorSessions  SimulatorSession[]
+  simulatorTemplates SimulatorTemplate[]
 
   @@map("Sector")
 }
@@ -1017,7 +1030,6 @@ model VendedPin {
   userId              String?
   pin                 String
   profileCode         String?
-  customerName        String?
   amount              Decimal
   reference           String            @unique
   createdAt           DateTime          @default(now())
@@ -1032,57 +1044,162 @@ model VendedPin {
   status              TransactionStatus
   customerEmail       String?
   customerPhone       String?
-  Agent               AgentProfile?     @relation(fields: [agentId], references: [userId])
+  customerName        String?
+  updatedAt           DateTime          @default(now()) @updatedAt
+  batchReference      String?
+  pinIndex            Int               @default(0)
   ServiceProduct      ServiceProduct    @relation(fields: [serviceProductId], references: [id])
   ServiceVariation    ServiceVariation  @relation(fields: [serviceVariationId], references: [id])
   User                User?             @relation(fields: [userId], references: [id])
+  agent               AgentProfile?     @relation("AgentSales", fields: [agentId], references: [userId])
+  AgentProfile        AgentProfile?     @relation(fields: [agentProfileId], references: [id])
+  agentProfileId      String?
 
   @@index([serviceProductId])
   @@index([serviceVariationId])
   @@index([reference])
+  @@index([batchReference])
   @@index([userId])
   @@index([agentId])
   @@index([profileCode])
 }
 
-model AgentProfile {
-  id                   String         @id @default(uuid())
-  userId               String         @unique
-  rate                 Decimal        @default(0)
-  rateType             CommissionType @default(FLAT)
-  createdAt            DateTime       @default(now())
-  accountName          String?
-  accountNumber        String?
-  agentType            AgentType      @default(INDIVIDUAL)
-  bankCode             String?
-  bankName             String?
-  businessName         String?
-  kycLevel             KycLevel       @default(BASIC)
-  kycStatus            KycStatus      @default(PENDING)
-  orgId                String
-  phone                String?
-  status               AgentStatus    @default(PENDING)
-  updatedAt            DateTime       @updatedAt
-  customCommissionRate Decimal?
-  org                  Organization   @relation(fields: [orgId], references: [id])
-  user                 User           @relation(fields: [userId], references: [id])
-  VendedPin            VendedPin[]
-
-  @@unique([userId, orgId])
-  @@index([status])
-  @@index([kycStatus])
+enum AgentType {
+  INDIVIDUAL
+  BUSINESS
 }
 
-model AgentCommission {
-  id        String   @id @default(uuid())
-  agentId   String
-  amount    Decimal
-  reference String   @unique
-  service   String
+enum KycLevel {
+  LEVEL_0
+  LEVEL_1
+  LEVEL_2
+  LEVEL_3
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum AgentStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+  REVOKED
+  REJECTED
+  CANCELLED
+}
+
+// Agent Profile Model
+model AgentProfile {
+  id     String      @id @default(uuid())
+  userId String      @unique
+  orgId  String? // Link to system organization
+  status AgentStatus @default(PENDING)
+  type   AgentType   @default(INDIVIDUAL)
+  phone  String?
+
+  // Business Information
+  businessName    String?
+  businessAddress String?
+
+  // KYC Information
+  bvn      String?
+  idType   String? // NIN, PASSPORT, DRIVERS_LICENSE
+  idNumber String?
+
+  // Banking Information
+  bankName      String?
+  accountNumber String?
+  accountName   String?
+
+  // Commission Settings
+  customCommissionRate Decimal?
+
+  // KYC Status
+  kycStatus KycStatus @default(PENDING)
+  kycLevel  KycLevel  @default(LEVEL_0)
+
+  // Sales Tracking
+  totalSales      Decimal @default(0)
+  totalCommission Decimal @default(0)
+
+  // Application Tracking
+  submittedAt      DateTime?
+  approvedAt       DateTime?
+  approvedBy       String?
+  rejectedAt       DateTime?
+  rejectedBy       String?
+  rejectionReason  String?
+  suspendedAt      DateTime?
+  suspendedBy      String?
+  suspensionReason String?
+
+  // Referral System
+  referralCode String? @unique
+  referredById String?
+
   createdAt DateTime @default(now())
-  agent     User     @relation(fields: [agentId], references: [id])
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization?     @relation(fields: [orgId], references: [id])
+  commissions    AgentCommission[]
+  sales          VendedPin[]       @relation("AgentSales")
+  referredAgents AgentProfile[]    @relation("AgentReferrals")
+  referredBy     AgentProfile?     @relation("AgentReferrals", fields: [referredById], references: [userId])
+  vendedPins     VendedPin[]
+
+  @@index([status])
+  @@index([kycStatus])
+  @@index([userId])
+  @@index([orgId])
+}
+
+// Agent Commission Model
+model AgentCommission {
+  id                String   @id @default(uuid())
+  agentId           String
+  amount            Decimal
+  reference         String   @unique
+  service           String
+  serviceProductId  String?
+  vendedPinId       String?
+  customerReference String?
+  metadata          Json?
+  createdAt         DateTime @default(now())
+
+  agent  AgentProfile @relation(fields: [agentId], references: [userId], onDelete: Cascade)
+  user   User?        @relation(fields: [userId], references: [id])
+  userId String?
 
   @@index([agentId])
+  @@index([reference])
+}
+
+model PendingCommission {
+  id            String    @id @default(uuid())
+  userId        String
+  amount        Decimal
+  reference     String    @unique
+  originalTxRef String
+  service       String
+  reason        String
+  metadata      Json?
+  retryCount    Int       @default(0)
+  lastRetryAt   DateTime?
+  status        String    @default("PENDING")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, status])
+  @@index([status, createdAt])
 }
 
 model ServiceTransaction {
@@ -1157,6 +1274,8 @@ enum SubscriptionStatus {
 
 enum MembershipStatus {
   ACTIVE
+  INACTIVE
+  PENDING
   SUSPENDED
   ORG_BANNED
   ORG_DELETED
@@ -1200,30 +1319,6 @@ enum CommissionType {
   PERCENTAGE
 }
 
-enum AgentType {
-  INDIVIDUAL
-  BUSINESS
-}
-
-enum KycLevel {
-  BASIC
-  INTERMEDIATE
-  FULL
-}
-
-enum KycStatus {
-  PENDING
-  VERIFIED
-  REJECTED
-}
-
-enum AgentStatus {
-  PENDING
-  APPROVED
-  SUSPENDED
-  REVOKED
-}
-
 enum PaymentMethod {
   WALLET
   CARD
@@ -1240,4 +1335,73 @@ enum ServiceStatus {
 enum AggregatorType {
   VTPASS
   XYZ
+}
+
+model SimulatorSession {
+  id             String    @id @default(uuid())
+  userId         String
+  sectorId       String
+  totalQuestions Int
+  duration       Int?
+  status         String    @default("IN_PROGRESS")
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  violations     Int       @default(0)
+
+  // NEW: Pause/Resume fields
+  pausedAt        DateTime?
+  resumedAt       DateTime?
+  totalPausedTime Int       @default(0) // in seconds
+
+  user   User   @relation(fields: [userId], references: [id])
+  sector Sector @relation(fields: [sectorId], references: [id])
+
+  questions     SimulatorQuestion[]
+  attempt       ExamAttempt?        @relation(fields: [examAttemptId], references: [id])
+  examAttemptId String?
+  metadata      Json?
+}
+
+model SimulatorQuestion {
+  id                 String @id @default(uuid())
+  simulatorSessionId String
+  questionId         String
+  sourceExamId       String
+  points             Int    @default(1)
+  order              Int
+
+  simulatorSession SimulatorSession @relation(fields: [simulatorSessionId], references: [id], onDelete: Cascade)
+  question         Question         @relation(fields: [questionId], references: [id])
+  sourceExam       Exam             @relation(fields: [sourceExamId], references: [id])
+
+  @@unique([simulatorSessionId, questionId])
+}
+
+// Add to your schema.prisma
+
+model SimulatorTemplate {
+  id                     String   @id @default(uuid())
+  name                   String
+  description            String?
+  sectorId               String
+  examIds                String[] // Array of exam IDs
+  totalQuestions         Int
+  duration               Int?
+  difficultyMode         String   @default("BALANCED")
+  distribution           Json? // Custom exam distribution
+  difficultyDistribution Json? // Custom difficulty percentages
+  isActive               Boolean  @default(true)
+  isPublic               Boolean  @default(true) // Available to all users
+  createdBy              String
+  orgId                  String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  sector Sector        @relation(fields: [sectorId], references: [id])
+  org    Organization? @relation(fields: [orgId], references: [id])
+
+  @@index([sectorId])
+  @@index([orgId])
+  @@index([isActive, isPublic])
 }

@@ -7,12 +7,18 @@ import { WalletModule } from '../wallet/wallet.module' // ✅ Import WalletModul
 import { AggregatorRegistry } from '../aggregators/aggregator.registry'
 import { VTPassModule } from '../aggregators/vtpass/vtpass.module'
 import { MailModule } from 'src/mail/mail.module'
+import { AgentModule } from '../agent/agent.module'; // ✅ Add this
+import { BullModule } from '@nestjs/bull'
 
 @Module({
   imports: [
     WalletModule,  // ✅ Import the entire module
     VTPassModule,
     MailModule,
+    AgentModule, // ✅ Add this
+    BullModule.registerQueue({
+      name: 'pin-processing',
+    }),
   ],
   controllers: [ServicesController],
   providers: [
@@ -23,4 +29,4 @@ import { MailModule } from 'src/mail/mail.module'
   ],
   exports: [ServicesService],
 })
-export class ServicesModule {}
+export class ServicesModule { }

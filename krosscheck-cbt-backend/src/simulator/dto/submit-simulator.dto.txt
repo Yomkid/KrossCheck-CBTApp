@@ -1,0 +1,19 @@
+// 1. First, create the missing DTO file
+// src/simulator/dto/submit-answer.dto.ts
+import { IsUUID, IsNotEmpty, IsObject } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+
+export class SubmitAnswerDto {
+    @ApiProperty({ example: 'question-uuid' })
+    @IsUUID()
+    @IsNotEmpty()
+    questionId: string;
+
+    @ApiProperty({ 
+        example: { selectedOptions: ['A'] },
+        description: 'Answer data - structure depends on question type'
+    })
+    @IsObject()
+    @IsNotEmpty()
+    response: any;
+}

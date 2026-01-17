@@ -55,7 +55,64 @@ export class WalletService {
      INITIALIZE WALLET FUNDING
  ========================== */
 
-  async initializeWalletFunding(userId: string, amount: number) {
+  // async initializeWalletFunding(userId: string, amount: number) {
+  //   const user = await this.prisma.user.findUnique({
+  //     where: { id: userId },
+  //   });
+
+  //   if (!user) {
+  //     throw new NotFoundException('User not found');
+  //   }
+
+  //   // Metadata for webhook routing
+  //   const metadata = {
+  //     type: 'wallet_funding',
+  //     userId: user.id,
+  //   };
+
+  //   // Prepare payload for Paystack
+  //   const payload = {
+  //     email: user.email,
+  //     amount: amount * 100, // Paystack uses kobo
+  //     metadata,
+  //     callback_url: `${process.env.FRONTEND_URL}/wallet/funding-complete`,
+  //   };
+
+  //   // Call Paystack
+  //   const response = await this.paystack.initializeTransaction(payload);
+
+  //   return {
+  //     authorizationUrl: response.data.authorization_url,
+  //     accessCode: response.data.access_code,
+  //     reference: response.data.reference,
+  //   };
+  // }
+
+  async initializeWalletFunding(
+    userId: string,
+    amount: number,
+    callbackUrl: string,
+  ) {
+    let parsedUrl: URL;
+
+    try {
+      parsedUrl = new URL(callbackUrl);
+    } catch {
+      throw new BadRequestException('Invalid callback URL');
+    }
+
+    // ✅ Strict origin check
+    if (parsedUrl.origin !== process.env.FRONTEND_URL) {
+      throw new BadRequestException('Untrusted callback origin');
+    }
+
+    // ✅ Optional but recommended path check
+    const allowedPaths = ['/dashboard/wallet/funding-complete'];
+
+    if (!allowedPaths.includes(parsedUrl.pathname)) {
+      throw new BadRequestException('Invalid callback path');
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -64,21 +121,18 @@ export class WalletService {
       throw new NotFoundException('User not found');
     }
 
-    // Metadata for webhook routing
     const metadata = {
       type: 'wallet_funding',
       userId: user.id,
     };
 
-    // Prepare payload for Paystack
     const payload = {
       email: user.email,
-      amount: amount * 100, // Paystack uses kobo
+      amount: amount * 100,
       metadata,
-      callback_url: `${process.env.FRONTEND_URL}/wallet/funding-complete`,
+      callback_url: callbackUrl,
     };
 
-    // Call Paystack
     const response = await this.paystack.initializeTransaction(payload);
 
     return {
@@ -87,6 +141,7 @@ export class WalletService {
       reference: response.data.reference,
     };
   }
+
 
 
   /* =========================

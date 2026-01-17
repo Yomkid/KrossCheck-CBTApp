@@ -65,44 +65,145 @@ export class MailService {
 
   /**
    * Send PIN notification email to user/guest after successful purchase
+   * Supports both single and multiple PINs
    */
+  // async sendPinNotification(params: {
+  //   to: string;
+  //   pins: Array<{ pin: string; serial?: string }> | string;
+  //   service: string;
+  //   variation: string;
+  //   reference: string;
+  //   amount: string; // Total amount
+  //   unitPrice?: string; // ✅ Add this
+  //   profileCode?: string;
+  //   customerName?: string;
+  //   quantity?: number;
+  // }): Promise<void> {
+  //   const {
+  //     to,
+  //     pins,
+  //     service,
+  //     variation,
+  //     reference,
+  //     amount,
+  //     unitPrice, // ✅ Add this
+  //     profileCode,
+  //     customerName,
+  //     quantity = 1,
+  //   } = params;
+
+  //   try {
+  //     const pinDisplay = this.formatPinDisplay(pins, quantity);
+  //     const actualQuantity = Array.isArray(pins) ? pins.length : 1;
+
+  //     await this.mailer.sendMail({
+  //       to,
+  //       subject: `Your ${service} PIN${actualQuantity > 1 ? 's' : ''} - Purchase Successful`,
+  //       template: 'pin-notification',
+  //       context: {
+  //         customerName: customerName || 'Valued Customer',
+  //         service,
+  //         variation,
+  //         pinDisplay,
+  //         quantity: actualQuantity,
+  //         reference,
+  //         amount, // Total amount
+  //         unitPrice, // ✅ Unit price (optional)
+  //         profileCode,
+  //         purchaseDate: new Date().toLocaleString('en-NG', {
+  //           dateStyle: 'full',
+  //           timeStyle: 'short',
+  //         }),
+  //         supportEmail: this.config.get('SUPPORT_EMAIL') || 'support@krosscheckapp.com',
+  //         frontendUrl: this.config.get('FRONTEND_URL') || 'http://localhost:3000',
+  //         year: new Date().getFullYear(),
+  //       },
+  //     });
+
+  //     this.logger.log(`📧 PIN notification sent to ${to} for ${service} (${actualQuantity} PIN${actualQuantity > 1 ? 's' : ''})`);
+  //   } catch (templateError) {
+  //     // Fallback to HTML email if template not available
+  //     this.logger.warn(`Template 'pin-notification' not found, using fallback HTML`);
+  //     this.logger.error(`Template error: ${templateError.message}`);
+
+  //     // ✅ Extract pin and serial for fallback (use first pin if array)
+  //     let pin: string;
+  //     let serial: string | undefined;
+
+  //     if (Array.isArray(pins)) {
+  //       pin = pins[0].pin;
+  //       serial = pins[0].serial;
+  //     } else {
+  //       pin = pins;
+  //     }
+
+  //     const htmlContent = this.generatePinEmailHtml({
+  //       pin,
+  //       serial,
+  //       service,
+  //       variation,
+  //       reference,
+  //       amount,
+  //       profileCode,
+  //       customerName,
+  //     });
+
+  //     await this.mailer.sendMail({
+  //       to,
+  //       subject: `Your ${service} PIN - Purchase Successful`,
+  //       html: htmlContent,
+  //     });
+
+  //     this.logger.log(`📧 PIN notification (HTML fallback) sent to ${to} for ${service}`);
+  //   }
+  // }
+
+  /**
+ * Send PIN notification email to user/guest after successful purchase
+ * Supports both single and multiple PINs
+ */
   async sendPinNotification(params: {
     to: string;
-    pin: string;
-    serial?: string;
+    pins: Array<{ pin: string; serial?: string }> | string;
     service: string;
     variation: string;
     reference: string;
-    amount: string;
+    amount: string; // Total amount
+    unitPrice?: string; // ✅ Already added
     profileCode?: string;
     customerName?: string;
-  }) {
+    quantity?: number;
+  }): Promise<void> {
     const {
       to,
-      pin,
-      serial,
+      pins,
       service,
       variation,
       reference,
       amount,
+      unitPrice, // ✅ Already present
       profileCode,
       customerName,
+      quantity = 1,
     } = params;
 
     try {
-      // Try using template if available
+      const pinDisplay = this.formatPinDisplay(pins, quantity);
+      const actualQuantity = Array.isArray(pins) ? pins.length : quantity;
+
       await this.mailer.sendMail({
         to,
-        subject: `Your ${service} PIN - Purchase Successful`,
+        subject: `Your ${service} PIN${actualQuantity > 1 ? 's' : ''} - Purchase Successful`,
         template: 'pin-notification',
         context: {
           customerName: customerName || 'Valued Customer',
           service,
           variation,
-          pin,
-          serial,
+          pinDisplay,
+          quantity: actualQuantity, // Use actual quantity
           reference,
-          amount,
+          amount, // Total amount
+          unitPrice, // ✅ Unit price (optional)
           profileCode,
           purchaseDate: new Date().toLocaleString('en-NG', {
             dateStyle: 'full',
@@ -110,29 +211,111 @@ export class MailService {
           }),
           supportEmail: this.config.get('SUPPORT_EMAIL') || 'support@krosscheckapp.com',
           frontendUrl: this.config.get('FRONTEND_URL') || 'http://localhost:3000',
-          year: new Date().getFullYear(), // ✅ ADD THIS
+          year: new Date().getFullYear(),
         },
       });
 
-      this.logger.log(`📧 PIN notification sent to ${to} for ${service}`);
+      this.logger.log(`📧 PIN notification sent to ${to} for ${service} (${actualQuantity} PIN${actualQuantity > 1 ? 's' : ''})`);
     } catch (templateError) {
       // Fallback to HTML email if template not available
       this.logger.warn(`Template 'pin-notification' not found, using fallback HTML`);
       this.logger.error(`Template error: ${templateError.message}`);
 
-      const htmlContent = this.generatePinEmailHtml(params);
+      // ✅ Extract pin and serial for fallback (use first pin if array)
+      let pin: string;
+      let serial: string | undefined;
+
+      if (Array.isArray(pins)) {
+        pin = pins[0].pin;
+        serial = pins[0].serial;
+      } else {
+        pin = pins;
+      }
+
+      const htmlContent = this.generatePinEmailHtml({
+        pin,
+        serial,
+        service,
+        variation,
+        reference,
+        amount,
+        unitPrice, // ✅ Add unitPrice here too
+        profileCode,
+        customerName,
+        quantity: Array.isArray(pins) ? pins.length : 1, // ✅ Pass quantity
+      });
 
       await this.mailer.sendMail({
         to,
-        subject: `Your ${service} PIN - Purchase Successful`,
+        subject: `Your ${service} PIN${Array.isArray(pins) && pins.length > 1 ? 's' : ''} - Purchase Successful`,
         html: htmlContent,
       });
 
       this.logger.log(`📧 PIN notification (HTML fallback) sent to ${to} for ${service}`);
     }
   }
+
+  /**
+   * Format PIN display HTML for email template
+   */
+  /**
+  * Format PIN display HTML for email template
+  */
+  private formatPinDisplay(
+    pins: Array<{ pin: string; serial?: string }> | string,
+    quantity: number
+  ): string {
+    if (Array.isArray(pins)) {
+      const pinCount = pins.length;
+
+      if (pinCount === 1) {
+        // Single PIN
+        return `
+        <div class="pin-box">
+          <div class="pin-label">Your PIN</div>
+          <div class="pin-value">${pins[0].pin}</div>
+          ${pins[0].serial ? `
+            <div class="serial-label">Serial Number</div>
+            <div class="serial-value">${pins[0].serial}</div>
+          ` : ''}
+        </div>
+      `;
+      } else {
+        // Multiple PINs
+        let html = '<div class="pins-container">';
+
+        pins.forEach((pinData, index) => {
+          html += `
+          <div class="pin-box" style="margin-bottom: 20px;">
+            <div class="pin-label">PIN ${index + 1} of ${pinCount}</div>
+            <div class="pin-value">${pinData.pin}</div>
+            ${pinData.serial ? `
+              <div class="serial-label">Serial Number</div>
+              <div class="serial-value">${pinData.serial}</div>
+            ` : ''}
+          </div>
+        `;
+        });
+
+        html += '</div>';
+        return html;
+      }
+    } else {
+      // Legacy: single PIN as string
+      return `
+      <div class="pin-box">
+        <div class="pin-label">Your PIN</div>
+        <div class="pin-value">${pins}</div>
+      </div>
+    `;
+    }
+  }
+
   /**
    * Generate HTML email for PIN notification (fallback)
+   */
+  /**
+   * Generate HTML email for PIN notification (fallback) - UPDATED
    */
   private generatePinEmailHtml(params: {
     pin: string;
@@ -141,8 +324,10 @@ export class MailService {
     variation: string;
     reference: string;
     amount: string;
+    unitPrice?: string; // ✅ Add this
     profileCode?: string;
     customerName?: string;
+    quantity?: number; // ✅ Add this
   }): string {
     const {
       pin,
@@ -151,12 +336,17 @@ export class MailService {
       variation,
       reference,
       amount,
+      unitPrice, // ✅ Add this
       profileCode,
       customerName,
+      quantity = 1, // ✅ Add this
     } = params;
 
     const frontendUrl = this.config.get('FRONTEND_URL') || 'http://localhost:3000';
     const supportEmail = this.config.get('SUPPORT_EMAIL') || 'support@krosscheckapp.com';
+    const year = new Date().getFullYear();
+
+    const isMultiple = quantity > 1;
 
     return `
 <!DOCTYPE html>
@@ -164,7 +354,7 @@ export class MailService {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your ${service} PIN</title>
+  <title>Your ${service} PIN${isMultiple ? 's' : ''} | KrossCheck</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -236,6 +426,20 @@ export class MailService {
       font-family: 'Courier New', monospace;
       word-break: break-all;
     }
+    .serial-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: #6c757d;
+      letter-spacing: 1px;
+      margin-top: 15px;
+      margin-bottom: 5px;
+    }
+    .serial-value {
+      font-size: 16px;
+      color: #333;
+      font-family: 'Courier New', monospace;
+      word-break: break-all;
+    }
     .details-table {
       width: 100%;
       border-collapse: collapse;
@@ -299,26 +503,26 @@ export class MailService {
 </head>
 <body>
   <div class="container">
-    <!-- Header -->
     <div class="header">
       <h1>🎉 Purchase Successful!</h1>
     </div>
-
-    <!-- Content -->
+    
     <div class="content">
       <p class="greeting">Hello ${customerName || 'Valued Customer'},</p>
 
       <div class="success-message">
-        <p>✅ Your ${service} PIN has been successfully purchased and is ready to use!</p>
+        <p>✅ Your ${service} PIN${isMultiple ? 's' : ''} has been successfully purchased and ${isMultiple ? 'are' : 'is'} ready to use!</p>
       </div>
 
-      <!-- PIN Box -->
       <div class="pin-box">
-        <div class="pin-label">Your PIN</div>
+        <div class="pin-label">${isMultiple ? 'Your PINs' : 'Your PIN'}</div>
         <div class="pin-value">${pin}</div>
+        ${serial ? `
+          <div class="serial-label">Serial Number</div>
+          <div class="serial-value">${serial}</div>
+        ` : ''}
       </div>
 
-      <!-- Purchase Details -->
       <table class="details-table">
         <tr>
           <td>Service</td>
@@ -328,6 +532,18 @@ export class MailService {
           <td>Variation</td>
           <td>${variation}</td>
         </tr>
+        ${isMultiple ? `
+        <tr>
+          <td>Quantity</td>
+          <td><strong>${quantity} PINs</strong></td>
+        </tr>
+        ${unitPrice ? `
+        <tr>
+          <td>Unit Price</td>
+          <td>₦${unitPrice}</td>
+        </tr>
+        ` : ''}
+        ` : ''}
         ${serial ? `
         <tr>
           <td>Serial Number</td>
@@ -341,8 +557,8 @@ export class MailService {
         </tr>
         ` : ''}
         <tr>
-          <td>Amount Paid</td>
-          <td><strong>₦${amount}</strong></td>
+          <td>Total Amount Paid</td>
+          <td><strong style="color: #667eea; font-size: 18px;">₦${amount}</strong></td>
         </tr>
         <tr>
           <td>Reference</td>
@@ -354,33 +570,28 @@ export class MailService {
         </tr>
       </table>
 
-      <!-- Warning -->
       <div class="warning">
-        <p>⚠️ <strong>Important:</strong> Keep this PIN secure. Do not share it with anyone. This email serves as your receipt.</p>
+        <p>⚠️ <strong>Important:</strong> Keep ${isMultiple ? 'these PINs' : 'this PIN'} secure. Do not share ${isMultiple ? 'them' : 'it'} with anyone. This email serves as your receipt.</p>
       </div>
 
-      <!-- View Online Button -->
       <div style="text-align: center;">
         <a href="${frontendUrl}/purchases/${reference}" class="button">View Purchase Details</a>
       </div>
     </div>
 
-    <!-- Footer -->
     <div class="footer">
       <p>Need help? Contact us at <a href="mailto:${supportEmail}">${supportEmail}</a></p>
       <p style="margin-top: 10px; font-size: 12px;">
-        © ${new Date().getFullYear()} KrossCheck. All rights reserved.
+        © ${year} KrossCheck. All rights reserved.
       </p>
     </div>
   </div>
 </body>
 </html>
-    `;
+  `;
   }
 
 
-
-  // src/mail/mail.service.ts
 
   /**
    * Send wallet credit notification (funding successful)

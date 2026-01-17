@@ -21,10 +21,10 @@ export class WalletController {
     @Req() req,
     @Body() dto: FundWalletDto,
   ) {
-    return this.walletService.initializeWalletFunding(req.user.id, dto.amount);
+    return this.walletService.initializeWalletFunding(req.user.id, dto.amount, dto.callbackUrl);
   }
 
-
+  
   /** GET PAGINATED TRANSACTIONS */
   @Get('transactions')
   async getTransactions(

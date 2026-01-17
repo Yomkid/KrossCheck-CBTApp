@@ -1,35 +1,41 @@
-// src/services/dto/purchase-service.dto.ts
-import { IsString, IsOptional, IsBoolean, IsPhoneNumber, IsNotEmpty, IsEmail } from 'class-validator'
+// src/multiservice/dto/purchase-service.dto.ts
+
+import { IsString, IsEmail, IsBoolean, IsOptional, IsInt, Min, Max } from 'class-validator';
 
 export class PurchaseServiceDto {
   @IsString()
-  service: string // JAMB, WAEC, NECO
+  service: string;
 
   @IsString()
-  variationCode: string // utme-mock, etc.
+  variationCode: string;
+
+  @IsString()
+  phone: string;
 
   @IsOptional()
   @IsEmail()
-  email?: string // ✅ Optional (for receipts/notifications)
-
-  // @IsPhoneNumber('NG')
-  // phone: string // ✅ Required
-  @IsNotEmpty({ message: 'Phone number is required' })
-  @IsString()
-  phone: string // ✅ Accept any string, validate in service
+  email?: string;
 
   @IsOptional()
   @IsString()
-  customerName?: string // ✅ Add this
+  profileId?: string;
 
   @IsOptional()
   @IsString()
-  profileId?: string // Required for JAMB (validated in service)
+  customerName?: string;
 
+  @IsOptional()
   @IsBoolean()
-  payWithWallet: boolean // ✅ Required - must specify payment method
+  payWithWallet?: boolean;
 
   @IsOptional()
   @IsString()
-  customerPhone?: string // For agent purchases
+  agentId?: string;
+
+  // ✅ ADD QUANTITY SUPPORT
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10) // Maximum 10 PINs per purchase
+  quantity?: number;
 }

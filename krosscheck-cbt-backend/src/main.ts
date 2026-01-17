@@ -37,9 +37,9 @@ async function bootstrap() {
   });
 
 
-    // ✅ Apply validation filter globally
+  // ✅ Apply validation filter globally
   app.useGlobalFilters(new ValidationExceptionFilter());
-// Apply global exception filter
+  // Apply global exception filter
   app.useGlobalFilters(new AllExceptionsFilter());
 
 
@@ -49,6 +49,9 @@ async function bootstrap() {
       whitelist: true,
       forbidNonWhitelisted: false,
       transform: true,
+      transformOptions: {
+        enableImplicitConversion: true, // IMPORTANT: Auto-convert types
+      },
     }),
   );
 

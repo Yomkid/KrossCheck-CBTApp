@@ -36,6 +36,8 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { WalletWebhookModule } from './wallet/webhook/wallet-webhook.module';
 import { ServiceProductsModule } from './service-products/service-products.module'
+import { SimulatorModule } from './simulator/simulator.module';
+import { AgentModule } from './agent/agent.module';
 
 
 @Module({
@@ -74,6 +76,8 @@ import { ServiceProductsModule } from './service-products/service-products.modul
     VTPassModule,
     WalletWebhookModule,
     ServiceProductsModule,
+    SimulatorModule,
+    AgentModule,
     SentryModule.forRoot(),
   ],
   controllers: [AppController],
