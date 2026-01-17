@@ -4,7 +4,19 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAgent } from '@/hooks/use-agent';
-
+import {
+  Home, LayoutDashboard, ClipboardList, BookText, FileQuestion, BarChart3,
+  Users, Settings, HelpCircle, Building2, ChevronDown, ChevronRight,
+  GraduationCap, BookOpen, Library, CreditCard, Layers, Banknote, FolderOpen,
+  FileText, FileCheck, FilePlus, FileStack, FileCog, Wallet, Receipt, DollarSign,
+  ShoppingCart, Store, PiggyBank, Coins, ChartPie, UserCircle, UserCog,
+  Search, Bell, Globe, Shield, Lock, Unlock, FileArchive, FileSearch,
+  FileSpreadsheet, FileSignature, ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
+  RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
+  Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
+  Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
+  CheckCircle, ClipboardCheck, ClipboardSignature,
+} from "lucide-react";
 
 interface MenuItem {
   href: string;
@@ -26,35 +38,35 @@ export function AgentMenuItems() {
     {
       href: '/agent',
       label: 'Agent Dashboard',
-      icon: '📊',
+      icon: 'LayoutDashboard',
       show: isAgent,
     },
     // Commissions - only for approved agents
     {
       href: '/agent/commissions',
       label: 'Commissions',
-      icon: '💰',
+      icon: 'CreditCard',
       show: isApproved,
     },
     // Sales History - only for approved agents
     {
       href: '/agent/sales',
       label: 'Sales History',
-      icon: '📈',
+      icon: 'FileText',
       show: isApproved,
     },
     // Analytics - only for approved agents
     {
       href: '/agent/analytics',
       label: 'Analytics',
-      icon: '📉',
+      icon: 'BarChart3',
       show: isApproved,
     },
     // Agent Settings - show if user is an agent
     {
       href: '/agent/settings',
       label: 'Agent Settings',
-      icon: '⚙️',
+      icon: 'Settings',
       show: isAgent,
     },
     // Divider before admin section
@@ -62,7 +74,7 @@ export function AgentMenuItems() {
     {
       href: '/agent/admin/applications',
       label: 'Agent Applications',
-      icon: '📋',
+      icon: 'ClipboardList',
       badge: isPending ? 'NEW' : undefined,
       show: canManageAgents,
     },
@@ -70,14 +82,14 @@ export function AgentMenuItems() {
     {
       href: '/agent/admin/agents',
       label: 'Manage Agents',
-      icon: '👥',
+      icon: 'Users',
       show: canManageAgents,
     },
     // Become an Agent CTA - only if not an agent
     {
       href: '/agent/apply',
       label: 'Become an Agent',
-      icon: '⭐',
+      icon: 'UserCircle',
       show: !isAgent,
     },
   ];
