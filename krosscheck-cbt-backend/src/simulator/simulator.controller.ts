@@ -26,7 +26,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { FlagQuestionDto } from './dto/flag-question.dto';
 import { PauseSimulatorDto } from './dto/pause-simulator.dto';
 import { CertificateService } from './certificate.service';
-import { Public } from 'generated/prisma/runtime/library';
+// import { Public } from 'generated/prisma/runtime/library';
 
 @ApiTags('simulator')
 @Controller('simulator')
