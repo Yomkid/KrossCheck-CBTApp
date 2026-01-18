@@ -138,7 +138,7 @@ export default function WalletBalance({
 
   const getBalanceDisplay = () => {
     if (loading) return 'Loading...';
-    if (balance === null) return 'N/A';
+    if (balance === null) return '--.--';
     
     if (isHidden) {
       // Create blurred/masked balance
