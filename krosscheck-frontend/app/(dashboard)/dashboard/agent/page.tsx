@@ -5,9 +5,9 @@ import { useAgent } from '@/hooks/use-agent';
 import { agentService } from '@/lib/services/agent.service';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { 
-  DollarSign, 
-  TrendingUp, 
+import {
+  DollarSign,
+  TrendingUp,
   Calendar,
   Percent,
   History,
@@ -105,8 +105,8 @@ export default function AgentDashboard() {
     );
   }
 
-  // Application pending
-  if (isPending) {
+  // Application pending - need to check profile exists
+  if (isPending && profile) {
     return (
       <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
         <div className="max-w-3xl mx-auto">
@@ -185,8 +185,8 @@ export default function AgentDashboard() {
     );
   }
 
-  // Application rejected
-  if (isRejected) {
+  // Application rejected - need to check profile exists
+  if (isRejected && profile) {
     return (
       <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
         <div className="max-w-3xl mx-auto">
@@ -256,167 +256,179 @@ export default function AgentDashboard() {
     );
   }
 
-  // Approved agent - show dashboard
+  // Approved agent - show dashboard - need to check profile exists
+  if (isApproved && profile) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="px-4 py-6 sm:py-8 max-w-7xl mx-auto">
+          {/* Header Section */}
+          <div className="mb-6 sm:mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1 sm:mb-2 text-gray-900">
+                  Agent Dashboard
+                </h1>
+                <p className="text-sm sm:text-base text-gray-600 flex items-center gap-2">
+                  <Users className="w-4 h-4 flex-shrink-0" />
+                  Welcome back, <span className="font-semibold truncate">{profile.type === 'BUSINESS' ? profile.businessName : 'Agent'}</span>
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-2 bg-white px-4 py-2.5 rounded-xl shadow-sm border border-gray-200 self-start">
+                <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-green-500 flex-shrink-0" />
+                <span className="text-xs sm:text-sm font-semibold text-gray-700">Verified Agent</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Stats Grid */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 mb-6 sm:mb-8">
+            {/* Total Earned Card */}
+            <div className="col-span-2 sm:col-span-1 bg-green-500 rounded-2xl shadow-lg p-5 sm:p-6 text-white">
+              <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
+                  <DollarSign className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <p className="text-green-50 text-xs sm:text-sm font-medium">Total Earned</p>
+              </div>
+              <p className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1">
+                {agentService.formatCurrency(summary?.totalEarned || 0)}
+              </p>
+              <p className="text-green-100 text-xs">All-time earnings</p>
+            </div>
+
+            {/* Total Sales Card */}
+            <div className="bg-white rounded-2xl shadow-md p-5 sm:p-6 border border-gray-200">
+              <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" />
+                </div>
+                <p className="text-gray-600 text-xs sm:text-sm font-medium">Total Sales</p>
+              </div>
+              <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">{summary?.totalSales || 0}</p>
+              <p className="text-gray-500 text-xs">Completed</p>
+            </div>
+
+            {/* This Month Card */}
+            <div className="bg-blue-600 rounded-2xl shadow-lg p-5 sm:p-6 text-white">
+              <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
+                  <Calendar className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <p className="text-blue-50 text-xs sm:text-sm font-medium">This Month</p>
+              </div>
+              <p className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1">
+                {agentService.formatCurrency(summary?.thisMonth || 0)}
+              </p>
+              <p className="text-blue-100 text-xs">Current month</p>
+            </div>
+
+            {/* Commission Rate Card */}
+            <div className="bg-white rounded-2xl shadow-md p-5 sm:p-6 border border-gray-200">
+              <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <Percent className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
+                </div>
+                <p className="text-gray-600 text-xs sm:text-sm font-medium">Commission</p>
+              </div>
+              <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">
+                {profile.customCommissionRate || 33}%
+              </p>
+              <p className="text-gray-500 text-xs">Per sale</p>
+            </div>
+          </div>
+
+          {/* Quick Actions Section */}
+          <div className="mb-6 sm:mb-8">
+            <h2 className="text-xl sm:text-2xl font-bold mb-4 text-gray-900">Quick Actions</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
+              {/* Commission History */}
+              <Link
+                href="/dashboard/agent/commissions"
+                className="group bg-white rounded-2xl shadow-md hover:shadow-xl active:scale-[0.98] transition-all p-5 sm:p-6 border border-gray-200"
+              >
+                <div className="flex items-start justify-between mb-4">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 bg-green-50 rounded-xl flex items-center justify-center group-hover:bg-green-100 transition-colors flex-shrink-0">
+                    <DollarSign className="w-6 h-6 sm:w-7 sm:h-7 text-green-600" />
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
+                </div>
+                <h3 className="font-bold text-base sm:text-lg mb-2 text-gray-900 group-hover:text-blue-600 transition-colors">
+                  Commission History
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                  View detailed breakdown of all your commission earnings, payment history, and pending payouts.
+                </p>
+              </Link>
+
+              {/* Sales History */}
+              <Link
+                href="/dashboard/agent/sales"
+                className="group bg-white rounded-2xl shadow-md hover:shadow-xl active:scale-[0.98] transition-all p-5 sm:p-6 border border-gray-200"
+              >
+                <div className="flex items-start justify-between mb-4">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 bg-blue-50 rounded-xl flex items-center justify-center group-hover:bg-blue-100 transition-colors flex-shrink-0">
+                    <History className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600" />
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
+                </div>
+                <h3 className="font-bold text-base sm:text-lg mb-2 text-gray-900 group-hover:text-blue-600 transition-colors">
+                  Sales History
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                  Track all your sales transactions, customer details, and order statuses in one place.
+                </p>
+              </Link>
+
+              {/* Analytics */}
+              <Link
+                href="/dashboard/agent/analytics"
+                className="group bg-white rounded-2xl shadow-md hover:shadow-xl active:scale-[0.98] transition-all p-5 sm:p-6 border border-gray-200 sm:col-span-2 lg:col-span-1"
+              >
+                <div className="flex items-start justify-between mb-4">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 bg-purple-50 rounded-xl flex items-center justify-center group-hover:bg-purple-100 transition-colors flex-shrink-0">
+                    <BarChart3 className="w-6 h-6 sm:w-7 sm:h-7 text-purple-600" />
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
+                </div>
+                <h3 className="font-bold text-base sm:text-lg mb-2 text-gray-900 group-hover:text-blue-600 transition-colors">
+                  Analytics & Insights
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                  Explore comprehensive performance metrics, trends, and data-driven insights to optimize your sales.
+                </p>
+              </Link>
+            </div>
+          </div>
+
+          {/* Resources Section */}
+          <div className="bg-blue-600 rounded-2xl shadow-lg p-5 sm:p-6 lg:p-8 text-white">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6">
+              <div className="flex-1">
+                <h2 className="text-xl sm:text-2xl font-bold mb-2 flex items-center gap-2">
+                  <Award className="w-5 h-5 sm:w-6 sm:h-6 flex-shrink-0" />
+                  <span>Agent Resources</span>
+                </h2>
+                <p className="text-blue-50 text-sm sm:text-base leading-relaxed">
+                  Access training materials, sales guides, and marketing resources to boost your performance and maximize your earnings.
+                </p>
+              </div>
+              <button className="bg-white text-blue-600 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl font-semibold hover:bg-blue-50 active:bg-blue-100 transition-colors shadow-md text-sm sm:text-base flex items-center gap-2 w-full sm:w-auto justify-center flex-shrink-0">
+                <FileText className="w-4 h-4" />
+                View Resources
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Fallback - if none of the conditions match
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="px-4 py-6 sm:py-8 max-w-7xl mx-auto">
-        {/* Header Section */}
-        <div className="mb-6 sm:mb-8">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1 sm:mb-2 text-gray-900">
-                Agent Dashboard
-              </h1>
-              <p className="text-sm sm:text-base text-gray-600 flex items-center gap-2">
-                <Users className="w-4 h-4 flex-shrink-0" />
-                Welcome back, <span className="font-semibold truncate">{profile.type === 'BUSINESS' ? profile.businessName : 'Agent'}</span>
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-2 bg-white px-4 py-2.5 rounded-xl shadow-sm border border-gray-200 self-start">
-              <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-green-500 flex-shrink-0" />
-              <span className="text-xs sm:text-sm font-semibold text-gray-700">Verified Agent</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 mb-6 sm:mb-8">
-          {/* Total Earned Card */}
-          <div className="col-span-2 sm:col-span-1 bg-green-500 rounded-2xl shadow-lg p-5 sm:p-6 text-white">
-            <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
-                <DollarSign className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <p className="text-green-50 text-xs sm:text-sm font-medium">Total Earned</p>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1">
-              {agentService.formatCurrency(summary?.totalEarned || 0)}
-            </p>
-            <p className="text-green-100 text-xs">All-time earnings</p>
-          </div>
-
-          {/* Total Sales Card */}
-          <div className="bg-white rounded-2xl shadow-md p-5 sm:p-6 border border-gray-200">
-            <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" />
-              </div>
-              <p className="text-gray-600 text-xs sm:text-sm font-medium">Total Sales</p>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">{summary?.totalSales || 0}</p>
-            <p className="text-gray-500 text-xs">Completed</p>
-          </div>
-
-          {/* This Month Card */}
-          <div className="bg-blue-600 rounded-2xl shadow-lg p-5 sm:p-6 text-white">
-            <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
-                <Calendar className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <p className="text-blue-50 text-xs sm:text-sm font-medium">This Month</p>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1">
-              {agentService.formatCurrency(summary?.thisMonth || 0)}
-            </p>
-            <p className="text-blue-100 text-xs">Current month</p>
-          </div>
-
-          {/* Commission Rate Card */}
-          <div className="bg-white rounded-2xl shadow-md p-5 sm:p-6 border border-gray-200">
-            <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                <Percent className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
-              </div>
-              <p className="text-gray-600 text-xs sm:text-sm font-medium">Commission</p>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">
-              {profile.customCommissionRate || 33}%
-            </p>
-            <p className="text-gray-500 text-xs">Per sale</p>
-          </div>
-        </div>
-
-        {/* Quick Actions Section */}
-        <div className="mb-6 sm:mb-8">
-          <h2 className="text-xl sm:text-2xl font-bold mb-4 text-gray-900">Quick Actions</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
-            {/* Commission History */}
-            <Link 
-              href="/dashboard/agent/commissions" 
-              className="group bg-white rounded-2xl shadow-md hover:shadow-xl active:scale-[0.98] transition-all p-5 sm:p-6 border border-gray-200"
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 bg-green-50 rounded-xl flex items-center justify-center group-hover:bg-green-100 transition-colors flex-shrink-0">
-                  <DollarSign className="w-6 h-6 sm:w-7 sm:h-7 text-green-600" />
-                </div>
-                <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
-              </div>
-              <h3 className="font-bold text-base sm:text-lg mb-2 text-gray-900 group-hover:text-blue-600 transition-colors">
-                Commission History
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                View detailed breakdown of all your commission earnings, payment history, and pending payouts.
-              </p>
-            </Link>
-
-            {/* Sales History */}
-            <Link 
-              href="/dashboard/agent/sales" 
-              className="group bg-white rounded-2xl shadow-md hover:shadow-xl active:scale-[0.98] transition-all p-5 sm:p-6 border border-gray-200"
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 bg-blue-50 rounded-xl flex items-center justify-center group-hover:bg-blue-100 transition-colors flex-shrink-0">
-                  <History className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600" />
-                </div>
-                <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
-              </div>
-              <h3 className="font-bold text-base sm:text-lg mb-2 text-gray-900 group-hover:text-blue-600 transition-colors">
-                Sales History
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                Track all your sales transactions, customer details, and order statuses in one place.
-              </p>
-            </Link>
-
-            {/* Analytics */}
-            <Link 
-              href="/dashboard/agent/analytics" 
-              className="group bg-white rounded-2xl shadow-md hover:shadow-xl active:scale-[0.98] transition-all p-5 sm:p-6 border border-gray-200 sm:col-span-2 lg:col-span-1"
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 bg-purple-50 rounded-xl flex items-center justify-center group-hover:bg-purple-100 transition-colors flex-shrink-0">
-                  <BarChart3 className="w-6 h-6 sm:w-7 sm:h-7 text-purple-600" />
-                </div>
-                <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all flex-shrink-0" />
-              </div>
-              <h3 className="font-bold text-base sm:text-lg mb-2 text-gray-900 group-hover:text-blue-600 transition-colors">
-                Analytics & Insights
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                Explore comprehensive performance metrics, trends, and data-driven insights to optimize your sales.
-              </p>
-            </Link>
-          </div>
-        </div>
-
-        {/* Resources Section */}
-        <div className="bg-blue-600 rounded-2xl shadow-lg p-5 sm:p-6 lg:p-8 text-white">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6">
-            <div className="flex-1">
-              <h2 className="text-xl sm:text-2xl font-bold mb-2 flex items-center gap-2">
-                <Award className="w-5 h-5 sm:w-6 sm:h-6 flex-shrink-0" />
-                <span>Agent Resources</span>
-              </h2>
-              <p className="text-blue-50 text-sm sm:text-base leading-relaxed">
-                Access training materials, sales guides, and marketing resources to boost your performance and maximize your earnings.
-              </p>
-            </div>
-            <button className="bg-white text-blue-600 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl font-semibold hover:bg-blue-50 active:bg-blue-100 transition-colors shadow-md text-sm sm:text-base flex items-center gap-2 w-full sm:w-auto justify-center flex-shrink-0">
-              <FileText className="w-4 h-4" />
-              View Resources
-            </button>
-          </div>
-        </div>
+    <div className="flex items-center justify-center min-h-screen bg-gray-50 px-4">
+      <div className="text-center">
+        <AlertCircle className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+        <p className="text-gray-600 font-medium">Unable to load agent dashboard</p>
       </div>
     </div>
   );
