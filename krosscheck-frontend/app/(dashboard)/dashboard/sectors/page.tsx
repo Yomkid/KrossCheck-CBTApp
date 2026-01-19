@@ -120,7 +120,10 @@ export default function ExamsPage() {
                                 <span className="truncate">Exams</span>
                             </h1>
                             <p className="text-sm sm:text-base text-gray-600 mt-1 sm:mt-2 hidden sm:block">
-                                Manage and organize different exam categories in your organization
+                                {canCreateExam 
+                                    ? 'Manage and organize different exam categories in your organization'
+                                    : 'Browse and access available exam categories'
+                                }
                             </p>
                         </div>
 
@@ -223,12 +226,14 @@ export default function ExamsPage() {
                         <CardContent className="p-8 sm:p-12 text-center">
                             <BookOpen className="h-12 w-12 sm:h-16 sm:w-16 text-gray-300 mx-auto mb-4" />
                             <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2">
-                                {searchTerm ? 'No exams found' : 'No exams yet'}
+                                {searchTerm ? 'No exams found' : canCreateExam ? 'No exams yet' : 'No exams available'}
                             </h3>
                             <p className="text-sm sm:text-base text-gray-600 mb-6 max-w-md mx-auto px-4">
                                 {searchTerm
                                     ? 'Try adjusting your search terms to find what you\'re looking for.'
-                                    : 'Get started by creating your first exam category to organize your assessments.'
+                                    : canCreateExam 
+                                    ? 'Get started by creating your first exam category to organize your assessments.'
+                                    : 'There are currently no exam categories available. Please check back later or contact your administrator.'
                                 }
                             </p>
                             {!searchTerm && canCreateExam && (
