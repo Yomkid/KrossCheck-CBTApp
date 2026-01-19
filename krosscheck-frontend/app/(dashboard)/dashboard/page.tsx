@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import ElegantHeroBanner from './sectors/components/ElegantHeroBanner';
 import { WalletBalanceCard, WalletBalanceCompact } from '@/components/wallet/WalletBalance';
+import { AgentHomeCTA } from '@/components/agent/AgentHomeCTA';
 
 export default function SectorsPage() {
   const { user, org: activeOrg, role, memberships } = useAuth();
@@ -187,6 +188,7 @@ export default function SectorsPage() {
               </div>
             </CardContent>
           </Card>
+          <AgentHomeCTA />
 
           {/* Sectors Grid - Mobile Optimized */}
           {/* Sectors Grid - Responsive */}
