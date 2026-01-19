@@ -343,7 +343,7 @@ export function DashboardSidebar() {
           )}
 
           {/* Org Selector */}
-          <div className="mt-4 mb-4">
+          <div className="mt-4 mb-1">
             <OrgSelector />
           </div>
         </div>
@@ -366,8 +366,11 @@ export function DashboardSidebar() {
                 <ul className="space-y-1 w-full">
                   {renderMenuItems(globalMenus)}
                 </ul>
+                {/* Agent Menu Items - Add here */}
+                <AgentMenuItems />
               </li>
             )}
+
 
             {/* Org Menus */}
             {orgMenus.length > 0 && (
@@ -381,12 +384,11 @@ export function DashboardSidebar() {
               </li>
             )}
           </ul>
-          {/* Agent Menu Items - Add here */}
-          <AgentMenuItems />
+
         </nav>
 
         {/* Footer - Fixed */}
-        <div className="flex-shrink-0 px-6 pb-4 border-t border-slate-200 pt-4">
+        <div className="flex-shrink-0 px-6 pb-1 border-t border-slate-200 pt-1">
           <ul className="space-y-1 w-full">
             {/* <li>
               <Link

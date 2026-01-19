@@ -27,7 +27,7 @@ export default function ApplyAgent() {
 
   // Redirect if already an agent
   if (profile && !profileLoading) {
-    router.push('/agent');
+    router.push('/dashboard/agent');
     return null;
   }
 
@@ -46,7 +46,7 @@ export default function ApplyAgent() {
       };
 
       await agentService.apply(submitData);
-      router.push('/agent?applied=true');
+      router.push('/dashboard/agent?applied=true');
     } catch (err: any) {
       console.error('Application failed:', err);
       setError(err.response?.data?.message || 'Failed to submit application. Please try again.');

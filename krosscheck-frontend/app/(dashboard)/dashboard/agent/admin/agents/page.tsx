@@ -151,7 +151,7 @@ export default function AllAgentsAdmin() {
                       </td>
                       <td className="px-6 py-4 text-center">
                         <button
-                          onClick={() => router.push(`/agent/admin/applications/${agent.id}`)}
+                          onClick={() => router.push(`/dashboard/agent/admin/applications/${agent.id}`)}
                           className="text-blue-600 hover:text-blue-800 font-medium"
                         >
                           Manage

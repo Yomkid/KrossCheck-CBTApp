@@ -16,7 +16,7 @@ export default function AgentAnalyticsPage() {
 
   useEffect(() => {
     if (!profileLoading && !isApproved) {
-      router.push('/agent');
+      router.push('/dashboard/agent');
     }
   }, [isApproved, profileLoading, router]);
 

@@ -24,7 +24,7 @@ export default function AgentSettings() {
 
   useEffect(() => {
     if (!profileLoading && !profile) {
-      router.push('/agent');
+      router.push('/dashboard/agent');
     }
   }, [profile, profileLoading, router]);
 
@@ -263,7 +263,7 @@ export default function AgentSettings() {
           <div className="flex gap-4">
             <button
               type="button"
-              onClick={() => router.push('/agent')}
+              onClick={() => router.push('/dashboard/agent')}
               className="flex-1 px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
               disabled={isSubmitting}
             >
@@ -291,7 +291,7 @@ export default function AgentSettings() {
                 if (confirm('Are you sure you want to cancel your agent application?')) {
                   try {
                     await agentService.cancelApplication();
-                    router.push('/agent');
+                    router.push('/dashboard/agent');
                   } catch (err: any) {
                     alert(err.response?.data?.message || 'Failed to cancel application');
                   }

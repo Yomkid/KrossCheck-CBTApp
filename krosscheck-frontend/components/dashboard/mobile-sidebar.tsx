@@ -3,20 +3,19 @@
 
 import { useState, useEffect } from 'react'
 import {
-  X,
-  Settings,
-  HelpCircle,
-  LayoutDashboard,
-  ClipboardList,
-  BookText,
-  FileQuestion,
-  BarChart3,
-  Users,
-  Home,
-  Building2,
-  ChevronDown,
-  CreditCard,
+  Home, LayoutDashboard, ClipboardList, BookText, FileQuestion, BarChart3,
+  Users, Settings, HelpCircle, Building2, ChevronDown, ChevronRight,
+  GraduationCap, BookOpen, Library, CreditCard, Layers, Banknote, FolderOpen,
+  FileText, FileCheck, FilePlus, FileStack, FileCog, Wallet, Receipt, DollarSign,
+  ShoppingCart, Store, PiggyBank, Coins, ChartPie, UserCircle, UserCog,
+  Search, Bell, Globe, Shield, Lock, Unlock, FileArchive, FileSearch,
+  FileSpreadsheet, FileSignature, ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
+  RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
+  Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
+  Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
+  CheckCircle, ClipboardCheck, ClipboardSignature,
   ChevronsUp,
+  X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -27,6 +26,8 @@ import { menuService, MenuItem } from '@/lib/services/menu.service'
 import { handleApiError } from '@/lib/utils/error-handler'
 import { useAuth } from '@/contexts/AuthContext'
 import { OrgSelector } from './org-selector'
+import { AgentMenuItems } from './AgentMenuItems'
+import FeedbackFormModal from './FeedbackFormModal'
 
 interface MobileSidebarProps {
   isOpen: boolean
@@ -39,18 +40,17 @@ interface MenuState {
 
 // Map API menu icons to Lucide icons
 const iconComponents = {
-  Home,
-  LayoutDashboard,
-  ClipboardList,
-  BookText,
-  FileQuestion,
-  BarChart3,
-  Users,
-  Settings,
-  HelpCircle,
-  Building2,
-  CreditCard,
-  ChevronDown,
+  Home, LayoutDashboard, ClipboardList, BookText, FileQuestion, BarChart3,
+  Users, Settings, HelpCircle, Building2, ChevronDown, ChevronRight,
+  GraduationCap, BookOpen, Library, CreditCard, Layers, Banknote, FolderOpen,
+  FileText, FileCheck, FilePlus, FileStack, FileCog, Wallet, Receipt, DollarSign,
+  ShoppingCart, Store, PiggyBank, Coins, ChartPie, UserCircle, UserCog,
+  Search, Bell, Globe, Shield, Lock, Unlock, FileArchive, FileSearch,
+  FileSpreadsheet, FileSignature, ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
+  RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
+  Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
+  Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
+  CheckCircle, ClipboardCheck, ClipboardSignature,
   ChevronsUp,
 }
 
@@ -63,6 +63,12 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const [error, setError] = useState<string | null>(null)
   const [orgsLoading, setOrgsLoading] = useState(false)
   const [expandedMenus, setExpandedMenus] = useState<MenuState>({})
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false)
+
+  const handleFeedbackClick = (e: React.MouseEvent) => {
+    e.preventDefault()
+    setIsFeedbackModalOpen(true)
+  }
 
   // Refetch menus whenever active org changes
   useEffect(() => {
@@ -75,23 +81,23 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   useEffect(() => {
     if (menus.length > 0) {
       const newExpandedState: MenuState = {}
-      
+
       const findAndExpandParent = (items: MenuItem[], targetPath: string) => {
         for (const item of items) {
           if (item.children && item.children.length > 0) {
-            const hasActiveChild = item.children.some(child => 
+            const hasActiveChild = item.children.some(child =>
               child.path && pathname.startsWith(child.path)
             )
-            
+
             if (hasActiveChild) {
               newExpandedState[item.id] = true
             }
-            
+
             findAndExpandParent(item.children, targetPath)
           }
         }
       }
-      
+
       findAndExpandParent(menus, pathname)
       setExpandedMenus(newExpandedState)
     }
@@ -270,7 +276,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const renderMenuItems = (items: MenuItem[], level = 0) => {
     // Filter out children that have parentId - only show top-level items
     const topLevelItems = items.filter(item => !item.parentId || level > 0)
-    
+
     return topLevelItems
       .filter((i) => i.isVisible)
       .sort((a, b) => a.order - b.order)
@@ -285,123 +291,116 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const orgMenus = menus.filter((m) => m.orgId)
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden">
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black bg-opacity-25" onClick={onClose} />
+    <>
+      <div className="fixed inset-0 z-50 lg:hidden">
+        {/* Backdrop */}
+        <div className="fixed inset-0 bg-black bg-opacity-25" onClick={onClose} />
 
-      {/* Sidebar */}
-      <div className="fixed inset-y-0 left-0 w-full max-w-xs bg-white shadow-xl flex flex-col">
-        {/* Header - Fixed */}
-        <div className="flex-shrink-0">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-            <Link href="/dashboard" className="flex items-center space-x-2" onClick={onClose}>
-              <Icons.logo />
-            </Link>
-            <Button variant="ghost" size="icon" onClick={onClose}>
-              <X className="h-6 w-6" />
-            </Button>
+        {/* Sidebar */}
+        <div className="fixed inset-y-0 left-0 w-full max-w-xs bg-white shadow-xl flex flex-col">
+          {/* Header - Fixed */}
+          <div className="flex-shrink-0">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <Link href="/dashboard" className="flex items-center space-x-2" onClick={onClose}>
+                <Icons.logo />
+              </Link>
+              <Button variant="ghost" size="icon" onClick={onClose}>
+                <X className="h-6 w-6" />
+              </Button>
+            </div>
+
+            {error && (
+              <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-4 py-2 rounded text-sm mx-4 mt-4">
+                {error}
+              </div>
+            )}
+
+            {/* Org Selector */}
+            <div className="px-4 pt-4">
+              <OrgSelector />
+            </div>
           </div>
 
-          {error && (
-            <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-4 py-2 rounded text-sm mx-4 mt-4">
-              {error}
-            </div>
-          )}
+          {/* Navigation - Scrollable */}
+          <nav
+            className="flex-1 px-4 py-4 overflow-y-auto overflow-x-hidden"
+            style={{
+              scrollbarWidth: 'thin',
+              scrollbarColor: '#cbd5e1 transparent'
+            }}
+          >
+            {isLoading ? (
+              <div className="space-y-3">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="h-10 bg-slate-200 rounded animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-y-6 w-full">
+                {/* Global Menus */}
+                {globalMenus.length > 0 && (
+                  <li className="w-full">
+                    <ul className="space-y-1 w-full">{renderMenuItems(globalMenus)}</ul>
+                    {/* Agent Menu Items - Add here */}
+                    <AgentMenuItems />
+                  </li>
+                )}
 
-          {/* Org Selector */}
-          <div className="px-4 pt-4">
-            <OrgSelector />
-          </div>
-        </div>
+                {/* Org Menus */}
+                {orgMenus.length > 0 && (
+                  <li className="w-full">
+                    <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+                      {activeOrg ? activeOrg.name : 'Organization'}
+                    </h4>
+                    <ul className="space-y-1 w-full">{renderMenuItems(orgMenus)}</ul>
+                  </li>
+                )}
+              </ul>
+            )}
+          </nav>
 
-        {/* Navigation - Scrollable */}
-        <nav 
-          className="flex-1 px-4 py-4 overflow-y-auto overflow-x-hidden"
-          style={{
-            scrollbarWidth: 'thin',
-            scrollbarColor: '#cbd5e1 transparent'
-          }}
-        >
-          {isLoading ? (
-            <div className="space-y-3">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-10 bg-slate-200 rounded animate-pulse" />
-              ))}
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-y-6 w-full">
-              {/* Global Menus */}
-              {globalMenus.length > 0 && (
-                <li className="w-full">
-                  <ul className="space-y-1 w-full">{renderMenuItems(globalMenus)}</ul>
-                </li>
-              )}
-
-              {/* Org Menus */}
-              {orgMenus.length > 0 && (
-                <li className="w-full">
-                  <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
-                    {activeOrg ? activeOrg.name : 'Organization'}
-                  </h4>
-                  <ul className="space-y-1 w-full">{renderMenuItems(orgMenus)}</ul>
-                </li>
-              )}
+          {/* Footer - Fixed */}
+          <div className="flex-shrink-0 px-4 pb-1 border-t border-slate-200 pt-1">
+            <ul className="space-y-1 w-full">
+              {/* Feedback Item */}
+              <li>
+                <button
+                  onClick={handleFeedbackClick}
+                  className={cn(
+                    'group flex w-full gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
+                    'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                  )}
+                >
+                  <MessageSquare className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                  <span className="truncate">Give Feedback</span>
+                </button>
+              </li>
             </ul>
-          )}
-        </nav>
+          </div>
 
-        {/* Footer Links - Fixed */}
-        {/* <div className="flex-shrink-0 p-4 border-t border-slate-200">
-          <ul className="space-y-1 w-full">
-            <li>
-              <Link
-                href="/dashboard/settings"
-                className={cn(
-                  'group flex w-full gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
-                  pathname === '/dashboard/settings'
-                    ? 'bg-blue-50 text-blue-600'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-                )}
-                onClick={onClose}
-              >
-                <Settings className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                <span className="truncate">Settings</span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/dashboard/help"
-                className={cn(
-                  'group flex w-full gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
-                  pathname === '/dashboard/help'
-                    ? 'bg-blue-50 text-blue-600'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
-                )}
-                onClick={onClose}
-              >
-                <HelpCircle className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                <span className="truncate">Help & Support</span>
-              </Link>
-            </li>
-          </ul>
-        </div> */}
-
-        <style jsx>{`
-          nav::-webkit-scrollbar {
-            width: 6px;
-          }
-          nav::-webkit-scrollbar-track {
-            background: transparent;
-          }
-          nav::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 3px;
-          }
-          nav::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-          }
-        `}</style>
+          <style jsx>{`
+            nav::-webkit-scrollbar {
+              width: 6px;
+            }
+            nav::-webkit-scrollbar-track {
+              background: transparent;
+            }
+            nav::-webkit-scrollbar-thumb {
+              background: #cbd5e1;
+              border-radius: 3px;
+            }
+            nav::-webkit-scrollbar-thumb:hover {
+              background: #94a3b8;
+            }
+          `}</style>
+        </div>
       </div>
-    </div>
+
+      {/* Feedback Modal */}
+      <FeedbackFormModal
+        isOpen={isFeedbackModalOpen}
+        onClose={() => setIsFeedbackModalOpen(false)}
+      />
+    </>
   )
 }

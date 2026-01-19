@@ -18,7 +18,7 @@ export default function AgentCommissions() {
 
   useEffect(() => {
     if (!profileLoading && !isApproved) {
-      router.push('/agent');
+      router.push('/dashboard/agent');
     }
   }, [isApproved, profileLoading, router]);
 
