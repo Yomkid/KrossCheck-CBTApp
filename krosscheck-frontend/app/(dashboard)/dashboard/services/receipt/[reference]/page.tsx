@@ -198,7 +198,7 @@ CUSTOMER INFO
 ${purchaseData.customerName ? `Name: ${purchaseData.customerName}` : ''}
 ${purchaseData.phone ? `Phone: ${purchaseData.phone}` : ''}
 ${purchaseData.email ? `Email: ${purchaseData.email}` : ''}
-${purchaseData.profileCode ? `Profile ID: ${purchaseData.profileCode}` : ''}
+${purchaseData.profileCode ? `Profile Code: ${purchaseData.profileCode}` : ''}
 
 Thank you for your purchase!
 ====================================
@@ -440,7 +440,7 @@ Thank you for your purchase!
                     <li>• Backup sent to {purchaseData.email}</li>
                   )}
                   {purchaseData.profileCode && (
-                    <li>• JAMB Profile ID: {purchaseData.profileCode}</li>
+                    <li>• JAMB Profile Code: {purchaseData.profileCode}</li>
                   )}
                 </ul>
               </div>
@@ -589,7 +589,7 @@ Thank you for your purchase!
                 <div className="flex items-center gap-2 p-2 bg-white rounded">
                   <Shield className="h-4 w-4 text-gray-400 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs text-gray-500">JAMB Profile ID</p>
+                    <p className="text-xs text-gray-500">JAMB Profile Code</p>
                     <p className="text-sm font-mono font-medium break-all">{purchaseData.profileCode}</p>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 // src/types/services.ts
+
 export interface BackendError {
   statusCode: number;
   message: string;
@@ -178,7 +179,14 @@ export interface PublicServiceVariation {
   fixedPrice: boolean;
 }
 
-// Add to your existing src/types/services.ts
+// Service Icon Configuration
+// Using 'any' for icon to avoid importing lucide-react in types
+// The actual type will be enforced in the service file
+export interface ServiceIconConfig {
+  image?: string; // URL to image
+  icon: any; // Lucide React icon component (typed as 'any' to avoid dependency)
+  color: string; // Tailwind color class
+}
 
 // Extended interface for marketplace with UI properties
 export interface MarketplaceService extends PublicServiceProduct {

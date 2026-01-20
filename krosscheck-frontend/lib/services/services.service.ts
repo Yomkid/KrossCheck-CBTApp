@@ -1,4 +1,4 @@
-// src/lib/services/services.service.ts - COMPLETE REWRITE
+// src/lib/services/services.service.ts - FINAL VERSION
 import apiClient from '@/lib/api/client';
 import {
   BackendError,
@@ -17,7 +17,19 @@ import {
   ServiceVariation,
   PublicServiceProduct,
   PublicServiceVariation,
+  ServiceIconConfig, // IMPORTED - not declared here anymore
 } from '../types/services';
+import {
+  GraduationCap,
+  BookOpen,
+  FileText,
+  Smartphone,
+  Wifi,
+  Zap,
+  Tv,
+  ShoppingCart,
+  type LucideIcon,
+} from 'lucide-react';
 
 class ServicesService {
   // ========== PUBLIC ENDPOINTS ==========
@@ -64,10 +76,9 @@ class ServicesService {
 
   async purchaseService(dto: PurchaseServiceDto): Promise<PurchaseResponse> {
     try {
-      // Set defaults according to backend
       const payload = {
         ...dto,
-        payWithWallet: dto.payWithWallet ?? true, // Default to wallet for auth users
+        payWithWallet: dto.payWithWallet ?? true,
         quantity: dto.quantity ?? 1,
       };
 
@@ -82,7 +93,6 @@ class ServicesService {
 
   async guestPurchase(dto: GuestPurchaseDto): Promise<PurchaseResponse> {
     try {
-      // Guests always pay with card
       const payload = {
         ...dto,
         payWithWallet: false,
@@ -221,7 +231,6 @@ class ServicesService {
   }
 
   private normalizePurchaseResponse(data: any): PurchaseResponse {
-    // Check if it's a payment initiation response
     if (data.requiresPayment === true) {
       return {
         requiresPayment: true,
@@ -235,7 +244,6 @@ class ServicesService {
       } as PaymentInitResponse;
     }
 
-    // Otherwise it's a success response
     return {
       success: true,
       reference: data.reference,
@@ -271,6 +279,99 @@ class ServicesService {
         fixedPrice: v.fixedPrice,
       })),
     }));
+  }
+
+  // ========== ICON AND IMAGE METHODS ==========
+
+  /**
+   * Get service icon configuration with image URL and fallback Lucide icon
+   * @param code Service code
+   * @param imageUrl Optional custom image URL from backend
+   * @returns ServiceIconConfig with image, icon component, and color
+   */
+  getServiceIconConfig(code: string, imageUrl?: string): ServiceIconConfig {
+    const iconMap: Record<string, ServiceIconConfig> = {
+      'JAMB': {
+        image: imageUrl || '/assets/img/services/jamb.png',
+        icon: GraduationCap,
+        color: 'text-blue-600',
+      },
+      'WAEC': {
+        image: imageUrl || '/assets/img/services/waec.svg',
+        icon: BookOpen,
+        color: 'text-green-600',
+      },
+      'WAEC_REGISTRATION': {
+        image: imageUrl || '/assets/img/services/waec.svg',
+        icon: FileText,
+        color: 'text-green-700',
+      },
+      'NECO': {
+        image: imageUrl || '/assets/img/services/neco.png',
+        icon: BookOpen,
+        color: 'text-purple-600',
+      },
+      'NABTEB': {
+        image: imageUrl || '/assets/img/services/nabteb.png',
+        icon: FileText,
+        color: 'text-orange-600',
+      },
+      'AIRTIME': {
+        image: imageUrl || '/assets/img/services/airtime.png',
+        icon: Smartphone,
+        color: 'text-pink-600',
+      },
+      'DATA': {
+        image: imageUrl || '/assets/img/services/data.png',
+        icon: Wifi,
+        color: 'text-cyan-600',
+      },
+      'ELECTRICITY': {
+        image: imageUrl || '/assets/img/services/electricity.png',
+        icon: Zap,
+        color: 'text-yellow-600',
+      },
+      'TV': {
+        image: imageUrl || '/assets/img/services/tv.png',
+        icon: Tv,
+        color: 'text-indigo-600',
+      },
+    };
+
+    return iconMap[code] || {
+      image: imageUrl,
+      icon: ShoppingCart,
+      color: 'text-gray-600',
+    };
+  }
+
+  /**
+   * Get only the Lucide icon component (for backward compatibility)
+   * @param code Service code
+   * @returns LucideIcon component
+   */
+  getServiceIcon(code: string): LucideIcon {
+    return this.getServiceIconConfig(code).icon;
+  }
+
+  /**
+   * Get emoji icon (legacy support)
+   * @param code Service code
+   * @returns Emoji string
+   */
+  getServiceEmoji(code: string): string {
+    const emojiMap: Record<string, string> = {
+      'JAMB': '🎓',
+      'WAEC': '📚',
+      'WAEC_REGISTRATION': '📖',
+      'NECO': '📖',
+      'NABTEB': '📝',
+      'AIRTIME': '📱',
+      'DATA': '📶',
+      'ELECTRICITY': '💡',
+      'TV': '📺',
+    };
+    return emojiMap[code] || '🛒';
   }
 
   // Validation methods
@@ -315,21 +416,6 @@ class ServicesService {
 
   calculateTotal(price: number, quantity: number): number {
     return price * quantity;
-  }
-
-  getServiceIcon(code: string): string {
-    const icons: Record<string, string> = {
-      'JAMB': '🎓',
-      'WAEC': '📚',
-      'WAEC_REGISRATION': '📖',
-      'NECO': '📖',
-      'NABTEB': '📝',
-      'AIRTIME': '📱',
-      'DATA': '📶',
-      'ELECTRICITY': '💡',
-      'TV': '📺',
-    };
-    return icons[code] || '🛒';
   }
 
   getServiceCategory(code: string): string {
@@ -406,5 +492,4 @@ Thank you for your purchase!
 }
 
 export const servicesService = new ServicesService();
-
-// export { PublicServiceProduct, PublicServiceVariation };
+// No need to re-export ServiceIconConfig - it's already exported from types/services.ts

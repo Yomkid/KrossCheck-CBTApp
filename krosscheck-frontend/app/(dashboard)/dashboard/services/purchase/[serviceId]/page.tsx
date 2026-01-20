@@ -1,4 +1,4 @@
-// src/app/(dashboard)/services/purchase/[serviceId]/page.tsx - ABSOLUTE FINAL
+// src/app/(dashboard)/services/purchase/[serviceId]/page.tsx - FIXED
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
@@ -18,6 +18,7 @@ import type {
   PaymentInitResponse,
   PurchaseSuccessResponse,
 } from '@/lib/types/services';
+
 import { walletService } from '@/lib/services/wallet.service';
 import {
   ArrowLeft,
@@ -29,15 +30,27 @@ import {
   Info,
   Zap,
   Users,
-  Loader2
+  Loader2,
+  ChevronRight,
+  Check,
+  Wallet as WalletIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { ServiceIcon } from '@/components/services/ServiceIcon';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/system/tooltip';
 
 // Storage keys for persistence
 const STORAGE_KEYS = {
   selectedVariation: (serviceId: string) => `selected_variation_${serviceId}`,
   currentStep: (serviceId: string, variationCode: string) => `purchase_step_${serviceId}_${variationCode}`,
+  formData: (serviceId: string, variationCode: string) => `purchase_form_${serviceId}_${variationCode}`,
 };
 
 function PurchasePageContent() {
@@ -211,7 +224,7 @@ function PurchasePageContent() {
 
         // Clear saved form data
         if (selectedVariation) {
-          const formKey = `purchase_form_${serviceId}_${selectedVariation.variationCode}`;
+          const formKey = STORAGE_KEYS.formData(serviceId, selectedVariation.variationCode);
           localStorage.removeItem(formKey);
           localStorage.removeItem(STORAGE_KEYS.currentStep(serviceId, selectedVariation.variationCode));
           localStorage.removeItem(STORAGE_KEYS.selectedVariation(serviceId));
@@ -273,7 +286,7 @@ function PurchasePageContent() {
             const savedService = localStorage.getItem('pending_payment_service');
             if (savedService) {
               const { serviceId: svcId, variationCode } = JSON.parse(savedService);
-              const formKey = `purchase_form_${svcId}_${variationCode}`;
+              const formKey = STORAGE_KEYS.formData(svcId, variationCode);
               localStorage.removeItem(formKey);
               localStorage.removeItem(STORAGE_KEYS.currentStep(svcId, variationCode));
               localStorage.removeItem(STORAGE_KEYS.selectedVariation(svcId));
@@ -298,6 +311,19 @@ function PurchasePageContent() {
     }
   }, [router]);
 
+  const calculateSubtotal = (quantity: number = 1) => {
+    if (!selectedVariation) return 0;
+    return selectedVariation.sellingPrice * quantity;
+  };
+
+  const calculateServiceFee = (quantity: number = 1) => {
+    if (!selectedVariation) return 0;
+    const subtotal = calculateSubtotal(quantity);
+    // Calculate service fee as the difference between selling price and subtotal
+    // If your backend provides a serviceFee field, use that instead
+    return servicesService.calculateTotal(selectedVariation.sellingPrice, quantity) - subtotal;
+  };
+
   const calculateTotal = (quantity: number = 1) => {
     if (!selectedVariation) return 0;
     return servicesService.calculateTotal(selectedVariation.sellingPrice, quantity);
@@ -312,12 +338,10 @@ function PurchasePageContent() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="text-center">
-            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
-            <p className="text-gray-600">Loading service details...</p>
-          </div>
+      <div className="min-h-screen bg-gray-50/50 flex items-center justify-center p-4">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-sm text-gray-600">Loading service details...</p>
         </div>
       </div>
     );
@@ -325,8 +349,8 @@ function PurchasePageContent() {
 
   if (!service || !selectedVariation) {
     return (
-      <div className="container mx-auto p-6">
-        <div className="text-center py-12">
+      <div className="min-h-screen bg-gray-50/50 flex items-center justify-center p-4">
+        <div className="text-center">
           <AlertCircle className="h-12 w-12 mx-auto text-gray-300 mb-4" />
           <h3 className="text-lg font-medium mb-2">Service not available</h3>
           <Button onClick={() => router.push('/services')}>
@@ -337,219 +361,264 @@ function PurchasePageContent() {
     );
   }
 
-  const serviceIcon = servicesService.getServiceIcon(service.code);
-
   return (
-    <div className="container mx-auto p-4 md:p-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
-        <div className="flex items-center gap-4">
+    <div className="min-h-screen bg-gray-50/50">
+      <div className="container mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 max-w-6xl">
+        {/* Mobile Header */}
+        <div className="mb-4 sm:mb-6">
           <Button
             variant="ghost"
             onClick={() => router.push('/services')}
-            className="flex items-center gap-2"
+            className="mb-3 -ml-2"
+            size="sm"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Services
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            <span className="text-sm">Back</span>
           </Button>
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-              <span className="text-2xl">{serviceIcon}</span>
-              {service.name}
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Complete your purchase in a few simple steps
-            </p>
+
+          <div className="flex items-start gap-3 sm:gap-4">
+            <div className="flex-shrink-0">
+              <ServiceIcon 
+                serviceCode={service.code}
+                size="lg"
+                showBackground={true}
+              />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight">
+                {service.name}
+              </h1>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 line-clamp-2">
+                Complete your purchase in a few simple steps
+              </p>
+              <div className="flex items-center gap-2 mt-2">
+                {isGuest && (
+                  <Badge variant="outline" className="bg-yellow-50 text-xs">
+                    Guest
+                  </Badge>
+                )}
+                {isAgent && (
+                  <Badge variant="outline" className="bg-blue-50 text-xs">
+                    Agent
+                  </Badge>
+                )}
+                <Badge variant={service.isActive ? 'default' : 'outline'} className="text-xs">
+                  {service.isActive ? 'Available' : 'Unavailable'}
+                </Badge>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isGuest && (
-            <Badge variant="outline" className="bg-yellow-50">
-              Guest Purchase
-            </Badge>
-          )}
-          {isAgent && (
-            <Badge variant="outline" className="bg-blue-50">
-              Agent Purchase
-            </Badge>
-          )}
-          <Badge variant={service.isActive ? 'default' : 'outline'}>
-            {service.isActive ? 'Available' : 'Unavailable'}
-          </Badge>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Purchase Form */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Progress Steps */}
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
+        {/* Progress Steps - Mobile Optimized */}
+        <Card className="mb-4 sm:mb-6 overflow-hidden">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center justify-between">
+              {/* Step 1 */}
+              <div className="flex flex-col items-center gap-1 sm:gap-2 flex-1">
                 <div className={cn(
-                  "flex items-center gap-2",
-                  purchaseStep === 'details' ? 'text-primary' : 'text-gray-400'
+                  "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all",
+                  purchaseStep === 'details' 
+                    ? 'bg-primary text-white shadow-md' 
+                    : selectedVariation 
+                      ? 'bg-green-100 text-green-600'
+                      : 'bg-gray-100 text-gray-400'
                 )}>
-                  <div className={cn(
-                    "h-8 w-8 rounded-full flex items-center justify-center",
-                    purchaseStep === 'details' ? 'bg-primary text-white' : 'bg-gray-100'
-                  )}>
-                    1
-                  </div>
-                  <span className="font-medium hidden sm:inline">Select Option</span>
-                  <span className="font-medium sm:hidden">Option</span>
+                  {selectedVariation ? <Check className="h-4 w-4 sm:h-5 sm:w-5" /> : '1'}
                 </div>
-
-                <div className="h-1 w-8 bg-gray-200"></div>
-
-                <div className={cn(
-                  "flex items-center gap-2",
-                  purchaseStep === 'customer' ? 'text-primary' : 'text-gray-400'
+                <span className={cn(
+                  "text-[10px] sm:text-xs font-medium text-center",
+                  purchaseStep === 'details' ? 'text-primary' : 'text-gray-500'
                 )}>
-                  <div className={cn(
-                    "h-8 w-8 rounded-full flex items-center justify-center",
-                    purchaseStep === 'customer' ? 'bg-primary text-white' : 'bg-gray-100'
-                  )}>
-                    2
-                  </div>
-                  <span className="font-medium hidden sm:inline">Customer Info</span>
-                  <span className="font-medium sm:hidden">Info</span>
-                </div>
-
-                <div className="h-1 w-8 bg-gray-200"></div>
-
-                <div className={cn(
-                  "flex items-center gap-2",
-                  purchaseStep === 'payment' ? 'text-primary' : 'text-gray-400'
-                )}>
-                  <div className={cn(
-                    "h-8 w-8 rounded-full flex items-center justify-center",
-                    purchaseStep === 'payment' ? 'bg-primary text-white' : 'bg-gray-100'
-                  )}>
-                    3
-                  </div>
-                  <span className="font-medium">Payment</span>
-                </div>
+                  Select
+                </span>
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Service Variations Selection */}
-          {purchaseStep === 'details' && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Select Service Option</CardTitle>
-                <CardDescription>
-                  Choose the specific service variation you want to purchase
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Connector */}
+              <div className={cn(
+                "h-0.5 flex-1 mx-1 sm:mx-2 transition-all",
+                selectedVariation ? 'bg-primary' : 'bg-gray-200'
+              )} />
+
+              {/* Step 2 */}
+              <div className="flex flex-col items-center gap-1 sm:gap-2 flex-1">
+                <div className={cn(
+                  "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all",
+                  purchaseStep === 'customer' || purchaseStep === 'payment'
+                    ? 'bg-primary text-white shadow-md' 
+                    : 'bg-gray-100 text-gray-400'
+                )}>
+                  2
+                </div>
+                <span className={cn(
+                  "text-[10px] sm:text-xs font-medium text-center",
+                  purchaseStep === 'customer' || purchaseStep === 'payment' ? 'text-primary' : 'text-gray-500'
+                )}>
+                  Details
+                </span>
+              </div>
+
+              {/* Connector */}
+              <div className={cn(
+                "h-0.5 flex-1 mx-1 sm:mx-2 transition-all",
+                purchaseStep === 'payment' ? 'bg-primary' : 'bg-gray-200'
+              )} />
+
+              {/* Step 3 */}
+              <div className="flex flex-col items-center gap-1 sm:gap-2 flex-1">
+                <div className={cn(
+                  "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all",
+                  purchaseStep === 'payment' 
+                    ? 'bg-primary text-white shadow-md' 
+                    : 'bg-gray-100 text-gray-400'
+                )}>
+                  3
+                </div>
+                <span className={cn(
+                  "text-[10px] sm:text-xs font-medium text-center",
+                  purchaseStep === 'payment' ? 'text-primary' : 'text-gray-500'
+                )}>
+                  Payment
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+          {/* Left Column: Purchase Form */}
+          <div className="lg:col-span-2 space-y-4">
+            {/* Service Variations Selection */}
+            {purchaseStep === 'details' && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base sm:text-lg">Select Option</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    Choose your preferred service option
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
                   {variations.map(variation => (
                     <Card
                       key={variation.variationCode}
                       className={cn(
-                        "cursor-pointer hover:border-primary transition-colors",
-                        selectedVariation?.variationCode === variation.variationCode && "border-primary bg-primary/5"
+                        "cursor-pointer transition-all border-2",
+                        selectedVariation?.variationCode === variation.variationCode 
+                          ? "border-primary bg-primary/5 shadow-sm" 
+                          : "border-gray-200 hover:border-primary/50"
                       )}
                       onClick={() => handleSelectVariation(variation.variationCode)}
                     >
-                      <CardContent className="p-6">
-                        <div className="flex justify-between items-start mb-4">
-                          <div>
-                            <h4 className="font-medium text-lg">{variation.name}</h4>
-                            <p className="text-sm text-gray-500">
-                              Code: {variation.variationCode}
-                            </p>
+                      <CardContent className="p-3 sm:p-4">
+                        <div className="flex items-center gap-3">
+                          {/* Icon */}
+                          <div className="flex-shrink-0">
+                            <ServiceIcon 
+                              serviceCode={service.code}
+                              size="md"
+                              showBackground={true}
+                            />
                           </div>
-                          <div className="text-right">
-                            <div className="text-2xl font-bold">
+
+                          {/* Content */}
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-medium text-sm sm:text-base truncate">
+                              {variation.name}
+                            </h4>
+                            <p className="text-xs text-gray-500 mt-0.5 truncate">
+                              {variation.variationCode}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <Badge 
+                                variant={variation.isActive ? "default" : "secondary"}
+                                className="text-[10px] px-1.5 py-0"
+                              >
+                                {variation.isActive ? 'Available' : 'Unavailable'}
+                              </Badge>
+                              {variation.fixedPrice && (
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                  Fixed Price
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Price */}
+                          <div className="text-right flex-shrink-0">
+                            <div className="text-base sm:text-lg md:text-xl font-bold text-primary">
                               ₦{variation.sellingPrice.toLocaleString()}
                             </div>
-                            {variation.fixedPrice && (
-                              <p className="text-xs text-gray-500">Fixed Price</p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-600">Status</span>
-                            <span className={cn(
-                              "font-medium",
-                              variation.isActive ? "text-green-600" : "text-red-600"
-                            )}>
-                              {variation.isActive ? 'Available' : 'Unavailable'}
-                            </span>
                           </div>
 
-                          <Button
-                            className="w-full mt-4"
-                            disabled={!variation.isActive}
-                            onClick={() => handleSelectVariation(variation.variationCode)}
-                          >
-                            Select This Option
-                          </Button>
+                          {/* Arrow */}
+                          <ChevronRight className={cn(
+                            "h-5 w-5 flex-shrink-0 transition-colors",
+                            selectedVariation?.variationCode === variation.variationCode 
+                              ? "text-primary" 
+                              : "text-gray-400"
+                          )} />
                         </div>
                       </CardContent>
                     </Card>
                   ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
+                </CardContent>
+              </Card>
+            )}
 
-          {/* Purchase Form */}
-          {(purchaseStep === 'customer' || purchaseStep === 'payment' || purchaseStep === 'verification') && (
+            {/* Purchase Form */}
+            {(purchaseStep === 'customer' || purchaseStep === 'payment' || purchaseStep === 'verification') && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base sm:text-lg">Complete Purchase</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    Provide customer details and payment method
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {selectedVariation && (
+                    <PurchaseForm
+                      service={service}
+                      variation={selectedVariation}
+                      onSubmit={handlePurchaseSubmit}
+                      onStepChange={handleStepChange}
+                      currentStep={purchaseStep}
+                      isGuest={isGuest}
+                      isAgent={isAgent}
+                      walletBalance={walletBalance}
+                      canUseWallet={canUseWallet()}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Right Column: Order Summary - Sticky on Desktop */}
+          <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+            {/* Order Summary */}
             <Card>
-              <CardHeader>
-                <CardTitle>Complete Purchase</CardTitle>
-                <CardDescription>
-                  Provide customer details and complete payment
-                </CardDescription>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base sm:text-lg flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4" />
+                  Order Summary
+                </CardTitle>
               </CardHeader>
-              <CardContent>
-                {selectedVariation && (
-                  <PurchaseForm
-                    service={service}
-                    variation={selectedVariation}
-                    onSubmit={handlePurchaseSubmit}
-                    onStepChange={handleStepChange}
-                    currentStep={purchaseStep}
-                    isGuest={isGuest}
-                    isAgent={isAgent}
-                    walletBalance={walletBalance}
-                    canUseWallet={canUseWallet()}
-                  />
-                )}
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        {/* Right Column: Order Summary */}
-        <div className="space-y-6">
-          {/* Order Summary */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Order Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="flex justify-between">
+              <CardContent className="space-y-3">
+                <div className="flex justify-between text-sm">
                   <span className="text-gray-600">Service</span>
-                  <span className="font-medium">{service.name}</span>
+                  <span className="font-medium text-right truncate ml-2">{service.name}</span>
                 </div>
 
                 {selectedVariation && (
                   <>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm">
                       <span className="text-gray-600">Option</span>
-                      <span className="font-medium">{selectedVariation.name}</span>
+                      <span className="font-medium text-right truncate ml-2">
+                        {selectedVariation.name}
+                      </span>
                     </div>
 
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm">
                       <span className="text-gray-600">Unit Price</span>
                       <span className="font-medium">
                         ₦{selectedVariation.sellingPrice.toLocaleString()}
@@ -558,99 +627,140 @@ function PurchasePageContent() {
 
                     <Separator />
 
-                    <div className="flex justify-between text-lg font-bold">
+                    {/* Subtotal */}
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-600">Subtotal</span>
+                      <span className="font-medium">
+                        ₦{calculateSubtotal().toLocaleString()}
+                      </span>
+                    </div>
+
+                    {/* Service Fee */}
+                    {calculateServiceFee() > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600 flex items-center gap-1">
+                          Service Fee
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Info className="h-3 w-3 text-gray-400 cursor-help" />
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                <p className="text-xs">Platform processing and transaction fee</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        </span>
+                        <span className="font-medium text-gray-600">
+                          ₦{calculateServiceFee().toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+
+                    <Separator />
+
+                    {/* Total */}
+                    <div className="flex justify-between text-base sm:text-lg font-bold">
                       <span>Total</span>
-                      <span>₦{calculateTotal().toLocaleString()}</span>
+                      <span className="text-primary">₦{calculateTotal().toLocaleString()}</span>
                     </div>
 
                     {/* Wallet Balance */}
                     {walletBalance !== null && !isGuest && (
                       <>
                         <Separator />
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Wallet Balance</span>
-                          <span className={cn(
-                            "font-medium",
-                            canUseWallet() ? "text-green-600" : "text-red-600"
-                          )}>
-                            ₦{walletBalance.toLocaleString()}
-                          </span>
+                        <div className="bg-gray-50 rounded-lg p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-xs text-gray-600 flex items-center gap-1">
+                              <WalletIcon className="h-3 w-3" />
+                              Wallet Balance
+                            </span>
+                            <span className={cn(
+                              "text-sm font-semibold",
+                              canUseWallet() ? "text-green-600" : "text-red-600"
+                            )}>
+                              ₦{walletBalance.toLocaleString()}
+                            </span>
+                          </div>
+                          {!canUseWallet() && walletBalance < calculateTotal() && (
+                            <p className="text-[10px] sm:text-xs text-red-600 flex items-center gap-1">
+                              <AlertCircle className="h-3 w-3 flex-shrink-0" />
+                              Need ₦{(calculateTotal() - walletBalance).toLocaleString()} more
+                            </p>
+                          )}
                         </div>
-                        {!canUseWallet() && walletBalance < calculateTotal() && (
-                          <p className="text-xs text-red-600">
-                            Insufficient balance. Need ₦{(calculateTotal() - walletBalance).toLocaleString()} more.
-                          </p>
-                        )}
                       </>
                     )}
                   </>
                 )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Service Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Info className="h-4 w-4" />
-                Service Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-green-500" />
-                <span className="text-sm">100% Secure Payment</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-blue-500" />
-                <span className="text-sm">Instant Delivery</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <CheckCircle className="h-4 w-4 text-green-500" />
-                <span className="text-sm">Verified Service Provider</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-orange-500" />
-                <span className="text-sm">24/7 Support Available</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Service Description */}
-          {service.description && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">About This Service</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-gray-600">{service.description}</p>
               </CardContent>
             </Card>
-          )}
 
-          {/* Need Help */}
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-center">
-                <h4 className="font-medium mb-2">Need Help?</h4>
-                <p className="text-sm text-gray-600 mb-4">
-                  Our support team is here to assist you
+            {/* Service Info */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Info className="h-4 w-4" />
+                  Service Info
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs sm:text-sm">
+                  <Shield className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-green-500 flex-shrink-0" />
+                  <span>Secure Payment</span>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs sm:text-sm">
+                  <Zap className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-500 flex-shrink-0" />
+                  <span>Instant Delivery</span>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs sm:text-sm">
+                  <CheckCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-green-500 flex-shrink-0" />
+                  <span>Verified Provider</span>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs sm:text-sm">
+                  <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-orange-500 flex-shrink-0" />
+                  <span>24/7 Support</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Service Description */}
+            {service.description && (
+              <Card className="hidden sm:block">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">About</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                    {service.description}
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Need Help */}
+            <Card className="bg-gradient-to-br from-primary/5 to-transparent border-primary/20">
+              <CardContent className="p-4 text-center">
+                <Users className="h-8 w-8 mx-auto mb-2 text-primary" />
+                <h4 className="font-medium text-sm mb-1">Need Help?</h4>
+                <p className="text-xs text-gray-600 mb-3">
+                  We're here 24/7
                 </p>
                 <Button
                   variant="outline"
+                  size="sm"
                   className="w-full"
                   onClick={() => router.push('/support')}
                 >
                   <Users className="h-4 w-4 mr-2" />
                   Contact Support
                 </Button>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>
@@ -660,12 +770,10 @@ function PurchasePageContent() {
 export default function PurchasePage() {
   return (
     <Suspense fallback={
-      <div className="container mx-auto p-6">
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="text-center">
-            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
-            <p className="text-gray-600">Loading purchase page...</p>
-          </div>
+      <div className="min-h-screen bg-gray-50/50 flex items-center justify-center p-4">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-sm text-gray-600">Loading...</p>
         </div>
       </div>
     }>

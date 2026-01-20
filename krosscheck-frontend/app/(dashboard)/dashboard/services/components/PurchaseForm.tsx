@@ -1,4 +1,4 @@
-// src/app/(dashboard)/services/components/PurchaseForm.tsx - ABSOLUTE FINAL VERSION
+// src/app/(dashboard)/services/components/PurchaseForm.tsx - FIXED ERROR HANDLING
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/system/switch';
+import { Card, CardContent } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { servicesService } from '@/lib/services/services.service';
 import type { 
   PublicServiceProduct, 
@@ -30,11 +32,17 @@ import {
   Lock,
   AlertTriangle,
   RefreshCw,
-  Package
+  Package,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Minus,
+  Plus
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/system/separator';
+import { Badge } from '@/components/ui/badge';
 
 interface PurchaseFormProps {
   service: PublicServiceProduct;
@@ -141,15 +149,6 @@ export function PurchaseForm({
   // ============= AUTO-SAVE ON CHANGE =============
   useEffect(() => {
     if (currentStep !== 'details') {
-      // For JAMB: Only save if verified OR we have partial data
-      if (isJAMB && !profileVerified && formData.profileId) {
-        const storageKey = getStorageKey.formData(service.id, variation.variationCode);
-        localStorage.setItem(storageKey, JSON.stringify({
-          profileId: formData.profileId
-        }));
-        return;
-      }
-      
       const storageKey = getStorageKey.formData(service.id, variation.variationCode);
       const saveData = {
         phone: formData.phone,
@@ -159,14 +158,13 @@ export function PurchaseForm({
         quantity: formData.quantity,
       };
       
-      console.log('💾 Auto-saving:', saveData);
       localStorage.setItem(storageKey, JSON.stringify(saveData));
     }
-  }, [formData, service.id, variation.variationCode, currentStep, isJAMB, profileVerified]);
+  }, [formData, service.id, variation.variationCode, currentStep]);
 
   // Auto-fill user info for non-JAMB services
   useEffect(() => {
-    if (!isGuest && user && !isJAMB) {
+    if (!isGuest && user && !isJAMB && !formData.phone) {
       setFormData(prev => ({
         ...prev,
         email: user.email || prev.email,
@@ -184,8 +182,7 @@ export function PurchaseForm({
     if (step === 'customer') {
       // JAMB: Must verify first
       if (isJAMB && !profileVerified) {
-        newErrors.profileId = 'Please verify your JAMB Profile ID first';
-        toast.error('Please verify your JAMB Profile ID before continuing');
+        toast.error('Please verify your JAMB Profile Code first');
         return false;
       }
 
@@ -195,7 +192,7 @@ export function PurchaseForm({
         newErrors.phone = phoneValidation.message || 'Phone number is required';
       }
 
-      // Email (optional)
+      // Email (optional but must be valid if provided)
       if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
         newErrors.email = 'Please enter a valid email address';
       }
@@ -224,31 +221,34 @@ export function PurchaseForm({
       }
     }
 
-    if (step === 'verification' && isJAMB && !profileVerified) {
-      newErrors.verification = 'Please verify profile ID first';
-    }
-
     setErrors(newErrors);
+    
+    // Show ONLY THE FIRST error as toast
+    if (Object.keys(newErrors).length > 0) {
+      const firstError = Object.values(newErrors)[0];
+      toast.error(firstError);
+    }
+    
     return Object.keys(newErrors).length === 0;
   };
 
   // ============= PROFILE VERIFICATION =============
   const handleVerifyProfile = async () => {
     if (!formData.profileId) {
-      toast.error('Please enter your JAMB Profile ID');
-      setErrors(prev => ({ ...prev, profileId: 'Profile ID is required' }));
+      toast.error('Please enter your JAMB Profile Code');
+      setErrors({ profileId: 'Profile Code is required' });
       return;
     }
 
     const validation = servicesService.validateProfileId(formData.profileId);
     if (!validation.isValid) {
-      toast.error(validation.message || 'Invalid Profile ID');
-      setErrors(prev => ({ ...prev, profileId: validation.message || 'Invalid format' }));
+      toast.error(validation.message || 'Invalid Profile Code');
+      setErrors({ profileId: validation.message || 'Invalid format' });
       return;
     }
 
     setVerifying(true);
-    setErrors(prev => ({ ...prev, profileId: '' }));
+    setErrors({});
     
     try {
       console.log('🔍 Verifying profile:', formData.profileId);
@@ -262,7 +262,7 @@ export function PurchaseForm({
       if (!verifyResult.valid) {
         const errorMsg = verifyResult.message || 'Verification failed';
         toast.error(errorMsg);
-        setErrors(prev => ({ ...prev, profileId: errorMsg }));
+        setErrors({ profileId: errorMsg });
         return;
       }
 
@@ -311,7 +311,7 @@ export function PurchaseForm({
       }
       
       toast.error(errorMessage);
-      setErrors(prev => ({ ...prev, profileId: errorMessage }));
+      setErrors({ profileId: errorMessage });
       
     } finally {
       setVerifying(false);
@@ -354,6 +354,8 @@ export function PurchaseForm({
   };
 
   const handleBack = () => {
+    setErrors({}); // Clear errors when going back
+    
     if (currentStep === 'payment') {
       if (isJAMB && formData.profileId) {
         onStepChange('verification');
@@ -371,8 +373,6 @@ export function PurchaseForm({
     e.preventDefault();
     
     if (!validateStep('payment')) {
-      const firstError = Object.values(errors)[0];
-      if (firstError) toast.error(firstError);
       return;
     }
 
@@ -388,6 +388,7 @@ export function PurchaseForm({
       const phoneValidation = servicesService.validatePhoneNumber(finalData.phone);
       if (!phoneValidation.isValid) {
         setErrors({ phone: phoneValidation.message || 'Invalid phone' });
+        toast.error(phoneValidation.message || 'Invalid phone number');
         setLoading(false);
         return;
       }
@@ -427,105 +428,118 @@ export function PurchaseForm({
   // ============= RENDER VERIFICATION STEP =============
   if (currentStep === 'verification') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         <div className="text-center">
-          <Shield className="h-12 w-12 mx-auto text-blue-500 mb-4" />
-          <h3 className="text-lg font-medium">Verify Profile ID</h3>
-          <p className="text-gray-600 mt-2">
+          <div className="inline-flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-blue-100 mb-3 sm:mb-4">
+            <Shield className="h-6 w-6 sm:h-8 sm:w-8 text-blue-600" />
+          </div>
+          <h3 className="text-base sm:text-lg font-semibold">Verify Profile Code</h3>
+          <p className="text-xs sm:text-sm text-gray-600 mt-1 sm:mt-2">
             JAMB requires profile verification for PIN purchase
           </p>
         </div>
 
-        <div className="space-y-4">
-          <div className="p-4 bg-gray-50 rounded-lg">
-            <p className="text-sm text-gray-500 mb-1">Profile ID to verify</p>
-            <p className="font-mono font-bold text-lg">{formData.profileId}</p>
-          </div>
+        <Card>
+          <CardContent className="p-3 sm:p-4">
+            <p className="text-xs text-gray-500 mb-1">Profile Code to verify</p>
+            <p className="font-mono font-bold text-base sm:text-lg">{formData.profileId}</p>
+          </CardContent>
+        </Card>
 
+        <Button
+          type="button"
+          onClick={handleVerifyProfile}
+          disabled={verifying || profileVerified}
+          className="w-full"
+          size="lg"
+        >
+          {verifying ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Verifying...
+            </>
+          ) : profileVerified ? (
+            <>
+              <CheckCircle className="mr-2 h-4 w-4" />
+              Verified
+            </>
+          ) : (
+            <>
+              <Shield className="mr-2 h-4 w-4" />
+              Verify Profile Code
+            </>
+          )}
+        </Button>
+
+        {verificationData && (
+          <Alert className="border-green-200 bg-green-50">
+            <CheckCircle className="h-4 w-4 text-green-600" />
+            <AlertDescription>
+              <p className="font-medium text-green-800 text-sm mb-1">Profile Verified!</p>
+              <p className="text-xs sm:text-sm text-green-700">{verificationData.message}</p>
+              {verificationData.customerName && (
+                <div className="text-xs sm:text-sm text-gray-700 mt-2">
+                  <p className="font-medium">Name: {verificationData.customerName}</p>
+                  {verificationData.phone && <p>Phone: {verificationData.phone}</p>}
+                </div>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {usageWarning && (
+          <Alert className="border-yellow-200 bg-yellow-50">
+            <AlertTriangle className="h-4 w-4 text-yellow-600" />
+            <AlertDescription>
+              <p className="font-medium text-yellow-800 text-sm mb-1">Usage Warning</p>
+              <p className="text-xs sm:text-sm text-yellow-700">{usageWarning.message}</p>
+              {usageWarning.details && (
+                <div className="text-xs text-gray-600 mt-2">
+                  <p>Previously used: {usageWarning.details.variationName}</p>
+                  <p>Date: {new Date(usageWarning.details.createdAt).toLocaleDateString()}</p>
+                </div>
+              )}
+              <p className="text-xs text-yellow-700 mt-2 font-medium">
+                JAMB may reject duplicate purchases
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
           <Button
             type="button"
-            onClick={handleVerifyProfile}
-            disabled={verifying || profileVerified}
-            className="w-full"
+            variant="outline"
+            onClick={() => {
+              handleClearVerification();
+              onStepChange('customer');
+            }}
+            size="lg"
           >
-            {verifying ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Verifying...
-              </>
-            ) : profileVerified ? (
-              <>
-                <CheckCircle className="mr-2 h-4 w-4" />
-                Verified
-              </>
-            ) : (
-              'Verify Profile ID'
-            )}
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Change ID
           </Button>
-
-          {verificationData && (
-            <div className="p-4 rounded-lg border border-green-200 bg-green-50">
-              <div className="flex items-start gap-3">
-                <CheckCircle className="h-5 w-5 text-green-600 mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="font-medium text-green-800 mb-1">✅ Profile Verified</p>
-                  <p className="text-sm mb-2">{verificationData.message}</p>
-                  {verificationData.customerName && (
-                    <div className="text-sm text-gray-700 mt-2">
-                      <p className="font-medium">Verified Name:</p>
-                      <p>{verificationData.customerName}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {usageWarning && (
-            <div className="p-4 rounded-lg border border-yellow-200 bg-yellow-50">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="font-medium text-yellow-800 mb-1">⚠️ Usage Warning</p>
-                  <p className="text-sm mb-2">{usageWarning.message}</p>
-                  {usageWarning.details && (
-                    <div className="text-xs text-gray-600 mt-2">
-                      <p>Previously used for: {usageWarning.details.variationName}</p>
-                      <p>Date: {new Date(usageWarning.details.createdAt).toLocaleDateString()}</p>
-                    </div>
-                  )}
-                  <p className="text-xs text-yellow-700 mt-2 font-medium">
-                    VTPASS may reject duplicate purchases
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                handleClearVerification();
-                onStepChange('customer');
-              }}
-            >
-              Change ID
-            </Button>
-            <Button
-              type="button"
-              onClick={handleNext}
-              disabled={!profileVerified}
-              className={usageWarning ? 'bg-yellow-600 hover:bg-yellow-700' : ''}
-            >
-              {usageWarning ? 'Proceed Anyway' : 'Continue'}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            onClick={handleNext}
+            disabled={!profileVerified}
+            className={usageWarning ? 'bg-yellow-600 hover:bg-yellow-700' : ''}
+            size="lg"
+          >
+            {usageWarning ? 'Proceed Anyway' : 'Continue'}
+            <ChevronRight className="h-4 w-4 ml-2" />
+          </Button>
         </div>
 
-        <div className="flex gap-3 pt-6 border-t">
-          <Button type="button" variant="outline" onClick={handleBack} className="flex-1">
+        <div className="flex gap-3 pt-4 border-t">
+          <Button 
+            type="button" 
+            variant="outline" 
+            onClick={handleBack} 
+            className="flex-1"
+            size="lg"
+          >
+            <ChevronLeft className="h-4 w-4 mr-2" />
             Back
           </Button>
         </div>
@@ -536,142 +550,159 @@ export function PurchaseForm({
   // ============= RENDER CUSTOMER STEP =============
   if (currentStep === 'customer') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         {/* JAMB Profile First */}
         {isJAMB && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
-              <div className="flex items-center gap-2">
-                <Shield className="h-5 w-5 text-blue-600" />
+          <div className="space-y-3 sm:space-y-4">
+            <Alert className="border-blue-200 bg-blue-50">
+              <Shield className="h-4 w-4 text-blue-600" />
+              <AlertDescription className="flex items-center justify-between">
                 <div>
-                  <p className="font-medium text-blue-800">JAMB Verification Required</p>
-                  <p className="text-xs text-blue-600">Verify profile first</p>
+                  <p className="font-medium text-blue-800 text-sm">JAMB Verification Required</p>
+                  <p className="text-xs text-blue-600">Verify your profile first</p>
                 </div>
-              </div>
-              {profileVerified && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleClearVerification}
-                  className="text-xs text-blue-600"
-                >
-                  <RefreshCw className="h-3 w-3 mr-1" />
-                  Change
-                </Button>
-              )}
-            </div>
-
-            <div className="space-y-3 p-4 bg-gray-50 rounded-lg border">
-              <Label htmlFor="profileId" className="text-base font-medium">
-                JAMB Profile ID <span className="text-red-500">*</span>
-              </Label>
-
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  id="profileId"
-                  placeholder="Enter JAMB Profile ID"
-                  value={formData.profileId || ''}
-                  onChange={(e) => {
-                    const value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    setFormData(prev => ({ ...prev, profileId: value }));
-                    setErrors(prev => ({ ...prev, profileId: '' }));
-                  }}
-                  className={cn(
-                    'pl-10 font-mono text-lg',
-                    errors.profileId && 'border-red-500',
-                    profileVerified && 'border-green-500 bg-green-50'
-                  )}
-                  maxLength={15}
-                  disabled={profileVerified}
-                />
                 {profileVerified && (
-                  <CheckCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-green-500" />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearVerification}
+                    className="text-xs text-blue-600 px-2"
+                  >
+                    <RefreshCw className="h-3 w-3 mr-1" />
+                    Change
+                  </Button>
                 )}
-              </div>
+              </AlertDescription>
+            </Alert>
 
-              {errors.profileId ? (
-                <p className="text-sm text-red-600 flex items-center gap-1">
-                  <AlertCircle className="h-3 w-3" />
-                  {errors.profileId}
-                </p>
-              ) : (
-                <p className="text-xs text-gray-600">10-15 character code from JAMB</p>
-              )}
+            <Card className="border-2">
+              <CardContent className="p-3 sm:p-4 space-y-3">
+                <Label htmlFor="profileId" className="text-sm sm:text-base font-medium flex items-center gap-1">
+                  <Lock className="h-4 w-4" />
+                  JAMB Profile Code <span className="text-red-500">*</span>
+                </Label>
 
-              {formData.profileId && !profileVerified && (
-                <Button
-                  type="button"
-                  onClick={handleVerifyProfile}
-                  disabled={verifying || formData.profileId.length < 10}
-                  className="w-full"
-                  size="lg"
-                >
-                  {verifying ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Verifying...
-                    </>
-                  ) : (
-                    <>
-                      <Shield className="mr-2 h-4 w-4" />
-                      Verify Profile ID
-                    </>
-                  )}
-                </Button>
-              )}
-
-              {profileVerified && verificationData && (
-                <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                  <CheckCircle className="h-5 w-5 text-green-600 mb-2" />
-                  <p className="font-medium text-green-800">✓ Verified</p>
-                  {verificationData.customerName && (
-                    <p className="text-sm text-green-700">Name: {verificationData.customerName}</p>
-                  )}
-                  {verificationData.phone && (
-                    <p className="text-sm text-green-700">Phone: {verificationData.phone}</p>
+                <div className="relative">
+                  <Input
+                    id="profileId"
+                    placeholder="Enter JAMB Profile Code"
+                    value={formData.profileId || ''}
+                    onChange={(e) => {
+                      const value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                      setFormData(prev => ({ ...prev, profileId: value }));
+                      setErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors.profileId;
+                        return newErrors;
+                      });
+                    }}
+                    className={cn(
+                      'font-mono text-base sm:text-lg pr-10',
+                      errors.profileId && 'border-red-500 focus-visible:ring-red-500',
+                      profileVerified && 'border-green-500 bg-green-50'
+                    )}
+                    maxLength={15}
+                    disabled={profileVerified}
+                  />
+                  {profileVerified && (
+                    <CheckCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-green-500" />
                   )}
                 </div>
-              )}
 
-              {usageWarning && (
-                <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                  <AlertTriangle className="h-4 w-4 text-yellow-600 mb-1" />
-                  <p className="text-sm text-yellow-800">{usageWarning.message}</p>
-                </div>
-              )}
-            </div>
+                {errors.profileId ? (
+                  <p className="text-xs sm:text-sm text-red-600 flex items-center gap-1">
+                    <AlertCircle className="h-3 w-3 flex-shrink-0" />
+                    {errors.profileId}
+                  </p>
+                ) : (
+                  <p className="text-xs text-gray-600">10-15 character code from JAMB</p>
+                )}
 
-            <Separator className="my-6" />
+                {formData.profileId && !profileVerified && (
+                  <Button
+                    type="button"
+                    onClick={handleVerifyProfile}
+                    disabled={verifying || formData.profileId.length < 10}
+                    className="w-full"
+                    size="lg"
+                  >
+                    {verifying ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Verifying...
+                      </>
+                    ) : (
+                      <>
+                        <Shield className="mr-2 h-4 w-4" />
+                        Verify Profile Code
+                      </>
+                    )}
+                  </Button>
+                )}
+
+                {profileVerified && verificationData && (
+                  <Alert className="border-green-200 bg-green-50">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    <AlertDescription>
+                      <p className="font-medium text-green-800 text-sm">Verified</p>
+                      {verificationData.customerName && (
+                        <p className="text-xs text-green-700 mt-1">Name: {verificationData.customerName}</p>
+                      )}
+                      {verificationData.phone && (
+                        <p className="text-xs text-green-700">Phone: {verificationData.phone}</p>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+
+            <Separator className="my-4 sm:my-6" />
           </div>
         )}
 
         {/* Other Fields - Show if NOT JAMB OR if verified */}
         {(!isJAMB || profileVerified) && (
-          <div className="space-y-6">
-            <h3 className="text-lg font-semibold">Customer Information</h3>
+          <div className="space-y-4 sm:space-y-6">
+            <div className="flex items-center gap-2">
+              <User className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+              <h3 className="text-base sm:text-lg font-semibold">Customer Information</h3>
+            </div>
 
             {/* Use My Info - NOT for JAMB */}
             {!isGuest && user && !isJAMB && (
-              <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
-                <div className="flex items-center gap-2">
-                  <Switch id="use-my-info" checked={useMyInfo} onCheckedChange={handleUseMyInfo} />
-                  <Label htmlFor="use-my-info" className="cursor-pointer">
-                    Use my account information
-                  </Label>
-                </div>
-                {useMyInfo && <span className="text-xs text-blue-600 font-medium">✓ Auto-filled</span>}
-              </div>
+              <Card className="border-blue-200 bg-blue-50">
+                <CardContent className="p-3 sm:p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <Switch 
+                        id="use-my-info" 
+                        checked={useMyInfo} 
+                        onCheckedChange={handleUseMyInfo} 
+                      />
+                      <Label htmlFor="use-my-info" className="cursor-pointer text-sm truncate">
+                        Use my account info
+                      </Label>
+                    </div>
+                    {useMyInfo && (
+                      <Badge className="bg-blue-600 text-white text-[10px] px-2 py-0.5">
+                        <Check className="h-3 w-3 mr-1" />
+                        Auto-filled
+                      </Badge>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
             )}
 
             {/* Name */}
             <div className="space-y-2">
-              <Label htmlFor="customerName">
+              <Label htmlFor="customerName" className="text-sm flex items-center gap-1">
+                <User className="h-3.5 w-3.5" />
                 Full Name {profileVerified && <span className="text-red-500">*</span>}
               </Label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <Input
                   id="customerName"
                   placeholder="Enter full name"
@@ -679,15 +710,30 @@ export function PurchaseForm({
                   onChange={(e) => {
                     if (!profileVerified || !isJAMB) {
                       setFormData(prev => ({ ...prev, customerName: e.target.value }));
+                      setErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors.customerName;
+                        return newErrors;
+                      });
                     }
                   }}
-                  className="pl-10"
+                  className={cn(
+                    "text-sm sm:text-base",
+                    errors.customerName && "border-red-500 focus-visible:ring-red-500",
+                    profileVerified && isJAMB && "bg-gray-50"
+                  )}
                   disabled={profileVerified && isJAMB}
                 />
                 {profileVerified && isJAMB && (
                   <Lock className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                 )}
               </div>
+              {errors.customerName && (
+                <p className="text-xs text-red-600 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" />
+                  {errors.customerName}
+                </p>
+              )}
               {profileVerified && isJAMB && (
                 <p className="text-xs text-gray-500">Name verified from JAMB</p>
               )}
@@ -695,11 +741,11 @@ export function PurchaseForm({
 
             {/* Phone */}
             <div className="space-y-2">
-              <Label htmlFor="phone">
+              <Label htmlFor="phone" className="text-sm flex items-center gap-1">
+                <Phone className="h-3.5 w-3.5" />
                 Phone Number <span className="text-red-500">*</span>
               </Label>
               <div className="relative">
-                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <Input
                   id="phone"
                   type="tel"
@@ -709,10 +755,18 @@ export function PurchaseForm({
                     const value = e.target.value.replace(/\D/g, '');
                     if (value.length <= 11) {
                       setFormData(prev => ({ ...prev, phone: value }));
-                      setErrors(prev => ({ ...prev, phone: '' }));
+                      setErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors.phone;
+                        return newErrors;
+                      });
                     }
                   }}
-                  className={cn('pl-10', errors.phone && 'border-red-500')}
+                  className={cn(
+                    'text-sm sm:text-base',
+                    errors.phone && 'border-red-500 focus-visible:ring-red-500',
+                    profileVerified && isJAMB && verificationData?.phone && "bg-gray-50"
+                  )}
                   maxLength={11}
                   disabled={profileVerified && isJAMB && verificationData?.phone}
                 />
@@ -721,8 +775,8 @@ export function PurchaseForm({
                 )}
               </div>
               {errors.phone ? (
-                <p className="text-sm text-red-600 flex items-center gap-1">
-                  <AlertCircle className="h-3 w-3" />
+                <p className="text-xs text-red-600 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3 flex-shrink-0" />
                   {errors.phone}
                 </p>
               ) : profileVerified && isJAMB ? (
@@ -734,23 +788,33 @@ export function PurchaseForm({
 
             {/* Email */}
             <div className="space-y-2">
-              <Label htmlFor="email">Email Address (Optional)</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="your@email.com"
-                  value={formData.email || ''}
-                  onChange={(e) => {
-                    setFormData(prev => ({ ...prev, email: e.target.value }));
-                    setErrors(prev => ({ ...prev, email: '' }));
-                  }}
-                  className={cn('pl-10', errors.email && 'border-red-500')}
-                />
-              </div>
+              <Label htmlFor="email" className="text-sm flex items-center gap-1">
+                <Mail className="h-3.5 w-3.5" />
+                Email Address (Optional)
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="your@email.com"
+                value={formData.email || ''}
+                onChange={(e) => {
+                  setFormData(prev => ({ ...prev, email: e.target.value }));
+                  setErrors(prev => {
+                    const newErrors = { ...prev };
+                    delete newErrors.email;
+                    return newErrors;
+                  });
+                }}
+                className={cn(
+                  'text-sm sm:text-base',
+                  errors.email && 'border-red-500 focus-visible:ring-red-500'
+                )}
+              />
               {errors.email ? (
-                <p className="text-sm text-red-600">{errors.email}</p>
+                <p className="text-xs text-red-600 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" />
+                  {errors.email}
+                </p>
               ) : (
                 <p className="text-xs text-gray-600">For receipt and notifications</p>
               )}
@@ -759,22 +823,23 @@ export function PurchaseForm({
             {/* Quantity - Not for JAMB */}
             {!isJAMB && supportsMultipleQuantity && (
               <div className="space-y-2">
-                <Label htmlFor="quantity" className="flex items-center gap-2">
-                  <Package className="h-4 w-4" />
+                <Label htmlFor="quantity" className="text-sm flex items-center gap-1">
+                  <Package className="h-3.5 w-3.5" />
                   Quantity
                 </Label>
                 <div className="flex items-center gap-3">
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     onClick={() => setFormData(prev => ({
                       ...prev,
                       quantity: Math.max(1, (prev.quantity || 1) - 1)
                     }))}
                     disabled={(formData.quantity || 1) <= 1}
+                    className="h-10 w-10 flex-shrink-0"
                   >
-                    -
+                    <Minus className="h-4 w-4" />
                   </Button>
                   <Input
                     id="quantity"
@@ -786,25 +851,36 @@ export function PurchaseForm({
                       ...prev,
                       quantity: Math.max(1, Math.min(10, parseInt(e.target.value) || 1))
                     }))}
-                    className="text-center w-20"
+                    className="text-center text-base font-semibold w-20 flex-shrink-0"
                   />
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     onClick={() => setFormData(prev => ({
                       ...prev,
                       quantity: Math.min(10, (prev.quantity || 1) + 1)
                     }))}
                     disabled={(formData.quantity || 1) >= 10}
+                    className="h-10 w-10 flex-shrink-0"
                   >
-                    +
+                    <Plus className="h-4 w-4" />
                   </Button>
-                  <span className="text-sm text-green-600 font-medium">
-                    {formData.quantity || 1} PIN{formData.quantity !== 1 ? 's' : ''} = ₦{totalAmount.toLocaleString()}
-                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs sm:text-sm text-green-600 font-semibold truncate">
+                      {formData.quantity || 1} PIN{formData.quantity !== 1 ? 's' : ''}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">
+                      = ₦{totalAmount.toLocaleString()}
+                    </p>
+                  </div>
                 </div>
-                {errors.quantity && <p className="text-sm text-red-500">{errors.quantity}</p>}
+                {errors.quantity && (
+                  <p className="text-xs text-red-500 flex items-center gap-1">
+                    <AlertCircle className="h-3 w-3" />
+                    {errors.quantity}
+                  </p>
+                )}
                 <p className="text-xs text-gray-600">Maximum 10 units per transaction</p>
               </div>
             )}
@@ -812,17 +888,27 @@ export function PurchaseForm({
         )}
 
         {/* Navigation */}
-        <div className="flex gap-3 pt-6 border-t">
-          <Button type="button" variant="outline" onClick={handleBack} className="flex-1">
+        <div className="flex gap-3 pt-4 sm:pt-6 border-t">
+          <Button 
+            type="button" 
+            variant="outline" 
+            onClick={handleBack} 
+            className="flex-1"
+            size="lg"
+            disabled={loading}
+          >
+            <ChevronLeft className="h-4 w-4 mr-2" />
             Back
           </Button>
           <Button
             type="button"
             onClick={handleNext}
             className="flex-1"
+            size="lg"
             disabled={isJAMB ? !profileVerified || !formData.phone : !formData.phone}
           >
-            {isJAMB ? 'Verify Profile' : 'Continue to Payment'}
+            {isJAMB ? 'Verify Profile' : 'Continue'}
+            <ChevronRight className="h-4 w-4 ml-2" />
           </Button>
         </div>
       </div>
@@ -835,131 +921,198 @@ export function PurchaseForm({
     const hasSufficientBalance = walletBalance !== null && totalAmount <= walletBalance;
 
     return (
-      <div className="space-y-6">
-        <h3 className="text-lg font-semibold">Payment Method</h3>
+      <div className="space-y-4 sm:space-y-6">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+          <h3 className="text-base sm:text-lg font-semibold">Payment Method</h3>
+        </div>
 
         {!isGuest && (
           <RadioGroup
             value={isWalletPayment ? 'wallet' : 'card'}
             onValueChange={(value) => {
               setFormData(prev => ({ ...prev, payWithWallet: value === 'wallet' }));
-              setErrors(prev => ({ ...prev, payment: '' }));
+              setErrors({});
             }}
             className="space-y-3"
           >
-            <div className={cn(
-              "p-4 border-2 rounded-lg cursor-pointer",
-              isWalletPayment ? "border-blue-500 bg-blue-50" : "border-gray-200"
-            )}>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="wallet" id="wallet" />
-                <Label htmlFor="wallet" className="flex-1 cursor-pointer">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Wallet className="h-5 w-5 text-blue-600" />
-                      <div>
-                        <p className="font-medium">Wallet Balance</p>
-                        <p className="text-sm text-gray-600">Pay from wallet</p>
-                      </div>
+            {/* Wallet Option */}
+            <Card
+              className={cn(
+                "cursor-pointer transition-all border-2",
+                isWalletPayment ? "border-primary bg-primary/5" : "border-gray-200 hover:border-primary/50"
+              )}
+              onClick={() => {
+                setFormData(prev => ({ ...prev, payWithWallet: true }));
+                setErrors({});
+              }}
+            >
+              <CardContent className="p-3 sm:p-4">
+                <div className="flex items-center gap-3">
+                  <RadioGroupItem 
+                    value="wallet" 
+                    id="wallet" 
+                    className="flex-shrink-0"
+                  />
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className={cn(
+                      "p-2 rounded-lg flex-shrink-0",
+                      isWalletPayment ? "bg-primary/10" : "bg-gray-100"
+                    )}>
+                      <Wallet className={cn(
+                        "h-5 w-5",
+                        isWalletPayment ? "text-primary" : "text-gray-600"
+                      )} />
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold text-lg">
-                        {walletBalance !== null ? `₦${walletBalance.toLocaleString()}` : <Loader2 className="h-4 w-4 animate-spin" />}
+                    <div className="flex-1 min-w-0">
+                      <Label htmlFor="wallet" className="text-sm sm:text-base font-medium cursor-pointer">
+                        Wallet Balance
+                      </Label>
+                      <p className="text-xs sm:text-sm text-gray-500 mt-0.5 truncate">
+                        {walletBalance !== null ? `₦${walletBalance.toLocaleString()}` : 'Loading...'}
                       </p>
-                      {walletBalance !== null && !hasSufficientBalance && (
-                        <p className="text-xs text-red-600">Insufficient</p>
-                      )}
                     </div>
+                    {isWalletPayment && (
+                      <Check className="h-5 w-5 text-primary flex-shrink-0" />
+                    )}
                   </div>
-                </Label>
-              </div>
-            </div>
+                </div>
+                {!hasSufficientBalance && walletBalance !== null && isWalletPayment && (
+                  <Alert variant="destructive" className="mt-3">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription className="text-xs">
+                      Insufficient balance. Need ₦{(totalAmount - walletBalance).toLocaleString()} more.
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
 
-            <div className={cn(
-              "p-4 border-2 rounded-lg cursor-pointer",
-              !isWalletPayment ? "border-green-500 bg-green-50" : "border-gray-200"
-            )}>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="card" id="card" />
-                <Label htmlFor="card" className="flex-1 cursor-pointer">
-                  <div className="flex items-center gap-3">
-                    <CreditCard className="h-5 w-5 text-green-600" />
-                    <div>
-                      <p className="font-medium">Debit/Credit Card</p>
-                      <p className="text-sm text-gray-600">Secure via Paystack</p>
+            {/* Card Option */}
+            <Card
+              className={cn(
+                "cursor-pointer transition-all border-2",
+                !isWalletPayment ? "border-primary bg-primary/5" : "border-gray-200 hover:border-primary/50"
+              )}
+              onClick={() => {
+                setFormData(prev => ({ ...prev, payWithWallet: false }));
+                setErrors({});
+              }}
+            >
+              <CardContent className="p-3 sm:p-4">
+                <div className="flex items-center gap-3">
+                  <RadioGroupItem 
+                    value="card" 
+                    id="card" 
+                    className="flex-shrink-0"
+                  />
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className={cn(
+                      "p-2 rounded-lg flex-shrink-0",
+                      !isWalletPayment ? "bg-primary/10" : "bg-gray-100"
+                    )}>
+                      <CreditCard className={cn(
+                        "h-5 w-5",
+                        !isWalletPayment ? "text-primary" : "text-gray-600"
+                      )} />
                     </div>
+                    <div className="flex-1 min-w-0">
+                      <Label htmlFor="card" className="text-sm sm:text-base font-medium cursor-pointer">
+                        Debit/Credit Card
+                      </Label>
+                      <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+                        Secure via Paystack
+                      </p>
+                    </div>
+                    {!isWalletPayment && (
+                      <Check className="h-5 w-5 text-primary flex-shrink-0" />
+                    )}
                   </div>
-                </Label>
-              </div>
-            </div>
+                </div>
+              </CardContent>
+            </Card>
           </RadioGroup>
         )}
 
         {isGuest && (
-          <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-            <Info className="h-5 w-5 text-blue-600 mb-2" />
-            <p className="font-medium text-blue-800">Secure Card Payment</p>
-            <p className="text-sm text-blue-700">Redirecting to Paystack</p>
-          </div>
+          <Alert className="border-blue-200 bg-blue-50">
+            <Info className="h-4 w-4 text-blue-600" />
+            <AlertDescription>
+              <p className="font-medium text-blue-800 text-sm">Secure Card Payment</p>
+              <p className="text-xs text-blue-700 mt-1">You'll be redirected to Paystack</p>
+            </AlertDescription>
+          </Alert>
         )}
 
-        {errors.payment && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-600 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4" />
-              {errors.payment}
-            </p>
-          </div>
-        )}
+        {/* Order Summary */}
+        <Card className="bg-gray-50 border-2">
+          <CardContent className="p-3 sm:p-4 space-y-2 sm:space-y-3">
+            <h4 className="font-semibold text-sm sm:text-base">Order Summary</h4>
+            <div className="space-y-2 text-xs sm:text-sm">
+              <div className="flex justify-between">
+                <span className="text-gray-600">Service</span>
+                <span className="font-medium text-right truncate ml-2">{service.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Option</span>
+                <span className="font-medium text-right truncate ml-2">{variation.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Unit Price</span>
+                <span>₦{variation.sellingPrice.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Quantity</span>
+                <span>{quantity}</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between text-base sm:text-lg font-bold">
+                <span>Total</span>
+                <span className="text-primary">₦{totalAmount.toLocaleString()}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-        <div className="p-4 bg-gray-50 rounded-lg border space-y-3">
-          <h4 className="font-medium">Order Summary</h4>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-gray-600">Service</span>
-              <span className="font-medium">{service.name}</span>
+        {/* Terms */}
+        <Card className="border-2">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                id="terms"
+                checked={acceptTerms}
+                onChange={(e) => {
+                  setAcceptTerms(e.target.checked);
+                  setErrors({});
+                }}
+                className="mt-1 flex-shrink-0 h-4 w-4"
+              />
+              <Label htmlFor="terms" className="text-xs sm:text-sm cursor-pointer flex-1 leading-relaxed">
+                I confirm all information is correct and agree to the Terms and Conditions. 
+                All purchases are non-refundable.
+              </Label>
             </div>
-            <div className="flex justify-between">
-              <span className="text-gray-600">Option</span>
-              <span className="font-medium">{variation.name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-600">Unit Price</span>
-              <span>₦{variation.sellingPrice.toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-600">Quantity</span>
-              <span>{quantity}</span>
-            </div>
-            <Separator />
-            <div className="flex justify-between text-base font-bold">
-              <span>Total</span>
-              <span className="text-lg">₦{totalAmount.toLocaleString()}</span>
-            </div>
-          </div>
-        </div>
+            {errors.terms && (
+              <p className="text-xs text-red-600 mt-2 flex items-center gap-1">
+                <AlertCircle className="h-3 w-3" />
+                {errors.terms}
+              </p>
+            )}
+          </CardContent>
+        </Card>
 
-        <div className="p-4 bg-gray-50 rounded-lg border">
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="terms"
-              checked={acceptTerms}
-              onChange={(e) => {
-                setAcceptTerms(e.target.checked);
-                setErrors(prev => ({ ...prev, terms: '' }));
-              }}
-              className="mt-1"
-            />
-            <Label htmlFor="terms" className="text-sm cursor-pointer flex-1">
-              I confirm all information is correct and agree to Terms. Purchases are non-refundable.
-            </Label>
-          </div>
-          {errors.terms && <p className="text-sm text-red-600 mt-2">{errors.terms}</p>}
-        </div>
-
-        <div className="flex gap-3 pt-6 border-t">
-          <Button type="button" variant="outline" onClick={handleBack} className="flex-1" disabled={loading}>
+        {/* Navigation */}
+        <div className="flex gap-3 pt-4 sm:pt-6 border-t">
+          <Button 
+            type="button" 
+            variant="outline" 
+            onClick={handleBack} 
+            className="flex-1" 
+            disabled={loading}
+            size="lg"
+          >
+            <ChevronLeft className="h-4 w-4 mr-2" />
             Back
           </Button>
           <Button
@@ -967,6 +1120,7 @@ export function PurchaseForm({
             className="flex-1"
             disabled={loading || !acceptTerms || (isWalletPayment && !hasSufficientBalance)}
             onClick={handleSubmit}
+            size="lg"
           >
             {loading ? (
               <>
@@ -974,9 +1128,18 @@ export function PurchaseForm({
                 Processing...
               </>
             ) : (
-              `Pay ₦${totalAmount.toLocaleString()}`
+              <>
+                <Shield className="mr-2 h-4 w-4" />
+                Pay ₦{totalAmount.toLocaleString()}
+              </>
             )}
           </Button>
+        </div>
+
+        {/* Security Badge */}
+        <div className="flex items-center justify-center gap-2 text-[10px] sm:text-xs text-gray-500 pt-2">
+          <Shield className="h-3 w-3" />
+          <span>Secured by 256-bit SSL encryption</span>
         </div>
       </div>
     );
