@@ -313,20 +313,38 @@ function PurchasePageContent() {
 
   const calculateSubtotal = (quantity: number = 1) => {
     if (!selectedVariation) return 0;
+    
+    // For JAMB: Use actual aggregatorPrice from backend (JAMB official price)
+    if (service?.code === 'JAMB') {
+      // TypeScript: aggregatorPrice is optional, so we check if it exists
+      const aggregatorPrice = 'aggregatorPrice' in selectedVariation 
+        ? (selectedVariation as any).aggregatorPrice 
+        : selectedVariation.sellingPrice;
+      
+      return aggregatorPrice * quantity;
+    }
+    
+    // For other services: Use selling price as subtotal (no breakdown)
     return selectedVariation.sellingPrice * quantity;
   };
 
   const calculateServiceFee = (quantity: number = 1) => {
     if (!selectedVariation) return 0;
-    const subtotal = calculateSubtotal(quantity);
-    // Calculate service fee as the difference between selling price and subtotal
-    // If your backend provides a serviceFee field, use that instead
-    return servicesService.calculateTotal(selectedVariation.sellingPrice, quantity) - subtotal;
+    
+    // Only show service fee breakdown for JAMB (required by JAMB)
+    if (service?.code === 'JAMB') {
+      const subtotal = calculateSubtotal(quantity);
+      const total = selectedVariation.sellingPrice * quantity;
+      return total - subtotal;
+    }
+    
+    // For other services: No breakdown (service fee included in price)
+    return 0;
   };
 
   const calculateTotal = (quantity: number = 1) => {
     if (!selectedVariation) return 0;
-    return servicesService.calculateTotal(selectedVariation.sellingPrice, quantity);
+    return selectedVariation.sellingPrice * quantity;
   };
 
   const canUseWallet = () => {
@@ -618,52 +636,78 @@ function PurchasePageContent() {
                       </span>
                     </div>
 
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-600">Unit Price</span>
-                      <span className="font-medium">
-                        ₦{selectedVariation.sellingPrice.toLocaleString()}
-                      </span>
-                    </div>
-
                     <Separator />
 
-                    {/* Subtotal */}
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-600">Subtotal</span>
-                      <span className="font-medium">
-                        ₦{calculateSubtotal().toLocaleString()}
-                      </span>
-                    </div>
+                    {/* Conditional display based on service type */}
+                    {service.code === 'JAMB' ? (
+                      // JAMB: Show transparent breakdown (required by JAMB)
+                      <>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">JAMB Official Price</span>
+                          <span className="font-medium">
+                            ₦{calculateSubtotal().toLocaleString()}
+                          </span>
+                        </div>
 
-                    {/* Service Fee */}
-                    {calculateServiceFee() > 0 && (
-                      <div className="flex justify-between text-sm">
-                        <span className="text-gray-600 flex items-center gap-1">
-                          Service Fee
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-gray-400 cursor-help" />
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs">
-                                <p className="text-xs">Platform processing and transaction fee</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        </span>
-                        <span className="font-medium text-gray-600">
-                          ₦{calculateServiceFee().toLocaleString()}
-                        </span>
-                      </div>
+                        {calculateServiceFee() > 0 && (
+                          <div className="flex justify-between text-sm">
+                            <div className="flex items-center gap-1 text-gray-600">
+                              <span>Platform Service Fee</span>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Info className="h-3 w-3 cursor-help" />
+                                  </TooltipTrigger>
+                                  <TooltipContent className="max-w-xs">
+                                    <p className="text-xs">
+                                      Processing and convenience fee for online purchase
+                                    </p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </div>
+                            <span className="text-gray-600">
+                              ₦{calculateServiceFee().toLocaleString()}
+                            </span>
+                          </div>
+                        )}
+
+                        <Separator />
+
+                        <div className="flex justify-between text-base sm:text-lg font-bold">
+                          <span>Total Amount</span>
+                          <span className="text-primary">₦{calculateTotal().toLocaleString()}</span>
+                        </div>
+
+                        {/* JAMB Compliance Notice */}
+                        <div className="mt-2 p-2 bg-blue-50 rounded-lg border border-blue-200">
+                          <p className="text-xs text-blue-800 flex items-start gap-1">
+                            <Info className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                            <span>
+                              JAMB official price: ₦{calculateSubtotal().toLocaleString()}. 
+                              Service fee is for online convenience and instant delivery.
+                            </span>
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      // Other services: Simple display
+                      <>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">Price</span>
+                          <span className="font-medium">
+                            ₦{selectedVariation.sellingPrice.toLocaleString()}
+                          </span>
+                        </div>
+
+                        <Separator />
+
+                        <div className="flex justify-between text-base sm:text-lg font-bold">
+                          <span>Total Amount</span>
+                          <span className="text-primary">₦{calculateTotal().toLocaleString()}</span>
+                        </div>
+                      </>
                     )}
-
-                    <Separator />
-
-                    {/* Total */}
-                    <div className="flex justify-between text-base sm:text-lg font-bold">
-                      <span>Total</span>
-                      <span className="text-primary">₦{calculateTotal().toLocaleString()}</span>
-                    </div>
 
                     {/* Wallet Balance */}
                     {walletBalance !== null && !isGuest && (

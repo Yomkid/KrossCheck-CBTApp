@@ -263,6 +263,27 @@ class ServicesService {
     } as PurchaseSuccessResponse;
   }
 
+  // private transformToPublicServices(services: ServiceProduct[]): PublicServiceProduct[] {
+  //   return services.map(service => ({
+  //     id: service.id,
+  //     code: service.code,
+  //     name: service.name,
+  //     description: service.description,
+  //     isActive: service.isActive,
+  //     variations: service.variations?.filter(v => v.isActive).map(v => ({
+  //       id: v.id,
+  //       variationCode: v.variationCode,
+  //       name: v.name,
+  //       sellingPrice: v.sellingPrice,
+  //       isActive: v.isActive,
+  //       fixedPrice: v.fixedPrice,
+  //     })),
+  //   }));
+  // }
+
+  // UPDATE FOR services.service.ts
+  // In the transformToPublicServices method
+
   private transformToPublicServices(services: ServiceProduct[]): PublicServiceProduct[] {
     return services.map(service => ({
       id: service.id,
@@ -277,9 +298,14 @@ class ServicesService {
         sellingPrice: v.sellingPrice,
         isActive: v.isActive,
         fixedPrice: v.fixedPrice,
+        // Include aggregatorPrice for JAMB services (required for transparency)
+        ...(service.code === 'JAMB' && { aggregatorPrice: v.aggregatorPrice }),
       })),
     }));
   }
+
+  // This change exposes aggregatorPrice ONLY for JAMB services
+  // Other services keep their cost structure private
 
   // ========== ICON AND IMAGE METHODS ==========
 
@@ -381,7 +407,7 @@ class ServicesService {
     }
 
     const digits = phone.replace(/\D/g, '');
-    
+
     if (digits.length !== 11) {
       return { isValid: false, message: 'Phone number must be 11 digits' };
     }
