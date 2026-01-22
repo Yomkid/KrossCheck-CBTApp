@@ -1,4 +1,4 @@
-// components/navigation/AgentMenuItems.tsx (fixed version)
+// components/navigation/AgentMenuItems.tsx (FIXED VERSION)
 'use client';
 
 import { useState, useEffect, useCallback, memo } from 'react';
@@ -168,80 +168,126 @@ const AgentMenuItemComponent = memo(function AgentMenuItemComponent({
 
 export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
   const pathname = usePathname();
-  const { isAgent, isApproved, isPending, canManageAgents, isLoading } = useAgent();
+  const {
+    // Admin permissions
+    canManageAgents,
+    
+    // Agent status
+    isAgent,
+    isApproved,
+    isPending,
+    
+    // Application permission
+    canApplyAsAgent,
+    
+    isLoading,
+  } = useAgent();
+
   const [expandedMenus, setExpandedMenus] = useState<{ [key: string]: boolean }>({});
 
-  // Memoize menu building
-  const agentMenuItems = useCallback((): AgentMenuItem[] => [
-    {
-      href: '/dashboard/agent',
-      label: 'Agent Dashboard',
-      icon: LayoutDashboard,
-      show: isAgent,
-    },
-    {
-      href: '/dashboard/agent/operations',
-      label: 'Agent Operations',
-      icon: FileText,
-      show: isApproved,
-      children: [
-        {
-          href: '/dashboard/agent/commissions',
-          label: 'Commissions',
-          icon: CreditCard,
-          show: isApproved,
-        },
-        {
-          href: '/dashboard/agent/sales',
-          label: 'Sales History',
-          icon: FileText,
-          show: isApproved,
-        },
-        {
-          href: '/dashboard/agent/analytics',
-          label: 'Analytics',
-          icon: BarChart3,
-          show: isApproved,
-        },
-      ],
-    },
-    {
-      href: '/dashboard/agent/settings',
-      label: 'Agent Settings',
-      icon: Settings,
-      show: isAgent,
-    },
-    {
-      href: '/dashboard/agent/admin',
-      label: 'Agent Admin',
-      icon: Users,
-      show: canManageAgents,
-      badge: isPending ? 'NEW' : undefined,
-      children: [
-        {
-          href: '/dashboard/agent/admin/applications',
-          label: 'Applications',
-          icon: ClipboardList,
-          badge: isPending ? 'NEW' : undefined,
-          show: canManageAgents,
-        },
-        {
-          href: '/dashboard/agent/admin/agents',
-          label: 'Manage Agents',
-          icon: Users,
-          show: canManageAgents,
-        },
-      ],
-    },
-    {
-      href: '/dashboard/agent/apply',
-      label: 'Become an Agent',
-      icon: UserCircle,
-      show: !isAgent,
-    },
-  ], [isAgent, isApproved, isPending, canManageAgents]);
+  /**
+   * Build menu items based on user permissions and agent status
+   * 
+   * Menu Structure:
+   * 1. Agent Management (Admin only) - For system admins and agent admins
+   * 2. Agent Dashboard - For approved agents
+   * 3. Agent Operations - For approved agents
+   * 4. Agent Settings - For any agent (pending, approved, rejected)
+   * 5. Become an Agent - For regular users who can apply
+   */
+  const agentMenuItems = useCallback((): AgentMenuItem[] => {
+    const items: AgentMenuItem[] = [];
 
-  // Auto-expand menus
+    // ==================== ADMIN SECTION ====================
+    // Only show to users with agent management permissions
+    if (canManageAgents) {
+      items.push({
+        href: '/dashboard/agent/admin',
+        label: 'Agent Management',
+        icon: Users,
+        show: true,
+        children: [
+          {
+            href: '/dashboard/agent/admin/applications',
+            label: 'Applications',
+            icon: ClipboardList,
+            badge: isPending ? 'NEW' : undefined,
+            show: true,
+          },
+          {
+            href: '/dashboard/agent/admin/agents',
+            label: 'Manage Agents',
+            icon: Users,
+            show: true,
+          },
+        ],
+      });
+    }
+
+    // ==================== AGENT SECTION ====================
+    // Only show to approved agents
+    if (isApproved) {
+      items.push({
+        href: '/dashboard/agent',
+        label: 'Agent Dashboard',
+        icon: LayoutDashboard,
+        show: true,
+      });
+
+      items.push({
+        href: '/dashboard/agent/operations',
+        label: 'Agent Operations',
+        icon: FileText,
+        show: true,
+        children: [
+          {
+            href: '/dashboard/agent/commissions',
+            label: 'Commissions',
+            icon: CreditCard,
+            show: true,
+          },
+          {
+            href: '/dashboard/agent/sales',
+            label: 'Sales History',
+            icon: FileText,
+            show: true,
+          },
+          {
+            href: '/dashboard/agent/analytics',
+            label: 'Analytics',
+            icon: BarChart3,
+            show: true,
+          },
+        ],
+      });
+    }
+
+    // Agent Settings - For any agent (even pending or rejected)
+    if (isAgent) {
+      items.push({
+        href: '/dashboard/agent/settings',
+        label: 'Agent Settings',
+        icon: Settings,
+        show: true,
+      });
+    }
+
+    // ==================== APPLICATION SECTION ====================
+    // Only show "Become an Agent" to users who can apply
+    // This excludes system admins, agent admins, and users who already applied
+    if (canApplyAsAgent) {
+      items.push({
+        href: '/dashboard/agent/apply',
+        label: 'Become an Agent',
+        icon: UserCircle,
+        show: true,
+      });
+    }
+
+    return items;
+  }, [canManageAgents, isApproved, isAgent, canApplyAsAgent, isPending]);
+
+  // Auto-expand menus that contain the current page
   useEffect(() => {
     const items = agentMenuItems();
     const newExpandedState: { [key: string]: boolean } = {};
@@ -286,7 +332,7 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
     }));
   }, []);
 
-  // Don't render anything if loading
+  // Show loading skeleton while checking permissions
   if (isLoading) {
     return (
       <div className="mt-7 animate-pulse">
@@ -301,19 +347,9 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
   }
 
   const items = agentMenuItems();
-  const visibleItems = items
-    .filter(item => item.show)
-    .map(item => ({
-      ...item,
-      children: item.children?.filter(child => child.show),
-    }))
-    .filter(item => {
-      if (item.children && item.children.length > 0) {
-        return true;
-      }
-      return true;
-    });
+  const visibleItems = items.filter(item => item.show);
 
+  // Don't render the section if no items are visible
   if (visibleItems.length === 0) {
     return null;
   }

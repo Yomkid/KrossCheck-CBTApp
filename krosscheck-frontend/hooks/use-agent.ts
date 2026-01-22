@@ -1,21 +1,24 @@
-// hooks/use-agent.ts (FIXED VERSION)
+// hooks/use-agent.ts (FINAL WORKING VERSION)
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { agentService, AgentProfile } from '@/lib/services/agent.service';
 
 /**
  * Hook to manage agent-related state and permissions
  * 
- * Permission Logic:
- * - canManageAgents: System admins, agent admins, or users with 'manage_agents' permission
- * - canApplyAsAgent: Regular users who are NOT admins and haven't applied yet
- * - isAgent: User has an agent profile (pending, approved, or rejected)
- * - isApproved: Agent profile status is APPROVED
+ * CRITICAL RULES:
+ * 1. System Administrator (role.name = "System Administrator") → Can manage ALL agents
+ * 2. Agent (role.name = "Agent") → Regular user who applied, CANNOT manage agents
+ * 3. Regular User (other roles) → Can apply to become an agent
+ * 
+ * DO NOT confuse:
+ * - "Agent" role = A regular user who applied and was approved
+ * - "System Administrator" role = Platform admin who manages agents
  */
 export function useAgent() {
-  const { user, currentMembership, isSystemAdmin } = useAuth();
+  const { user, role, memberships, org } = useAuth();
   const [agentProfile, setAgentProfile] = useState<AgentProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -31,6 +34,7 @@ export function useAgent() {
         setIsLoading(true);
         const profile = await agentService.getMyProfile();
         setAgentProfile(profile);
+        console.log('🎯 [AGENT] Profile loaded:', profile);
       } catch (error) {
         console.error('Failed to fetch agent profile:', error);
         setAgentProfile(null);
@@ -42,49 +46,67 @@ export function useAgent() {
     fetchProfile();
   }, [user]);
 
-  // Calculate permissions based on membership and role
+  // Calculate permissions based on your auth system
   const permissions = useMemo(() => {
     // Default permissions - no access
-    if (!user || !currentMembership) {
+    if (!user || !role || !org) {
       return {
         canManageAgents: false,
         canViewAllAgents: false,
         canApplyAsAgent: false,
-        isAgentAdmin: false,
+        isSystemAdmin: false,
+        currentMembership: null,
       };
     }
 
-    // Check if user has permission in their current membership
-    const hasPermission = (permission: string): boolean => {
-      return currentMembership.permissions?.includes(permission) || false;
-    };
-
-    // Check role-based permissions
-    const role = currentMembership.role;
-    const isAgentAdminRole = role === 'AGENT_ADMIN';
+    // Get current membership for the active org
+    const currentMembership = memberships.find(m => m.orgId === org.id);
     
-    // System admins and agent admins can manage agents
-    const canManageAgents = 
-      isSystemAdmin || 
-      isAgentAdminRole || 
-      hasPermission('manage_agents') ||
-      hasPermission('manage_agent_applications');
+    console.log('🔍 [AGENT] Permission check:', {
+      userName: user.name,
+      roleName: role?.name,
+      orgId: org.id,
+      orgName: org.name,
+      currentMembershipRole: currentMembership?.role?.name,
+      agentProfile: agentProfile ? {
+        status: agentProfile.status,
+        type: agentProfile.type,
+      } : null,
+    });
 
-    // Only regular users (non-admins) who haven't applied can apply to be agents
-    // System admins and agent admins should NOT see "Become an Agent"
+    // STRICT CHECK: Only "System Administrator" role can manage agents
+    // Check both the main role and the membership role
+    const isSystemAdmin = 
+      role?.name === 'System Administrator' ||
+      currentMembership?.role?.name === 'System Administrator';
+
+    // CRITICAL: canManageAgents is ONLY for System Administrators
+    // "Agent" role should NOT be able to manage agents
+    const canManageAgents = isSystemAdmin;
+
+    // Regular users (non-system-admins) who haven't applied can apply to be agents
+    // System admins should NOT be able to apply
     const canApplyAsAgent = 
       !isSystemAdmin && 
-      !isAgentAdminRole && 
-      !canManageAgents &&
       !agentProfile; // Haven't applied yet
+
+    console.log('🔍 [AGENT] Calculated permissions:', {
+      isSystemAdmin,
+      canManageAgents,
+      canApplyAsAgent,
+      roleName: role?.name,
+      isAgentRole: role?.name === 'Agent',
+      hasAgentProfile: !!agentProfile,
+    });
 
     return {
       canManageAgents,
-      canViewAllAgents: canManageAgents, // Same as manage for now
+      canViewAllAgents: canManageAgents,
       canApplyAsAgent,
-      isAgentAdmin: isAgentAdminRole,
+      isSystemAdmin,
+      currentMembership,
     };
-  }, [user, currentMembership, isSystemAdmin, agentProfile]);
+  }, [user, role, org, memberships, agentProfile]);
 
   // Calculate agent status
   const agentStatus = useMemo(() => {
