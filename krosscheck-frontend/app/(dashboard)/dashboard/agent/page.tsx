@@ -1,10 +1,11 @@
-// app/(dashboard)/agent/page.tsx
+// app/(dashboard)/agent/page.tsx (FIXED)
 'use client';
 
 import { useAgent } from '@/hooks/use-agent';
 import { agentService } from '@/lib/services/agent.service';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
 import {
   DollarSign,
   TrendingUp,
@@ -21,18 +22,67 @@ import {
   Award,
   Target,
   Users,
-  FileText
+  FileText,
+  Loader2,
 } from 'lucide-react';
 
 export default function AgentDashboard() {
-  const { profile, summary, isLoading, isAgent, isApproved, isPending, isRejected } = useAgent();
   const router = useRouter();
+  const {
+    agentProfile,
+    isLoading,
+    isAgent,
+    isApproved,
+    isPending,
+    isRejected,
+    isSuspended,
+    isInactive,
+    canApplyAsAgent,
+    canReapply,
+    canPerformOperations,
+  } = useAgent();
+
+  const agent = useAgent();
+  // TEMPORARY DEBUG - Remove after fixing
+  console.log('🐛 [AGENT PAGE] Full state:', {
+    isLoading: agent.isLoading,
+    isAgent: agent.isAgent,
+    isPending: agent.isPending,
+    isApproved: agent.isApproved,
+    isRejected: agent.isRejected,
+    hasProfile: !!agent.agentProfile,
+    profileStatus: agent.agentProfile?.status,
+    canApplyAsAgent: agent.canApplyAsAgent,
+    canPerformOperations: agent.canPerformOperations,
+  });
+
+  const [summary, setSummary] = useState<any>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+
+  // Fetch commission summary for approved agents
+  useEffect(() => {
+    const fetchSummary = async () => {
+      if (canPerformOperations) {
+        try {
+          setSummaryLoading(true);
+          const data = await agentService.getCommissionSummary();
+          setSummary(data);
+        } catch (error) {
+          console.error('Failed to fetch summary:', error);
+        } finally {
+          setSummaryLoading(false);
+        }
+      }
+    };
+
+    fetchSummary();
+  }, [canPerformOperations]);
 
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50 px-4">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
+          <Loader2 className="animate-spin h-16 w-16 text-blue-600 mx-auto mb-4" />
           <p className="text-gray-600 font-medium">Loading your dashboard...</p>
         </div>
       </div>
@@ -40,7 +90,7 @@ export default function AgentDashboard() {
   }
 
   // Not an agent - show application prompt
-  if (!isAgent) {
+  if (!isAgent && canApplyAsAgent) {
     return (
       <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
         <div className="max-w-6xl mx-auto">
@@ -105,8 +155,8 @@ export default function AgentDashboard() {
     );
   }
 
-  // Application pending - need to check profile exists
-  if (isPending && profile) {
+  // Application pending
+  if (isPending && agentProfile) {
     return (
       <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
         <div className="max-w-3xl mx-auto">
@@ -137,7 +187,7 @@ export default function AgentDashboard() {
                   </div>
                 </div>
 
-                {profile.submittedAt && (
+                {agentProfile.submittedAt && (
                   <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                     <div className="flex items-center justify-between flex-wrap gap-3">
                       <div className="flex items-center gap-3">
@@ -145,7 +195,7 @@ export default function AgentDashboard() {
                         <div>
                           <p className="text-xs sm:text-sm font-semibold text-gray-700">Submission Date</p>
                           <p className="text-xs sm:text-sm text-gray-600">
-                            {new Date(profile.submittedAt).toLocaleDateString('en-US', {
+                            {new Date(agentProfile.submittedAt).toLocaleDateString('en-US', {
                               year: 'numeric',
                               month: 'long',
                               day: 'numeric'
@@ -185,8 +235,13 @@ export default function AgentDashboard() {
     );
   }
 
-  // Application rejected - need to check profile exists
-  if (isRejected && profile) {
+  // Application rejected
+  if (isRejected && agentProfile) {
+    const canReapplyNow = canReapply;
+    const daysUntilReapply = agentProfile.rejectedAt 
+      ? 30 - Math.floor((Date.now() - new Date(agentProfile.rejectedAt).getTime()) / (1000 * 60 * 60 * 24))
+      : 0;
+
     return (
       <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
         <div className="max-w-3xl mx-auto">
@@ -205,31 +260,43 @@ export default function AgentDashboard() {
 
             <div className="p-5 sm:p-8">
               <div className="space-y-5 sm:space-y-6">
-                {profile.rejectionReason && (
+                {agentProfile.rejectionReason && (
                   <div className="bg-red-50 border border-red-200 rounded-xl p-4">
                     <h3 className="font-bold text-red-900 mb-2 flex items-center gap-2 text-sm sm:text-base">
                       <AlertCircle className="w-5 h-5 flex-shrink-0" />
                       Reason for Rejection
                     </h3>
                     <p className="text-red-700 leading-relaxed text-sm sm:text-base">
-                      {profile.rejectionReason}
+                      {agentProfile.rejectionReason}
                     </p>
                   </div>
                 )}
 
-                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-                  <h3 className="font-bold text-blue-900 mb-2 text-sm sm:text-base">Don't give up!</h3>
-                  <p className="text-blue-700 text-sm leading-relaxed mb-4">
-                    You can address the issues mentioned above and submit a new application. We encourage you to review our agent requirements and try again.
-                  </p>
-                  <Link
-                    href="/dashboard/agent/apply"
-                    className="inline-flex items-center justify-center gap-2 bg-blue-600 text-white px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl hover:bg-blue-700 active:bg-blue-800 transition-colors shadow-md font-semibold text-sm sm:text-base w-full sm:w-auto"
-                  >
-                    Submit New Application
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
+                {canReapplyNow ? (
+                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                    <h3 className="font-bold text-blue-900 mb-2 text-sm sm:text-base">Ready to try again!</h3>
+                    <p className="text-blue-700 text-sm leading-relaxed mb-4">
+                      You can now submit a new application. Please address the issues mentioned above and provide any additional documentation.
+                    </p>
+                    <Link
+                      href="/dashboard/agent/apply"
+                      className="inline-flex items-center justify-center gap-2 bg-blue-600 text-white px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl hover:bg-blue-700 active:bg-blue-800 transition-colors shadow-md font-semibold text-sm sm:text-base w-full sm:w-auto"
+                    >
+                      Submit New Application
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                    <h3 className="font-bold text-yellow-900 mb-2 text-sm sm:text-base flex items-center gap-2">
+                      <Clock className="w-5 h-5 flex-shrink-0" />
+                      Waiting Period
+                    </h3>
+                    <p className="text-yellow-700 text-sm leading-relaxed">
+                      You can reapply in <strong>{daysUntilReapply} days</strong>. Use this time to address the rejection reasons and prepare a stronger application.
+                    </p>
+                  </div>
+                )}
 
                 <div className="pt-4 border-t border-gray-200">
                   <h4 className="font-bold mb-3 text-gray-900 text-sm sm:text-base">Tips for reapplication:</h4>
@@ -256,8 +323,89 @@ export default function AgentDashboard() {
     );
   }
 
-  // Approved agent - show dashboard - need to check profile exists
-  if (isApproved && profile) {
+  // Suspended account
+  if (isSuspended && agentProfile) {
+    return (
+      <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
+        <div className="max-w-3xl mx-auto">
+          <div className="bg-white rounded-2xl shadow-lg border border-red-200 overflow-hidden">
+            <div className="bg-red-600 p-6 sm:p-8 text-white">
+              <div className="flex items-start gap-3 sm:gap-4">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
+                  <AlertCircle className="w-6 h-6 sm:w-8 sm:h-8" />
+                </div>
+                <div className="flex-1">
+                  <h2 className="text-2xl sm:text-3xl font-bold mb-1">Account Suspended</h2>
+                  <p className="text-red-50 text-sm sm:text-base">Your agent account has been suspended</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-8">
+              <div className="space-y-5 sm:space-y-6">
+                {agentProfile.suspensionReason && (
+                  <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+                    <h3 className="font-bold text-red-900 mb-2 flex items-center gap-2 text-sm sm:text-base">
+                      <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                      Reason for Suspension
+                    </h3>
+                    <p className="text-red-700 leading-relaxed text-sm sm:text-base">
+                      {agentProfile.suspensionReason}
+                    </p>
+                  </div>
+                )}
+
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                  <h3 className="font-bold text-blue-900 mb-2 text-sm sm:text-base">Need Help?</h3>
+                  <p className="text-blue-700 text-sm leading-relaxed mb-4">
+                    Please contact our support team to resolve this issue and discuss reinstating your agent account.
+                  </p>
+                  <button className="inline-flex items-center justify-center gap-2 bg-blue-600 text-white px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl hover:bg-blue-700 active:bg-blue-800 transition-colors shadow-md font-semibold text-sm sm:text-base w-full sm:w-auto">
+                    Contact Support
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Inactive membership
+  if (isInactive && agentProfile) {
+    return (
+      <div className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
+        <div className="max-w-3xl mx-auto">
+          <div className="bg-white rounded-2xl shadow-lg border border-yellow-200 overflow-hidden">
+            <div className="bg-yellow-500 p-6 sm:p-8 text-white">
+              <div className="flex items-start gap-3 sm:gap-4">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-sm flex-shrink-0">
+                  <AlertCircle className="w-6 h-6 sm:w-8 sm:h-8" />
+                </div>
+                <div className="flex-1">
+                  <h2 className="text-2xl sm:text-3xl font-bold mb-1">Account Inactive</h2>
+                  <p className="text-yellow-50 text-sm sm:text-base">Your membership status is inactive</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-8">
+              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                <p className="text-yellow-700 text-sm leading-relaxed">
+                  Your agent account is currently inactive. Please contact support for assistance.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Approved agent - show dashboard
+  if (canPerformOperations && agentProfile) {
     return (
       <div className="min-h-screen bg-gray-50">
         <div className="px-4 py-6 sm:py-8 max-w-7xl mx-auto">
@@ -270,7 +418,7 @@ export default function AgentDashboard() {
                 </h1>
                 <p className="text-sm sm:text-base text-gray-600 flex items-center gap-2">
                   <Users className="w-4 h-4 flex-shrink-0" />
-                  Welcome back, <span className="font-semibold truncate">{profile.type === 'BUSINESS' ? profile.businessName : 'Agent'}</span>
+                  Welcome back, <span className="font-semibold truncate">{agentProfile.type === 'BUSINESS' ? agentProfile.businessName : 'Agent'}</span>
                 </p>
               </div>
               <div className="inline-flex items-center gap-2 bg-white px-4 py-2.5 rounded-xl shadow-sm border border-gray-200 self-start">
@@ -291,7 +439,7 @@ export default function AgentDashboard() {
                 <p className="text-green-50 text-xs sm:text-sm font-medium">Total Earned</p>
               </div>
               <p className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1">
-                {agentService.formatCurrency(summary?.totalEarned || 0)}
+                {summaryLoading ? '...' : agentService.formatCurrency(summary?.totalEarned || 0)}
               </p>
               <p className="text-green-100 text-xs">All-time earnings</p>
             </div>
@@ -304,7 +452,9 @@ export default function AgentDashboard() {
                 </div>
                 <p className="text-gray-600 text-xs sm:text-sm font-medium">Total Sales</p>
               </div>
-              <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">{summary?.totalSales || 0}</p>
+              <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">
+                {summaryLoading ? '...' : (summary?.totalSales || 0)}
+              </p>
               <p className="text-gray-500 text-xs">Completed</p>
             </div>
 
@@ -317,7 +467,7 @@ export default function AgentDashboard() {
                 <p className="text-blue-50 text-xs sm:text-sm font-medium">This Month</p>
               </div>
               <p className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-1">
-                {agentService.formatCurrency(summary?.thisMonth || 0)}
+                {summaryLoading ? '...' : agentService.formatCurrency(summary?.thisMonth || 0)}
               </p>
               <p className="text-blue-100 text-xs">Current month</p>
             </div>
@@ -331,7 +481,7 @@ export default function AgentDashboard() {
                 <p className="text-gray-600 text-xs sm:text-sm font-medium">Commission</p>
               </div>
               <p className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1">
-                {profile.customCommissionRate || 33}%
+                {agentProfile.customCommissionRate || 33}%
               </p>
               <p className="text-gray-500 text-xs">Per sale</p>
             </div>
@@ -429,6 +579,7 @@ export default function AgentDashboard() {
       <div className="text-center">
         <AlertCircle className="w-16 h-16 text-gray-400 mx-auto mb-4" />
         <p className="text-gray-600 font-medium">Unable to load agent dashboard</p>
+        <p className="text-gray-500 text-sm mt-2">Please try refreshing the page</p>
       </div>
     </div>
   );

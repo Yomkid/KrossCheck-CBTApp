@@ -1,4 +1,4 @@
-// hooks/use-agent.ts (COMPLETE FIX - Handles all statuses properly)
+// hooks/use-agent.ts (COMPLETE FIX)
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -8,13 +8,8 @@ import { agentService, AgentProfile } from '@/lib/services/agent.service';
 /**
  * Hook to manage agent-related state and permissions
  * 
- * COMPLETE FLOW:
- * 1. Regular User → Can apply to be agent
- * 2. Applied (PENDING) → Sees "Application Pending" message
- * 3. Approved (APPROVED + ACTIVE) → Sees agent dashboard/operations
- * 4. Rejected (REJECTED) → Can apply again after 30 days
- * 5. Suspended (SUSPENDED) → Sees suspension notice
- * 6. Inactive Membership → Blocked from agent access
+ * KEY FIX: Don't require role/org to check agent status.
+ * User can apply as agent BEFORE having an agent role/membership.
  */
 export function useAgent() {
   const { user, role, memberships, org } = useAuth();
@@ -50,15 +45,12 @@ export function useAgent() {
 
   // Calculate permissions and status
   const permissions = useMemo(() => {
-    // Default state - no access
-    if (!user || !role || !org) {
+    // If no user, return defaults
+    if (!user) {
       return {
-        // Admin permissions
         canManageAgents: false,
         canViewAllAgents: false,
         isSystemAdmin: false,
-        
-        // Agent status
         isAgent: false,
         isApproved: false,
         isPending: false,
@@ -66,38 +58,21 @@ export function useAgent() {
         isSuspended: false,
         isCancelled: false,
         isInactive: false,
-        
-        // Agent permissions
         canApplyAsAgent: false,
         canPerformOperations: false,
         canReapply: false,
-        
-        // Data
         currentMembership: null,
       };
     }
 
-    // Get current membership for the active org
-    const currentMembership = memberships.find(m => m.orgId === org.id);
+    // Get current membership for the active org (if exists)
+    const currentMembership = org ? memberships.find(m => m.orgId === org.id) : null;
     
-    console.log('🔍 [AGENT] Permission check:', {
-      userName: user.name,
-      roleName: role?.name,
-      membershipStatus: currentMembership?.status,
-      orgId: org.id,
-      orgName: org.name,
-      agentProfile: agentProfile ? {
-        status: agentProfile.status,
-        type: agentProfile.type,
-      } : null,
-    });
-
-    // Check if user is system admin (can manage agents)
+    // Check if user is system admin
     const isSystemAdmin = 
       role?.name === 'System Administrator' ||
       currentMembership?.role?.name === 'System Administrator';
 
-    // CRITICAL: Only system administrators can manage agents
     const canManageAgents = isSystemAdmin;
 
     // Check agent profile status
@@ -110,13 +85,10 @@ export function useAgent() {
     const isSuspended = hasAgentProfile && agentStatus === 'SUSPENDED';
     const isCancelled = hasAgentProfile && agentStatus === 'CANCELLED';
 
-    // Check if membership is inactive
+    // Check if membership is inactive (only if membership exists)
     const isInactive = currentMembership?.status === 'INACTIVE';
 
     // Determine if user can apply as agent
-    // Requirements:
-    // 1. Not a system admin
-    // 2. No existing agent profile OR profile is rejected (and 30 days passed)
     let canApplyAsAgent = false;
     let canReapply = false;
 
@@ -145,13 +117,12 @@ export function useAgent() {
       }
     }
 
-    // User is considered an "agent" if they have any agent profile
+    // User is an "agent" if they have any agent profile
     const isAgent = hasAgentProfile;
 
     // Can perform agent operations ONLY if:
     // 1. Agent profile is APPROVED
-    // 2. Membership status is ACTIVE (not INACTIVE or PENDING)
-    // 3. Role is "Agent"
+    // 2. Has active membership with Agent role
     const canPerformOperations = 
       isApproved && 
       !isInactive &&
@@ -159,6 +130,10 @@ export function useAgent() {
       role?.name === 'Agent';
 
     console.log('🔍 [AGENT] Calculated permissions:', {
+      hasUser: !!user,
+      hasRole: !!role,
+      hasOrg: !!org,
+      hasMembership: !!currentMembership,
       isSystemAdmin,
       canManageAgents,
       isAgent,
@@ -170,17 +145,14 @@ export function useAgent() {
       canApplyAsAgent,
       canReapply,
       canPerformOperations,
-      roleName: role?.name,
+      agentStatus,
       membershipStatus: currentMembership?.status,
     });
 
     return {
-      // Admin permissions
       canManageAgents,
       canViewAllAgents: canManageAgents,
       isSystemAdmin,
-      
-      // Agent status
       isAgent,
       isApproved,
       isPending,
@@ -188,13 +160,9 @@ export function useAgent() {
       isSuspended,
       isCancelled,
       isInactive,
-      
-      // Agent permissions
       canApplyAsAgent,
       canPerformOperations,
       canReapply,
-      
-      // Data
       currentMembership,
     };
   }, [user, role, org, memberships, agentProfile]);
@@ -215,14 +183,9 @@ export function useAgent() {
   };
 
   return {
-    // All permissions and status
     ...permissions,
-    
-    // Data
     agentProfile,
     isLoading,
-    
-    // Actions
     refetch,
   };
 }

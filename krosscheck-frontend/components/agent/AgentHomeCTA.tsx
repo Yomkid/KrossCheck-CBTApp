@@ -1,16 +1,38 @@
-// components/agent/AgentHomeCTA.tsx
+// components/agent/AgentHomeCTA.tsx (FIXED)
 'use client';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAgent } from '@/hooks/use-agent';
-import { DollarSign, TrendingUp, Users, ArrowRight, X, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
+import { DollarSign, TrendingUp, Users, ArrowRight, X, CheckCircle2, Clock, AlertCircle, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
 export function AgentHomeCTA() {
-  const { isAgent, isApproved, isPending, isRejected, isLoading } = useAgent();
+  const {
+    isAgent,
+    isApproved,
+    isPending,
+    isRejected,
+    isSuspended,
+    isInactive,
+    canApplyAsAgent,
+    canReapply,
+    isLoading,
+  } = useAgent();
+
+  const agent = useAgent();
+
+  // TEMPORARY DEBUG
+  console.log('🐛 [HOME CTA] State:', {
+    isLoading: agent.isLoading,
+    isAgent: agent.isAgent,
+    isPending: agent.isPending,
+    canApplyAsAgent: agent.canApplyAsAgent,
+  });
+
+  
   const [isVisible, setIsVisible] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -18,14 +40,24 @@ export function AgentHomeCTA() {
     const checkMobile = () => {
       setIsMobile(window.innerWidth < 768);
     };
-    
+
     checkMobile();
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Don't show if user is already an approved agent
-  if (isLoading || isAgent) {
+  // Don't show if loading
+  if (isLoading) {
+    return null;
+  }
+
+  // Don't show if user is an approved agent with active status
+  if (isApproved && !isInactive) {
+    return null;
+  }
+
+  // Don't show if user can't apply and isn't in a pending/rejected/suspended state
+  if (!canApplyAsAgent && !isPending && !isRejected && !isSuspended && !isInactive) {
     return null;
   }
 
@@ -36,6 +68,37 @@ export function AgentHomeCTA() {
 
   // Different states based on application status
   const getCardContent = () => {
+    // Suspended account
+    if (isSuspended) {
+      return {
+        title: 'Account Suspended',
+        description: 'Your agent account has been suspended. Please contact support for assistance.',
+        icon: <Ban className="h-5 w-5 text-red-600" />,
+        bgColor: 'bg-red-50',
+        borderColor: 'border-red-200',
+        textColor: 'text-red-800',
+        ctaText: 'Contact Support',
+        ctaLink: '/dashboard/support',
+        ctaColor: 'bg-red-600 hover:bg-red-700',
+      };
+    }
+
+    // Inactive membership
+    if (isInactive) {
+      return {
+        title: 'Account Inactive',
+        description: 'Your agent membership is currently inactive. Please contact support.',
+        icon: <AlertCircle className="h-5 w-5 text-yellow-600" />,
+        bgColor: 'bg-yellow-50',
+        borderColor: 'border-yellow-200',
+        textColor: 'text-yellow-800',
+        ctaText: 'Contact Support',
+        ctaLink: '/dashboard/support',
+        ctaColor: 'bg-yellow-600 hover:bg-yellow-700',
+      };
+    }
+
+    // Application pending review
     if (isPending) {
       return {
         title: 'Application Under Review',
@@ -46,36 +109,65 @@ export function AgentHomeCTA() {
         textColor: 'text-yellow-800',
         ctaText: 'View Status',
         ctaLink: '/dashboard/agent',
+        ctaColor: 'bg-gray-800 hover:bg-gray-900',
       };
     }
 
-    if (isRejected) {
+    // Application rejected - can reapply
+    if (isRejected && canReapply) {
       return {
-        title: 'Become an Agent',
-        description: 'Join our agent program and earn competitive commissions. Try applying again!',
+        title: 'Ready to Reapply?',
+        description: 'You can now submit a new agent application. Address previous feedback for best results.',
+        icon: <AlertCircle className="h-5 w-5 text-blue-600" />,
+        bgColor: 'bg-blue-50',
+        borderColor: 'border-blue-200',
+        textColor: 'text-blue-800',
+        ctaText: 'Reapply Now',
+        ctaLink: '/dashboard/agent/apply',
+        ctaColor: 'bg-blue-600 hover:bg-blue-700',
+      };
+    }
+
+    // Application rejected - waiting period
+    if (isRejected && !canReapply) {
+      return {
+        title: 'Application Rejected',
+        description: 'Your application was not approved. You can reapply after the waiting period.',
         icon: <AlertCircle className="h-5 w-5 text-red-600" />,
         bgColor: 'bg-red-50',
         borderColor: 'border-red-200',
         textColor: 'text-red-800',
-        ctaText: 'Reapply Now',
-        ctaLink: '/dashboard/agent/apply',
+        ctaText: 'View Details',
+        ctaLink: '/dashboard/agent',
+        ctaColor: 'bg-gray-800 hover:bg-gray-900',
       };
     }
 
-    // Default: Not an agent yet
-    return {
-      title: 'Become an Agent & Earn',
-      description: 'Earn up to 33% commission on every sale. Join our exclusive agent program.',
-      icon: <DollarSign className="h-5 w-5 text-green-600" />,
-      bgColor: 'bg-gradient-to-r from-green-50 to-emerald-50',
-      borderColor: 'border-green-200',
-      textColor: 'text-green-800',
-      ctaText: 'Apply Now',
-      ctaLink: '/dashboard/agent/apply',
-    };
+    // Default: Can apply to become an agent
+    if (canApplyAsAgent) {
+      return {
+        title: 'Become an Agent & Earn',
+        description: 'Earn up to 33% commission on every sale. Join our exclusive agent program.',
+        icon: <DollarSign className="h-5 w-5 text-green-600" />,
+        bgColor: 'bg-gradient-to-r from-green-50 to-emerald-50',
+        borderColor: 'border-green-200',
+        textColor: 'text-green-800',
+        ctaText: 'Apply Now',
+        ctaLink: '/dashboard/agent/apply',
+        ctaColor: 'bg-green-600 hover:bg-green-700',
+      };
+    }
+
+    // Fallback - shouldn't reach here
+    return null;
   };
 
   const content = getCardContent();
+
+  // If no content to show, don't render
+  if (!content) {
+    return null;
+  }
 
   return (
     <Card className={cn(
@@ -111,8 +203,8 @@ export function AgentHomeCTA() {
               {content.description}
             </p>
 
-            {/* Stats/Features for non-agent state */}
-            {!isPending && !isRejected && (
+            {/* Stats/Features - only show for new applicants */}
+            {canApplyAsAgent && !isAgent && (
               <div className="flex items-center gap-3 mb-3 overflow-x-auto hide-scrollbar">
                 <div className="flex items-center gap-1 bg-white/70 px-2 py-1 rounded-lg border border-green-200 flex-shrink-0">
                   <DollarSign className="h-3 w-3 text-green-600" />
@@ -133,10 +225,8 @@ export function AgentHomeCTA() {
             <Link href={content.ctaLink} className="block">
               <Button
                 className={cn(
-                  "w-full sm:w-auto text-sm font-semibold",
-                  isPending || isRejected
-                    ? "bg-gray-800 hover:bg-gray-900 text-white"
-                    : "bg-green-600 hover:bg-green-700 text-white shadow-sm"
+                  "w-full sm:w-auto text-sm font-semibold text-white shadow-sm",
+                  content.ctaColor
                 )}
                 size={isMobile ? "sm" : "default"}
               >
@@ -150,12 +240,3 @@ export function AgentHomeCTA() {
     </Card>
   );
 }
-
-// Add this to your global CSS for the hide-scrollbar class
-// .hide-scrollbar {
-//   -ms-overflow-style: none;
-//   scrollbar-width: none;
-// }
-// .hide-scrollbar::-webkit-scrollbar {
-//   display: none;
-// }
