@@ -33,6 +33,7 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { generateReceiptPDF } from '@/lib/utils/pdf-generator';
 
 interface PinData {
   pin: string;
@@ -170,52 +171,30 @@ export default function PurchaseSuccessPage() {
   };
 
   const downloadReceipt = () => {
-    if (!purchaseData) return;
-    
-    const receipt = `
-====================================
-         PURCHASE RECEIPT
-====================================
-Reference: ${purchaseData.reference}
-Date: ${formatDate(purchaseData.createdAt)}
-
-SERVICE DETAILS
-------------------------------------
-Service: ${purchaseData.serviceName}
-Variation: ${purchaseData.variationName}
-Quantity: ${purchaseData.quantity}
-Unit Price: ${formatCurrency(purchaseData.unitPrice)}
-Total: ${formatCurrency(purchaseData.totalPrice)}
-
-${purchaseData.pins.map((pin, index) => `
-PIN ${index + 1}:
-  PIN: ${pin.pin}
-  ${pin.serial ? `Serial: ${pin.serial}` : ''}
-`).join('')}
-
-CUSTOMER INFO
-------------------------------------
-${purchaseData.customerName ? `Name: ${purchaseData.customerName}` : ''}
-${purchaseData.phone ? `Phone: ${purchaseData.phone}` : ''}
-${purchaseData.email ? `Email: ${purchaseData.email}` : ''}
-${purchaseData.profileCode ? `Profile Code: ${purchaseData.profileCode}` : ''}
-
-Thank you for your purchase!
-====================================
-    `.trim();
-
-    const blob = new Blob([receipt], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `receipt-${purchaseData.reference}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  if (!purchaseData) return;
+  
+  try {
+    generateReceiptPDF({
+      reference: purchaseData.reference,
+      serviceName: purchaseData.serviceName,
+      variationName: purchaseData.variationName,
+      quantity: purchaseData.quantity,
+      unitPrice: purchaseData.unitPrice,
+      totalPrice: purchaseData.totalPrice,
+      pins: purchaseData.pins,
+      customerName: purchaseData.customerName,
+      phone: purchaseData.phone,
+      email: purchaseData.email,
+      profileCode: purchaseData.profileCode,
+      createdAt: purchaseData.createdAt,
+    });
     
     toast.success('Receipt downloaded!');
-  };
+  } catch (error) {
+    console.error('Failed to generate PDF:', error);
+    toast.error('Failed to generate PDF receipt');
+  }
+};
 
   const sharePurchase = () => {
     if (!purchaseData) return;

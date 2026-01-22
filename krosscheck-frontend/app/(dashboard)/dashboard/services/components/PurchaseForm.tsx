@@ -10,21 +10,21 @@ import { Switch } from '@/components/system/switch';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { servicesService } from '@/lib/services/services.service';
-import type { 
-  PublicServiceProduct, 
+import type {
+  PublicServiceProduct,
   PublicServiceVariation,
   PurchaseServiceDto,
   GuestPurchaseDto,
 } from '@/lib/types/services';
 import { walletService } from '@/lib/services/wallet.service';
 import { useAuth } from '@/contexts/AuthContext';
-import { 
-  Loader2, 
-  User, 
-  Mail, 
-  Phone, 
-  CreditCard, 
-  Wallet, 
+import {
+  Loader2,
+  User,
+  Mail,
+  Phone,
+  CreditCard,
+  Wallet,
   Info,
   AlertCircle,
   CheckCircle,
@@ -58,9 +58,9 @@ interface PurchaseFormProps {
 
 // Storage keys
 const getStorageKey = {
-  formData: (serviceId: string, variationCode: string) => 
+  formData: (serviceId: string, variationCode: string) =>
     `purchase_form_${serviceId}_${variationCode}`,
-  verification: (profileId: string) => 
+  verification: (profileId: string) =>
     `jamb_verification_${profileId}`,
 };
 
@@ -76,16 +76,16 @@ export function PurchaseForm({
   canUseWallet = false
 }: PurchaseFormProps) {
   const { user } = useAuth();
-  
+
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  
+
   // JAMB verification state - PERSISTENT
   const [profileVerified, setProfileVerified] = useState(false);
   const [verificationData, setVerificationData] = useState<any>(null);
   const [usageWarning, setUsageWarning] = useState<any>(null);
-  
+
   // Form state - PERSISTENT
   const [formData, setFormData] = useState<PurchaseServiceDto | GuestPurchaseDto>({
     service: service.code,
@@ -111,26 +111,26 @@ export function PurchaseForm({
   useEffect(() => {
     const storageKey = getStorageKey.formData(service.id, variation.variationCode);
     const saved = localStorage.getItem(storageKey);
-    
+
     if (saved) {
       try {
         const data = JSON.parse(saved);
         console.log('📥 Restoring form data:', data);
-        
+
         setFormData(prev => ({ ...prev, ...data }));
-        
+
         // For JAMB: Restore verification if exists
         if (data.profileId && isJAMB) {
           const verifyKey = getStorageKey.verification(data.profileId);
           const savedVerify = localStorage.getItem(verifyKey);
-          
+
           if (savedVerify) {
             const verifyData = JSON.parse(savedVerify);
             console.log('✅ Restoring verification:', verifyData);
-            
+
             setProfileVerified(true);
             setVerificationData(verifyData);
-            
+
             if (verifyData.customerName || verifyData.phone) {
               setFormData(prev => ({
                 ...prev,
@@ -157,7 +157,7 @@ export function PurchaseForm({
         customerName: formData.customerName,
         quantity: formData.quantity,
       };
-      
+
       localStorage.setItem(storageKey, JSON.stringify(saveData));
     }
   }, [formData, service.id, variation.variationCode, currentStep]);
@@ -215,20 +215,20 @@ export function PurchaseForm({
       if (formData.payWithWallet && walletBalance !== null && totalAmount > walletBalance) {
         newErrors.payment = `Insufficient balance. Need ₦${(totalAmount - walletBalance).toLocaleString()} more.`;
       }
-      
+
       if (!acceptTerms) {
         newErrors.terms = 'You must accept the terms and conditions';
       }
     }
 
     setErrors(newErrors);
-    
+
     // Show ONLY THE FIRST error as toast
     if (Object.keys(newErrors).length > 0) {
       const firstError = Object.values(newErrors)[0];
       toast.error(firstError);
     }
-    
+
     return Object.keys(newErrors).length === 0;
   };
 
@@ -249,16 +249,16 @@ export function PurchaseForm({
 
     setVerifying(true);
     setErrors({});
-    
+
     try {
       console.log('🔍 Verifying profile:', formData.profileId);
-      
+
       const verifyResult = await servicesService.verifyProfile({
         service: 'JAMB',
         profileId: formData.profileId,
         variationCode: variation.variationCode,
       });
-      
+
       if (!verifyResult.valid) {
         const errorMsg = verifyResult.message || 'Verification failed';
         toast.error(errorMsg);
@@ -270,20 +270,20 @@ export function PurchaseForm({
 
       setProfileVerified(true);
       setVerificationData(verifyResult);
-      
+
       // Auto-fill
       const updates: any = {};
       if (verifyResult.customerName) updates.customerName = verifyResult.customerName;
       if (verifyResult.phone) updates.phone = verifyResult.phone;
-      
+
       if (Object.keys(updates).length > 0) {
         setFormData(prev => ({ ...prev, ...updates }));
       }
-      
+
       // Persist
       const verifyKey = getStorageKey.verification(formData.profileId);
       localStorage.setItem(verifyKey, JSON.stringify(verifyResult));
-      
+
       toast.success('Profile verified successfully!');
 
       // Check usage (non-blocking)
@@ -299,9 +299,9 @@ export function PurchaseForm({
 
     } catch (error: any) {
       console.error('❌ Verification failed:', error);
-      
+
       let errorMessage = 'Verification failed. Please try again.';
-      
+
       if (error.response?.data?.message) {
         errorMessage = error.response.data.message;
       } else if (error.response?.data?.details) {
@@ -309,10 +309,10 @@ export function PurchaseForm({
       } else if (error.message) {
         errorMessage = error.message;
       }
-      
+
       toast.error(errorMessage);
       setErrors({ profileId: errorMessage });
-      
+
     } finally {
       setVerifying(false);
     }
@@ -320,20 +320,20 @@ export function PurchaseForm({
 
   const handleClearVerification = () => {
     console.log('🔄 Clearing verification');
-    
+
     setProfileVerified(false);
     setVerificationData(null);
     setUsageWarning(null);
-    
+
     const currentProfileId = formData.profileId;
-    setFormData(prev => ({ 
-      ...prev, 
+    setFormData(prev => ({
+      ...prev,
       profileId: '',
       customerName: '',
       phone: '',
       email: ''
     }));
-    
+
     if (currentProfileId) {
       localStorage.removeItem(getStorageKey.verification(currentProfileId));
     }
@@ -355,7 +355,7 @@ export function PurchaseForm({
 
   const handleBack = () => {
     setErrors({}); // Clear errors when going back
-    
+
     if (currentStep === 'payment') {
       if (isJAMB && formData.profileId) {
         onStepChange('verification');
@@ -371,20 +371,20 @@ export function PurchaseForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!validateStep('payment')) {
       return;
     }
 
     setLoading(true);
-    
+
     try {
       const finalData = {
         ...formData,
         phone: (formData.phone || '').replace(/\D/g, ''),
         quantity: quantity,
       };
-      
+
       const phoneValidation = servicesService.validatePhoneNumber(finalData.phone);
       if (!phoneValidation.isValid) {
         setErrors({ phone: phoneValidation.message || 'Invalid phone' });
@@ -392,7 +392,7 @@ export function PurchaseForm({
         setLoading(false);
         return;
       }
-      
+
       await onSubmit(finalData);
     } catch (error: any) {
       console.error('Submit error:', error);
@@ -478,9 +478,9 @@ export function PurchaseForm({
               <p className="font-medium text-green-800 text-sm mb-1">Profile Verified!</p>
               <p className="text-xs sm:text-sm text-green-700">{verificationData.message}</p>
               {verificationData.customerName && (
-                <div className="text-xs sm:text-sm text-gray-700 mt-2">
-                  <p className="font-medium">Name: {verificationData.customerName}</p>
-                  {verificationData.phone && <p>Phone: {verificationData.phone}</p>}
+                <div className="text-sm sm:text-sm text-gray-700 mt-2">
+                  <p className="font-medium">Name: <span className="font-bold text-base">{verificationData.customerName}</span></p>
+                  {verificationData.phone && <p>Phone: <span className="font-bold text-base">{verificationData.phone}</span></p>}
                 </div>
               )}
             </AlertDescription>
@@ -517,7 +517,7 @@ export function PurchaseForm({
             size="lg"
           >
             <RefreshCw className="h-4 w-4 mr-2" />
-            Change ID
+            Change Profile Code
           </Button>
           <Button
             type="button"
@@ -532,10 +532,10 @@ export function PurchaseForm({
         </div>
 
         <div className="flex gap-3 pt-4 border-t">
-          <Button 
-            type="button" 
-            variant="outline" 
-            onClick={handleBack} 
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleBack}
             className="flex-1"
             size="lg"
           >
@@ -616,7 +616,7 @@ export function PurchaseForm({
                     {errors.profileId}
                   </p>
                 ) : (
-                  <p className="text-xs text-gray-600">10-15 character code from JAMB</p>
+                  <p className="text-xs text-gray-600">10 digits code from JAMB via SMS</p>
                 )}
 
                 {formData.profileId && !profileVerified && (
@@ -647,7 +647,9 @@ export function PurchaseForm({
                     <AlertDescription>
                       <p className="font-medium text-green-800 text-sm">Verified</p>
                       {verificationData.customerName && (
-                        <p className="text-xs text-green-700 mt-1">Name: {verificationData.customerName}</p>
+                        <div className="text-sm text-green-700 mt-1">
+                          Name: <span className="font-bold text-base">{verificationData.customerName}</span>
+                        </div>
                       )}
                       {verificationData.phone && (
                         <p className="text-xs text-green-700">Phone: {verificationData.phone}</p>
@@ -676,10 +678,10 @@ export function PurchaseForm({
                 <CardContent className="p-3 sm:p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <Switch 
-                        id="use-my-info" 
-                        checked={useMyInfo} 
-                        onCheckedChange={handleUseMyInfo} 
+                      <Switch
+                        id="use-my-info"
+                        checked={useMyInfo}
+                        onCheckedChange={handleUseMyInfo}
                       />
                       <Label htmlFor="use-my-info" className="cursor-pointer text-sm truncate">
                         Use my account info
@@ -889,10 +891,10 @@ export function PurchaseForm({
 
         {/* Navigation */}
         <div className="flex gap-3 pt-4 sm:pt-6 border-t">
-          <Button 
-            type="button" 
-            variant="outline" 
-            onClick={handleBack} 
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleBack}
             className="flex-1"
             size="lg"
             disabled={loading}
@@ -949,9 +951,9 @@ export function PurchaseForm({
             >
               <CardContent className="p-3 sm:p-4">
                 <div className="flex items-center gap-3">
-                  <RadioGroupItem 
-                    value="wallet" 
-                    id="wallet" 
+                  <RadioGroupItem
+                    value="wallet"
+                    id="wallet"
                     className="flex-shrink-0"
                   />
                   <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -1001,9 +1003,9 @@ export function PurchaseForm({
             >
               <CardContent className="p-3 sm:p-4">
                 <div className="flex items-center gap-3">
-                  <RadioGroupItem 
-                    value="card" 
-                    id="card" 
+                  <RadioGroupItem
+                    value="card"
+                    id="card"
                     className="flex-shrink-0"
                   />
                   <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -1089,7 +1091,7 @@ export function PurchaseForm({
                 className="mt-1 flex-shrink-0 h-4 w-4"
               />
               <Label htmlFor="terms" className="text-xs sm:text-sm cursor-pointer flex-1 leading-relaxed">
-                I confirm all information is correct and agree to the Terms and Conditions. 
+                I confirm all information is correct and agree to the Terms and Conditions.
                 All purchases are non-refundable.
               </Label>
             </div>
@@ -1104,11 +1106,11 @@ export function PurchaseForm({
 
         {/* Navigation */}
         <div className="flex gap-3 pt-4 sm:pt-6 border-t">
-          <Button 
-            type="button" 
-            variant="outline" 
-            onClick={handleBack} 
-            className="flex-1" 
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleBack}
+            className="flex-1"
             disabled={loading}
             size="lg"
           >

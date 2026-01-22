@@ -9,8 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/system/separator';
 import { servicesService } from '@/lib/services/services.service';
-import type { 
-  PublicServiceProduct, 
+import type {
+  PublicServiceProduct,
   PublicServiceVariation,
   PurchaseServiceDto,
   GuestPurchaseDto,
@@ -71,12 +71,12 @@ function PurchasePageContent() {
   // Restore state on mount
   useEffect(() => {
     const savedVariationCode = localStorage.getItem(STORAGE_KEYS.selectedVariation(serviceId));
-    
+
     if (savedVariationCode && variations.length > 0) {
       const savedVariation = variations.find(v => v.variationCode === savedVariationCode);
       if (savedVariation) {
         setSelectedVariation(savedVariation);
-        
+
         // Restore step
         const savedStep = localStorage.getItem(STORAGE_KEYS.currentStep(serviceId, savedVariationCode));
         if (savedStep && ['details', 'customer', 'payment', 'verification'].includes(savedStep)) {
@@ -161,7 +161,7 @@ function PurchasePageContent() {
     if (variation) {
       setSelectedVariation(variation);
       setPurchaseStep('customer');
-      
+
       // Save to localStorage
       localStorage.setItem(STORAGE_KEYS.selectedVariation(serviceId), variationCode);
       localStorage.setItem(STORAGE_KEYS.currentStep(serviceId, variationCode), 'customer');
@@ -170,7 +170,7 @@ function PurchasePageContent() {
 
   const handleStepChange = (step: 'details' | 'customer' | 'payment' | 'verification') => {
     setPurchaseStep(step);
-    
+
     // Save step to localStorage
     if (selectedVariation) {
       localStorage.setItem(STORAGE_KEYS.currentStep(serviceId, selectedVariation.variationCode), step);
@@ -196,7 +196,7 @@ function PurchasePageContent() {
       if ('requiresPayment' in response && response.requiresPayment) {
         // Card payment - redirect to payment URL
         const paymentResponse = response as PaymentInitResponse;
-        
+
         toast.loading('Redirecting to payment gateway...');
 
         // Save payment reference for callback handling
@@ -214,7 +214,7 @@ function PurchasePageContent() {
       } else {
         // Wallet payment successful
         const successResponse = response as PurchaseSuccessResponse;
-        
+
         toast.success(successResponse.message || 'Purchase successful!');
 
         // Update wallet balance
@@ -282,7 +282,7 @@ function PurchasePageContent() {
             // Clear saved data
             localStorage.removeItem('pending_payment_reference');
             localStorage.removeItem('pending_payment_service');
-            
+
             const savedService = localStorage.getItem('pending_payment_service');
             if (savedService) {
               const { serviceId: svcId, variationCode } = JSON.parse(savedService);
@@ -313,31 +313,31 @@ function PurchasePageContent() {
 
   const calculateSubtotal = (quantity: number = 1) => {
     if (!selectedVariation) return 0;
-    
+
     // For JAMB: Use actual aggregatorPrice from backend (JAMB official price)
     if (service?.code === 'JAMB') {
       // TypeScript: aggregatorPrice is optional, so we check if it exists
-      const aggregatorPrice = 'aggregatorPrice' in selectedVariation 
-        ? (selectedVariation as any).aggregatorPrice 
+      const aggregatorPrice = 'aggregatorPrice' in selectedVariation
+        ? (selectedVariation as any).aggregatorPrice
         : selectedVariation.sellingPrice;
-      
+
       return aggregatorPrice * quantity;
     }
-    
+
     // For other services: Use selling price as subtotal (no breakdown)
     return selectedVariation.sellingPrice * quantity;
   };
 
   const calculateServiceFee = (quantity: number = 1) => {
     if (!selectedVariation) return 0;
-    
+
     // Only show service fee breakdown for JAMB (required by JAMB)
     if (service?.code === 'JAMB') {
       const subtotal = calculateSubtotal(quantity);
       const total = selectedVariation.sellingPrice * quantity;
       return total - subtotal;
     }
-    
+
     // For other services: No breakdown (service fee included in price)
     return 0;
   };
@@ -396,7 +396,7 @@ function PurchasePageContent() {
 
           <div className="flex items-start gap-3 sm:gap-4">
             <div className="flex-shrink-0">
-              <ServiceIcon 
+              <ServiceIcon
                 serviceCode={service.code}
                 size="lg"
                 showBackground={true}
@@ -436,9 +436,9 @@ function PurchasePageContent() {
               <div className="flex flex-col items-center gap-1 sm:gap-2 flex-1">
                 <div className={cn(
                   "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all",
-                  purchaseStep === 'details' 
-                    ? 'bg-primary text-white shadow-md' 
-                    : selectedVariation 
+                  purchaseStep === 'details'
+                    ? 'bg-primary text-white shadow-md'
+                    : selectedVariation
                       ? 'bg-green-100 text-green-600'
                       : 'bg-gray-100 text-gray-400'
                 )}>
@@ -463,7 +463,7 @@ function PurchasePageContent() {
                 <div className={cn(
                   "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all",
                   purchaseStep === 'customer' || purchaseStep === 'payment'
-                    ? 'bg-primary text-white shadow-md' 
+                    ? 'bg-primary text-white shadow-md'
                     : 'bg-gray-100 text-gray-400'
                 )}>
                   2
@@ -486,8 +486,8 @@ function PurchasePageContent() {
               <div className="flex flex-col items-center gap-1 sm:gap-2 flex-1">
                 <div className={cn(
                   "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all",
-                  purchaseStep === 'payment' 
-                    ? 'bg-primary text-white shadow-md' 
+                  purchaseStep === 'payment'
+                    ? 'bg-primary text-white shadow-md'
                     : 'bg-gray-100 text-gray-400'
                 )}>
                   3
@@ -521,8 +521,8 @@ function PurchasePageContent() {
                       key={variation.variationCode}
                       className={cn(
                         "cursor-pointer transition-all border-2",
-                        selectedVariation?.variationCode === variation.variationCode 
-                          ? "border-primary bg-primary/5 shadow-sm" 
+                        selectedVariation?.variationCode === variation.variationCode
+                          ? "border-primary bg-primary/5 shadow-sm"
                           : "border-gray-200 hover:border-primary/50"
                       )}
                       onClick={() => handleSelectVariation(variation.variationCode)}
@@ -531,7 +531,7 @@ function PurchasePageContent() {
                         <div className="flex items-center gap-3">
                           {/* Icon */}
                           <div className="flex-shrink-0">
-                            <ServiceIcon 
+                            <ServiceIcon
                               serviceCode={service.code}
                               size="md"
                               showBackground={true}
@@ -543,11 +543,11 @@ function PurchasePageContent() {
                             <h4 className="font-medium text-sm sm:text-base truncate">
                               {variation.name}
                             </h4>
-                            <p className="text-xs text-gray-500 mt-0.5 truncate">
+                            {/* <p className="text-xs text-gray-500 mt-0.5 truncate">
                               {variation.variationCode}
-                            </p>
+                            </p> */}
                             <div className="flex items-center gap-2 mt-1">
-                              <Badge 
+                              <Badge
                                 variant={variation.isActive ? "default" : "secondary"}
                                 className="text-[10px] px-1.5 py-0"
                               >
@@ -562,17 +562,28 @@ function PurchasePageContent() {
                           </div>
 
                           {/* Price */}
+                          {/* Price */}
                           <div className="text-right flex-shrink-0">
                             <div className="text-base sm:text-lg md:text-xl font-bold text-primary">
-                              ₦{variation.sellingPrice.toLocaleString()}
+                              ₦{(() => {
+                                const price = service.code === 'JAMB' && 'aggregatorPrice' in variation
+                                  ? (variation as any).aggregatorPrice
+                                  : variation.sellingPrice;
+                                return Number(price).toLocaleString();
+                              })()}
                             </div>
+                            {service.code === 'JAMB' && (
+                              <p className="text-[10px] text-gray-500 mt-0.5">
+                                Service fee may apply
+                              </p>
+                            )}
                           </div>
 
                           {/* Arrow */}
                           <ChevronRight className={cn(
                             "h-5 w-5 flex-shrink-0 transition-colors",
-                            selectedVariation?.variationCode === variation.variationCode 
-                              ? "text-primary" 
+                            selectedVariation?.variationCode === variation.variationCode
+                              ? "text-primary"
                               : "text-gray-400"
                           )} />
                         </div>
@@ -684,7 +695,7 @@ function PurchasePageContent() {
                           <p className="text-xs text-blue-800 flex items-start gap-1">
                             <Info className="h-3 w-3 mt-0.5 flex-shrink-0" />
                             <span>
-                              JAMB official price: ₦{calculateSubtotal().toLocaleString()}. 
+                              JAMB official price: ₦{calculateSubtotal().toLocaleString()}.<br />
                               Service fee is for online convenience and instant delivery.
                             </span>
                           </p>
