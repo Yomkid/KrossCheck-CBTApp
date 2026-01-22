@@ -14,12 +14,39 @@ export function useAgent() {
 
   // Check if user has agent management permission
   const hasAgentManagementPermission = () => {
-    if (!role?.permissions) return false;
-    return role.permissions.some((p: any) => 
-      p.name === 'AGENT_MANAGE' || 
-      p.name === 'AGENT_APPROVE' ||
-      p.name === 'AGENT_VIEW'
-    );
+    // Method 1: Check role.permissions
+    if (role?.permissions && Array.isArray(role.permissions)) {
+      const hasPermission = role.permissions.some((p: any) => 
+        p.name === 'AGENT_MANAGE' || 
+        p.name === 'AGENT_APPROVE' ||
+        p.name === 'AGENT_VIEW'
+      );
+      if (hasPermission) return true;
+    }
+
+    // Method 2: Check localStorage user_permissions (as a fallback)
+    try {
+      const storedPermissions = localStorage.getItem('user_permissions');
+      if (storedPermissions) {
+        const permissions = JSON.parse(storedPermissions);
+        if (Array.isArray(permissions)) {
+          return permissions.some((p: any) => 
+            p.name === 'AGENT_MANAGE' || 
+            p.name === 'AGENT_APPROVE' ||
+            p.name === 'AGENT_VIEW'
+          );
+        }
+      }
+    } catch (err) {
+      console.error('Failed to parse stored permissions:', err);
+    }
+
+    // Method 3: Check if user is a system admin (fallback)
+    if (role?.name === 'SYSTEM_ADMIN' || role?.name === 'Super Admin') {
+      return true;
+    }
+
+    return false;
   };
 
   const fetchProfile = async () => {
@@ -52,6 +79,31 @@ export function useAgent() {
   useEffect(() => {
     fetchProfile();
   }, [user?.id]);
+
+  // Debug logging
+  useEffect(() => {
+    if (user) {
+      console.log('🔍 [USE_AGENT] Current user:', user.email);
+      console.log('🔍 [USE_AGENT] Current role:', role);
+      console.log('🔍 [USE_AGENT] Role permissions:', role?.permissions);
+      console.log('🔍 [USE_AGENT] Has agent management permission:', hasAgentManagementPermission());
+      
+      // Log stored permissions
+      try {
+        const storedPerms = localStorage.getItem('user_permissions');
+        if (storedPerms) {
+          const perms = JSON.parse(storedPerms);
+          console.log('🔍 [USE_AGENT] Stored permissions:', perms);
+          const agentPerms = perms.filter((p: any) => 
+            p.name.includes('AGENT')
+          );
+          console.log('🔍 [USE_AGENT] Agent-related permissions:', agentPerms);
+        }
+      } catch (err) {
+        console.error('Failed to log stored permissions:', err);
+      }
+    }
+  }, [user, role]);
 
   return {
     profile,

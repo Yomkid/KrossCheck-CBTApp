@@ -108,7 +108,7 @@ export function Hero() {
                   asChild 
                   className="bg-blue-600 hover:bg-blue-700 text-white px-8 h-12 sm:h-14 text-base sm:text-lg shadow-lg hover:shadow-xl transition-all"
                 >
-                  <Link href="/services">
+                  <Link href="/dashboard">
                     Continue Checking <ArrowRight className="ml-2 h-5 w-5" />
                   </Link>
                 </Button>
@@ -138,7 +138,7 @@ export function Hero() {
             </div>
 
             {/* Quick Stats */}
-            <div className="flex flex-wrap gap-8 pt-6 border-t border-slate-200">
+            {/* <div className="flex flex-wrap gap-8 pt-6 border-t border-slate-200">
               <div>
                 <div className="text-3xl font-bold text-blue-600">10K+</div>
                 <div className="text-sm text-slate-600">Students Helped</div>
@@ -151,7 +151,7 @@ export function Hero() {
                 <div className="text-3xl font-bold text-blue-600">99%</div>
                 <div className="text-sm text-slate-600">Accuracy Rate</div>
               </div>
-            </div>
+            </div> */}
           </div>
 
           {/* Right Column - Services Grid */}
