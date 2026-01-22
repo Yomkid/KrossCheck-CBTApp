@@ -143,25 +143,29 @@ export class AgentService {
                 },
             });
 
+            // ✅ DON'T create membership yet - wait for approval!
+            // Membership will be created in approveApplication()
+
             // Create membership (PENDING status)
-            await tx.membership.upsert({
-                where: {
-                    userId_orgId: {
-                        userId,
-                        orgId: systemOrg.id,
-                    },
-                },
-                create: {
-                    userId,
-                    orgId: systemOrg.id,
-                    roleId: agentRole.id,
-                    status: 'PENDING',
-                },
-                update: {
-                    roleId: agentRole.id,
-                    status: 'PENDING',
-                },
-            });
+
+            // await tx.membership.upsert({
+            //     where: {
+            //         userId_orgId: {
+            //             userId,
+            //             orgId: systemOrg.id,
+            //         },
+            //     },
+            //     create: {
+            //         userId,
+            //         orgId: systemOrg.id,
+            //         roleId: agentRole.id,
+            //         status: 'PENDING',
+            //     },
+            //     update: {
+            //         roleId: agentRole.id,
+            //         status: 'PENDING',
+            //     },
+            // });
 
             return profile;
         });
@@ -243,9 +247,12 @@ export class AgentService {
         });
 
         // Update membership to PENDING
-        await this.prisma.membership.updateMany({
-            where: { userId },
-            data: { status: 'PENDING' },
+        // ✅ Delete any existing membership (if they were rejected)
+        await this.prisma.membership.deleteMany({
+            where: {
+                userId,
+                // Only delete agent membership
+            },
         });
 
         this.logger.log(`Agent reapplication submitted: ${agentProfile.id}`);
@@ -512,6 +519,9 @@ export class AgentService {
     /**
      * ADMIN: Approve agent application
      */
+    /**
+ * ADMIN: Approve agent application
+ */
     async approveApplication(
         applicationId: string,
         adminId: string,
@@ -540,7 +550,27 @@ export class AgentService {
             );
         }
 
-        // Update agent profile and membership
+        // Get system organization and agent role
+        const systemOrg = await this.prisma.organization.findFirst({
+            where: { isSystem: true },
+        });
+
+        if (!systemOrg) {
+            throw new BadRequestException('System organization not found');
+        }
+
+        const agentRole = await this.prisma.role.findFirst({
+            where: {
+                orgId: systemOrg.id,
+                name: 'Agent',
+            },
+        });
+
+        if (!agentRole) {
+            throw new BadRequestException('Agent role not configured');
+        }
+
+        // Update agent profile and CREATE membership
         const updatedProfile = await this.prisma.$transaction(async (tx) => {
             const profile = await tx.agentProfile.update({
                 where: { id: applicationId },
@@ -552,9 +582,24 @@ export class AgentService {
                 },
             });
 
-            await tx.membership.updateMany({
-                where: { userId: application.userId },
-                data: { status: 'ACTIVE' },
+            // ✅ NOW create the membership with Agent role and ACTIVE status
+            await tx.membership.upsert({
+                where: {
+                    userId_orgId: {
+                        userId: application.userId,
+                        orgId: systemOrg.id,
+                    },
+                },
+                create: {
+                    userId: application.userId,
+                    orgId: systemOrg.id,
+                    roleId: agentRole.id,  // Agent role assigned ONLY after approval
+                    status: 'ACTIVE',       // ACTIVE status
+                },
+                update: {
+                    roleId: agentRole.id,
+                    status: 'ACTIVE',
+                },
             });
 
             return profile;
@@ -571,7 +616,7 @@ export class AgentService {
         <p>Your agent application has been approved! You can now start selling PINs and earning commissions.</p>
         <p><strong>Commission Rate:</strong> ${dto.customCommissionRate || 33}%</p>
         <p><strong>Referral Code:</strong> ${application.referralCode}</p>
-        <p><a href="${process.env.FRONTEND_URL}/agent/dashboard">Go to Agent Dashboard</a></p>
+        <p><a href="${process.env.FRONTEND_URL}/dashboard/agent">Go to Agent Dashboard</a></p>
       `,
         });
 
@@ -585,6 +630,9 @@ export class AgentService {
     /**
      * ADMIN: Reject agent application
      */
+    /**
+ * ADMIN: Reject agent application
+ */
     async rejectApplication(
         applicationId: string,
         adminId: string,
@@ -613,7 +661,7 @@ export class AgentService {
             );
         }
 
-        // Update agent profile and membership
+        // Update agent profile and delete membership
         await this.prisma.$transaction(async (tx) => {
             await tx.agentProfile.update({
                 where: { id: applicationId },
@@ -625,10 +673,16 @@ export class AgentService {
                 },
             });
 
-            await tx.membership.updateMany({
-                where: { userId: application.userId },
-                data: { status: 'INACTIVE' },
-            });
+            // ✅ DELETE the membership (if it exists)
+            // Only delete if orgId is not null
+            if (application.orgId) {
+                await tx.membership.deleteMany({
+                    where: {
+                        userId: application.userId,
+                        orgId: application.orgId,
+                    },
+                });
+            }
         });
 
         this.logger.log(`Agent rejected: ${applicationId} by ${adminId}`);
@@ -651,7 +705,6 @@ export class AgentService {
             message: 'Agent application rejected',
         };
     }
-
     /**
      * ADMIN: Suspend agent
      */

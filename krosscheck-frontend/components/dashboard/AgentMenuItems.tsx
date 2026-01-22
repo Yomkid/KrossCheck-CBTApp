@@ -1,4 +1,4 @@
-// components/navigation/AgentMenuItems.tsx (FIXED VERSION)
+// components/navigation/AgentMenuItems.tsx (fixed version)
 'use client';
 
 import { useState, useEffect, useCallback, memo } from 'react';
@@ -15,6 +15,10 @@ import {
   Users,
   UserCircle,
   ChevronDown,
+  Clock,
+  XCircle,
+  Ban,
+  AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +34,7 @@ interface AgentMenuItem {
 interface AgentMenuItemsProps {
   onClose?: () => void;
 }
+
 
 // Define the menu item component separately
 const AgentMenuItemComponent = memo(function AgentMenuItemComponent({
@@ -81,8 +86,8 @@ const AgentMenuItemComponent = memo(function AgentMenuItemComponent({
               isCTA
                 ? 'bg-green-50 text-green-700 hover:bg-green-100 border border-green-200'
                 : active
-                ? 'bg-blue-50 text-blue-600'
-                : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
+                  ? 'bg-blue-50 text-blue-600'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600',
               level > 0 && 'pl-8 text-xs',
               level > 1 && 'pl-12'
             )}
@@ -93,8 +98,8 @@ const AgentMenuItemComponent = memo(function AgentMenuItemComponent({
                 isCTA
                   ? 'text-green-700'
                   : active
-                  ? 'text-blue-600'
-                  : 'text-slate-400 group-hover:text-blue-600',
+                    ? 'text-blue-600'
+                    : 'text-slate-400 group-hover:text-blue-600',
                 level > 0 && 'h-4 w-4'
               )}
             />
@@ -166,21 +171,29 @@ const AgentMenuItemComponent = memo(function AgentMenuItemComponent({
   );
 });
 
+
+
 export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
   const pathname = usePathname();
   const {
     // Admin permissions
     canManageAgents,
-    
+
     // Agent status
     isAgent,
     isApproved,
     isPending,
-    
-    // Application permission
+    isRejected,
+    isSuspended,
+    isInactive,
+
+    // Agent permissions
     canApplyAsAgent,
-    
+    canPerformOperations,
+    canReapply,
+
     isLoading,
+    agentProfile,
   } = useAgent();
 
   const [expandedMenus, setExpandedMenus] = useState<{ [key: string]: boolean }>({});
@@ -189,17 +202,18 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
    * Build menu items based on user permissions and agent status
    * 
    * Menu Structure:
-   * 1. Agent Management (Admin only) - For system admins and agent admins
-   * 2. Agent Dashboard - For approved agents
-   * 3. Agent Operations - For approved agents
-   * 4. Agent Settings - For any agent (pending, approved, rejected)
-   * 5. Become an Agent - For regular users who can apply
+   * 1. Agent Management (Admin only) - For system admins
+   * 2. Application Status - For users with pending/rejected/suspended applications
+   * 3. Agent Dashboard - For approved agents with active membership
+   * 4. Agent Operations - For approved agents with active membership
+   * 5. Agent Settings - For any agent (pending, approved, rejected)
+   * 6. Become an Agent - For regular users who can apply
    */
   const agentMenuItems = useCallback((): AgentMenuItem[] => {
     const items: AgentMenuItem[] = [];
 
     // ==================== ADMIN SECTION ====================
-    // Only show to users with agent management permissions
+    // Only show to system administrators
     if (canManageAgents) {
       items.push({
         href: '/dashboard/agent/admin',
@@ -224,9 +238,56 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
       });
     }
 
+    // ==================== STATUS NOTICES ====================
+    // Show status for users with applications
+
+    // PENDING APPLICATION
+    if (isPending) {
+      items.push({
+        href: '/dashboard/agent/status',
+        label: 'Application Pending',
+        icon: Clock,
+        badge: 'PENDING',
+        show: true,
+      });
+    }
+
+    // REJECTED APPLICATION
+    if (isRejected) {
+      items.push({
+        href: '/dashboard/agent/status',
+        label: canReapply ? 'Reapply as Agent' : 'Application Rejected',
+        icon: canReapply ? UserCircle : XCircle,
+        badge: canReapply ? undefined : 'REJECTED',
+        show: true,
+      });
+    }
+
+    // SUSPENDED ACCOUNT
+    if (isSuspended) {
+      items.push({
+        href: '/dashboard/agent/status',
+        label: 'Account Suspended',
+        icon: Ban,
+        badge: 'SUSPENDED',
+        show: true,
+      });
+    }
+
+    // INACTIVE MEMBERSHIP (even if approved)
+    if (isApproved && isInactive) {
+      items.push({
+        href: '/dashboard/agent/status',
+        label: 'Account Inactive',
+        icon: AlertCircle,
+        badge: 'INACTIVE',
+        show: true,
+      });
+    }
+
     // ==================== AGENT SECTION ====================
-    // Only show to approved agents
-    if (isApproved) {
+    // Only show to approved agents with active membership
+    if (canPerformOperations) {
       items.push({
         href: '/dashboard/agent',
         label: 'Agent Dashboard',
@@ -263,7 +324,8 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
     }
 
     // Agent Settings - For any agent (even pending or rejected)
-    if (isAgent) {
+    // But NOT if inactive
+    if (isAgent && !isInactive) {
       items.push({
         href: '/dashboard/agent/settings',
         label: 'Agent Settings',
@@ -274,8 +336,7 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
 
     // ==================== APPLICATION SECTION ====================
     // Only show "Become an Agent" to users who can apply
-    // This excludes system admins, agent admins, and users who already applied
-    if (canApplyAsAgent) {
+    if (canApplyAsAgent && !isAgent) {
       items.push({
         href: '/dashboard/agent/apply',
         label: 'Become an Agent',
@@ -284,8 +345,29 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
       });
     }
 
+    // Show reapply for rejected users (after 30 days)
+    if (canReapply && isRejected) {
+      items.push({
+        href: '/dashboard/agent/apply',
+        label: 'Reapply as Agent',
+        icon: UserCircle,
+        show: true,
+      });
+    }
+
     return items;
-  }, [canManageAgents, isApproved, isAgent, canApplyAsAgent, isPending]);
+  }, [
+    canManageAgents,
+    isPending,
+    isRejected,
+    isSuspended,
+    isInactive,
+    isApproved,
+    canPerformOperations,
+    isAgent,
+    canApplyAsAgent,
+    canReapply,
+  ]);
 
   // Auto-expand menus that contain the current page
   useEffect(() => {
