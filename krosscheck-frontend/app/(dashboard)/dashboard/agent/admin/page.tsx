@@ -18,7 +18,8 @@ import {
   Award,
   ArrowRight,
   Loader2,
-  Activity
+  Activity,
+  AlertCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
@@ -27,6 +28,7 @@ export default function AgentAdminDashboard() {
   const router = useRouter();
   const { canManageAgents } = useAgent();
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [pendingApplications, setPendingApplications] = useState<AgentProfile[]>([]);
   const [topAgents, setTopAgents] = useState<AgentProfile[]>([]);
   const [stats, setStats] = useState({
@@ -43,54 +45,117 @@ export default function AgentAdminDashboard() {
   const fetchDashboardData = async () => {
     try {
       setIsLoading(true);
+      setError(null);
 
-      // Fetch pending applications
-      const pending = await agentService.getApplications({
-        status: 'PENDING',
-        limit: 5,
-      });
-      setPendingApplications(pending.agents);
+      console.log('Fetching dashboard data...'); // Debug log
 
-      // Fetch top agents
-      const top = await agentService.getTopAgents({ limit: 5, period: 'month' });
-      setTopAgents(top);
+      // Fetch pending applications with error handling
+      let pending: any = { agents: [], pagination: { total: 0 } };
+      try {
+        pending = await agentService.getApplications({
+          status: 'PENDING',
+          limit: 5,
+        });
+        console.log('Pending applications response:', pending);
+      } catch (err: any) {
+        console.error('Failed to fetch pending applications:', err);
+        console.error('Error response:', err.response?.data);
+        // Don't throw - continue with empty data
+      }
 
-      // Fetch stats
-      const [allApps, pendingApps, approvedApps, rejectedApps, allAgents] = await Promise.all([
-        agentService.getApplications({ limit: 1 }),
-        agentService.getApplications({ status: 'PENDING', limit: 1 }),
-        agentService.getApplications({ status: 'APPROVED', limit: 1 }),
-        agentService.getApplications({ status: 'REJECTED', limit: 1 }),
-        agentService.getAllAgents({ limit: 1 }),
-      ]);
+      // Fetch top agents with error handling
+      let top: AgentProfile[] = [];
+      try {
+        top = await agentService.getTopAgents({ limit: 5, period: 'month' });
+        console.log('Top agents response:', top);
+      } catch (err: any) {
+        console.error('Failed to fetch top agents:', err);
+        console.error('Error response:', err.response?.data);
+        // Don't throw - continue with empty data
+      }
 
-      const activeAgents = await agentService.getAllAgents({ status: 'APPROVED', limit: 1 });
+      setPendingApplications(pending.agents || []);
+      setTopAgents(top || []);
 
-      setStats({
-        totalApplications: allApps.pagination.total,
-        pending: pendingApps.pagination.total,
-        approved: approvedApps.pagination.total,
-        rejected: rejectedApps.pagination.total,
-        totalAgents: allAgents.pagination.total,
-        activeAgents: activeAgents.pagination.total,
-        totalSales: top.reduce((sum, agent) => sum + agent.totalSales, 0),
-        totalCommissions: top.reduce((sum, agent) => sum + agent.totalCommission, 0),
-      });
+      // Fetch stats with individual error handling
+      const statsData = {
+        totalApplications: 0,
+        pending: 0,
+        approved: 0,
+        rejected: 0,
+        totalAgents: 0,
+        activeAgents: 0,
+        totalSales: 0,
+        totalCommissions: 0,
+      };
+
+      try {
+        const [allApps, pendingApps, approvedApps, rejectedApps, allAgents, activeAgents] = 
+          await Promise.allSettled([
+            agentService.getApplications({ limit: 1 }),
+            agentService.getApplications({ status: 'PENDING', limit: 1 }),
+            agentService.getApplications({ status: 'APPROVED', limit: 1 }),
+            agentService.getApplications({ status: 'REJECTED', limit: 1 }),
+            agentService.getAllAgents({ limit: 1 }),
+            agentService.getAllAgents({ status: 'APPROVED', limit: 1 }),
+          ]);
+
+        console.log('Stats promises results:', {
+          allApps,
+          pendingApps,
+          approvedApps,
+          rejectedApps,
+          allAgents,
+          activeAgents
+        });
+
+        statsData.totalApplications = allApps.status === 'fulfilled' 
+          ? allApps.value?.pagination?.total || 0 : 0;
+        statsData.pending = pendingApps.status === 'fulfilled' 
+          ? pendingApps.value?.pagination?.total || 0 : 0;
+        statsData.approved = approvedApps.status === 'fulfilled' 
+          ? approvedApps.value?.pagination?.total || 0 : 0;
+        statsData.rejected = rejectedApps.status === 'fulfilled' 
+          ? rejectedApps.value?.pagination?.total || 0 : 0;
+        statsData.totalAgents = allAgents.status === 'fulfilled' 
+          ? allAgents.value?.pagination?.total || 0 : 0;
+        statsData.activeAgents = activeAgents.status === 'fulfilled' 
+          ? activeAgents.value?.pagination?.total || 0 : 0;
+
+        // Calculate totals from top agents (note: this is only from top 5)
+        statsData.totalSales = top.reduce((sum, agent) => 
+          sum + (agent.totalSales || 0), 0);
+        statsData.totalCommissions = top.reduce((sum, agent) => 
+          sum + (agent.totalCommission || 0), 0);
+
+      } catch (err: any) {
+        console.error('Failed to fetch stats:', err);
+        console.error('Error response:', err.response?.data);
+        // Continue with default values
+      }
+
+      setStats(statsData);
+      console.log('Final stats:', statsData);
+
     } catch (err: any) {
-      console.error('Failed to fetch dashboard data:', err);
-      toast.error('Failed to load dashboard data');
+      console.error('Dashboard fetch error:', err);
+      console.error('Error details:', err.response?.data);
+      const errorMessage = err.response?.data?.message || 'Failed to load dashboard data';
+      setError(errorMessage);
+      toast.error(errorMessage);
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    if (canManageAgents) {
-      fetchDashboardData();
-    }
-  }, [canManageAgents]);
+    // Fetch data regardless of canManageAgents status
+    // The access check will happen in the render
+    fetchDashboardData();
+  }, []);
 
-  if (!canManageAgents) {
+  // Check permissions after data fetch attempt
+  if (canManageAgents === false) {
     return (
       <div className="container mx-auto px-4 py-8">
         <Card>
@@ -107,9 +172,28 @@ export default function AgentAdminDashboard() {
   if (isLoading) {
     return (
       <div className="container mx-auto px-4 py-8">
-        <div className="flex items-center justify-center min-h-[400px]">
-          <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+        <div className="flex flex-col items-center justify-center min-h-[400px]">
+          <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
+          <p className="text-gray-600">Loading dashboard...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Show error state if data fetch failed
+  if (error) {
+    return (
+      <div className="container mx-auto px-4 py-8">
+        <Card className="border-red-200 bg-red-50">
+          <CardContent className="py-12 text-center">
+            <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Failed to Load Dashboard</h3>
+            <p className="text-gray-600 mb-4">{error}</p>
+            <Button onClick={fetchDashboardData} variant="outline">
+              Try Again
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -121,6 +205,25 @@ export default function AgentAdminDashboard() {
         <h1 className="text-3xl font-bold mb-2">Agent Management Dashboard</h1>
         <p className="text-gray-600">Overview of all agent activities and applications</p>
       </div>
+
+      {/* Debug Info (Development Only) */}
+      {process.env.NODE_ENV === 'development' && (
+        <Card className="mb-4 bg-yellow-50 border-yellow-200">
+          <CardContent className="pt-6">
+            <h3 className="font-bold mb-2 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4" />
+              Debug Info (Dev Only)
+            </h3>
+            <div className="text-xs space-y-1">
+              <p>Can Manage Agents: {String(canManageAgents)}</p>
+              <p>Pending Apps: {pendingApplications.length}</p>
+              <p>Top Agents: {topAgents.length}</p>
+              <p>Stats Total Apps: {stats.totalApplications}</p>
+              <p>Stats Pending: {stats.pending}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -250,7 +353,10 @@ export default function AgentAdminDashboard() {
             ) : (
               <div className="space-y-4">
                 {pendingApplications.map((app) => (
-                  <div key={app.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                  <div 
+                    key={app.id} 
+                    className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                  >
                     <div className="flex-1">
                       <p className="font-medium">
                         {app.type === 'BUSINESS' ? app.businessName : app.accountName}
@@ -292,7 +398,10 @@ export default function AgentAdminDashboard() {
             ) : (
               <div className="space-y-4">
                 {topAgents.map((agent, index) => (
-                  <div key={agent.id} className="flex items-start gap-3 p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg">
+                  <div 
+                    key={agent.id} 
+                    className="flex items-start gap-3 p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg"
+                  >
                     <div className="flex-shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center font-bold text-white">
                       #{index + 1}
                     </div>
@@ -301,9 +410,11 @@ export default function AgentAdminDashboard() {
                         {agent.type === 'BUSINESS' ? agent.businessName : agent.accountName}
                       </p>
                       <div className="flex items-center gap-4 mt-1">
-                        <span className="text-sm text-gray-600">{agent.totalSales} sales</span>
+                        <span className="text-sm text-gray-600">
+                          {agent.totalSales || 0} sales
+                        </span>
                         <span className="text-sm font-semibold text-green-600">
-                          {agentService.formatCurrency(agent.totalCommission)}
+                          {agentService.formatCurrency(agent.totalCommission || 0)}
                         </span>
                       </div>
                     </div>

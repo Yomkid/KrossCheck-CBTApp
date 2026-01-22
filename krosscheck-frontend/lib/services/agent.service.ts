@@ -150,6 +150,25 @@ export interface RejectAgentDto {
   notes?: string;
 }
 
+// ==================== HELPER FUNCTIONS ====================
+function parseAgent(agent: any): AgentProfile {
+  return {
+    ...agent,
+    totalSales: parseFloat(agent.totalSales || 0),
+    totalCommission: parseFloat(agent.totalCommission || 0),
+    customCommissionRate: agent.customCommissionRate ? parseFloat(agent.customCommissionRate) : null,
+  };
+}
+
+function createEmptyPagination() {
+  return {
+    total: 0,
+    page: 1,
+    limit: 10,
+    pages: 0,
+  };
+}
+
 // ==================== SERVICE ====================
 export const agentService = {
   // ========== USER AGENT ENDPOINTS (from AgentController) ==========
@@ -170,13 +189,10 @@ export const agentService = {
   async getMyProfile(): Promise<AgentProfile | null> {
     try {
       const { data } = await apiClient.get('/agents/profile');
-      return {
-        ...data,
-        totalSales: parseFloat(data.totalSales || 0),
-        totalCommission: parseFloat(data.totalCommission || 0),
-        customCommissionRate: data.customCommissionRate ? parseFloat(data.customCommissionRate) : null,
-      };
+      console.log('Get my profile response:', data);
+      return parseAgent(data);
     } catch (error: any) {
+      console.error('Get my profile error:', error.response?.data || error.message);
       if (error.response?.status === 404) {
         return null; // No agent profile
       }
@@ -213,14 +229,21 @@ export const agentService = {
     limit?: number;
     service?: string;
   }): Promise<PaginatedCommissions> {
-    const { data } = await apiClient.get('/agents/commissions', { params });
-    return {
-      commissions: data.commissions.map((c: any) => ({
-        ...c,
-        amount: parseFloat(c.amount),
-      })),
-      pagination: data.pagination,
-    };
+    try {
+      const { data } = await apiClient.get('/agents/commissions', { params });
+      console.log('Get commissions response:', data);
+      
+      return {
+        commissions: (data.commissions || []).map((c: any) => ({
+          ...c,
+          amount: parseFloat(c.amount || 0),
+        })),
+        pagination: data.pagination || createEmptyPagination(),
+      };
+    } catch (error: any) {
+      console.error('Get commissions error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   /**
@@ -228,13 +251,20 @@ export const agentService = {
    * GET /agents/commissions/summary
    */
   async getCommissionSummary(): Promise<CommissionSummary> {
-    const { data } = await apiClient.get('/agents/commissions/summary');
-    return {
-      totalEarned: parseFloat(data.totalEarned || 0),
-      totalSales: data.totalSales || 0,
-      thisMonth: parseFloat(data.thisMonth || 0),
-      lastMonth: parseFloat(data.lastMonth || 0),
-    };
+    try {
+      const { data } = await apiClient.get('/agents/commissions/summary');
+      console.log('Get commission summary response:', data);
+      
+      return {
+        totalEarned: parseFloat(data.totalEarned || 0),
+        totalSales: data.totalSales || 0,
+        thisMonth: parseFloat(data.thisMonth || 0),
+        lastMonth: parseFloat(data.lastMonth || 0),
+      };
+    } catch (error: any) {
+      console.error('Get commission summary error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   /**
@@ -246,14 +276,21 @@ export const agentService = {
     limit?: number;
     service?: string;
   }): Promise<PaginatedSales> {
-    const { data } = await apiClient.get('/agents/sales', { params });
-    return {
-      sales: data.sales.map((s: any) => ({
-        ...s,
-        amount: parseFloat(s.amount),
-      })),
-      pagination: data.pagination,
-    };
+    try {
+      const { data } = await apiClient.get('/agents/sales', { params });
+      console.log('Get sales response:', data);
+      
+      return {
+        sales: (data.sales || []).map((s: any) => ({
+          ...s,
+          amount: parseFloat(s.amount || 0),
+        })),
+        pagination: data.pagination || createEmptyPagination(),
+      };
+    } catch (error: any) {
+      console.error('Get sales error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   /**
@@ -261,17 +298,24 @@ export const agentService = {
    * GET /agents/analytics
    */
   async getAnalytics(period: 'day' | 'week' | 'month' | 'year' = 'month'): Promise<AgentAnalytics> {
-    const { data } = await apiClient.get('/agents/analytics', {
-      params: { period },
-    });
-    return {
-      ...data,
-      totalCommission: parseFloat(data.totalCommission || 0),
-      salesByService: data.salesByService.map((s: any) => ({
-        ...s,
-        totalAmount: parseFloat(s.totalAmount || 0),
-      })),
-    };
+    try {
+      const { data } = await apiClient.get('/agents/analytics', {
+        params: { period },
+      });
+      console.log('Get analytics response:', data);
+      
+      return {
+        ...data,
+        totalCommission: parseFloat(data.totalCommission || 0),
+        salesByService: (data.salesByService || []).map((s: any) => ({
+          ...s,
+          totalAmount: parseFloat(s.totalAmount || 0),
+        })),
+      };
+    } catch (error: any) {
+      console.error('Get analytics error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   // ========== ADMIN ENDPOINTS (from AgentAdminController) ==========
@@ -285,16 +329,48 @@ export const agentService = {
     page?: number;
     limit?: number;
   }): Promise<PaginatedAgents> {
-    const { data } = await apiClient.get('/admin/agents/applications', { params });
-    return {
-      agents: data.agents.map((agent: any) => ({
-        ...agent,
-        totalSales: parseFloat(agent.totalSales || 0),
-        totalCommission: parseFloat(agent.totalCommission || 0),
-        customCommissionRate: agent.customCommissionRate ? parseFloat(agent.customCommissionRate) : null,
-      })),
-      pagination: data.pagination,
-    };
+    try {
+      const { data } = await apiClient.get('/admin/agents/applications', { params });
+      console.log('Get applications response:', data);
+      console.log('Response structure:', {
+        hasApplications: !!data.applications,
+        hasAgents: !!data.agents,
+        isArray: Array.isArray(data),
+        hasPagination: !!data.pagination,
+      });
+      
+      // Handle different response structures
+      let agents = [];
+      let pagination = createEmptyPagination();
+      
+      if (Array.isArray(data)) {
+        // Response is directly an array
+        agents = data;
+      } else if (data.applications && Array.isArray(data.applications)) {
+        // Response has applications property (YOUR API USES THIS)
+        agents = data.applications;
+        pagination = data.pagination || createEmptyPagination();
+      } else if (data.agents && Array.isArray(data.agents)) {
+        // Response has agents property
+        agents = data.agents;
+        pagination = data.pagination || createEmptyPagination();
+      } else if (data.data && Array.isArray(data.data)) {
+        // Response has data property
+        agents = data.data;
+        pagination = data.pagination || data.meta || createEmptyPagination();
+      } else {
+        console.warn('Unexpected response structure from /admin/agents/applications');
+      }
+      
+      return {
+        agents: agents.map(parseAgent),
+        pagination,
+      };
+    } catch (error: any) {
+      console.error('Get applications error:', error.response?.data || error.message);
+      console.error('Full error object:', error);
+      throw error;
+    }
   },
 
   /**
@@ -302,13 +378,14 @@ export const agentService = {
    * GET /admin/agents/applications/:applicationId
    */
   async getApplication(applicationId: string): Promise<AgentProfile> {
-    const { data } = await apiClient.get(`/admin/agents/applications/${applicationId}`);
-    return {
-      ...data,
-      totalSales: parseFloat(data.totalSales || 0),
-      totalCommission: parseFloat(data.totalCommission || 0),
-      customCommissionRate: data.customCommissionRate ? parseFloat(data.customCommissionRate) : null,
-    };
+    try {
+      const { data } = await apiClient.get(`/admin/agents/applications/${applicationId}`);
+      console.log('Get application response:', data);
+      return parseAgent(data);
+    } catch (error: any) {
+      console.error('Get application error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   /**
@@ -345,16 +422,36 @@ export const agentService = {
     limit?: number;
     search?: string;
   }): Promise<PaginatedAgents> {
-    const { data } = await apiClient.get('/admin/agents', { params });
-    return {
-      agents: data.agents.map((agent: any) => ({
-        ...agent,
-        totalSales: parseFloat(agent.totalSales || 0),
-        totalCommission: parseFloat(agent.totalCommission || 0),
-        customCommissionRate: agent.customCommissionRate ? parseFloat(agent.customCommissionRate) : null,
-      })),
-      pagination: data.pagination,
-    };
+    try {
+      const { data } = await apiClient.get('/admin/agents', { params });
+      console.log('Get all agents response:', data);
+      
+      // Handle different response structures
+      let agents = [];
+      let pagination = createEmptyPagination();
+      
+      if (Array.isArray(data)) {
+        agents = data;
+      } else if (data.agents && Array.isArray(data.agents)) {
+        agents = data.agents;
+        pagination = data.pagination || createEmptyPagination();
+      } else if (data.applications && Array.isArray(data.applications)) {
+        // Some backends might use 'applications' consistently
+        agents = data.applications;
+        pagination = data.pagination || createEmptyPagination();
+      } else if (data.data && Array.isArray(data.data)) {
+        agents = data.data;
+        pagination = data.pagination || data.meta || createEmptyPagination();
+      }
+      
+      return {
+        agents: agents.map(parseAgent),
+        pagination,
+      };
+    } catch (error: any) {
+      console.error('Get all agents error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   /**
@@ -362,13 +459,14 @@ export const agentService = {
    * GET /admin/agents/:agentId
    */
   async getAgent(agentId: string): Promise<AgentProfile> {
-    const { data } = await apiClient.get(`/admin/agents/${agentId}`);
-    return {
-      ...data,
-      totalSales: parseFloat(data.totalSales || 0),
-      totalCommission: parseFloat(data.totalCommission || 0),
-      customCommissionRate: data.customCommissionRate ? parseFloat(data.customCommissionRate) : null,
-    };
+    try {
+      const { data } = await apiClient.get(`/admin/agents/${agentId}`);
+      console.log('Get agent response:', data);
+      return parseAgent(data);
+    } catch (error: any) {
+      console.error('Get agent error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   /**
@@ -409,13 +507,26 @@ export const agentService = {
     limit?: number;
     period?: 'month' | 'year';
   }): Promise<AgentProfile[]> {
-    const { data } = await apiClient.get('/admin/agents/analytics/top-performers', { params });
-    return data.map((agent: any) => ({
-      ...agent,
-      totalSales: parseFloat(agent.totalSales || 0),
-      totalCommission: parseFloat(agent.totalCommission || 0),
-      customCommissionRate: agent.customCommissionRate ? parseFloat(agent.customCommissionRate) : null,
-    }));
+    try {
+      const { data } = await apiClient.get('/admin/agents/analytics/top-performers', { params });
+      console.log('Get top agents response:', data);
+      
+      // Handle different response structures
+      let agents = [];
+      
+      if (Array.isArray(data)) {
+        agents = data;
+      } else if (data.agents && Array.isArray(data.agents)) {
+        agents = data.agents;
+      } else if (data.data && Array.isArray(data.data)) {
+        agents = data.data;
+      }
+      
+      return agents.map(parseAgent);
+    } catch (error: any) {
+      console.error('Get top agents error:', error.response?.data || error.message);
+      throw error;
+    }
   },
 
   // ========== UTILITY METHODS ==========
