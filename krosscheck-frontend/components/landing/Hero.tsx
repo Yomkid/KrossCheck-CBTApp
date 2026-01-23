@@ -64,7 +64,8 @@ export function Hero() {
       description: 'Purchase JAMB e-PIN instantly',
       icon: CreditCard,
       color: 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100',
-      href: '/services/jamb',
+      // href: '/services/jamb',
+      href: '/jamb/checkout',
       hasCustomIcon: true, // Flag for using JAMB image
     },
   ];
