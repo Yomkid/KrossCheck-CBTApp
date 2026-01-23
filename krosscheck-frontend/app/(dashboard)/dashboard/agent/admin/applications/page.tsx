@@ -280,7 +280,7 @@ export default function AgentApplicationsAdmin() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => router.push(`/agent/admin/applications/${app.id}`)}
+                            onClick={() => router.push(`/dashboard/agent/admin/applications/${app.id}`)}
                           >
                             <Eye className="h-4 w-4 mr-1" />
                             View
