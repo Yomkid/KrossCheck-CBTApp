@@ -274,7 +274,7 @@ export function JambPurchaseForm({
         if (response.reference) {
           router.push(`/jamb/receipt/${response.reference}`);
         } else {
-          router.push('/jamb');
+          router.push('/jamb/checkout');
         }
       }
 

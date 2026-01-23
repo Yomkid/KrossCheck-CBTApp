@@ -8,7 +8,7 @@ import { agentService, ApplyAgentDto, AgentType } from '@/lib/services/agent.ser
 
 export default function ApplyAgent() {
   const router = useRouter();
-  const { profile, isLoading: profileLoading } = useAgent();
+  const { agentProfile, isLoading: profileLoading } = useAgent();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -26,7 +26,7 @@ export default function ApplyAgent() {
   });
 
   // Redirect if already an agent
-  if (profile && !profileLoading) {
+  if (agentProfile && !profileLoading) {
     router.push('/dashboard/agent');
     return null;
   }

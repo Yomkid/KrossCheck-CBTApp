@@ -45,6 +45,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/system/tooltip';
+import { Navbar } from '@/components/landing/Navbar';
 
 // Storage keys for persistence
 const STORAGE_KEYS = {
@@ -381,6 +382,7 @@ function PurchasePageContent() {
 
   return (
     <div className="min-h-screen bg-gray-50/50">
+      <Navbar />
       <div className="container mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 max-w-6xl">
         {/* Mobile Header */}
         <div className="mb-4 sm:mb-6">

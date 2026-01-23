@@ -34,6 +34,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { generateReceiptPDF } from '@/lib/utils/pdf-generator';
+import { Navbar } from '@/components/landing/Navbar';
 
 interface PinData {
   pin: string;
@@ -256,6 +257,7 @@ export default function PurchaseSuccessPage() {
 
   return (
     <div className="container mx-auto p-4 md:p-6 max-w-6xl">
+      <Navbar />
       {/* Header - Mobile Optimized */}
       <div className="flex flex-col gap-4 mb-6">
         <Button

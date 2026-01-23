@@ -65,7 +65,7 @@ export function Hero() {
       icon: CreditCard,
       color: 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100',
       // href: '/services/jamb',
-      href: '/jamb/checkout',
+      href: '/jamb',
       hasCustomIcon: true, // Flag for using JAMB image
     },
   ];
