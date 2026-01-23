@@ -320,7 +320,7 @@ export default function AllAgentsAdmin() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => router.push(`/agent/admin/applications/${agent.id}`)}
+                                onClick={() => router.push(`/dashboard/agent/admin/applications/${agent.id}`)}
                               >
                                 <Eye className="h-4 w-4 mr-1" />
                                 Manage
