@@ -94,13 +94,15 @@ export interface ProfileCheckResponse {
 }
 
 export interface PaymentStatusResponse {
-  status: 'pending' | 'completed';
+  status: 'PENDING' | 'PAID' | 'VENDED' | 'FAILED' | 'pending' | 'completed' | 'success' | 'failed';
   reference?: string;
   pin?: string;
   serial?: string;
   service?: string;
   variation?: string;
+  amount?: number;
   message?: string;
+  data?: any;
 }
 
 export interface PaymentCallbackResponse {

@@ -15,7 +15,8 @@ const geistSans = Geist({
 // })
 
 export const metadata: Metadata = {
-  title: 'KrossCheck | Modern Computer-Based Testing Platform',
+  // title: 'KrossCheck | Modern Computer-Based Testing Platform',
+  title: 'KrossCheck | Streamline Your Academic Journey',
   description:
     "KrossCheck is a modern computer-based testing platform designed to empower educators and institutions with seamless exam creation, secure administration, and insightful analytics. Whether you're managing classroom quizzes or large-scale assessments, KrossCheck simplifies the entire process—from building question banks to auto-grading and performance tracking.",
 }

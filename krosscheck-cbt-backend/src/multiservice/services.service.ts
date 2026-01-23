@@ -209,7 +209,7 @@ export class ServicesService {
         email: customerEmail,
         amount: totalPrice * 100,
         reference,
-        callback_url: `${process.env.FRONTEND_URL}/services/payment-callback`,
+        callback_url: `${process.env.FRONTEND_URL}/services/payment-callback` || `${process.env.FRONTEND_URL}/jamb-pin/payment-callback`,
         metadata,
       });
 
