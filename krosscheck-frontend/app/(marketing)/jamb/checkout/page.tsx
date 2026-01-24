@@ -1,4 +1,4 @@
-// app/jamb/checkout/page.tsx - CLEAN 3-STEP DESIGN
+// app/jamb/checkout/page.tsx - FIXED VERSION
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
@@ -96,6 +96,9 @@ function CheckoutPageContent() {
 
     const totalAmount = selectedVariation?.sellingPrice || 0;
 
+    // Get service icon
+    const ServiceIcon = jambService ? servicesService.getServiceIcon(jambService.code) : GraduationCap;
+
     const steps: Array<{
         id: CheckoutStep;
         title: string;
@@ -149,16 +152,18 @@ function CheckoutPageContent() {
                         Back to JAMB PINs
                     </Button>
 
-                    <div className="text-center mb-10">
-                        <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 mb-4 shadow-xl">
-                            <GraduationCap className="h-10 w-10 text-white" />
+                    <div className="flex items-center gap-4 mb-3">
+                        <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg flex-shrink-0">
+                            <ServiceIcon className="h-7 w-7 text-white" />
                         </div>
-                        <h1 className="text-4xl font-bold text-gray-900 mb-3">
-                            Get Your JAMB PIN
-                        </h1>
-                        <p className="text-gray-600 text-lg">
-                            Simple, secure, and instant
-                        </p>
+                        <div>
+                            <h1 className="text-3xl font-bold text-gray-900">
+                                {jambService?.name || 'JAMB PIN'} Purchase
+                            </h1>
+                            <p className="text-gray-600 text-sm mt-1">
+                                Simple, secure, and instant delivery
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -222,63 +227,73 @@ function CheckoutPageContent() {
                         {/* STEP 1: SELECT PIN */}
                         {currentStep === 'select' && (
                             <Card className="border-0 shadow-xl bg-white/80 backdrop-blur-sm">
-                                <CardHeader>
-                                    <CardTitle className="text-2xl">Select Your JAMB PIN</CardTitle>
-                                    <CardDescription className="text-base">
+                                <CardHeader className="pb-4">
+                                    <CardTitle className="text-xl">Select Your JAMB PIN</CardTitle>
+                                    <CardDescription>
                                         Choose the PIN type you need
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                                    <div className="space-y-3">
                                         {variations.map(variation => {
                                             const isSelected = selectedVariation?.variationCode === variation.variationCode;
                                             const officialPrice = variation.aggregatorPrice || variation.sellingPrice;
+                                            const serviceFee = variation.sellingPrice - officialPrice;
 
                                             return (
                                                 <button
                                                     key={variation.variationCode}
                                                     onClick={() => handleVariationSelect(variation)}
                                                     className={cn(
-                                                        "relative border-2 rounded-xl p-4 transition-all text-left",
-                                                        "hover:shadow-lg hover:-translate-y-0.5",
+                                                        "relative border-2 rounded-lg p-4 w-full transition-all text-left",
+                                                        "hover:shadow-md hover:-translate-y-0.5",
                                                         isSelected
-                                                            ? "border-blue-600 bg-gradient-to-br from-blue-50 to-indigo-50 shadow-md"
+                                                            ? "border-blue-600 bg-gradient-to-br from-blue-50 to-indigo-50 shadow-sm"
                                                             : "border-gray-200 hover:border-blue-300 bg-white"
                                                     )}
                                                 >
                                                     {isSelected && (
-                                                        <div className="absolute -top-2 -right-2 p-1.5 bg-blue-600 rounded-full">
-                                                            <Check className="h-3.5 w-3.5 text-white" />
+                                                        <div className="absolute -top-2 -right-2 p-1 bg-blue-600 rounded-full">
+                                                            <Check className="h-3 w-3 text-white" />
                                                         </div>
                                                     )}
 
-                                                    <div className="flex items-start gap-3">
+                                                    <div className="flex items-center gap-3">
                                                         <div className={cn(
-                                                            "p-3 rounded-lg flex-shrink-0",
+                                                            "p-2.5 rounded-lg flex-shrink-0",
                                                             isSelected
                                                                 ? "bg-gradient-to-br from-blue-600 to-indigo-600"
                                                                 : "bg-gradient-to-br from-blue-100 to-indigo-100"
                                                         )}>
-                                                            <GraduationCap className={cn(
-                                                                "h-6 w-6",
+                                                            <ServiceIcon className={cn(
+                                                                "h-5 w-5",
                                                                 isSelected ? "text-white" : "text-blue-600"
                                                             )} />
                                                         </div>
 
                                                         <div className="flex-1">
-                                                            <h3 className="font-bold text-gray-900 mb-1">
-                                                                {variation.name}
-                                                            </h3>
-                                                            <p className="text-sm text-gray-600 mb-2">
-                                                                JAMB Registration PIN
-                                                            </p>
-                                                            <div className="text-2xl font-bold text-blue-600 mb-1">
-                                                                ₦{officialPrice.toLocaleString()}
+                                                            <div className="flex items-center gap-2 mb-1">
+                                                                <h3 className="font-bold text-gray-900">
+                                                                    {variation.name}
+                                                                </h3>
+                                                                <Badge variant="secondary" className="text-xs px-2 py-0">
+                                                                    Available
+                                                                </Badge>
                                                             </div>
-                                                            <p className="text-xs text-gray-500">
-                                                                Service fee may apply
-                                                            </p>
+                                                            <div className="text-xl font-bold text-blue-600">
+                                                                ₦{variation.sellingPrice.toLocaleString()}
+                                                            </div>
+                                                            {serviceFee > 0 && (
+                                                                <p className="text-xs text-gray-500 mt-0.5">
+                                                                    Service fee may apply
+                                                                </p>
+                                                            )}
                                                         </div>
+
+                                                        <ChevronRight className={cn(
+                                                            "h-5 w-5 flex-shrink-0",
+                                                            isSelected ? "text-blue-600" : "text-gray-400"
+                                                        )} />
                                                     </div>
                                                 </button>
                                             );
@@ -291,47 +306,45 @@ function CheckoutPageContent() {
                         {/* STEP 2: REVIEW */}
                         {currentStep === 'review' && selectedVariation && (
                             <Card className="border-0 shadow-xl bg-white/80 backdrop-blur-sm">
-                                <CardHeader>
+                                <CardHeader className="pb-4">
                                     <div className="flex items-center justify-between mb-2">
-                                        <CardTitle className="text-2xl">Review Your Order</CardTitle>
-                                        <Badge className="bg-blue-100 text-blue-800">
+                                        <CardTitle className="text-xl">Review Your Order</CardTitle>
+                                        <Badge className="bg-blue-100 text-blue-800 text-xs">
                                             Step 2 of 3
                                         </Badge>
                                     </div>
-                                    <CardDescription className="text-base">
+                                    <CardDescription>
                                         Verify your selection before proceeding
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-6">
                                     {/* Selected PIN */}
-                                    <div className="p-5 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border-2 border-blue-100">
-                                        <div className="flex items-start gap-4">
-                                            <div className="p-3 bg-white rounded-lg shadow-sm">
-                                                <GraduationCap className="h-6 w-6 text-blue-600" />
+                                    <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border-2 border-blue-100">
+                                        <div className="flex items-start gap-3">
+                                            <div className="p-2.5 bg-white rounded-lg shadow-sm">
+                                                <ServiceIcon className="h-5 w-5 text-blue-600" />
                                             </div>
                                             <div className="flex-1">
-                                                <h3 className="font-bold text-gray-900 text-lg mb-1">
-                                                    {selectedVariation.name}
-                                                </h3>
-                                                <p className="text-sm text-gray-600 mb-3">
+                                                <div className="flex items-center gap-2 mb-1">
+                                                    <h3 className="font-bold text-gray-900">
+                                                        {selectedVariation.name}
+                                                    </h3>
+                                                    <Badge variant="secondary" className="text-xs px-2 py-0">
+                                                        Available
+                                                    </Badge>
+                                                </div>
+                                                <p className="text-sm text-gray-600 mb-2">
                                                     JAMB Registration PIN
                                                 </p>
-                                                <div className="flex items-baseline gap-2">
-                                                    <span className="text-3xl font-bold text-blue-600">
-                                                        ₦{(selectedVariation.aggregatorPrice || selectedVariation.sellingPrice).toLocaleString()}
-                                                    </span>
-                                                    {selectedVariation.aggregatorPrice && (
-                                                        <span className="text-sm text-gray-500">
-                                                            Official price
-                                                        </span>
-                                                    )}
+                                                <div className="text-2xl font-bold text-blue-600">
+                                                    ₦{selectedVariation.sellingPrice.toLocaleString()}
                                                 </div>
                                             </div>
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => setCurrentStep('select')}
-                                                className="text-blue-600"
+                                                className="text-blue-600 text-xs"
                                             >
                                                 Change
                                             </Button>
@@ -341,7 +354,7 @@ function CheckoutPageContent() {
                                     {/* Price Breakdown */}
                                     {selectedVariation.aggregatorPrice && (
                                         <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
-                                            <h4 className="font-semibold text-gray-900">Price Breakdown</h4>
+                                            <h4 className="font-semibold text-gray-900 text-sm">Price Breakdown</h4>
                                             <div className="space-y-2">
                                                 <div className="flex justify-between text-sm">
                                                     <span className="text-gray-600">Official JAMB Price:</span>
@@ -356,7 +369,7 @@ function CheckoutPageContent() {
                                                     </span>
                                                 </div>
                                                 <Separator />
-                                                <div className="flex justify-between text-lg font-bold">
+                                                <div className="flex justify-between text-base font-bold">
                                                     <span>Total Amount:</span>
                                                     <span className="text-blue-600">
                                                         ₦{selectedVariation.sellingPrice.toLocaleString()}
@@ -368,15 +381,15 @@ function CheckoutPageContent() {
 
                                     {/* What's Included */}
                                     <div className="space-y-3">
-                                        <h4 className="font-semibold text-gray-900">What's Included</h4>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <h4 className="font-semibold text-gray-900 text-sm">What's Included</h4>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                             {[
                                                 { icon: Zap, text: 'Instant Delivery', color: 'green' },
                                                 { icon: Shield, text: '100% Official PIN', color: 'blue' },
                                                 { icon: CheckCircle, text: 'Profile Verification', color: 'purple' },
                                                 { icon: User, text: '24/7 Support', color: 'orange' }
                                             ].map((item, idx) => (
-                                                <div key={idx} className="flex items-center gap-2.5 text-sm">
+                                                <div key={idx} className="flex items-center gap-2 text-sm">
                                                     <div className={cn(
                                                         "p-1.5 rounded",
                                                         item.color === 'green' && "bg-green-100",
@@ -385,7 +398,7 @@ function CheckoutPageContent() {
                                                         item.color === 'orange' && "bg-orange-100"
                                                     )}>
                                                         <item.icon className={cn(
-                                                            "h-4 w-4",
+                                                            "h-3.5 w-3.5",
                                                             item.color === 'green' && "text-green-600",
                                                             item.color === 'blue' && "text-blue-600",
                                                             item.color === 'purple' && "text-purple-600",
@@ -399,20 +412,20 @@ function CheckoutPageContent() {
                                     </div>
 
                                     {/* Navigation */}
-                                    <div className="flex gap-4 pt-4">
+                                    <div className="flex gap-3 pt-4">
                                         <Button
                                             variant="outline"
                                             onClick={() => setCurrentStep('select')}
-                                            className="flex-1 py-6"
+                                            className="flex-1"
                                         >
                                             Back
                                         </Button>
                                         <Button
                                             onClick={() => setCurrentStep('purchase')}
-                                            className="flex-1 py-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+                                            className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
                                         >
                                             Proceed to Purchase
-                                            <ChevronRight className="ml-2 h-5 w-5" />
+                                            <ChevronRight className="ml-2 h-4 w-4" />
                                         </Button>
                                     </div>
                                 </CardContent>
@@ -422,19 +435,18 @@ function CheckoutPageContent() {
                         {/* STEP 3: PURCHASE */}
                         {currentStep === 'purchase' && (
                             <Card className="border-0 shadow-xl bg-white/80 backdrop-blur-sm">
-                                <CardHeader>
+                                <CardHeader className="pb-4">
                                     <div className="flex items-center justify-between mb-2">
-                                        <CardTitle className="text-2xl">Complete Purchase</CardTitle>
-                                        <Badge className="bg-green-100 text-green-800">
+                                        <CardTitle className="text-xl">Complete Purchase</CardTitle>
+                                        <Badge className="bg-green-100 text-green-800 text-xs">
                                             Final Step
                                         </Badge>
                                     </div>
-                                    <CardDescription className="text-base">
+                                    <CardDescription>
                                         Verify your JAMB profile and complete payment
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent>
-                                    {/* The JambPurchaseForm handles verification and payment */}
                                     <JambPurchaseForm
                                         service={jambService}
                                         variation={selectedVariation}
@@ -449,17 +461,17 @@ function CheckoutPageContent() {
                         {/* Order Summary */}
                         <Card className="border-0 shadow-xl bg-white/80 backdrop-blur-sm sticky top-8">
                             <CardHeader className="pb-3">
-                                <CardTitle className="flex items-center gap-2 text-lg">
-                                    <FileText className="h-5 w-5 text-blue-600" />
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <FileText className="h-4 w-4 text-blue-600" />
                                     Order Summary
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 {selectedVariation ? (
-                                    <div className="space-y-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2.5 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg">
-                                                <GraduationCap className="h-5 w-5 text-blue-600" />
+                                    <div className="space-y-3">
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="p-2 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg">
+                                                <ServiceIcon className="h-4 w-4 text-blue-600" />
                                             </div>
                                             <div className="flex-1">
                                                 <p className="font-semibold text-gray-900 text-sm">
@@ -471,7 +483,7 @@ function CheckoutPageContent() {
 
                                         <Separator />
 
-                                        <div className="space-y-2.5">
+                                        <div className="space-y-2">
                                             {selectedVariation.aggregatorPrice && (
                                                 <>
                                                     <div className="flex justify-between text-sm">
@@ -490,18 +502,18 @@ function CheckoutPageContent() {
                                                 </>
                                             )}
 
-                                            <div className="flex justify-between items-center pt-2">
-                                                <span className="font-bold text-gray-900">Total</span>
-                                                <span className="text-2xl font-bold text-blue-600">
+                                            <div className="flex justify-between items-center pt-1">
+                                                <span className="font-bold text-gray-900 text-sm">Total</span>
+                                                <span className="text-xl font-bold text-blue-600">
                                                     ₦{totalAmount.toLocaleString()}
                                                 </span>
                                             </div>
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="text-center py-8">
-                                        <GraduationCap className="h-12 w-12 mx-auto text-gray-300 mb-3" />
-                                        <p className="text-gray-500 text-sm">Select a PIN to continue</p>
+                                    <div className="text-center py-6">
+                                        <ServiceIcon className="h-10 w-10 mx-auto text-gray-300 mb-2" />
+                                        <p className="text-gray-500 text-xs">Select a PIN to continue</p>
                                     </div>
                                 )}
                             </CardContent>
@@ -514,23 +526,23 @@ function CheckoutPageContent() {
                                 ? "bg-gradient-to-br from-green-50 to-emerald-50"
                                 : "bg-gradient-to-br from-amber-50 to-yellow-50"
                         )}>
-                            <CardContent className="p-5">
-                                <div className="flex items-start gap-3">
+                            <CardContent className="p-4">
+                                <div className="flex items-start gap-2.5">
                                     <div className={cn(
-                                        "p-2 rounded-lg",
+                                        "p-1.5 rounded-lg",
                                         isAuthenticated ? "bg-green-100" : "bg-amber-100"
                                     )}>
                                         {isAuthenticated ? (
-                                            <CheckCircle className="h-5 w-5 text-green-600" />
+                                            <CheckCircle className="h-4 w-4 text-green-600" />
                                         ) : (
-                                            <Info className="h-5 w-5 text-amber-600" />
+                                            <Info className="h-4 w-4 text-amber-600" />
                                         )}
                                     </div>
                                     <div className="flex-1">
-                                        <h3 className="font-bold text-sm mb-1">
+                                        <h3 className="font-bold text-xs mb-1">
                                             {isAuthenticated ? 'Logged In' : 'Guest Checkout'}
                                         </h3>
-                                        <p className="text-xs text-gray-600 mb-3">
+                                        <p className="text-xs text-gray-600 mb-2">
                                             {isAuthenticated
                                                 ? 'Pay with wallet or card'
                                                 : 'Card payment only'}
@@ -539,7 +551,7 @@ function CheckoutPageContent() {
                                             <div className="flex gap-2">
                                                 <Button
                                                     size="sm"
-                                                    className="text-xs flex-1 h-8"
+                                                    className="text-xs flex-1 h-7"
                                                     onClick={() => router.push('/login')}
                                                 >
                                                     Login
@@ -547,7 +559,7 @@ function CheckoutPageContent() {
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
-                                                    className="text-xs flex-1 h-8"
+                                                    className="text-xs flex-1 h-7"
                                                     onClick={() => router.push('/register')}
                                                 >
                                                     Register
@@ -561,28 +573,28 @@ function CheckoutPageContent() {
 
                         {/* Security Features */}
                         <Card className="border-0 shadow-xl bg-gradient-to-br from-purple-50 to-pink-50">
-                            <CardContent className="p-5">
-                                <h3 className="font-bold text-sm mb-4 flex items-center gap-2">
-                                    <Shield className="h-4 w-4 text-purple-600" />
+                            <CardContent className="p-4">
+                                <h3 className="font-bold text-xs mb-3 flex items-center gap-2">
+                                    <Shield className="h-3.5 w-3.5 text-purple-600" />
                                     Why Choose Us
                                 </h3>
-                                <div className="space-y-3">
+                                <div className="space-y-2.5">
                                     {[
                                         { icon: Zap, text: 'Instant Delivery', color: 'green' },
                                         { icon: CheckCircle, text: '100% Official', color: 'blue' },
                                         { icon: Shield, text: 'Secure Payment', color: 'purple' },
                                         { icon: User, text: '24/7 Support', color: 'orange' }
                                     ].map((item, idx) => (
-                                        <div key={idx} className="flex items-center gap-2.5">
+                                        <div key={idx} className="flex items-center gap-2">
                                             <div className={cn(
-                                                "p-1.5 rounded",
+                                                "p-1 rounded",
                                                 item.color === 'green' && "bg-green-100",
                                                 item.color === 'blue' && "bg-blue-100",
                                                 item.color === 'purple' && "bg-purple-100",
                                                 item.color === 'orange' && "bg-orange-100"
                                             )}>
                                                 <item.icon className={cn(
-                                                    "h-3.5 w-3.5",
+                                                    "h-3 w-3",
                                                     item.color === 'green' && "text-green-600",
                                                     item.color === 'blue' && "text-blue-600",
                                                     item.color === 'purple' && "text-purple-600",
@@ -598,18 +610,18 @@ function CheckoutPageContent() {
 
                         {/* Help */}
                         <Card className="border-0 shadow-xl bg-gradient-to-br from-blue-50 to-indigo-50">
-                            <CardContent className="p-5 text-center">
-                                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-blue-100 mb-3">
-                                    <Info className="h-5 w-5 text-blue-600" />
+                            <CardContent className="p-4 text-center">
+                                <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-blue-100 mb-2">
+                                    <Info className="h-4 w-4 text-blue-600" />
                                 </div>
-                                <h3 className="font-bold text-sm mb-2">Need Help?</h3>
-                                <p className="text-xs text-gray-600 mb-4">
-                                    We're here 24/7 to assist you
+                                <h3 className="font-bold text-xs mb-1.5">Need Help?</h3>
+                                <p className="text-xs text-gray-600 mb-3">
+                                    We're here 24/7
                                 </p>
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="w-full text-xs h-8"
+                                    className="w-full text-xs h-7"
                                     onClick={() => router.push('/support')}
                                 >
                                     Contact Support

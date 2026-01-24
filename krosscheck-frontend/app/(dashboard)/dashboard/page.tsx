@@ -1,7 +1,7 @@
 'use client';
 
 import React, { act, useEffect, useState } from 'react';
-import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play, BookCheckIcon } from 'lucide-react';
+import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play, BookCheckIcon, Link } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Sector } from '../../../types/sector';
 import { getSectors, removeSector } from '@/lib/services/sectors';
@@ -153,7 +153,7 @@ export default function SectorsPage() {
           )} */}
 
           {/* Quick Actions - Mobile Optimized */}
-          <Card className="w-full mb-4 border-0 shadow-sm">
+          {/* <Card className="w-full mb-4 border-0 shadow-sm">
             <CardContent className="p-3">
               <div className="flex gap-1 overflow-x-auto hide-scrollbar">
                 <Button variant="ghost" className="flex items-center gap-2 bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2">
@@ -185,6 +185,76 @@ export default function SectorsPage() {
                   Notes
                 </Button>
 
+              </div>
+            </CardContent>
+          </Card> */}
+
+          <Card className="w-full mb-4 border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="flex gap-1 overflow-x-auto hide-scrollbar">
+                {/* Buy JAMB Pin Button with Badge */}
+                <Link href="/dashboard/services">
+                <Button
+                  variant="ghost"
+                  className="flex items-center gap-2 bg-gradient-to-r from-red-50 to-orange-50 text-red-600 hover:bg-gradient-to-r hover:from-red-100 hover:to-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 relative cursor-pointer group"
+                >
+                  {/* Badge Indicator */}
+                  <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                  </span>
+
+                  {/* JAMB Icon */}
+                  <div className="h-4 w-4 relative">
+                    <img
+                      src="/assets/img/services/jamb.png"
+                      alt="JAMB"
+                      className="h-full w-full object-contain"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = 'none';
+                        ((e.target as HTMLElement).nextSibling as HTMLElement).style.display = 'block';
+                      }}
+                    />
+                    {/* Fallback if image doesn't load */}
+                    <div className="h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded hidden">
+                      JAMB
+                    </div>
+                  </div>
+
+                  Buy JAMB Pin
+                </Button>
+                </Link>
+
+                <Link href="/dashboard/sectors">
+                  <Button variant="ghost" className="flex items-center gap-2 bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                    <BookOpen className="h-4 w-4" />
+                    Exams
+                  </Button>
+                </Link>
+                <Button variant="ghost" className="flex items-center gap-2 bg-green-50 text-green-600 hover:bg-green-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                  <FileText className="h-4 w-4" />
+                  Past Questions
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-purple-50 text-purple-600 hover:bg-purple-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                  <Play className="h-4 w-4" />
+                  Tutorial Videos
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-orange-50 text-orange-600 hover:bg-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                  <FolderOpen className="h-4 w-4" />
+                  Project Materials
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-red-50 text-red-600 hover:bg-red-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                  <Book className="h-4 w-4" />
+                  Novels
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-teal-50 text-teal-600 hover:bg-teal-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                  <Search className="h-4 w-4" />
+                  Research Papers
+                </Button>
+                <Button variant="ghost" className="flex items-center gap-2 bg-gray-50 text-gray-600 hover:bg-gray-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 cursor-pointer">
+                  <BookCheckIcon className="h-4 w-4" />
+                  Notes
+                </Button>
               </div>
             </CardContent>
           </Card>
