@@ -1,7 +1,7 @@
 'use client';
 
 import React, { act, useEffect, useState } from 'react';
-import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play, BookCheckIcon, Link } from 'lucide-react';
+import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play, BookCheckIcon, } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Sector } from '../../../types/sector';
 import { getSectors, removeSector } from '@/lib/services/sectors';
@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import ElegantHeroBanner from './sectors/components/ElegantHeroBanner';
 import { WalletBalanceCard, WalletBalanceCompact } from '@/components/wallet/WalletBalance';
 import { AgentHomeCTA } from '@/components/agent/AgentHomeCTA';
+import Link from 'next/link';
 
 export default function SectorsPage() {
   const { user, org: activeOrg, role, memberships } = useAuth();
