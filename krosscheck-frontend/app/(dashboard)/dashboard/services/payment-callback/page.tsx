@@ -20,7 +20,7 @@ function PaymentCallbackContent() {
 
       if (!reference) {
         toast.error('Invalid payment reference');
-        router.push('/services');
+        router.push('/dashboard/services');
         return;
       }
 
@@ -73,7 +73,7 @@ function PaymentCallbackContent() {
               localStorage.removeItem('pending_payment_service');
               
               setTimeout(() => {
-                router.push('/services');
+                router.push('/dashboard/services');
               }, 2000);
               
             } 
@@ -89,7 +89,7 @@ function PaymentCallbackContent() {
                 toast.warning('Payment verification is taking longer than expected. Please check "My Purchases" for status.');
                 
                 setTimeout(() => {
-                  router.push('/services/my-purchases');
+                  router.push('/dashboard/services/my-purchases');
                 }, 2000);
               }
             } 
@@ -127,7 +127,7 @@ function PaymentCallbackContent() {
         toast.error(errorMessage + '. Check "My Purchases" for status.');
         
         setTimeout(() => {
-          router.push('/services/my-purchases');
+          router.push('/dashboard/services/my-purchases');
         }, 3000);
       }
     };

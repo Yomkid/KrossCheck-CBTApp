@@ -273,7 +273,7 @@ function MyPurchasesContent() {
           
           <Button 
             size="sm"
-            onClick={() => router.push('/services')}
+            onClick={() => router.push('/dashboard/services')}
             className="flex-1 sm:flex-none"
           >
             <Package className="h-4 w-4 mr-2" />
@@ -383,7 +383,7 @@ function MyPurchasesContent() {
                   Clear Search
                 </Button>
               ) : (
-                <Button onClick={() => router.push('/services')} size="sm">
+                <Button onClick={() => router.push('/dashboard/services')} size="sm">
                   <Package className="h-4 w-4 mr-2" />
                   Browse Services
                 </Button>

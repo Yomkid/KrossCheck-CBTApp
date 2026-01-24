@@ -124,20 +124,20 @@ function PurchasePageContent() {
 
       if (!serviceData) {
         toast.error('Service not found');
-        router.push('/services');
+        router.push('/dashboard/services');
         return;
       }
 
       if (!serviceData.isActive) {
         toast.error('This service is currently unavailable');
-        router.push('/services');
+        router.push('/dashboard/services');
         return;
       }
 
       const activeVariations = serviceData.variations?.filter(v => v.isActive) || [];
       if (activeVariations.length === 0) {
         toast.error('No pricing options available for this service');
-        router.push('/services');
+        router.push('/dashboard/services');
         return;
       }
 
@@ -150,7 +150,7 @@ function PurchasePageContent() {
     } catch (error: any) {
       console.error('Failed to fetch service:', error);
       toast.error(error.message || 'Failed to load service details');
-      router.push('/services');
+      router.push('/dashboard/services');
     } finally {
       setLoading(false);
     }
@@ -234,7 +234,7 @@ function PurchasePageContent() {
         if (successResponse.reference) {
           router.push(`/services/receipt/${successResponse.reference}`);
         } else {
-          router.push('/services/my-purchases');
+          router.push('/dashboard/services/my-purchases');
         }
       }
     } catch (error: any) {
@@ -371,7 +371,7 @@ function PurchasePageContent() {
         <div className="text-center">
           <AlertCircle className="h-12 w-12 mx-auto text-gray-300 mb-4" />
           <h3 className="text-lg font-medium mb-2">Service not available</h3>
-          <Button onClick={() => router.push('/services')}>
+          <Button onClick={() => router.push('/dashboard/services')}>
             Browse Services
           </Button>
         </div>
@@ -386,7 +386,7 @@ function PurchasePageContent() {
         <div className="mb-4 sm:mb-6">
           <Button
             variant="ghost"
-            onClick={() => router.push('/services')}
+            onClick={() => router.push('/dashboard/services')}
             className="mb-3 -ml-2"
             size="sm"
           >
