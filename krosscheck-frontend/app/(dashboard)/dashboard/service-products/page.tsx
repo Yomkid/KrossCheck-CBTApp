@@ -344,19 +344,19 @@ export default function ServiceProductsPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuItem
-                                                            onClick={() => router.push(`/service-products/${product.id}`)}
+                                                            onClick={() => router.push(`/dashboard/service-products/${product.id}`)}
                                                         >
                                                             <Eye className="h-4 w-4 mr-2" />
                                                             View Details
                                                         </DropdownMenuItem>
                                                         <DropdownMenuItem
-                                                            onClick={() => router.push(`/service-products/${product.id}/variations`)}
+                                                            onClick={() => router.push(`/dashboard/service-products/${product.id}/variations`)}
                                                         >
                                                             <Edit className="h-4 w-4 mr-2" />
                                                             Manage Variations
                                                         </DropdownMenuItem>
                                                         <DropdownMenuItem
-                                                            onClick={() => router.push(`/service-products/${product.id}?edit=true`)}
+                                                            onClick={() => router.push(`/dashboard/service-products/${product.id}?edit=true`)}
                                                         >
                                                             <Edit className="h-4 w-4 mr-2" />
                                                             Edit Product
