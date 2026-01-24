@@ -46,7 +46,7 @@ export default function AnalyticsPage() {
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
-            onClick={() => router.push('service-products')}
+            onClick={() => router.push('/dashboard/service-products')}
             className="flex items-center gap-2"
           >
             <ArrowLeft className="h-4 w-4" />

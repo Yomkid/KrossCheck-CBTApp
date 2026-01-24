@@ -60,7 +60,7 @@ function ProductDetailsContent() {
     } catch (error) {
       console.error('Failed to fetch product:', error);
       toast.error('Product not found');
-      router.push('service-products');
+      router.push('/dashboard/service-products');
     } finally {
       setLoading(false);
     }
@@ -131,7 +131,7 @@ function ProductDetailsContent() {
         <div className="text-center py-12">
           <Package className="h-12 w-12 mx-auto text-gray-300 mb-4" />
           <h3 className="text-lg font-medium mb-2">Product not found</h3>
-          <Button onClick={() => router.push('service-products')}>
+          <Button onClick={() => router.push('/dashboard/service-products')}>
             Back to Products
           </Button>
         </div>
@@ -149,7 +149,7 @@ function ProductDetailsContent() {
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
-            onClick={() => router.push('service-products')}
+            onClick={() => router.push('/dashboard/service-products')}
             className="flex items-center gap-2"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -340,7 +340,7 @@ function ProductDetailsContent() {
                       <Button
                         variant="outline"
                         className="w-full justify-start"
-                        onClick={() => router.push(`service-products/${product.id}/variations`)}
+                        onClick={() => router.push(`/dashboard/service-products/${product.id}/variations`)}
                       >
                         <PlusCircle className="h-4 w-4 mr-2" />
                         Manage Variations
@@ -349,7 +349,7 @@ function ProductDetailsContent() {
                       <Button
                         variant="outline"
                         className="w-full justify-start"
-                        onClick={() => router.push(`service-products/analytics?product=${product.id}`)}
+                        onClick={() => router.push(`/dashboard/service-products/analytics?product=${product.id}`)}
                       >
                         <BarChart3 className="h-4 w-4 mr-2" />
                         View Analytics
@@ -388,7 +388,7 @@ function ProductDetailsContent() {
                       Different pricing options for this product
                     </CardDescription>
                   </div>
-                  <Button onClick={() => router.push(`service-products/${product.id}/variations`)}>
+                  <Button onClick={() => router.push(`/dashboard/service-products/${product.id}/variations`)}>
                     <PlusCircle className="h-4 w-4 mr-2" />
                     Add Variation
                   </Button>
@@ -401,7 +401,7 @@ function ProductDetailsContent() {
                       <p className="text-muted-foreground mb-4">
                         Add pricing variations for this product
                       </p>
-                      <Button onClick={() => router.push(`service-products/${product.id}/variations`)}>
+                      <Button onClick={() => router.push(`/dashboard/service-products/${product.id}/variations`)}>
                         Add First Variation
                       </Button>
                     </div>
@@ -442,7 +442,7 @@ function ProductDetailsContent() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => router.push(`service-products/${product.id}/variations?edit=${variation.id}`)}
+                            onClick={() => router.push(`/dashboard/service-products/${product.id}/variations?edit=${variation.id}`)}
                           >
                             Edit
                           </Button>
@@ -470,7 +470,7 @@ function ProductDetailsContent() {
                     <p className="text-muted-foreground mb-4">
                       Product performance analytics will be available soon
                     </p>
-                    <Button onClick={() => router.push('service-products/analytics')}>
+                    <Button onClick={() => router.push('/dashboard/service-products/analytics')}>
                       View All Analytics
                     </Button>
                   </div>

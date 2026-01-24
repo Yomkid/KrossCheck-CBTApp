@@ -169,7 +169,7 @@ export default function ServiceProductsPage() {
                         Refresh
                     </Button>
 
-                    <Button onClick={() => router.push('/service-products/new')}>
+                    <Button onClick={() => router.push('/dashboard/service-products/new')}>
                         <PlusCircle className="h-4 w-4 mr-2" />
                         New Product
                     </Button>
@@ -230,7 +230,7 @@ export default function ServiceProductsPage() {
                         <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => router.push('/service-products/analytics')}
+                            onClick={() => router.push('/dashboard/service-products/analytics')}
                         >
                             <BarChart3 className="h-4 w-4 mr-2" />
                             Analytics
@@ -263,7 +263,7 @@ export default function ServiceProductsPage() {
                                                 {search ? 'Try a different search term' : 'Get started by creating your first product'}
                                             </p>
                                             {!search && (
-                                                <Button onClick={() => router.push('/service-products/new')}>
+                                                <Button onClick={() => router.push('/dashboard/service-products/new')}>
                                                     Create Product
                                                 </Button>
                                             )}

@@ -69,7 +69,7 @@ export default function CreateProductPage() {
             });
 
             toast.success('Product created successfully!');
-            router.push('/service-products');
+            router.push('/dashboard/service-products');
         } catch (error: any) {
             console.error('Failed to create product:', error);
 
@@ -97,7 +97,7 @@ export default function CreateProductPage() {
                 <div className="flex items-center gap-4">
                     <Button
                         variant="ghost"
-                        onClick={() => router.push('/service-products')}
+                        onClick={() => router.push('/dashboard/service-products')}
                         className="flex items-center gap-2"
                     >
                         <ArrowLeft className="h-4 w-4" />
@@ -207,7 +207,7 @@ export default function CreateProductPage() {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={() => router.push('/service-products')}
+                                    onClick={() => router.push('/dashboard/service-products')}
                                     className="flex-1"
                                     disabled={loading}
                                 >
