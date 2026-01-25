@@ -23,7 +23,16 @@ import {
   ChevronDown,
   DollarSign,
   Shield,
-  Zap
+  Zap,
+  Eye,
+  EyeOff,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Clock,
+  MoreVertical,
+  Settings,
+  CreditCard,
+  ShoppingBag,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -32,13 +41,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuth } from '@/contexts/AuthContext'; // Assuming you have auth context
+import { useAuth } from '@/contexts/AuthContext';
+import { cn } from '@/lib/utils';
 
 type TransactionFilter = 'today' | 'week' | 'month' | 'all';
 
 export default function WalletPage() {
   const router = useRouter();
-  const { user } = useAuth(); // Get user info for account holder name
+  const { user } = useAuth();
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [filteredTransactions, setFilteredTransactions] = useState<WalletTransaction[]>([]);
@@ -47,13 +57,14 @@ export default function WalletPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [todayDebit, setTodayDebit] = useState(0);
+  const [showBalance, setShowBalance] = useState(true);
 
   const fetchWalletData = async () => {
     try {
       setLoading(true);
       const [walletData, recentTransactions, debitData] = await Promise.all([
         walletService.getMyWallet(),
-        walletService.getTransactions(50), // Get more for filtering
+        walletService.getTransactions(50),
         walletService.getTodayDebit(),
       ]);
 
@@ -74,7 +85,6 @@ export default function WalletPage() {
     fetchWalletData();
   }, []);
 
-  // Filter transactions when filter changes
   useEffect(() => {
     filterTransactions(transactionFilter);
   }, [transactionFilter, transactions]);
@@ -118,17 +128,17 @@ export default function WalletPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <div className="container mx-auto px-4 py-6 md:py-8 max-w-7xl">
-          <div className="animate-pulse space-y-6">
-            <div className="h-10 bg-slate-200 rounded-lg w-48"></div>
-            <div className="h-56 bg-slate-200 rounded-2xl"></div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="h-28 bg-slate-200 rounded-xl"></div>
-              <div className="h-28 bg-slate-200 rounded-xl"></div>
-              <div className="h-28 bg-slate-200 rounded-xl"></div>
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-50">
+        <div className="container mx-auto px-4 py-4 sm:py-6 max-w-7xl">
+          <div className="animate-pulse space-y-4 sm:space-y-6">
+            <div className="h-8 sm:h-10 bg-slate-200 rounded-lg w-32 sm:w-48"></div>
+            <div className="h-48 sm:h-56 bg-slate-200 rounded-2xl sm:rounded-3xl"></div>
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <div className="h-20 sm:h-28 bg-slate-200 rounded-xl"></div>
+              <div className="h-20 sm:h-28 bg-slate-200 rounded-xl"></div>
+              <div className="h-20 sm:h-28 bg-slate-200 rounded-xl"></div>
             </div>
-            <div className="h-96 bg-slate-200 rounded-2xl"></div>
+            <div className="h-64 sm:h-96 bg-slate-200 rounded-2xl"></div>
           </div>
         </div>
       </div>
@@ -163,136 +173,132 @@ export default function WalletPage() {
     all: 'All Time'
   };
 
-  // Get account holder name
   const accountHolderName = user?.firstName && user?.lastName
     ? `${user.firstName} ${user.lastName}`
     : user?.email?.split('@')[0] || 'Account Holder';
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="container mx-auto px-4 py-6 md:py-8 max-w-7xl">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-50">
+      <div className="container mx-auto px-4 py-4 sm:py-6 max-w-7xl">
 
-        {/* Header Section with PeakPay Branding */}
-        <div className="mb-6 md:mb-8">
-          <div className="flex flex-row justify-between items-center gap-3">
-            <div className="flex-1">
-              {/* PeakPay Brand Logo */}
-              <div className="flex items-center gap-2 mb-2">
-                <div className="flex items-center justify-center w-8 h-8 md:w-10 md:h-10 rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 shadow-lg">
-                  <Zap className="h-4 w-4 md:h-5 md:w-5 text-blue-700" fill="currentColor" />
-                  {/* <WalletIcon className="h-4 w-4 md:h-5 md:w-5 text-blue-700" fill="currentColor" /> */}
-                </div>
-                <div>
-                  <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
-                    Peak<span className="text-blue-700">Pay</span> Wallet
-                  </h1>
-                  {/* <img
-                      src="/assets/logos/PeakPay-logo.jpg"
-                      alt="PeakPay"
-                      className="h-full w-full object-contain"
-                      style={{ maxWidth: '100px', maxHeight: '30px' }}
-                    /> */}
-                </div>
-              </div>
-              <p className="text-slate-500 text-xs md:text-sm">
-                Manage your funds securely
+        {/* Header - Mobile Optimized */}
+        <div className="flex items-center justify-between mb-4 sm:mb-6">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 shadow-lg shadow-blue-600/20">
+              <Zap className="h-5 w-5 sm:h-6 sm:w-6 text-white" fill="currentColor" />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-slate-900">
+                Peak<span className="text-blue-600">Pay</span>
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 hidden sm:block">
+                Your Digital Wallet
               </p>
             </div>
+          </div>
 
-            {/* Refresh Button - Icon only on mobile */}
+          <div className="flex items-center gap-1 sm:gap-2">
             <Button
               variant="ghost"
               size="sm"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex-shrink-0"
+              className="h-9 w-9 sm:h-10 sm:w-10 p-0 text-slate-600 hover:text-slate-900 hover:bg-white/80"
             >
-              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''} md:mr-2`} />
-              <span className="hidden md:inline">Refresh</span>
+              <RefreshCw className={cn('h-4 w-4 sm:h-5 sm:w-5', refreshing && 'animate-spin')} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => router.push('/settings/wallet')}
+              className="h-9 w-9 sm:h-10 sm:w-10 p-0 text-slate-600 hover:text-slate-900 hover:bg-white/80"
+            >
+              <Settings className="h-4 w-4 sm:h-5 sm:w-5" />
             </Button>
           </div>
         </div>
 
-        {/* Balance Card - Hero Section */}
-        <div className="mb-5">
-          <div className="relative overflow-hidden rounded-3xl bg-slate-900 p-6 md:p-8 shadow-xl">
-            {/* Subtle background pattern */}
-            <div className="absolute inset-0 opacity-5">
-              <div className="absolute -right-20 -top-20 h-80 w-80 rounded-full bg-white blur-3xl"></div>
-              <div className="absolute -left-20 -bottom-20 h-80 w-80 rounded-full bg-white blur-3xl"></div>
+        {/* Balance Card - Modern Banking Design */}
+        <div className="mb-4 sm:mb-6">
+          <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-5 sm:p-6 md:p-8 shadow-2xl shadow-slate-900/20">
+            {/* Animated Background */}
+            <div className="absolute inset-0 opacity-10">
+              <div className="absolute -right-10 sm:-right-20 -top-10 sm:-top-20 h-40 sm:h-80 w-40 sm:w-80 rounded-full bg-blue-400 blur-3xl animate-pulse"></div>
+              <div className="absolute -left-10 sm:-left-20 -bottom-10 sm:-bottom-20 h-40 sm:h-80 w-40 sm:w-80 rounded-full bg-purple-400 blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
             </div>
 
             <div className="relative z-10">
-              <div className="flex items-start justify-between mb-6">
-                <div className="flex-1">
-                  <p className="text-slate-400 text-xs md:text-sm font-medium mb-2 tracking-wide uppercase">
-                    Available Balance
-                  </p>
-                  <h2 className="text-3xl md:text-5xl font-bold text-white tracking-tight mb-3">
-                    {formattedBalance}
-                  </h2>
-
-                  {/* Wallet Status Indicator */}
-                  <div className="flex items-center gap-2">
-                    {wallet?.status === 'ACTIVE' ? (
-                      <>
-                        <div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></div>
-                        <span className="text-emerald-400 text-xs md:text-sm font-medium">Active</span>
-                      </>
-                    ) : (
-                      <>
-                        <div className="h-2 w-2 rounded-full bg-red-400"></div>
-                        <span className="text-red-400 text-xs md:text-sm font-medium">Suspended</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Account Holder Name - Top Right (Like a Credit Card) */}
-                <div className="text-right">
-                  {/* <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-3 border border-white/10 mb-2">
-                    <WalletIcon className="h-5 w-5 md:h-6 md:w-6 text-white mx-auto" />
-                  </div> */}
-                  <p className="text-white/60 text-[10px] md:text-xs uppercase tracking-wider mb-1">
-                    Account Holder
-                  </p>
-                  <p className="text-white font-medium text-xs md:text-sm truncate max-w-[120px] md:max-w-[160px]">
+              {/* Account Holder Info - Top */}
+              <div className="flex items-start justify-between mb-6 sm:mb-8">
+                <div>
+                  <p className="text-slate-400 text-xs sm:text-sm mb-1">Account Holder</p>
+                  <p className="text-white font-semibold text-sm sm:text-base truncate max-w-[150px] sm:max-w-[200px]">
                     {accountHolderName}
                   </p>
                 </div>
+
+                {/* Status Badge */}
+                <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 border border-white/20">
+                  {wallet?.status === 'ACTIVE' ? (
+                    <>
+                      <div className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-emerald-400 animate-pulse"></div>
+                      <span className="text-emerald-400 text-xs sm:text-sm font-medium">Active</span>
+                    </>
+                  ) : (
+                    <>
+                      <div className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-red-400"></div>
+                      <span className="text-red-400 text-xs sm:text-sm font-medium">Suspended</span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Balance - Center Focus */}
+              <div className="mb-6 sm:mb-8">
+                <div className="flex items-center gap-2 sm:gap-3 mb-2">
+                  <p className="text-slate-400 text-xs sm:text-sm font-medium tracking-wide uppercase">
+                    Available Balance
+                  </p>
+                  <button
+                    onClick={() => setShowBalance(!showBalance)}
+                    className="text-slate-400 hover:text-white transition-colors"
+                  >
+                    {showBalance ? (
+                      <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    )}
+                  </button>
+                </div>
+                <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight">
+                  {showBalance ? formattedBalance : '₦••••••'}
+                </h2>
               </div>
 
               {/* Suspended Warning */}
               {wallet?.status === 'SUSPENDED' && wallet.lockReason && (
-                <div className="mb-6 p-4 bg-red-500/20 backdrop-blur-sm border border-red-400/30 rounded-xl">
-                  <p className="text-red-200 text-sm font-medium mb-1">⚠️ Wallet Suspended</p>
-                  <p className="text-red-100 text-xs">{wallet.lockReason}</p>
-                  {wallet.lockedAt && (
-                    <p className="text-red-200/70 text-xs mt-1">
-                      Since: {new Date(wallet.lockedAt).toLocaleDateString()}
-                    </p>
-                  )}
+                <div className="mb-4 sm:mb-6 p-3 sm:p-4 bg-red-500/20 backdrop-blur-sm border border-red-400/30 rounded-xl sm:rounded-2xl">
+                  <p className="text-red-200 text-xs sm:text-sm font-medium mb-1">⚠️ Wallet Suspended</p>
+                  <p className="text-red-100 text-xs sm:text-sm">{wallet.lockReason}</p>
                 </div>
               )}
 
-
-
-              {/* Action Buttons */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* Action Buttons - Primary Actions */}
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                 <Button
                   onClick={() => setShowFundModal(true)}
                   disabled={wallet?.status === 'SUSPENDED'}
-                  className="bg-white text-slate-900 hover:bg-slate-100 rounded-xl h-12 md:h-14 font-medium shadow-lg text-sm md:text-base disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-white text-slate-900 hover:bg-slate-100 rounded-xl sm:rounded-2xl h-11 sm:h-14 font-semibold shadow-lg text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
                 >
-                  <PlusCircle className="h-4 w-4 md:h-5 md:w-5 mr-2" />
+                  <PlusCircle className="h-4 w-4 sm:h-5 sm:w-5 mr-1.5 sm:mr-2" />
                   Add Money
                 </Button>
                 <Button
-                  onClick={() => router.push('wallet/transactions')}
+                  onClick={() => router.push('/wallet/transactions')}
                   variant="outline"
-                  className="bg-white/5 text-white border-white/20 hover:bg-white/10 rounded-xl h-12 md:h-14 font-medium backdrop-blur-sm text-sm md:text-base"
+                  className="bg-white/10 text-white border-white/20 hover:bg-white/20 rounded-xl sm:rounded-2xl h-11 sm:h-14 font-semibold backdrop-blur-sm text-sm sm:text-base transition-all active:scale-95"
                 >
-                  <History className="h-4 w-4 md:h-5 md:w-5 mr-2" />
+                  <History className="h-4 w-4 sm:h-5 sm:w-5 mr-1.5 sm:mr-2" />
                   History
                 </Button>
               </div>
@@ -300,238 +306,230 @@ export default function WalletPage() {
           </div>
         </div>
 
-        {/* Compact Stats Grid - 3 in a row even on mobile - IMPROVED READABILITY */}
-        <div className="grid grid-cols-3 gap-2 md:gap-4 mb-5">
-          {/* Total Received */}
-          <div className="bg-white rounded-xl md:rounded-2xl p-3 md:p-5 border border-slate-200 hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-center md:justify-start mb-2">
-              <div className="bg-emerald-50 rounded-lg p-1.5 md:p-2">
-                <TrendingUp className="h-3.5 w-3.5 md:h-5 md:w-5 text-emerald-600" />
+        {/* Stats Grid - Banking Style */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-6">
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 md:p-5 shadow-sm border border-slate-200/50 hover:shadow-md transition-all">
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="bg-emerald-50 rounded-lg sm:rounded-xl p-1.5 sm:p-2">
+                <ArrowDownLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5 text-emerald-600" />
               </div>
             </div>
-            <p className="text-slate-500 text-xs md:text-sm mb-1 text-center md:text-left font-medium">
-              Received
+            <p className="text-slate-500 text-[10px] sm:text-xs md:text-sm mb-0.5 sm:mb-1 font-medium">
+              Income
             </p>
-            <p className="text-base md:text-2xl font-bold text-slate-900 text-center md:text-left truncate">
+            <p className="text-sm sm:text-base md:text-xl lg:text-2xl font-bold text-slate-900 truncate">
               {new Intl.NumberFormat('en-NG', {
                 style: 'currency',
                 currency: 'NGN',
                 minimumFractionDigits: 0,
                 notation: 'compact',
-                compactDisplay: 'short'
               }).format(totalReceived)}
             </p>
           </div>
 
-          {/* Total Spent */}
-          <div className="bg-white rounded-xl md:rounded-2xl p-3 md:p-5 border border-slate-200 hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-center md:justify-start mb-2">
-              <div className="bg-red-50 rounded-lg p-1.5 md:p-2">
-                <TrendingDown className="h-3.5 w-3.5 md:h-5 md:w-5 text-red-600" />
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 md:p-5 shadow-sm border border-slate-200/50 hover:shadow-md transition-all">
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="bg-red-50 rounded-lg sm:rounded-xl p-1.5 sm:p-2">
+                <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5 text-red-600" />
               </div>
             </div>
-            <p className="text-slate-500 text-xs md:text-sm mb-1 text-center md:text-left font-medium">
-              Spent
+            <p className="text-slate-500 text-[10px] sm:text-xs md:text-sm mb-0.5 sm:mb-1 font-medium">
+              Expenses
             </p>
-            <p className="text-base md:text-2xl font-bold text-slate-900 text-center md:text-left truncate">
+            <p className="text-sm sm:text-base md:text-xl lg:text-2xl font-bold text-slate-900 truncate">
               {new Intl.NumberFormat('en-NG', {
                 style: 'currency',
                 currency: 'NGN',
                 minimumFractionDigits: 0,
                 notation: 'compact',
-                compactDisplay: 'short'
               }).format(totalSpent)}
             </p>
           </div>
 
-          {/* Commission Earned */}
-          <div className="bg-white rounded-xl md:rounded-2xl p-3 md:p-5 border border-slate-200 hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-center md:justify-start mb-2">
-              <div className="bg-purple-50 rounded-lg p-1.5 md:p-2">
-                <DollarSign className="h-3.5 w-3.5 md:h-5 md:w-5 text-purple-600" />
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 md:p-5 shadow-sm border border-slate-200/50 hover:shadow-md transition-all">
+            <div className="flex items-center justify-between mb-2 sm:mb-3">
+              <div className="bg-purple-50 rounded-lg sm:rounded-xl p-1.5 sm:p-2">
+                <DollarSign className="h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5 text-purple-600" />
               </div>
             </div>
-            <p className="text-slate-500 text-xs md:text-sm mb-1 text-center md:text-left font-medium">
-              Commission
+            <p className="text-slate-500 text-[10px] sm:text-xs md:text-sm mb-0.5 sm:mb-1 font-medium">
+              Rewards
             </p>
-            <p className="text-base md:text-2xl font-bold text-slate-900 text-center md:text-left truncate">
+            <p className="text-sm sm:text-base md:text-xl lg:text-2xl font-bold text-slate-900 truncate">
               {new Intl.NumberFormat('en-NG', {
                 style: 'currency',
                 currency: 'NGN',
                 minimumFractionDigits: 0,
                 notation: 'compact',
-                compactDisplay: 'short'
               }).format(totalCommission)}
             </p>
           </div>
         </div>
 
-        {/* Quick Actions with Specific PIN Types */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 mb-5 shadow-sm">
-          <h3 className="text-base md:text-lg font-semibold text-slate-900 mb-4">Quick Actions</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {/* Quick Services - Mobile Friendly */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 md:p-6 shadow-sm border border-slate-200/50 mb-4 sm:mb-6">
+          <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-3 sm:mb-4 flex items-center gap-2">
+            <Zap className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
+            Quick Actions
+          </h3>
+          <div className="grid grid-cols-4 gap-2 sm:gap-3">
             {/* Fund Wallet */}
             <button
               onClick={() => setShowFundModal(true)}
               disabled={wallet?.status === 'SUSPENDED'}
-              className="flex flex-col items-center justify-center p-4 md:p-5 rounded-xl border-2 border-slate-200 hover:border-slate-900 hover:bg-slate-50 transition-all group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-slate-200 disabled:hover:bg-white"
+              className="flex flex-col items-center gap-1.5 sm:gap-2 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/50 hover:from-blue-100 hover:to-blue-200/50 border border-blue-200/50 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <div className="bg-slate-100 rounded-full p-2.5 md:p-3 mb-2 md:mb-3 group-hover:bg-slate-900 group-hover:text-white transition-colors">
-                <PlusCircle className="h-5 w-5 md:h-6 md:w-6" />
+              <div className="bg-blue-600 rounded-full p-2 sm:p-2.5 shadow-sm">
+                <PlusCircle className="h-4 w-4 sm:h-5 sm:w-5 text-white" />
               </div>
-              <span className="text-xs md:text-sm font-medium text-slate-700 group-hover:text-slate-900 text-center leading-tight">
-                Fund Wallet
+              <span className="text-[10px] sm:text-xs font-semibold text-blue-900 text-center leading-tight">
+                Add Money
               </span>
             </button>
 
-            {/* Buy JAMB PIN */}
+            {/* JAMB */}
             <button
-              onClick={() => router.push('pin-purchase?type=jamb')}
+              onClick={() => router.push('/pin-purchase?type=jamb')}
               disabled={wallet?.status === 'SUSPENDED'}
-              className="flex flex-col items-center justify-center p-4 md:p-5 rounded-xl border-2 border-slate-200 hover:border-emerald-600 hover:bg-emerald-50 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex flex-col items-center gap-1.5 sm:gap-2 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-100/50 hover:from-emerald-100 hover:to-emerald-200/50 border border-emerald-200/50 transition-all active:scale-95 disabled:opacity-50"
             >
-              <div className="bg-emerald-100 rounded-full p-2.5 md:p-3 mb-2 md:mb-3 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                <span className="text-base md:text-lg font-bold">J</span>
+              <div className="bg-emerald-600 rounded-full p-2 sm:p-2.5 shadow-sm">
+                <span className="text-sm sm:text-base font-bold text-white">J</span>
               </div>
-              <span className="text-xs md:text-sm font-medium text-slate-700 group-hover:text-emerald-700 text-center leading-tight">
-                JAMB PIN
+              <span className="text-[10px] sm:text-xs font-semibold text-emerald-900 text-center leading-tight">
+                JAMB
               </span>
             </button>
 
-            {/* Buy WAEC PIN */}
+            {/* WAEC */}
             <button
-              onClick={() => router.push('pin-purchase?type=waec')}
+              onClick={() => router.push('/pin-purchase?type=waec')}
               disabled={wallet?.status === 'SUSPENDED'}
-              className="flex flex-col items-center justify-center p-4 md:p-5 rounded-xl border-2 border-slate-200 hover:border-blue-600 hover:bg-blue-50 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex flex-col items-center gap-1.5 sm:gap-2 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br from-orange-50 to-orange-100/50 hover:from-orange-100 hover:to-orange-200/50 border border-orange-200/50 transition-all active:scale-95 disabled:opacity-50"
             >
-              <div className="bg-blue-100 rounded-full p-2.5 md:p-3 mb-2 md:mb-3 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                <span className="text-base md:text-lg font-bold">W</span>
+              <div className="bg-orange-600 rounded-full p-2 sm:p-2.5 shadow-sm">
+                <span className="text-sm sm:text-base font-bold text-white">W</span>
               </div>
-              <span className="text-xs md:text-sm font-medium text-slate-700 group-hover:text-blue-700 text-center leading-tight">
-                WAEC PIN
+              <span className="text-[10px] sm:text-xs font-semibold text-orange-900 text-center leading-tight">
+                WAEC
               </span>
             </button>
 
-            {/* Pay Exam */}
+            {/* Exams */}
             <button
-              onClick={() => router.push('exam-payment')}
+              onClick={() => router.push('/exam-payment')}
               disabled={wallet?.status === 'SUSPENDED'}
-              className="flex flex-col items-center justify-center p-4 md:p-5 rounded-xl border-2 border-slate-200 hover:border-purple-600 hover:bg-purple-50 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex flex-col items-center gap-1.5 sm:gap-2 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100/50 hover:from-purple-100 hover:to-purple-200/50 border border-purple-200/50 transition-all active:scale-95 disabled:opacity-50"
             >
-              <div className="bg-purple-100 rounded-full p-2.5 md:p-3 mb-2 md:mb-3 group-hover:bg-purple-600 group-hover:text-white transition-colors">
-                <Receipt className="h-5 w-5 md:h-6 md:w-6" />
+              <div className="bg-purple-600 rounded-full p-2 sm:p-2.5 shadow-sm">
+                <Receipt className="h-4 w-4 sm:h-5 sm:w-5 text-white" />
               </div>
-              <span className="text-xs md:text-sm font-medium text-slate-700 group-hover:text-purple-700 text-center leading-tight">
-                Pay Exam
+              <span className="text-[10px] sm:text-xs font-semibold text-purple-900 text-center leading-tight">
+                Exams
               </span>
             </button>
           </div>
         </div>
 
-        {/* Daily & Account Limits Info */}
-        <div className="mb-6 grid grid-cols-2 gap-3">
-          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
-            <div className="flex items-center gap-2 mb-1">
-              <Shield className="h-3 w-3 md:h-4 md:w-4 text-emerald-400" />
-              <p className="text-white/60 text-[10px] md:text-xs">Daily Limit</p>
+        {/* Account Limits - Compact */}
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-4 sm:mb-6">
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200/50">
+            <div className="flex items-center gap-2 mb-1.5 sm:mb-2">
+              <Shield className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-600" />
+              <p className="text-slate-500 text-[10px] sm:text-xs font-medium">Daily Limit</p>
             </div>
-            <p className="text-white font-semibold text-xs md:text-sm">
+            <p className="text-sm sm:text-base md:text-lg font-bold text-slate-900 truncate">
               {walletService.formatAmount(remainingDailyLimit)}
             </p>
-            <p className="text-white/40 text-[9px] md:text-[10px] mt-0.5">
+            <p className="text-slate-400 text-[9px] sm:text-[10px] mt-0.5">
               of {walletService.formatAmount(wallet?.dailyLimit || 0)}
             </p>
           </div>
 
-          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
-            <div className="flex items-center gap-2 mb-1">
-              <DollarSign className="h-3 w-3 md:h-4 md:w-4 text-blue-400" />
-              <p className="text-white/60 text-[10px] md:text-xs">Max Balance</p>
+          <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200/50">
+            <div className="flex items-center gap-2 mb-1.5 sm:mb-2">
+              <CreditCard className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-600" />
+              <p className="text-slate-500 text-[10px] sm:text-xs font-medium">Max Balance</p>
             </div>
-            <p className="text-white font-semibold text-xs md:text-sm">
+            <p className="text-sm sm:text-base md:text-lg font-bold text-slate-900 truncate">
               {walletService.formatAmount(wallet?.maxBalance || 0)}
             </p>
-            <p className="text-white/40 text-[9px] md:text-[10px] mt-0.5">
+            <p className="text-slate-400 text-[9px] sm:text-[10px] mt-0.5">
               Account limit
             </p>
           </div>
         </div>
 
-        {/* Recent Transactions with Filter */}
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="p-4 md:p-6 border-b border-slate-200">
+        {/* Transactions - Modern List */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200/50 overflow-hidden">
+          <div className="p-4 sm:p-5 md:p-6 border-b border-slate-200/50">
             <div className="flex items-center justify-between">
-              <h3 className="text-base md:text-lg font-semibold text-slate-900">
-                Transactions
-              </h3>
-
-              <div className="flex items-center gap-2">
-                {/* Filter Dropdown */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs md:text-sm h-8 md:h-9"
-                    >
-                      {filterLabels[transactionFilter]}
-                      <ChevronDown className="ml-2 h-3 w-3 md:h-4 md:w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setTransactionFilter('today')}>
-                      Today
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setTransactionFilter('week')}>
-                      This Week
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setTransactionFilter('month')}>
-                      This Month
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setTransactionFilter('all')}>
-                      All Time
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => router.push('wallet/history')}
-                  className="text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs md:text-sm h-8 md:h-9 hidden md:flex"
-                >
-                  View All
-                </Button>
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Clock className="h-4 w-4 sm:h-5 sm:w-5 text-slate-400" />
+                  Recent Activity
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  {filteredTransactions.length} transaction{filteredTransactions.length !== 1 ? 's' : ''}
+                </p>
               </div>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs sm:text-sm h-8 sm:h-9 border-slate-200"
+                  >
+                    <span className="hidden sm:inline">{filterLabels[transactionFilter]}</span>
+                    <span className="sm:hidden">{filterLabels[transactionFilter].split(' ')[0]}</span>
+                    <ChevronDown className="ml-1 sm:ml-2 h-3 w-3 sm:h-4 sm:w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                  <DropdownMenuItem onClick={() => setTransactionFilter('today')}>
+                    Today
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setTransactionFilter('week')}>
+                    This Week
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setTransactionFilter('month')}>
+                    This Month
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setTransactionFilter('all')}>
+                    All Time
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
 
-          <div className="p-4 md:p-6">
+          <div className="p-4 sm:p-5 md:p-6">
             {filteredTransactions.length > 0 ? (
               <TransactionList
                 transactions={filteredTransactions.slice(0, 10)}
                 showViewAll={false}
-                onTransactionClick={(tx) => router.push(`wallet/transactions/${tx.id}`)}
+                onTransactionClick={(tx) => router.push(`/wallet/transactions/${tx.id}`)}
               />
             ) : (
-              <div className="text-center py-12 md:py-16">
-                <div className="bg-slate-100 rounded-full p-4 md:p-6 w-fit mx-auto mb-4">
-                  <History className="h-8 w-8 md:h-10 md:w-10 text-slate-400" />
+              <div className="text-center py-12 sm:py-16">
+                <div className="bg-slate-100 rounded-full p-5 sm:p-6 w-fit mx-auto mb-4">
+                  <History className="h-8 w-8 sm:h-10 sm:w-10 text-slate-400" />
                 </div>
-                <h3 className="text-base md:text-lg font-semibold text-slate-900 mb-2">
-                  No transactions for {filterLabels[transactionFilter].toLowerCase()}
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-2">
+                  No transactions yet
                 </h3>
-                <p className="text-sm md:text-base text-slate-500 mb-6 max-w-sm mx-auto px-4">
+                <p className="text-xs sm:text-sm text-slate-500 mb-6 max-w-sm mx-auto px-4">
                   {transactionFilter === 'all'
-                    ? 'Your transaction history will appear here once you start using your wallet'
-                    : 'Try selecting a different time period to view transactions'
+                    ? 'Start using your wallet to see transactions here'
+                    : `No transactions for ${filterLabels[transactionFilter].toLowerCase()}`
                   }
                 </p>
                 {transactionFilter === 'all' && (
                   <Button
                     onClick={() => setShowFundModal(true)}
                     disabled={wallet?.status === 'SUSPENDED'}
-                    className="bg-slate-900 text-white hover:bg-slate-800"
+                    className="bg-blue-600 text-white hover:bg-blue-700 active:scale-95 transition-all"
                   >
                     <PlusCircle className="h-4 w-4 mr-2" />
                     Fund Your Wallet
@@ -552,6 +550,7 @@ export default function WalletPage() {
           onSuccess={handleFundSuccess}
         />
       )}
+
     </div>
   );
 }
