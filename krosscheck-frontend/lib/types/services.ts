@@ -17,6 +17,7 @@ export interface PurchaseServiceDto {
   quantity?: number;
   agentId?: string;
   customerName?: string;
+  callbackUrl?: string; // 👈 Add this
 }
 
 export interface GuestPurchaseDto {
@@ -28,6 +29,7 @@ export interface GuestPurchaseDto {
   payWithWallet?: boolean;
   quantity?: number;
   customerName?: string;
+  callbackUrl?: string; // 👈 Add this
 }
 
 export interface VerifyProfileDto {

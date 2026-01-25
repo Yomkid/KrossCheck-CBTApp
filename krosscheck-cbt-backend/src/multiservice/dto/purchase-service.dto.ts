@@ -1,6 +1,6 @@
 // src/multiservice/dto/purchase-service.dto.ts
 
-import { IsString, IsEmail, IsBoolean, IsOptional, IsInt, Min, Max } from 'class-validator';
+import { IsString, IsEmail, IsBoolean, IsOptional, IsInt, Min, Max, IsUrl } from 'class-validator';
 
 export class PurchaseServiceDto {
   @IsString()
@@ -38,4 +38,11 @@ export class PurchaseServiceDto {
   @Min(1)
   @Max(10) // Maximum 10 PINs per purchase
   quantity?: number;
+
+
+  // 👇 ADD THIS
+  @IsOptional()
+  @IsString()
+  @IsUrl({ require_tld: false })
+  callbackUrl?: string;
 }

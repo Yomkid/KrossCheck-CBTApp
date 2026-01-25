@@ -1,5 +1,5 @@
 // src/services/dto/guest-purchase.dto.ts
-import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsBoolean, IsNotEmpty, IsInt, Max, Min } from 'class-validator'
+import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsBoolean, IsNotEmpty, IsInt, Max, Min, IsUrl } from 'class-validator'
 
 export class GuestPurchaseDto {
   @IsString()
@@ -36,4 +36,11 @@ export class GuestPurchaseDto {
   @Min(1)
   @Max(10) // Reasonable limit
   quantity?: number;
+
+  // 👇 ADD THIS
+  @IsOptional()
+  @IsString()
+  @IsUrl({ require_tld: false }) // Allows localhost for development
+  callbackUrl?: string
+
 }

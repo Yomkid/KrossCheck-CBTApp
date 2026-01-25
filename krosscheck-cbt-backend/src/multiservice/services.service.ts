@@ -48,6 +48,7 @@ export class ServicesService {
     payWithWallet?: boolean;
     agentId?: string;
     quantity?: number;
+    callbackUrl?: string; // 👈 ADD THIS
   }) {
     const {
       userId,
@@ -60,6 +61,7 @@ export class ServicesService {
       payWithWallet,
       agentId, // ✅ This comes from params (explicit agent assignment)
       quantity,
+      callbackUrl,
     } = params;
 
     this.logger.debug('Purchase params received:', JSON.stringify(params, null, 2));
@@ -133,7 +135,7 @@ export class ServicesService {
     if (service.toUpperCase() === 'JAMB' && !profileId) {
       throw new BadRequestException({
         statusCode: 400,
-        message: 'JAMB Profile ID required',
+        message: 'JAMB Profile Profile Code required',
         details: 'Please provide your JAMB Profile Code. You can get this from jamb.gov.ng',
       });
     }
@@ -189,6 +191,13 @@ export class ServicesService {
         });
       }
 
+      // 👇 USE THE PROVIDED CALLBACK URL OR FALLBACK TO DEFAULT
+      const finalCallbackUrl = callbackUrl ||
+        (userId
+          ? `${process.env.FRONTEND_URL}/dashboard/services/payment-callback`
+          : `${process.env.FRONTEND_URL}/jamb/payment-callback`
+        );
+
       const metadata: any = {
         type: 'pin_purchase',
         userId: userId || null,
@@ -203,13 +212,15 @@ export class ServicesService {
       };
 
       this.logger.debug(`Paystack metadata: ${JSON.stringify(metadata)}`);
+      this.logger.debug(`Callback URL: ${finalCallbackUrl}`);
 
       // Initialize Paystack payment with total price
       const paystackPayment = await this.paystackService.initializeTransaction({
         email: customerEmail,
         amount: totalPrice * 100,
         reference,
-        callback_url: `${process.env.FRONTEND_URL}/services/payment-callback` || `${process.env.FRONTEND_URL}/jamb-pin/payment-callback`,
+        callback_url: finalCallbackUrl, // 👈 USE DYNAMIC URL
+        // callback_url: `${process.env.FRONTEND_URL}/dashboard/services/payment-callback` || `${process.env.FRONTEND_URL}/jamb/payment-callback`,
         metadata,
       });
 
@@ -310,29 +321,40 @@ export class ServicesService {
           for (let i = 0; i < pinsToSave.length; i++) {
             const pinData = pinsToSave[i];
 
+            // Build the data object conditionally
+            const vendedPinData: any = {
+              reference: pinsToSave.length > 1 ? `${reference}-${i + 1}` : reference,
+              batchReference: pinsToSave.length > 1 ? reference : null,
+              pinIndex: i,
+              serviceProductId: variation.ServiceProduct.id,
+              serviceVariationId: variation.id,
+              aggregator: variation.ServiceProduct.activeAggregator,
+              aggregatorReference: result.aggregatorReference || reference,
+              pin: this.encryptPin(pinData.pin),
+              serialNumber: pinData.serial || null,
+              profileCode: profileId || null,
+              customerName: customerName || null,
+              amount: variation.sellingPrice,
+              costPrice: variation.aggregatorPrice,
+              sellingPrice: variation.sellingPrice,
+              customerEmail: email || null,
+              customerPhone: normalizedPhone,
+              status: TransactionStatus.VENDED,
+            };
+
+            // ✅ Only add userId if it exists
+            if (userId) {
+              vendedPinData.userId = userId;
+            }
+
+            // ✅ Only add agentId if it exists
+            if (effectiveAgentId) {
+              vendedPinData.agentId = effectiveAgentId;
+            }
+
             const vendedPin = await tx.vendedPin.create({
-              data: {
-                reference: pinsToSave.length > 1 ? `${reference}-${i + 1}` : reference,
-                batchReference: pinsToSave.length > 1 ? reference : null,
-                pinIndex: i,
-                serviceProductId: variation.ServiceProduct.id,
-                serviceVariationId: variation.id,
-                aggregator: variation.ServiceProduct.activeAggregator,
-                aggregatorReference: result.aggregatorReference || reference,
-                pin: this.encryptPin(pinData.pin),
-                serialNumber: pinData.serial || null,
-                profileCode: profileId || null,
-                customerName: customerName || null,
-                amount: variation.sellingPrice,
-                costPrice: variation.aggregatorPrice,
-                sellingPrice: variation.sellingPrice,
-                userId: userId ?? null,
-                agentId: effectiveAgentId ?? null, // ✅ Use effectiveAgentId
-                customerEmail: email || null,
-                customerPhone: normalizedPhone,
-                status: TransactionStatus.VENDED,
-              },
-            });
+              data: vendedPinData,
+            })
 
             savedPins.push(vendedPin);
           }
@@ -790,86 +812,6 @@ export class ServicesService {
     this.logger.log(`✅ System commission credited successfully`);
   }
 
-  /* =========================
-    CREDIT SYSTEM ADMIN
- ========================== */
-  // private async creditSystemAdmin(
-  //   tx: any,
-  //   params: {
-  //     amount: number;
-  //     reference: string;
-  //     service: string;
-  //     narration: string;
-  //     isAgentSale?: boolean;
-  //     agentShare?: string;
-  //     totalProfit?: string;
-  //     customerReference?: string;
-  //   },
-  // ): Promise<any> {
-  //   try {
-  //     const SYSTEM_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@krosscheckapp.com';
-
-  //     let systemAdmin = await tx.user.findUnique({
-  //       where: { email: SYSTEM_ADMIN_EMAIL },
-  //     });
-
-  //     if (!systemAdmin) {
-  //       this.logger.warn(`⚠️ System admin not found by email (${SYSTEM_ADMIN_EMAIL})`);
-
-  //       const systemOrg = await tx.organization.findFirst({
-  //         where: { isSystem: true },
-  //       });
-
-  //       if (systemOrg) {
-  //         const membership = await tx.membership.findFirst({
-  //           where: {
-  //             orgId: systemOrg.id,
-  //             role: {
-  //               name: 'System Administrator',
-  //               isSystem: true,
-  //             },
-  //             status: 'ACTIVE',
-  //           },
-  //           include: { user: true },
-  //         });
-
-  //         systemAdmin = membership?.user;
-  //       }
-  //     }
-
-  //     if (!systemAdmin) {
-  //       this.logger.error('❌ System admin not found');
-  //       return null;
-  //     }
-
-  //     // Ensure wallet exists
-  //     await this.walletService.getWallet(systemAdmin.id);
-
-  //     // Credit system admin wallet
-  //     await this.walletService.credit({
-  //       userId: systemAdmin.id,
-  //       amount: params.amount,
-  //       reference: params.reference,
-  //       category: TransactionCategory.COMMISSION,
-  //       narration: `${params.service} - ${params.narration}`,
-  //       meta: {
-  //         service: params.service,
-  //         type: 'system_commission',
-  //         isAgentSale: params.isAgentSale,
-  //         agentShare: params.agentShare,
-  //       },
-  //     });
-
-  //     this.logger.log(`💰 Credited ₦${params.amount} to system admin (${systemAdmin.email})`);
-
-  //     return systemAdmin;
-  //   } catch (error) {
-  //     this.logger.error(`❌ Failed to credit system admin: ${error.message}`, error.stack);
-  //     return null;
-  //   }
-  // }
-
-  // src/multiservice/services.service.ts
 
   private async creditSystemAdmin(
     tx: any,
@@ -1761,31 +1703,42 @@ export class ServicesService {
 
           /* Save each PIN as separate record */
           for (let i = 0; i < pinsToSave.length; i++) {
-            const pinData = pinsToSave[i];
+            const pinItem = pinsToSave[i]; // ✅ Renamed to avoid conflict
+
+            // Build the data object conditionally
+            const vendedPinData: any = {
+              reference: pinsToSave.length > 1 ? `${paystackData.reference}-${i + 1}` : paystackData.reference,
+              batchReference: pinsToSave.length > 1 ? paystackData.reference : null,
+              pinIndex: i,
+              serviceProductId: variation.ServiceProduct.id,
+              serviceVariationId: variation.id,
+              aggregator: variation.ServiceProduct.activeAggregator,
+              aggregatorReference: result.aggregatorReference,
+              pin: this.encryptPin(pinItem.pin), // ✅ Use pinItem here
+              serialNumber: pinItem.serial, // ✅ Use pinItem here
+              profileCode: profileId,
+              customerName: customerName || null,
+              amount: variation.sellingPrice,
+              costPrice: variation.aggregatorPrice,
+              sellingPrice: variation.sellingPrice,
+              customerEmail: email,
+              customerPhone: phone,
+              status: TransactionStatus.VENDED,
+            };
+
+            // ✅ Only add userId if it exists
+            if (userId) {
+              vendedPinData.userId = userId;
+            }
+
+            // ✅ Only add agentId if it exists  
+            if (agentId) {
+              vendedPinData.agentId = agentId;
+            }
 
             const pin = await tx.vendedPin.create({
-              data: {
-                reference: pinsToSave.length > 1 ? `${paystackData.reference}-${i + 1}` : paystackData.reference,
-                batchReference: pinsToSave.length > 1 ? paystackData.reference : null,
-                pinIndex: i,
-                serviceProductId: variation.ServiceProduct.id,
-                serviceVariationId: variation.id,
-                aggregator: variation.ServiceProduct.activeAggregator,
-                aggregatorReference: result.aggregatorReference,
-                pin: this.encryptPin(pinData.pin),
-                serialNumber: pinData.serial,
-                profileCode: profileId,
-                customerName: customerName || null,
-                amount: variation.sellingPrice,
-                costPrice: variation.aggregatorPrice,
-                sellingPrice: variation.sellingPrice,
-                userId,
-                agentId,
-                customerEmail: email,
-                customerPhone: phone,
-                status: TransactionStatus.VENDED,
-              },
-            })
+              data: vendedPinData,
+            });
 
             savedPins.push(pin);
           }
@@ -1894,272 +1847,7 @@ export class ServicesService {
       throw error
     }
   }
-  // async completePurchaseAfterPayment(metadata: any, paystackData: any) {
-  //   let {
-  //     userId,
-  //     service,
-  //     variationCode,
-  //     phone,
-  //     email,
-  //     profileId,
-  //     agentId,
-  //     customerName, // ✅ Add this
-  //   } = metadata
 
-  //   // Sanitize metadata
-  //   if (userId === 'null' || userId === '' || userId === undefined) {
-  //     userId = null
-  //   }
-
-  //   if (agentId === 'null' || agentId === '' || agentId === undefined) {
-  //     agentId = null
-  //   }
-
-  //   if (profileId === 'null' || profileId === '' || profileId === undefined) {
-  //     profileId = null
-  //   }
-
-  //   // ✅ Add customerName sanitization
-  //   if (customerName === 'null' || customerName === '' || customerName === undefined) {
-  //     customerName = null
-  //   }
-
-  //   this.logger.log(
-  //     `💳 Completing purchase after payment: ${service} - ${variationCode} (userId: ${userId}, agentId: ${agentId}, profileId: ${profileId})`
-  //   )
-
-  //   /* 1️⃣ Load variation + product */
-  //   const variation = await this.prisma.serviceVariation.findFirst({
-  //     where: {
-  //       variationCode,
-  //       isActive: true,
-  //       ServiceProduct: {
-  //         code: service.toUpperCase(),
-  //         isActive: true,
-  //       },
-  //     },
-  //     include: { ServiceProduct: true },
-  //   })
-
-  //   if (!variation) {
-  //     throw new BadRequestException('Service variation not available')
-  //   }
-
-  //   /* 1.5️⃣ Validate JAMB Profile ID */
-  //   if (service.toUpperCase() === 'JAMB' && !profileId) {
-  //     this.logger.error('❌ JAMB Profile ID missing from payment metadata')
-
-  //     // ✅ Log to failed purchases for manual intervention
-  //     await this.logFailedPurchase({
-  //       reference: paystackData.reference,
-  //       userId: userId || null,
-  //       service,
-  //       variationCode,
-  //       amount: paystackData.amount / 100,
-  //       error: 'JAMB Profile ID missing',
-  //       metadata: { paystackData, metadata },
-  //       canRetry: false, // Cannot retry without profile ID
-  //     })
-
-  //     throw new BadRequestException({
-  //       statusCode: 400,
-  //       message: 'JAMB Profile ID required',
-  //       details: 'Profile ID was not provided. Please contact support with reference: ' + paystackData.reference,
-  //     })
-  //   }
-
-
-  //   /* 2️⃣ Check if already processed (idempotency) */
-  //   const existingPin = await this.prisma.vendedPin.findUnique({
-  //     where: { reference: paystackData.reference },
-  //   })
-
-  //   if (existingPin) {
-  //     this.logger.warn(`⚠️ Purchase already processed: ${paystackData.reference}`)
-  //     return { skipped: true, reference: paystackData.reference }
-  //   }
-
-  //   /* 3️⃣ Resolve aggregator provider */
-  //   const provider = this.aggregatorRegistry.getProvider({
-  //     aggregator: variation.ServiceProduct.activeAggregator,
-  //     service: variation.ServiceProduct.code,
-  //   })
-
-  //   if (!provider) {
-  //     throw new BadRequestException('Service provider not configured')
-  //   }
-
-  //   /* 4️⃣ Call aggregator with RETRY LOGIC */
-  //   this.logger.log(
-  //     `Calling ${variation.ServiceProduct.activeAggregator} for ${service}${profileId ? ` with Profile ${profileId}` : ''}`
-  //   )
-
-  //   let result: any
-  //   let lastError: any
-
-  //   // ✅ RETRY LOGIC: Try up to 3 times with exponential backoff
-  //   const maxRetries = 3
-  //   for (let attempt = 1; attempt <= maxRetries; attempt++) {
-  //     try {
-  //       result = await provider.purchase({
-  //         userId: userId ?? 'GUEST',
-  //         service: variation.ServiceProduct.code,
-  //         variationCode: variation.variationCode,
-  //         amount: Number(variation.aggregatorPrice),
-  //         phone: phone || '',
-  //         reference: paystackData.reference,
-  //         profileId,
-  //       })
-
-  //       this.logger.log(`✅ Purchase successful: ${paystackData.reference} (attempt ${attempt}/${maxRetries})`)
-  //       break // Success, exit retry loop
-
-  //     } catch (error: any) {
-  //       lastError = error
-
-  //       // Check if error is retryable (network issues)
-  //       const isRetryable = this.isRetryableError(error)
-
-  //       if (!isRetryable) {
-  //         this.logger.error(
-  //           `❌ Non-retryable error on attempt ${attempt}: ${error.message}`
-  //         )
-  //         throw error // Don't retry for non-network errors
-  //       }
-
-  //       if (attempt < maxRetries) {
-  //         const delay = Math.pow(2, attempt) * 1000 // 2s, 4s, 8s
-  //         this.logger.warn(
-  //           `⚠️ Attempt ${attempt}/${maxRetries} failed: ${error.message}. Retrying in ${delay}ms...`
-  //         )
-  //         await this.sleep(delay)
-  //       } else {
-  //         this.logger.error(
-  //           `❌ All ${maxRetries} attempts failed: ${error.message}`
-  //         )
-  //         throw error
-  //       }
-  //     }
-  //   }
-
-  //   if (!result) {
-  //     throw lastError || new Error('Purchase failed after retries')
-  //   }
-
-  //   /* 5️⃣ Save to database & process commission */
-  //   try {
-  //     const vendedPin = await this.prisma.$transaction(
-  //       async tx => {
-  //         /* Save vended PIN */
-  //         const pin = await tx.vendedPin.create({
-  //           data: {
-  //             reference: paystackData.reference,
-  //             serviceProductId: variation.ServiceProduct.id,
-  //             serviceVariationId: variation.id,
-  //             aggregator: variation.ServiceProduct.activeAggregator,
-  //             aggregatorReference: result.aggregatorReference,
-  //             pin: this.encryptPin(result.pin),
-  //             serialNumber: result.serial,
-  //             profileCode: profileId,
-  //             customerName: customerName || null,
-  //             amount: variation.sellingPrice,
-  //             costPrice: variation.aggregatorPrice,
-  //             sellingPrice: variation.sellingPrice,
-  //             userId,
-  //             agentId,
-  //             customerEmail: email,
-  //             customerPhone: phone,
-  //             status: TransactionStatus.VENDED,
-  //           },
-  //         })
-
-  //         /* Process commission distribution */
-  //         await this.processCommissionTx(tx, {
-  //           userId,
-  //           agentId,
-  //           variation,
-  //           reference: paystackData.reference,
-  //         })
-
-  //         return pin
-  //       },
-  //       {
-  //         timeout: 15000,
-  //       }
-  //     )
-
-  //     this.logger.log(`💾 PIN saved and commission processed`)
-
-  //     // ✅ Send PIN email (async, don't block)
-  //     // When sending email:
-  //     // src/multiservice/services.service.ts - Line 1362
-
-  //     setImmediate(async () => {
-  //       if (email) {
-  //         try {
-  //           let emailCustomerName = customerName || 'Valued Customer'
-
-  //           if (userId && !customerName) {
-  //             const user = await this.prisma.user.findUnique({
-  //               where: { id: userId },
-  //               select: { firstName: true, lastName: true },
-  //             })
-  //             emailCustomerName = user ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Valued Customer'
-  //           }
-
-  //           // ✅ Fix: Use pins array instead of pin
-  //           await this.mailService.sendPinNotification({
-  //             to: email,
-  //             pins: [{ pin: result.pin, serial: result.serial }], // ✅ Wrap in array
-  //             service: variation.ServiceProduct.name,
-  //             variation: variation.name,
-  //             reference: paystackData.reference,
-  //             amount: variation.sellingPrice.toString(),
-  //             profileCode: profileId,
-  //             customerName: emailCustomerName,
-  //             quantity: 1, // ✅ Add quantity
-  //           })
-
-  //           this.logger.log(`📧 PIN notification sent to CUSTOMER: ${email}`)
-  //         } catch (emailError) {
-  //           this.logger.error(`⚠️ Failed to send PIN email to ${email}:`, emailError.message)
-  //         }
-  //       }
-  //     })
-
-  //     return {
-  //       success: true,
-  //       reference: paystackData.reference,
-  //       pin: result.pin,
-  //       serial: result.serial,
-  //       vendedPinId: vendedPin.id,
-  //     }
-
-  //   } catch (error: any) {
-  //     this.logger.error(
-  //       `❌ Database transaction failed after successful VTPASS: ${error.message}`,
-  //       error.stack
-  //     )
-
-  //     // ✅ Log for manual retry - PIN was generated but not saved!
-  //     await this.logFailedPurchase({
-  //       reference: paystackData.reference,
-  //       userId: userId || null,
-  //       service,
-  //       variationCode,
-  //       amount: paystackData.amount / 100,
-  //       error: `DB Error: ${error.message}`,
-  //       metadata: {
-  //         paystackData,
-  //         metadata,
-  //         vtpassResult: result, // ✅ Save VTPASS result for recovery
-  //       },
-  //       canRetry: true,
-  //     })
-
-  //     throw error
-  //   }
-  // }
 
   /* =========================
      HELPER: Check if Error is Retryable

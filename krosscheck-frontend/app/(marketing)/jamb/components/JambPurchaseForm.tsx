@@ -244,6 +244,7 @@ export function JambPurchaseForm({
           email: formData.email,
           payWithWallet: formData.payWithWallet,
           quantity: 1,
+          callbackUrl: `${window.location.origin}/jamb/payment-callback`, // 👈 ADD THIS
         });
       } else {
         response = await servicesService.guestPurchase({
@@ -254,6 +255,7 @@ export function JambPurchaseForm({
           phone: guestPhone,
           email: guestEmail,
           quantity: 1,
+          callbackUrl: `${window.location.origin}/jamb/payment-callback`, // 👈 ADD THIS
         });
       }
 

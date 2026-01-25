@@ -59,7 +59,7 @@ function PaymentCallbackContent() {
 
               // Redirect to receipt after brief delay
               setTimeout(() => {
-                router.push(`/services/receipt/${reference}`);
+                router.push(`/dashboard/services/receipt/${reference}`);
               }, 1500);
               
             } 

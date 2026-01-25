@@ -146,6 +146,51 @@ export class ServicesController {
     }
   }
 
+
+  /* =========================
+   GET PUBLIC RECEIPT (No Auth Required - For Guests & Email Links)
+========================== */
+  @Get('receipt/public/:reference')
+  @HttpCode(HttpStatus.OK)
+  async getPublicReceipt(@Param('reference') reference: string) {
+    try {
+      const pin = await this.servicesService.getVendedPinByReference(reference);
+
+      if (!pin) {
+        throw new BadRequestException('Purchase not found');
+      }
+
+      // ✅ Return LIMITED data for public view (no sensitive system info)
+      return {
+        reference: pin.reference,
+        service: pin.ServiceProduct.code,
+        serviceName: pin.ServiceProduct.name,
+        variation: pin.ServiceVariation.variationCode,
+        variationName: pin.ServiceVariation.name,
+        amount: pin.amount,
+        quantity: 1, // ✅ You can add quantity field to VendedPin schema later
+        status: pin.status,
+        createdAt: pin.createdAt,
+
+        // Customer info (what they provided during purchase)
+        customerName: pin.customerName,
+        phone: pin.customerPhone,
+        email: pin.customerEmail,
+        profileCode: pin.profileCode,
+
+        // ✅ PIN & Serial ONLY if purchase is successful
+        pin: pin.status === 'VENDED' ? this.servicesService.decryptPin(pin.pin) : null,
+        serialNumber: pin.status === 'VENDED' ? pin.serialNumber : null,
+
+        // Additional useful info
+        aggregatorReference: pin.aggregatorReference,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to fetch public receipt: ${error.message}`);
+      throw error;
+    }
+  }
+
   /* =========================
      GUEST ENDPOINTS
   ========================== */

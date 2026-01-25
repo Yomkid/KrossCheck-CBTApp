@@ -186,6 +186,12 @@ export default function WalletPage() {
                   <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                     Peak<span className="text-blue-700">Pay</span> Wallet
                   </h1>
+                  {/* <img
+                      src="/assets/logos/PeakPay-logo.jpg"
+                      alt="PeakPay"
+                      className="h-full w-full object-contain"
+                      style={{ maxWidth: '100px', maxHeight: '30px' }}
+                    /> */}
                 </div>
               </div>
               <p className="text-slate-500 text-xs md:text-sm">

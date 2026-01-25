@@ -72,6 +72,19 @@ class ServicesService {
     }
   }
 
+  /**
+ * Get receipt data publicly (no auth required)
+ * Works for both guests and logged-in users
+ */
+  async getPublicReceipt(reference: string) {
+    try {
+     const { data } = await apiClient.get(`/services/receipt/public/${reference}`); 
+      return data;
+    } catch (error: any) {
+      console.error('Failed to fetch public receipt:', error);
+      throw error;
+    }
+  }
   // ========== AUTHENTICATED USER PURCHASE ==========
 
   async purchaseService(dto: PurchaseServiceDto): Promise<PurchaseResponse> {

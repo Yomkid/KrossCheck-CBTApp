@@ -1,4 +1,4 @@
-// src/app/(dashboard)/services/success/[reference]/page.tsx - ENHANCED & RESPONSIVE
+// src/app/(dashboard)/services/success/[reference]/page.tsx - FIXED WITH PUBLIC ENDPOINT
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/system/separator';
 import { servicesService } from '@/lib/services/services.service';
+import { useAuth } from '@/contexts/AuthContext';
 import type { VendedPin } from '@/lib/types/services';
 import { 
   CheckCircle, 
@@ -25,10 +26,7 @@ import {
   AlertCircle,
   Calendar,
   Hash,
-  CreditCard,
-  Wallet,
   Loader2,
-  ExternalLink
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -67,6 +65,7 @@ interface PurchaseSuccessData {
 export default function PurchaseSuccessPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuth();
   const reference = params.reference as string;
 
   const [loading, setLoading] = useState(true);
@@ -81,7 +80,7 @@ export default function PurchaseSuccessPage() {
     try {
       setLoading(true);
       
-      // First try localStorage (immediate wallet purchase)
+      // 1️⃣ Try localStorage first (wallet purchases - instant data)
       const savedData = localStorage.getItem(`purchase_success_${reference}`);
       if (savedData) {
         try {
@@ -95,51 +94,109 @@ export default function PurchaseSuccessPage() {
         }
       }
 
-      // Fetch from API
-      const pinDetails: VendedPin = await servicesService.getPinByReference(reference);
-      console.log('📦 Fetched purchase details:', pinDetails);
-      
-      // ✅ FIX: Parse amount properly
-      const amount = typeof pinDetails.amount === 'string' 
-        ? parseFloat(pinDetails.amount) 
-        : pinDetails.amount;
-      
-      const quantity = pinDetails.quantity || 1;
-      const unitPrice = amount / quantity;
+      // 2️⃣ Try PUBLIC endpoint (works for everyone - guests & logged-in users)
+      try {
+        console.log('📦 Fetching from public endpoint:', reference);
+        const publicData = await servicesService.getPublicReceipt(reference);
+        console.log('✅ Public endpoint response:', publicData);
+        
+        // Parse amount (backend returns string)
+        const amount = parseFloat(publicData.amount);
+        const quantity = publicData.quantity || 1;
+        const unitPrice = amount / quantity;
 
-      const data: PurchaseSuccessData = {
-        success: true,
-        reference: pinDetails.reference,
-        service: pinDetails.service,
-        serviceName: pinDetails.ServiceProduct?.name || pinDetails.service,
-        variation: pinDetails.variation,
-        variationName: pinDetails.ServiceVariation?.name || pinDetails.variation,
-        quantity: quantity,
-        unitPrice: unitPrice,
-        totalPrice: amount,
-        amountPaid: amount,
-        pins: [{
-          pin: pinDetails.pin || '',
-          serial: pinDetails.serialNumber,
-          index: 1
-        }],
-        // ✅ FIX: Get customer info from multiple sources
-        profileCode: pinDetails.profileCode,
-        customerName: pinDetails.customerName,
-        phone: pinDetails.phone,
-        email: pinDetails.email,
-        createdAt: pinDetails.createdAt,
-        message: 'Purchase completed successfully'
-      };
-      
-      console.log('✅ Processed purchase data:', data);
-      setPurchaseData(data);
-    } catch (error) {
+        // ✅ Clean the PIN (remove "Pin : " prefix from VTPASS)
+        const cleanPin = publicData.pin 
+          ? publicData.pin.replace(/^Pin\s*:\s*/i, '').trim()
+          : '';
+
+        const processedData: PurchaseSuccessData = {
+          success: true,
+          reference: publicData.reference,
+          service: publicData.service,
+          serviceName: publicData.serviceName,
+          variation: publicData.variation,
+          variationName: publicData.variationName,
+          quantity: quantity,
+          unitPrice: unitPrice,
+          totalPrice: amount,
+          amountPaid: amount,
+          pins: cleanPin ? [{
+            pin: cleanPin,
+            serial: publicData.serialNumber,
+            index: 1
+          }] : [],
+          profileCode: publicData.profileCode,
+          customerName: publicData.customerName || 'Valued Customer',
+          phone: publicData.phone,
+          email: publicData.email,
+          createdAt: publicData.createdAt,
+          aggregatorReference: publicData.aggregatorReference,
+          message: 'Purchase completed successfully'
+        };
+        
+        console.log('✅ Processed data:', processedData);
+        setPurchaseData(processedData);
+        return;
+        
+      } catch (publicError: any) {
+        console.log('❌ Public endpoint failed:', publicError.message);
+        
+        // If guest and public failed, show error
+        if (!user) {
+          throw new Error('Purchase not found. Please check your email for the receipt.');
+        }
+      }
+
+      // 3️⃣ Fallback: Try authenticated endpoint (logged-in users only)
+      if (user) {
+        console.log('📦 Trying authenticated endpoint...');
+        const pinDetails: VendedPin = await servicesService.getPinByReference(reference);
+        console.log('✅ Authenticated endpoint response:', pinDetails);
+        
+        const amount = typeof pinDetails.amount === 'string' 
+          ? parseFloat(pinDetails.amount) 
+          : pinDetails.amount;
+        
+        const quantity = pinDetails.quantity || 1;
+        const unitPrice = amount / quantity;
+
+        const data: PurchaseSuccessData = {
+          success: true,
+          reference: pinDetails.reference,
+          service: pinDetails.service,
+          serviceName: pinDetails.ServiceProduct?.name || pinDetails.service,
+          variation: pinDetails.variation,
+          variationName: pinDetails.ServiceVariation?.name || pinDetails.variation,
+          quantity: quantity,
+          unitPrice: unitPrice,
+          totalPrice: amount,
+          amountPaid: amount,
+          pins: [{
+            pin: pinDetails.pin || '',
+            serial: pinDetails.serialNumber,
+            index: 1
+          }],
+          profileCode: pinDetails.profileCode,
+          customerName: pinDetails.customerName,
+          phone: pinDetails.phone,
+          email: pinDetails.email,
+          createdAt: pinDetails.createdAt,
+          message: 'Purchase completed successfully'
+        };
+        
+        console.log('✅ Processed authenticated data:', data);
+        setPurchaseData(data);
+        return;
+      }
+
+    } catch (error: any) {
       console.error('❌ Failed to fetch purchase data:', error);
-      toast.error('Failed to load purchase details');
+      toast.error(error.message || 'Failed to load purchase details');
+      
       setTimeout(() => {
-        router.push('/dashboard/services/my-purchases');
-      }, 2000);
+        router.push(user ? '/dashboard/services/my-purchases' : '/jamb');
+      }, 3000);
     } finally {
       setLoading(false);
     }
@@ -172,30 +229,30 @@ export default function PurchaseSuccessPage() {
   };
 
   const downloadReceipt = () => {
-  if (!purchaseData) return;
-  
-  try {
-    generateReceiptPDF({
-      reference: purchaseData.reference,
-      serviceName: purchaseData.serviceName,
-      variationName: purchaseData.variationName,
-      quantity: purchaseData.quantity,
-      unitPrice: purchaseData.unitPrice,
-      totalPrice: purchaseData.totalPrice,
-      pins: purchaseData.pins,
-      customerName: purchaseData.customerName,
-      phone: purchaseData.phone,
-      email: purchaseData.email,
-      profileCode: purchaseData.profileCode,
-      createdAt: purchaseData.createdAt,
-    });
+    if (!purchaseData) return;
     
-    toast.success('Receipt downloaded!');
-  } catch (error) {
-    console.error('Failed to generate PDF:', error);
-    toast.error('Failed to generate PDF receipt');
-  }
-};
+    try {
+      generateReceiptPDF({
+        reference: purchaseData.reference,
+        serviceName: purchaseData.serviceName,
+        variationName: purchaseData.variationName,
+        quantity: purchaseData.quantity,
+        unitPrice: purchaseData.unitPrice,
+        totalPrice: purchaseData.totalPrice,
+        pins: purchaseData.pins,
+        customerName: purchaseData.customerName,
+        phone: purchaseData.phone,
+        email: purchaseData.email,
+        profileCode: purchaseData.profileCode,
+        createdAt: purchaseData.createdAt,
+      });
+      
+      toast.success('Receipt downloaded!');
+    } catch (error) {
+      console.error('Failed to generate PDF:', error);
+      toast.error('Failed to generate PDF receipt');
+    }
+  };
 
   const sharePurchase = () => {
     if (!purchaseData) return;
@@ -237,8 +294,8 @@ export default function PurchaseSuccessPage() {
           <p className="text-gray-600 mb-6">
             Unable to find purchase details for reference: {reference}
           </p>
-          <Button onClick={() => router.push('/dashboard/services/my-purchases')}>
-            View Purchase History
+          <Button onClick={() => router.push(user ? '/dashboard/services/my-purchases' : '/jamb')}>
+            {user ? 'View Purchase History' : 'Back to Home'}
           </Button>
         </div>
       </div>
@@ -258,16 +315,17 @@ export default function PurchaseSuccessPage() {
   return (
     <div className="container mx-auto p-4 md:p-6 max-w-6xl">
       <Navbar />
-      {/* Header - Mobile Optimized */}
+      
+      {/* Header */}
       <div className="flex flex-col gap-4 mb-6">
         <Button
           variant="ghost"
-          onClick={() => router.push('/dashboard/services/my-purchases')}
+          onClick={() => router.push(user ? '/dashboard/services/my-purchases' : '/jamb')}
           className="flex items-center gap-2 self-start"
           size="sm"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Back to Purchases</span>
+          <span className="hidden sm:inline">{user ? 'Back to Purchases' : 'Back to Home'}</span>
           <span className="sm:hidden">Back</span>
         </Button>
         
@@ -428,7 +486,7 @@ export default function PurchaseSuccessPage() {
             </CardContent>
           </Card>
 
-          {/* Action Buttons - Mobile Optimized */}
+          {/* Action Buttons */}
           <Card>
             <CardContent className="pt-4 md:pt-6">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 md:gap-3">
@@ -523,7 +581,7 @@ export default function PurchaseSuccessPage() {
             </CardContent>
           </Card>
 
-          {/* Customer Information - ENHANCED */}
+          {/* Customer Information */}
           <Card className="border-blue-200 bg-blue-50">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm md:text-base flex items-center gap-2">
@@ -532,7 +590,6 @@ export default function PurchaseSuccessPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {/* ✅ FIX: Show customer name */}
               {purchaseData.customerName && (
                 <div className="flex items-center gap-2 p-2 bg-white rounded">
                   <User className="h-4 w-4 text-gray-400 flex-shrink-0" />
@@ -543,7 +600,6 @@ export default function PurchaseSuccessPage() {
                 </div>
               )}
               
-              {/* ✅ FIX: Show phone */}
               {purchaseData.phone && (
                 <div className="flex items-center gap-2 p-2 bg-white rounded">
                   <Phone className="h-4 w-4 text-gray-400 flex-shrink-0" />
@@ -554,7 +610,6 @@ export default function PurchaseSuccessPage() {
                 </div>
               )}
               
-              {/* ✅ FIX: Show email */}
               {purchaseData.email && (
                 <div className="flex items-center gap-2 p-2 bg-white rounded">
                   <Mail className="h-4 w-4 text-gray-400 flex-shrink-0" />
@@ -565,7 +620,6 @@ export default function PurchaseSuccessPage() {
                 </div>
               )}
               
-              {/* ✅ FIX: Show profile code */}
               {purchaseData.profileCode && (
                 <div className="flex items-center gap-2 p-2 bg-white rounded">
                   <Shield className="h-4 w-4 text-gray-400 flex-shrink-0" />
@@ -576,7 +630,6 @@ export default function PurchaseSuccessPage() {
                 </div>
               )}
 
-              {/* If no customer info at all */}
               {!purchaseData.customerName && !purchaseData.phone && !purchaseData.email && !purchaseData.profileCode && (
                 <div className="text-center py-4">
                   <p className="text-sm text-gray-500">No customer information available</p>
@@ -642,7 +695,7 @@ export default function PurchaseSuccessPage() {
                 </p>
                 <Button
                   className="w-full text-xs md:text-sm"
-                  onClick={() => router.push('/dashboard/services')}
+                  onClick={() => router.push('/jamb/checkout')}
                 >
                   <Package className="h-4 w-4 mr-2" />
                   Browse Services

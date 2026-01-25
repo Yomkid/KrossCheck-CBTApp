@@ -562,7 +562,7 @@ function MyPurchasesContent() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => router.push(`/services/receipt/${purchase.reference}`)}
+                            onClick={() => router.push(`/dashboard/services/receipt/${purchase.reference}`)}
                             className="flex-1 sm:flex-none"
                           >
                             <Receipt className="h-4 w-4 mr-1" />

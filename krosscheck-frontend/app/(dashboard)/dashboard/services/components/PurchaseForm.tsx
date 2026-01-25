@@ -383,6 +383,9 @@ export function PurchaseForm({
         ...formData,
         phone: (formData.phone || '').replace(/\D/g, ''),
         quantity: quantity,
+        callbackUrl: isGuest
+          ? `${window.location.origin}/services/payment-callback`
+          : `${window.location.origin}/dashboard/services/payment-callback`,
       };
 
       const phoneValidation = servicesService.validatePhoneNumber(finalData.phone);
