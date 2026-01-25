@@ -23,11 +23,14 @@ import {
     FileText,
     CreditCard as CardIcon,
     LucideIcon,
-    User
+    User,
+    Search
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Navbar } from '@/components/landing/Navbar';
+import { ReceiptSearchModal } from '@/components/receipt/ReceiptSearchModal';
+import { ServiceIcon } from '@/components/services/ServiceIcon'; // ✅ Import the custom ServiceIcon component
 
 // 3 SIMPLE STEPS: Select → Review → Purchase
 type CheckoutStep = 'select' | 'review' | 'purchase';
@@ -96,34 +99,31 @@ function CheckoutPageContent() {
 
     const totalAmount = selectedVariation?.sellingPrice || 0;
 
-    // Get service icon
-    const ServiceIcon = jambService ? servicesService.getServiceIcon(jambService.code) : GraduationCap;
-
     const steps: Array<{
         id: CheckoutStep;
         title: string;
         description: string;
         icon: LucideIcon;
     }> = [
-        {
-            id: 'select',
-            title: 'Select PIN',
-            description: 'Choose your option',
-            icon: GraduationCap,
-        },
-        {
-            id: 'review',
-            title: 'Review',
-            description: 'Check your selection',
-            icon: FileText,
-        },
-        {
-            id: 'purchase',
-            title: 'Purchase',
-            description: 'Complete payment',
-            icon: CardIcon,
-        },
-    ];
+            {
+                id: 'select',
+                title: 'Select PIN',
+                description: 'Choose your option',
+                icon: GraduationCap,
+            },
+            {
+                id: 'review',
+                title: 'Review',
+                description: 'Check your selection',
+                icon: FileText,
+            },
+            {
+                id: 'purchase',
+                title: 'Purchase',
+                description: 'Complete payment',
+                icon: CardIcon,
+            },
+        ];
 
     if (loading) {
         return (
@@ -153,9 +153,12 @@ function CheckoutPageContent() {
                     </Button>
 
                     <div className="flex items-center gap-4 mb-3">
-                        <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg flex-shrink-0">
-                            <ServiceIcon className="h-7 w-7 text-white" />
-                        </div>
+                        {/* ✅ Use ServiceIcon component with proper props */}
+                        <ServiceIcon
+                            serviceCode={jambService?.code || 'JAMB'}
+                            size="lg"
+                            showBackground={true}
+                        />
                         <div>
                             <h1 className="text-3xl font-bold text-gray-900">
                                 {jambService?.name || 'JAMB PIN'}
@@ -164,6 +167,13 @@ function CheckoutPageContent() {
                                 Simple, secure, and instant delivery
                             </p>
                         </div>
+
+                        <ReceiptSearchModal>
+                            <Button variant="outline">
+                                <Search className="mr-2 h-4 w-4" />
+                                Find Receipt
+                            </Button>
+                        </ReceiptSearchModal>
                     </div>
                 </div>
 
@@ -259,17 +269,12 @@ function CheckoutPageContent() {
                                                     )}
 
                                                     <div className="flex items-center gap-3">
-                                                        <div className={cn(
-                                                            "p-2.5 rounded-lg flex-shrink-0",
-                                                            isSelected
-                                                                ? "bg-gradient-to-br from-blue-600 to-indigo-600"
-                                                                : "bg-gradient-to-br from-blue-100 to-indigo-100"
-                                                        )}>
-                                                            <ServiceIcon className={cn(
-                                                                "h-5 w-5",
-                                                                isSelected ? "text-white" : "text-blue-600"
-                                                            )} />
-                                                        </div>
+                                                        {/* ✅ Use ServiceIcon component */}
+                                                        <ServiceIcon
+                                                            serviceCode={jambService?.code || 'JAMB'}
+                                                            size="md"
+                                                            showBackground={true}
+                                                        />
 
                                                         <div className="flex-1">
                                                             <div className="flex items-center gap-2 mb-1">
@@ -321,9 +326,12 @@ function CheckoutPageContent() {
                                     {/* Selected PIN */}
                                     <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border-2 border-blue-100">
                                         <div className="flex items-start gap-3">
-                                            <div className="p-2.5 bg-white rounded-lg shadow-sm">
-                                                <ServiceIcon className="h-5 w-5 text-blue-600" />
-                                            </div>
+                                            {/* ✅ Use ServiceIcon component */}
+                                            <ServiceIcon
+                                                serviceCode={jambService?.code || 'JAMB'}
+                                                size="md"
+                                                showBackground={true}
+                                            />
                                             <div className="flex-1">
                                                 <div className="flex items-center gap-2 mb-1">
                                                     <h3 className="font-bold text-gray-900">
@@ -470,9 +478,12 @@ function CheckoutPageContent() {
                                 {selectedVariation ? (
                                     <div className="space-y-3">
                                         <div className="flex items-center gap-2.5">
-                                            <div className="p-2 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg">
-                                                <ServiceIcon className="h-4 w-4 text-blue-600" />
-                                            </div>
+                                            {/* ✅ Use ServiceIcon component */}
+                                            <ServiceIcon
+                                                serviceCode={jambService?.code || 'JAMB'}
+                                                size="sm"
+                                                showBackground={true}
+                                            />
                                             <div className="flex-1">
                                                 <p className="font-semibold text-gray-900 text-sm">
                                                     {selectedVariation.name}
@@ -512,8 +523,13 @@ function CheckoutPageContent() {
                                     </div>
                                 ) : (
                                     <div className="text-center py-6">
-                                        <ServiceIcon className="h-10 w-10 mx-auto text-gray-300 mb-2" />
-                                        <p className="text-gray-500 text-xs">Select a PIN to continue</p>
+                                        {/* ✅ Use ServiceIcon component */}
+                                        <ServiceIcon
+                                            serviceCode="JAMB"
+                                            size="lg"
+                                            showBackground={false}
+                                        />
+                                        <p className="text-gray-500 text-xs mt-2">Select a PIN to continue</p>
                                     </div>
                                 )}
                             </CardContent>

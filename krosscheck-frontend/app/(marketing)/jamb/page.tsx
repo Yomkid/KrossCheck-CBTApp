@@ -28,6 +28,7 @@ import Link from 'next/link';
 import { XIcon } from 'lucide-react';
 import { Navbar } from '@/components/landing/Navbar';
 import { Footer } from '@/components/landing/Footer';
+import { FindPurchaseSearch } from '@/components/FindPurchaseReceipt';
 
 export default function JAMBLandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -90,7 +91,7 @@ export default function JAMBLandingPage() {
       {/* Hero Section - Left Aligned with Background Image */}
       <section className="relative bg-blue-950 text-white py-16 md:py-20 lg:py-24 overflow-hidden">
         {/* Background Image with Gradient Overlay */}
-        <div 
+        <div
           className="absolute inset-0 bg-cover bg-center bg-no-repeat"
           style={{
             backgroundImage: "url('/assets/img/jamb-hero.jpg')",
@@ -374,6 +375,12 @@ export default function JAMBLandingPage() {
               </Button>
             </Link> */}
           </div>
+
+          <section className="py-16 bg-gray-50">
+            <div className="container mx-auto px-4 max-w-2xl">
+              <FindPurchaseSearch />
+            </div>
+          </section>
         </div>
       </section>
 
