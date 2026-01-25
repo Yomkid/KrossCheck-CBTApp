@@ -1,8 +1,8 @@
-import { 
-  Injectable, 
-  NotFoundException, 
+import {
+  Injectable,
+  NotFoundException,
   BadRequestException,
-  Logger 
+  Logger
 } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateServiceProductDto } from './dto/create-service-product.dto'
@@ -42,7 +42,11 @@ export class ServiceProductsService {
         name: dto.name,
         description: dto.description,
         activeAggregator: dto.activeAggregator,
-        isActive: true, // Default to active
+        isActive: true,
+        // ✅ SET DEFAULT COMMISSION VALUES
+        defaultCommissionType: 'PERCENTAGE',
+        defaultCommissionValue: 100,
+        defaultAgentCommissionRate: 33,
       },
     })
   }
@@ -105,10 +109,10 @@ export class ServiceProductsService {
 
   getAllProducts() {
     return this.prisma.serviceProduct.findMany({
-      include: { 
+      include: {
         variations: {
           orderBy: { name: 'asc' }
-        } 
+        }
       },
       orderBy: { createdAt: 'desc' },
     })
@@ -117,10 +121,10 @@ export class ServiceProductsService {
   getProduct(id: string) {
     return this.prisma.serviceProduct.findUnique({
       where: { id },
-      include: { 
+      include: {
         variations: {
           orderBy: { name: 'asc' }
-        } 
+        }
       },
     })
   }
@@ -193,9 +197,39 @@ export class ServiceProductsService {
         aggregatorPrice: dto.aggregatorPrice,
         sellingPrice: dto.sellingPrice,
         fixedPrice: dto.fixedPrice,
-        isActive: true, // Default to active
+        isActive: true,
+        // ✅ INHERIT DEFAULT COMMISSION VALUES FROM PRODUCT
+        commissionType: product.defaultCommissionType || 'PERCENTAGE',
+        commissionValue: product.defaultCommissionValue || 100,
+        agentCommissionRate: product.defaultAgentCommissionRate || 33,
       },
     })
+  }
+
+  // ✅ ADD THIS NEW METHOD to update existing products without defaults
+  async setDefaultCommissions() {
+    // Update all products - simpler approach: just update all
+    const productsUpdated = await this.prisma.serviceProduct.updateMany({
+      data: {
+        defaultCommissionType: 'PERCENTAGE',
+        defaultCommissionValue: 100,
+        defaultAgentCommissionRate: 33,
+      },
+    })
+
+    // Update all variations - simpler approach: just update all
+    const variationsUpdated = await this.prisma.serviceVariation.updateMany({
+      data: {
+        commissionType: 'PERCENTAGE',
+        commissionValue: 100,
+        agentCommissionRate: 33,
+      },
+    })
+
+    return {
+      success: true,
+      message: `Updated ${productsUpdated.count} products and ${variationsUpdated.count} variations with default commissions`,
+    }
   }
 
   async updateVariation(id: string, dto: UpdateServiceVariationDto) {
@@ -284,12 +318,12 @@ export class ServiceProductsService {
       throw new BadRequestException('No active variations found for this product')
     }
 
-    const factor = dto.isIncrease 
-      ? (1 + dto.percentage / 100) 
+    const factor = dto.isIncrease
+      ? (1 + dto.percentage / 100)
       : (1 - dto.percentage / 100)
 
     // Update all active variations
-    const updatePromises = product.variations.map(variation => 
+    const updatePromises = product.variations.map(variation =>
       this.prisma.serviceVariation.update({
         where: { id: variation.id },
         data: {
@@ -411,8 +445,8 @@ export class ServiceProductsService {
 
   async getProductAnalytics(productId: string, days: number = 30) {
     const [product, variations, sales] = await Promise.all([
-      this.prisma.serviceProduct.findUnique({ 
-        where: { id: productId } 
+      this.prisma.serviceProduct.findUnique({
+        where: { id: productId }
       }),
       this.prisma.serviceVariation.findMany({
         where: { serviceProductId: productId },
@@ -421,8 +455,8 @@ export class ServiceProductsService {
         by: ['serviceVariationId'],
         where: {
           serviceProductId: productId,
-          createdAt: { 
-            gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000) 
+          createdAt: {
+            gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000)
           },
         },
         _count: { id: true },
@@ -438,7 +472,7 @@ export class ServiceProductsService {
       const sale = sales.find(s => s.serviceVariationId === v.id)
       const revenue = sale?._sum.amount?.toNumber() || 0
       const cost = sale?._sum.costPrice?.toNumber() || 0
-      
+
       return {
         id: v.id,
         variationCode: v.variationCode,
@@ -528,4 +562,5 @@ export class ServiceProductsService {
       })),
     }
   }
+
 }

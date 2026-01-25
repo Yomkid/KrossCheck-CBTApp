@@ -26,18 +26,23 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { ProductForm } from '../components/ProductForm';
+{/* Add this import at the top */ }
+import { ProductCommissionModal } from '../components/ProductCommissionModal';
+import { AlertTriangle } from 'lucide-react';
 
 function ProductDetailsContent() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const productId = params.id as string;
-  
+
   const [product, setProduct] = useState<ServiceProduct | null>(null);
   const [variations, setVariations] = useState<ServiceVariation[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [isEditing, setIsEditing] = useState(false);
+  {/* Add this state at the top of the component */ }
+  const [showProductCommissionModal, setShowProductCommissionModal] = useState(false);
 
   useEffect(() => {
     if (searchParams.get('edit') === 'true') {
@@ -52,7 +57,7 @@ function ProductDetailsContent() {
         serviceProductsService.getProduct(productId),
         serviceProductsService.getAllProducts(),
       ]);
-      
+
       setProduct(productData);
       // Find this product's variations from all products
       const productFromList = allProducts.find(p => p.id === productId);
@@ -72,7 +77,7 @@ function ProductDetailsContent() {
 
   const handleToggleProduct = async () => {
     if (!product) return;
-    
+
     try {
       await serviceProductsService.toggleProduct(product.id, !product.isActive);
       toast.success(`Product ${!product.isActive ? 'activated' : 'deactivated'}`);
@@ -84,7 +89,7 @@ function ProductDetailsContent() {
 
   const handleSyncPrices = async () => {
     if (!product) return;
-    
+
     try {
       await serviceProductsService.syncAggregatorPrices(product.code);
       toast.success('Prices synced successfully');
@@ -101,13 +106,13 @@ function ProductDetailsContent() {
 
   const getProfitStats = () => {
     if (!variations.length) return { totalProfit: 0, avgProfit: 0 };
-    
+
     const activeVariations = variations.filter(v => v.isActive);
     const totalProfit = activeVariations.reduce((sum, v) => {
       const profit = serviceProductsService.calculateProfit(v);
       return sum + profit;
     }, 0);
-    
+
     return {
       totalProfit,
       avgProfit: activeVariations.length > 0 ? totalProfit / activeVariations.length : 0,
@@ -172,7 +177,7 @@ function ProductDetailsContent() {
             </div>
           </div>
         </div>
-        
+
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
@@ -182,7 +187,7 @@ function ProductDetailsContent() {
             <RefreshCw className="h-4 w-4 mr-2" />
             Sync Prices
           </Button>
-          
+
           <Button
             variant="outline"
             onClick={() => setIsEditing(true)}
@@ -190,7 +195,7 @@ function ProductDetailsContent() {
             <Edit className="h-4 w-4 mr-2" />
             Edit
           </Button>
-          
+
           <Button
             variant={product.isActive ? 'outline' : 'default'}
             onClick={handleToggleProduct}
@@ -313,7 +318,7 @@ function ProductDetailsContent() {
                       <div>
                         <h4 className="text-sm font-medium text-gray-500 mb-1">Default Commission</h4>
                         <p className="text-gray-700">
-                          {product.defaultCommissionType 
+                          {product.defaultCommissionType
                             ? `${product.defaultCommissionType} (${product.defaultCommissionValue}%)`
                             : 'Not set'}
                         </p>
@@ -345,7 +350,7 @@ function ProductDetailsContent() {
                         <PlusCircle className="h-4 w-4 mr-2" />
                         Manage Variations
                       </Button>
-                      
+
                       <Button
                         variant="outline"
                         className="w-full justify-start"
@@ -354,7 +359,7 @@ function ProductDetailsContent() {
                         <BarChart3 className="h-4 w-4 mr-2" />
                         View Analytics
                       </Button>
-                      
+
                       <Button
                         variant="outline"
                         className="w-full justify-start"
@@ -363,7 +368,7 @@ function ProductDetailsContent() {
                         <Settings className="h-4 w-4 mr-2" />
                         Configure Commissions
                       </Button>
-                      
+
                       <Button
                         variant="outline"
                         className="w-full justify-start"
@@ -479,13 +484,25 @@ function ProductDetailsContent() {
             </TabsContent>
 
             {/* Settings Tab */}
+           // Add this to src/app/(dashboard)/service-products/[id]/page.tsx
+            // Replace the Settings TabsContent section with this updated version
+
+            {/* Settings Tab - UPDATED VERSION */}
             <TabsContent value="settings">
               <Card>
                 <CardHeader>
-                  <CardTitle>Commission Settings</CardTitle>
-                  <CardDescription>
-                    Configure default commissions for this product
-                  </CardDescription>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle>Commission Settings</CardTitle>
+                      <CardDescription>
+                        Configure default commissions for this product
+                      </CardDescription>
+                    </div>
+                    <Button onClick={() => setShowProductCommissionModal(true)}>
+                      <Settings className="h-4 w-4 mr-2" />
+                      Edit Defaults
+                    </Button>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-6">
@@ -495,8 +512,9 @@ function ProductDetailsContent() {
                         <div>
                           <h4 className="font-medium text-blue-800 mb-1">How Commissions Work</h4>
                           <p className="text-sm text-blue-700">
-                            Commissions are calculated based on profit (Selling Price - Aggregator Price). 
-                            You can set default commissions here, or override them for individual variations.
+                            Commissions are calculated based on profit (Selling Price - Aggregator Price).
+                            You can set default commissions here which will be applied to new variations,
+                            or override them for individual variations.
                           </p>
                         </div>
                       </div>
@@ -512,17 +530,19 @@ function ProductDetailsContent() {
                             <div>
                               <p className="text-sm text-gray-500 mb-1">Type</p>
                               <p className="font-medium">
-                                {product.defaultCommissionType || 'Not set'}
+                                {product.defaultCommissionType || (
+                                  <span className="text-gray-400">Not set</span>
+                                )}
                               </p>
                             </div>
                             <div>
                               <p className="text-sm text-gray-500 mb-1">Value</p>
                               <p className="font-medium">
-                                {product.defaultCommissionValue 
-                                  ? product.defaultCommissionType === 'PERCENTAGE' 
+                                {product.defaultCommissionValue
+                                  ? product.defaultCommissionType === 'PERCENTAGE'
                                     ? `${product.defaultCommissionValue}%`
                                     : serviceProductsService.formatPrice(product.defaultCommissionValue)
-                                  : 'Not set'}
+                                  : <span className="text-gray-400">Not set</span>}
                               </p>
                             </div>
                           </div>
@@ -537,29 +557,142 @@ function ProductDetailsContent() {
                           <div>
                             <p className="text-sm text-gray-500 mb-1">Rate</p>
                             <p className="font-medium">
-                              {product.defaultAgentCommissionRate 
+                              {product.defaultAgentCommissionRate
                                 ? `${product.defaultAgentCommissionRate}%`
-                                : 'Not set'}
+                                : <span className="text-gray-400">Not set</span>}
                             </p>
+                            {product.defaultAgentCommissionRate && (
+                              <div className="mt-3 text-sm text-gray-600">
+                                <div className="flex justify-between py-1">
+                                  <span>Agent gets:</span>
+                                  <span className="font-medium">{product.defaultAgentCommissionRate}%</span>
+                                </div>
+                                <div className="flex justify-between py-1">
+                                  <span>System gets:</span>
+                                  <span className="font-medium">{100 - (product.defaultAgentCommissionRate || 0)}%</span>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </CardContent>
                       </Card>
                     </div>
 
-                    <Button
-                      onClick={() => {
-                        // This would open a commission configuration modal
-                        toast.info('Commission configuration coming soon');
-                      }}
-                    >
-                      Configure Commissions
-                    </Button>
+                    {/* Commission Examples */}
+                    <div className="space-y-3">
+                      <h4 className="font-medium flex items-center gap-2">
+                        <Info className="h-4 w-4" />
+                        Commission Examples
+                      </h4>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {serviceProductsService.getCommissionExamples().map((example, index) => (
+                          <div key={index} className="p-4 bg-gray-50 rounded-lg">
+                            <h5 className="font-medium mb-2">{example.title}</h5>
+                            <p className="text-sm text-gray-600 mb-3">{example.description}</p>
+
+                            <div className="space-y-2 text-sm">
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Selling Price:</span>
+                                <span className="font-medium">
+                                  {serviceProductsService.formatPrice(example.sellingPrice)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Cost:</span>
+                                <span className="font-medium">
+                                  {serviceProductsService.formatPrice(example.aggregatorPrice)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between border-t pt-2">
+                                <span className="text-gray-500">Profit:</span>
+                                <span className="font-medium text-green-600">
+                                  {serviceProductsService.formatPrice(example.profit)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Commission Type:</span>
+                                <span className="font-medium">{example.commissionType}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Commission Value:</span>
+                                <span className="font-medium">
+                                  {example.commissionValue}
+                                  {example.commissionType === 'PERCENTAGE' ? '%' : ''}
+                                </span>
+                              </div>
+                              <div className="flex justify-between border-t pt-2">
+                                <span className="text-gray-500">Total Commission:</span>
+                                <span className="font-medium text-blue-600">
+                                  {serviceProductsService.formatPrice(example.totalCommission)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Agent ({example.agentRate}%):</span>
+                                <span className="font-medium">
+                                  {serviceProductsService.formatPrice(example.agentCommission)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">System:</span>
+                                <span className="font-medium">
+                                  {serviceProductsService.formatPrice(example.systemCommission)}
+                                </span>
+                              </div>
+                              {example.remainingProfit !== undefined && example.remainingProfit > 0 && (
+                                <div className="flex justify-between border-t pt-2">
+                                  <span className="text-gray-500">Remaining Profit:</span>
+                                  <span className="font-medium text-green-600">
+                                    {serviceProductsService.formatPrice(example.remainingProfit)}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Apply to Variations */}
+                    <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                      <div className="flex items-start gap-3">
+                        <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+                        <div>
+                          <h4 className="font-medium text-yellow-800 mb-1">Note</h4>
+                          <p className="text-sm text-yellow-700 mb-3">
+                            These default settings only apply to <strong>new variations</strong>.
+                            Existing variations will keep their current commission settings unless you update them individually.
+                          </p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => router.push(`/dashboard/service-products/${product.id}/variations`)}
+                            className="bg-white"
+                          >
+                            Manage Individual Variations
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
             </TabsContent>
+
+
           </Tabs>
         </>
+      )}
+      {/* Add this modal before the closing div */}
+      {showProductCommissionModal && product && (
+        <ProductCommissionModal
+          product={product}
+          onClose={() => setShowProductCommissionModal(false)}
+          onSuccess={() => {
+            setShowProductCommissionModal(false);
+            fetchProductData();
+          }}
+        />
       )}
     </div>
   );

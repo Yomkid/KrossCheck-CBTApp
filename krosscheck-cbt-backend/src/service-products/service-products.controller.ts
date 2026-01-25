@@ -197,6 +197,17 @@ async updateProductDefaultCommission(
 }
 
 
+// Add this endpoint to your ServiceProductsController (Document 2)
+// Add it in the COMMISSION MANAGEMENT section:
+
+// ✅ ADD THIS NEW ENDPOINT - One-time setup for existing data
+@Post('setup-default-commissions')
+@HttpCode(HttpStatus.OK)
+async setupDefaultCommissions() {
+  return this.service.setDefaultCommissions()
+}
+
+
 // ## 📊 Commission Examples
 
 // ### **Example 1: Percentage Commission (Current)**
