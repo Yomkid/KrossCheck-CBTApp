@@ -483,10 +483,7 @@ function ProductDetailsContent() {
               </Card>
             </TabsContent>
 
-            {/* Settings Tab */}
-           // Add this to src/app/(dashboard)/service-products/[id]/page.tsx
-            // Replace the Settings TabsContent section with this updated version
-
+          
             {/* Settings Tab - UPDATED VERSION */}
             <TabsContent value="settings">
               <Card>

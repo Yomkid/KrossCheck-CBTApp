@@ -200,7 +200,7 @@ export default function SectorsPage() {
                   className="flex items-center gap-2 bg-gradient-to-r from-red-50 to-orange-50 text-red-600 hover:bg-gradient-to-r hover:from-red-100 hover:to-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 relative cursor-pointer group"
                 >
                   {/* Badge Indicator */}
-                  <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                  <span className="absolute -top-1 -right-1 flex h-3 w-3 zoom-out-150">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
                   </span>
