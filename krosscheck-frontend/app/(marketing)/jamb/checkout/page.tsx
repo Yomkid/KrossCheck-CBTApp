@@ -158,7 +158,7 @@ function CheckoutPageContent() {
                         </div>
                         <div>
                             <h1 className="text-3xl font-bold text-gray-900">
-                                {jambService?.name || 'JAMB PIN'} Purchase
+                                {jambService?.name || 'JAMB PIN'}
                             </h1>
                             <p className="text-gray-600 text-sm mt-1">
                                 Simple, secure, and instant delivery
