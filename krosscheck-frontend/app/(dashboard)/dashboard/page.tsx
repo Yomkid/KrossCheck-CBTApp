@@ -121,10 +121,13 @@ export default function SectorsPage() {
           <h1 className="text-3xl font-bold text-slate-800">Hi, {user?.firstName}!</h1>
           {/* <p className="text-slate-600 mt-2">Here's what's happening with your exams today.</p>
           <p>Role: {role?.name}</p> */}
-          <WalletBalanceCompact
-            hideBalanceInitially={true}
-            showRefresh={false}
-          />
+          <Link href={'/dashboard/wallet'}>
+            <WalletBalanceCompact
+              hideBalanceInitially={true}
+              showRefresh={false}
+            />
+          </Link>
+
           {/* <WalletBalanceCard
             hideBalanceInitially={false}
             autoRefresh={30000} // Auto-refresh every 30 seconds
@@ -195,35 +198,35 @@ export default function SectorsPage() {
               <div className="flex gap-1 overflow-x-auto hide-scrollbar">
                 {/* Buy JAMB Pin Button with Badge */}
                 <Link href="/dashboard/services">
-                <Button
-                  variant="ghost"
-                  className="flex items-center gap-2 bg-gradient-to-r from-red-50 to-orange-50 text-red-600 hover:bg-gradient-to-r hover:from-red-100 hover:to-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 relative cursor-pointer group"
-                >
-                  {/* Badge Indicator */}
-                  <span className="absolute -top-1 -right-1 flex h-3 w-3 zoom-out-150">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
-                  </span>
+                  <Button
+                    variant="ghost"
+                    className="flex items-center gap-2 bg-gradient-to-r from-red-50 to-orange-50 text-red-600 hover:bg-gradient-to-r hover:from-red-100 hover:to-orange-100 text-xs sm:text-sm whitespace-nowrap flex-shrink-0 px-3 py-2 relative cursor-pointer group"
+                  >
+                    {/* Badge Indicator */}
+                    <span className="absolute -top-1 -right-1 flex h-3 w-3 zoom-out-150">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                    </span>
 
-                  {/* JAMB Icon */}
-                  <div className="h-4 w-4 relative">
-                    <img
-                      src="/assets/img/services/jamb.png"
-                      alt="JAMB"
-                      className="h-full w-full object-contain"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = 'none';
-                        ((e.target as HTMLElement).nextSibling as HTMLElement).style.display = 'block';
-                      }}
-                    />
-                    {/* Fallback if image doesn't load */}
-                    <div className="h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded hidden">
-                      JAMB
+                    {/* JAMB Icon */}
+                    <div className="h-4 w-4 relative">
+                      <img
+                        src="/assets/img/services/jamb.png"
+                        alt="JAMB"
+                        className="h-full w-full object-contain"
+                        onError={(e) => {
+                          (e.target as HTMLElement).style.display = 'none';
+                          ((e.target as HTMLElement).nextSibling as HTMLElement).style.display = 'block';
+                        }}
+                      />
+                      {/* Fallback if image doesn't load */}
+                      <div className="h-4 w-4 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded hidden">
+                        JAMB
+                      </div>
                     </div>
-                  </div>
 
-                  Buy JAMB Pin
-                </Button>
+                    Buy JAMB Pin
+                  </Button>
                 </Link>
 
                 <Link href="/dashboard/sectors">

@@ -35,6 +35,8 @@ import {
   ShoppingBag,
   Bell,
   User,
+  BookOpen,
+  ShoppingBasket,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -187,25 +189,23 @@ export default function WalletPage() {
         <div className="bg-white rounded-none sm:rounded-[36px] shadow-none sm:shadow-xl overflow-hidden min-h-screen sm:min-h-0">
           
           {/* Header Section with Balance - Slate Background */}
-          <div className="bg-slate-900 px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8 pb-12 sm:pb-16 relative overflow-hidden">
+          <div className="bg-slate-900 px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8 pb-12 sm:pb-16 relative overflow-hidden sticky top-0 z-50">
             {/* Decorative circles */}
             <div className="absolute -top-20 -right-20 w-64 h-64 bg-white/5 rounded-full blur-3xl"></div>
             <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-slate-700/30 rounded-full blur-2xl"></div>
             
             {/* Top Bar */}
             <div className="flex items-center justify-between mb-8 sm:mb-12 relative z-10">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-white/10 backdrop-blur-sm">
-                  <Zap className="h-5 w-5 sm:h-6 sm:w-6 text-white" fill="currentColor" />
-                </div>
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-white">
-                    Peak<span className="text-slate-400">Pay</span>
-                  </h1>
-                  <p className="text-xs sm:text-sm text-white/60">
-                    Your Digital Wallet
-                  </p>
-                </div>
+              <div className="flex items-center gap-2 sm:gap-3">
+                <img 
+                  src="/assets/logos/peakpay-whiteblue-logo.png" 
+                  alt="PeakPay Wallet"
+                  className="h-8 sm:h-10 md:h-12 w-auto object-contain"
+                />
+                <div className="hidden sm:block h-8 w-px bg-white/20"></div>
+                <p className="text-xs sm:text-sm text-white/60 hidden sm:block">
+                  Your Digital Wallet
+                </p>
               </div>
               
               <div className="flex items-center gap-2">
@@ -334,7 +334,7 @@ export default function WalletPage() {
                   disabled={wallet?.status === 'SUSPENDED'}
                   className="flex-shrink-0 w-[120px] sm:w-auto bg-white/10 backdrop-blur-sm text-white border border-white/20 rounded-xl sm:rounded-2xl py-3.5 sm:py-4 px-4 sm:px-5 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-white/20 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  <Receipt className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <ShoppingBasket className="h-4 w-4 sm:h-5 sm:w-5" />
                   <span>Services</span>
                 </button>
                 <button
@@ -342,8 +342,8 @@ export default function WalletPage() {
                   disabled={wallet?.status === 'SUSPENDED'}
                   className="flex-shrink-0 w-[120px] sm:w-auto bg-white/10 backdrop-blur-sm text-white border border-white/20 rounded-xl sm:rounded-2xl py-3.5 sm:py-4 px-4 sm:px-5 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-white/20 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  <Receipt className="h-4 w-4 sm:h-5 sm:w-5" />
-                  <span>Pay Exam</span>
+                  <BookOpen className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <span>Exam</span>
                 </button>
               </div>
             </div>
