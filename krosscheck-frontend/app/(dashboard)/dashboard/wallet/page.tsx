@@ -323,14 +323,14 @@ export default function WalletPage() {
                   <span>Add Money</span>
                 </button>
                 <button
-                  onClick={() => router.push('/wallet/transactions')}
+                  onClick={() => router.push('/dashboard/wallet/transactions')}
                   className="flex-shrink-0 w-[120px] sm:w-auto bg-white/10 backdrop-blur-sm text-white border border-white/20 rounded-xl sm:rounded-2xl py-3.5 sm:py-4 px-4 sm:px-5 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-white/20 transition-all active:scale-95"
                 >
                   <History className="h-4 w-4 sm:h-5 sm:w-5" />
                   <span>History</span>
                 </button>
                 <button
-                  onClick={() => router.push('/pin-purchase')}
+                  onClick={() => router.push('/dashboard/pin-purchase')}
                   disabled={wallet?.status === 'SUSPENDED'}
                   className="flex-shrink-0 w-[120px] sm:w-auto bg-white/10 backdrop-blur-sm text-white border border-white/20 rounded-xl sm:rounded-2xl py-3.5 sm:py-4 px-4 sm:px-5 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-white/20 transition-all active:scale-95 disabled:opacity-50"
                 >
@@ -338,7 +338,7 @@ export default function WalletPage() {
                   <span>Services</span>
                 </button>
                 <button
-                  onClick={() => router.push('/exam-payment')}
+                  onClick={() => router.push('/dashboard/exam-payment')}
                   disabled={wallet?.status === 'SUSPENDED'}
                   className="flex-shrink-0 w-[120px] sm:w-auto bg-white/10 backdrop-blur-sm text-white border border-white/20 rounded-xl sm:rounded-2xl py-3.5 sm:py-4 px-4 sm:px-5 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-white/20 transition-all active:scale-95 disabled:opacity-50"
                 >
