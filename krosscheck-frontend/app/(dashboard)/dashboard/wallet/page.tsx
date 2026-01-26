@@ -350,7 +350,7 @@ export default function WalletPage() {
           </div>
 
           {/* White Content Section - Rounded top */}
-          <div className="bg-white rounded-t-[32px] sm:rounded-t-[36px] -mt-6 relative z-20 pb-24 sm:pb-8">
+          <div className="bg-white rounded-t-[32px] sm:rounded-t-[36px] -mt-6 relative z-50 pb-24 sm:pb-8">
             <div className="px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8">
               
               {/* Quick Access Cards - Mobile Only */}
