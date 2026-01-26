@@ -325,7 +325,7 @@ function FundingCompleteContent() {
                     Verifying Payment...
                   </Button>
                   <Button
-                    onClick={() => router.push('/wallet')}
+                    onClick={() => router.push('/dashboard/wallet')}
                     variant="outline"
                     className="w-full border-slate-300"
                     size="lg"
@@ -336,7 +336,7 @@ function FundingCompleteContent() {
               ) : status === 'success' ? (
                 <>
                   <Button
-                    onClick={() => router.push('/wallet')}
+                    onClick={() => router.push('/dashboard/wallet')}
                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
                     size="lg"
                   >
@@ -344,7 +344,7 @@ function FundingCompleteContent() {
                     Go to Wallet
                   </Button>
                   <Button
-                    onClick={() => router.push('/wallet/transactions')}
+                    onClick={() => router.push('/dashboard/wallet/transactions')}
                     variant="outline"
                     className="w-full border-slate-300"
                     size="lg"
@@ -356,7 +356,7 @@ function FundingCompleteContent() {
               ) : (
                 <>
                   <Button
-                    onClick={() => router.push('/wallet?fund=true')}
+                    onClick={() => router.push('/dashboard/wallet?fund=true')}
                     className="w-full bg-slate-900 hover:bg-slate-800 text-white"
                     size="lg"
                   >
@@ -364,7 +364,7 @@ function FundingCompleteContent() {
                     Try Again
                   </Button>
                   <Button
-                    onClick={() => router.push('/wallet')}
+                    onClick={() => router.push('/dashboard/wallet')}
                     variant="outline"
                     className="w-full border-slate-300"
                     size="lg"
@@ -418,7 +418,7 @@ function FundingCompleteContent() {
         <div className="sm:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 z-50">
           <div className="flex items-center justify-around">
             <button 
-              onClick={() => router.push('/wallet')}
+              onClick={() => router.push('/dashboard/wallet')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
@@ -427,7 +427,7 @@ function FundingCompleteContent() {
               <span className="text-xs font-medium">Home</span>
             </button>
             <button 
-              onClick={() => router.push('/wallet/transactions')}
+              onClick={() => router.push('/dashboard/wallet/transactions')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
@@ -436,7 +436,7 @@ function FundingCompleteContent() {
               <span className="text-xs font-medium">History</span>
             </button>
             <button
-              onClick={() => router.push('/wallet')}
+              onClick={() => router.push('/dashboard/wallet')}
               className="flex flex-col items-center gap-1 -mt-8"
             >
               <div className="w-14 h-14 rounded-full bg-slate-900 flex items-center justify-center shadow-lg active:scale-95 transition-transform">
@@ -444,7 +444,7 @@ function FundingCompleteContent() {
               </div>
             </button>
             <button
-              onClick={() => router.push('/pin-purchase')}
+              onClick={() => router.push('/dashboard/services')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
@@ -453,7 +453,7 @@ function FundingCompleteContent() {
               <span className="text-xs font-medium">Services</span>
             </button>
             <button
-              onClick={() => router.push('/settings')}
+              onClick={() => router.push('/dashboard/profile')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">

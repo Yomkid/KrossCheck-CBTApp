@@ -330,7 +330,7 @@ export default function WalletPage() {
                   <span>History</span>
                 </button>
                 <button
-                  onClick={() => router.push('/dashboard/pin-purchase')}
+                  onClick={() => router.push('/dashboard/services')}
                   disabled={wallet?.status === 'SUSPENDED'}
                   className="flex-shrink-0 w-[120px] sm:w-auto bg-white/10 backdrop-blur-sm text-white border border-white/20 rounded-xl sm:rounded-2xl py-3.5 sm:py-4 px-4 sm:px-5 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-white/20 transition-all active:scale-95 disabled:opacity-50"
                 >
@@ -356,7 +356,7 @@ export default function WalletPage() {
               {/* Quick Access Cards - Mobile Only */}
               <div className="sm:hidden grid grid-cols-2 gap-3 mb-6">
                 <button
-                  onClick={() => router.push('/pin-purchase')}
+                  onClick={() => router.push('/dashboard/services')}
                   disabled={wallet?.status === 'SUSPENDED'}
                   className="bg-gradient-to-br from-blue-50 to-blue-100/50 border border-blue-200/50 rounded-2xl p-4 flex flex-col items-start gap-2 hover:from-blue-100 hover:to-blue-200/50 transition-all active:scale-95 disabled:opacity-50"
                 >
@@ -583,7 +583,7 @@ export default function WalletPage() {
               </div>
             </button>
             <button
-              onClick={() => router.push('/pin-purchase')}
+              onClick={() => router.push('/dashboard/services')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">

@@ -232,7 +232,7 @@ function PurchasePageContent() {
 
         // Redirect to receipt page
         if (successResponse.reference) {
-          router.push(`/services/receipt/${successResponse.reference}`);
+          router.push(`/dashboard/services/receipt/${successResponse.reference}`);
         } else {
           router.push('/dashboard/services/my-purchases');
         }
@@ -293,7 +293,7 @@ function PurchasePageContent() {
             }
 
             // Redirect to receipt
-            router.push(`/services/receipt/${reference}`);
+            router.push(`/dashboard/services/receipt/${reference}`);
           } else {
             // Still pending, check again
             setTimeout(checkStatus, 3000);

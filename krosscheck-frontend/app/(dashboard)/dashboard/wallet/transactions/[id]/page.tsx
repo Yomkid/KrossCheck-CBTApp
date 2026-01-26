@@ -49,7 +49,7 @@ export default function TransactionDetailsPage() {
     } catch (error) {
       console.error('Failed to fetch transaction:', error);
       toast.error('Transaction not found');
-      router.push('/wallet/transactions');
+      router.push('/dashboard/wallet/transactions');
     } finally {
       setLoading(false);
     }
@@ -151,7 +151,7 @@ export default function TransactionDetailsPage() {
           <h3 className="text-xl font-bold text-slate-900 mb-2">Transaction not found</h3>
           <p className="text-slate-500 mb-6">This transaction doesn't exist or has been removed</p>
           <Button 
-            onClick={() => router.push('/wallet/transactions')}
+            onClick={() => router.push('/dashboard/wallet/transactions')}
             className="bg-slate-900 text-white hover:bg-slate-800"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
@@ -368,7 +368,7 @@ export default function TransactionDetailsPage() {
                 </div>
                 <div className="flex gap-3">
                   <Button 
-                    onClick={() => router.push('/wallet')}
+                    onClick={() => router.push('/dashboard/wallet')}
                     className="flex-1 bg-slate-900 text-white hover:bg-slate-800"
                   >
                     Fund Wallet
@@ -391,7 +391,7 @@ export default function TransactionDetailsPage() {
         <div className="sm:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 z-50">
           <div className="flex items-center justify-around">
             <button 
-              onClick={() => router.push('/wallet')}
+              onClick={() => router.push('/dashboard/wallet')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
@@ -400,7 +400,7 @@ export default function TransactionDetailsPage() {
               <span className="text-xs font-medium">Home</span>
             </button>
             <button 
-              onClick={() => router.push('/wallet/transactions')}
+              onClick={() => router.push('/dashboard/wallet/transactions')}
               className="flex flex-col items-center gap-1 text-slate-900"
             >
               <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center">
@@ -409,7 +409,7 @@ export default function TransactionDetailsPage() {
               <span className="text-xs font-semibold">History</span>
             </button>
             <button
-              onClick={() => router.push('/wallet')}
+              onClick={() => router.push('/dashboard/wallet')}
               className="flex flex-col items-center gap-1 -mt-8"
             >
               <div className="w-14 h-14 rounded-full bg-slate-900 flex items-center justify-center shadow-lg active:scale-95 transition-transform">

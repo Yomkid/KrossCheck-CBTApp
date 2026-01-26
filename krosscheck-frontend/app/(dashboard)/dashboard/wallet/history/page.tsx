@@ -10,11 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { walletService } from '@/lib/services/wallet.service';
 import { WalletTransaction } from '@/lib/services/wallet.service';
-import { 
-  Search, 
-  Filter, 
-  Download, 
-  ChevronLeft, 
+import {
+  Search,
+  Filter,
+  Download,
+  ChevronLeft,
   ChevronRight,
   ArrowLeft,
   History,
@@ -33,14 +33,14 @@ import { cn } from '@/lib/utils';
 export default function TransactionHistoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  
+
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
-  
+
   // Pagination
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -51,7 +51,7 @@ export default function TransactionHistoryPage() {
       setLoading(true);
       const allTransactions = await walletService.getTransactions(limit * 5); // Get more for pagination demo
       setTransactions(allTransactions);
-      
+
       // Calculate total pages
       setTotalPages(Math.ceil(allTransactions.length / limit));
     } catch (error) {
@@ -67,8 +67,8 @@ export default function TransactionHistoryPage() {
   }, []);
 
   const filteredTransactions = transactions.filter(tx => {
-    if (search && !tx.reference.toLowerCase().includes(search.toLowerCase()) && 
-        !tx.narration?.toLowerCase().includes(search.toLowerCase())) {
+    if (search && !tx.reference.toLowerCase().includes(search.toLowerCase()) &&
+      !tx.narration?.toLowerCase().includes(search.toLowerCase())) {
       return false;
     }
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
@@ -104,16 +104,16 @@ export default function TransactionHistoryPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50">
       <div className="container mx-auto px-0 sm:px-6 py-0 sm:py-6 max-w-7xl">
-        
+
         {/* Main Card Container */}
         <div className="bg-white rounded-none sm:rounded-3xl shadow-none sm:shadow-xl overflow-hidden min-h-screen sm:min-h-0 pb-24 sm:pb-8">
-          
+
           {/* Header - Slate Background */}
           <div className="bg-slate-900 px-5 sm:px-8 pt-6 sm:pt-8 pb-6 sm:pb-8 relative overflow-hidden sticky top-0 z-40">
             {/* Decorative circles */}
             <div className="absolute -top-20 -right-20 w-64 h-64 bg-white/5 rounded-full blur-3xl"></div>
             <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-slate-700/30 rounded-full blur-2xl"></div>
-            
+
             <div className="relative z-10">
               {/* Back Button & Title */}
               <div className="flex items-center justify-between mb-6">
@@ -135,7 +135,7 @@ export default function TransactionHistoryPage() {
                 </div>
 
                 {/* Export Button - Desktop */}
-                <Button 
+                <Button
                   onClick={handleExport}
                   className="hidden sm:flex bg-white/10 text-white border border-white/20 hover:bg-white/20"
                   size="sm"
@@ -252,7 +252,7 @@ export default function TransactionHistoryPage() {
 
           {/* Content Section */}
           <div className="px-5 sm:px-8 py-6">
-            
+
             {/* Active Filters Summary */}
             {hasActiveFilters && (
               <div className="mb-4 flex items-center gap-2 flex-wrap">
@@ -345,7 +345,7 @@ export default function TransactionHistoryPage() {
                   No transactions found
                 </h3>
                 <p className="text-sm text-slate-500 mb-6 max-w-sm mx-auto">
-                  {hasActiveFilters 
+                  {hasActiveFilters
                     ? 'Try adjusting your filters to see more results'
                     : 'You don\'t have any transactions yet'
                   }
@@ -367,8 +367,8 @@ export default function TransactionHistoryPage() {
         {/* Bottom Navigation - Mobile Only */}
         <div className="sm:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 z-50">
           <div className="flex items-center justify-around">
-            <button 
-              onClick={() => router.push('/wallet')}
+            <button
+              onClick={() => router.push('/dashboard/wallet')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
@@ -376,14 +376,16 @@ export default function TransactionHistoryPage() {
               </div>
               <span className="text-xs font-medium">Home</span>
             </button>
-            <button className="flex flex-col items-center gap-1 text-slate-900">
+            <button
+              onClick={() => router.push('/dashboard/history')}
+              className="flex flex-col items-center gap-1 text-slate-900">
               <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center">
                 <History className="h-5 w-5" />
               </div>
               <span className="text-xs font-semibold">History</span>
             </button>
             <button
-              onClick={() => router.push('/wallet')}
+              onClick={() => router.push('/dashboard/wallet')}
               className="flex flex-col items-center gap-1 -mt-8"
             >
               <div className="w-14 h-14 rounded-full bg-slate-900 flex items-center justify-center shadow-lg active:scale-95 transition-transform">
@@ -391,7 +393,7 @@ export default function TransactionHistoryPage() {
               </div>
             </button>
             <button
-              onClick={() => router.push('/pin-purchase')}
+              onClick={() => router.push('/dashboard/services')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
@@ -400,7 +402,7 @@ export default function TransactionHistoryPage() {
               <span className="text-xs font-medium">Services</span>
             </button>
             <button
-              onClick={() => router.push('/settings')}
+              onClick={() => router.push('/dashboard/profile')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">
