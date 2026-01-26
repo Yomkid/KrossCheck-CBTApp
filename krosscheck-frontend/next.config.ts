@@ -19,12 +19,6 @@ export default withPWA({
   skipWaiting: true,
   // Reload on new service worker version
   reloadOnOnline: true,
-  // Customize workbox options
-  workboxOptions: {
-    maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10MB
-    cleanupOutdatedCaches: true,
-    clientsClaim: true,
-  },
   // Runtime caching for optimal performance
   runtimeCaching: [
     {
@@ -104,7 +98,6 @@ export default withPWA({
   fallbacks: {
     document: '/_offline',
     image: '/icons/icon-192x192.png',
-    font: undefined,
   },
   // Exclude files from precaching
   buildExcludes: ['middleware-manifest.json', '_buildManifest.js', '_ssgManifest.js'],
