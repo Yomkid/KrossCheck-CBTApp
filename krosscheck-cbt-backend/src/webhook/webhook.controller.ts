@@ -1,0 +1,170 @@
+import {
+  Controller,
+  Post,
+  Req,
+  Headers,
+  UnauthorizedException,
+  Logger,
+  HttpCode,
+} from '@nestjs/common';
+import { WalletService } from '../wallet/wallet.service';
+import { ServicesService } from '../multiservice/services.service';
+import { PaymentsService } from '../billing/payments/payments.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { TransactionCategory } from '@prisma/client';
+import * as crypto from 'crypto';
+import { Request } from 'express';
+
+@Controller('webhook')
+export class UnifiedWebhookController {
+  private readonly logger = new Logger(UnifiedWebhookController.name);
+
+  constructor(
+    private readonly walletService: WalletService,
+    private readonly servicesService: ServicesService,
+    private readonly paymentsService: PaymentsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Post('paystack')
+  @HttpCode(200)
+  async handlePaystackWebhook(
+    @Req() req: Request,
+    @Headers('x-paystack-signature') signature: string,
+  ) {
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+
+    if (!secret) {
+      this.logger.error('PAYSTACK_SECRET_KEY is missing');
+      throw new UnauthorizedException('Server configuration error');
+    }
+
+    if (!signature) {
+      this.logger.warn('Missing Paystack signature');
+      throw new UnauthorizedException('Missing signature');
+    }
+
+    /* ============================
+       RAW BODY
+    ============================ */
+    const rawBody = req.body as Buffer;
+
+    if (!Buffer.isBuffer(rawBody)) {
+      this.logger.error('Raw body is not a buffer');
+      throw new UnauthorizedException('Invalid payload');
+    }
+
+    /* ============================
+       SIGNATURE VERIFICATION
+    ============================ */
+    const hash = crypto
+      .createHmac('sha512', secret)
+      .update(rawBody)
+      .digest('hex');
+
+    if (hash !== signature) {
+      this.logger.warn('Invalid Paystack signature');
+      throw new UnauthorizedException('Invalid signature');
+    }
+
+    /* ============================
+       PARSE EVENT
+    ============================ */
+    const event = JSON.parse(rawBody.toString());
+    const eventType = event.event;
+    const data = event.data;
+    const metadata = data?.metadata || {};
+
+    this.logger.log(`📩 Paystack Event: ${eventType}`);
+
+    /* ============================
+       EVENT ROUTER
+    ============================ */
+    try {
+      switch (true) {
+
+        /* 💰 WALLET FUNDING */
+        case metadata.type === 'wallet_funding':
+          await this.handleWalletFunding(data, metadata);
+          break;
+
+        /* 🔑 PIN PURCHASE */
+        case metadata.type === 'pin_purchase':
+          await this.handlePinPurchase(data, metadata);
+          break;
+
+        /* 💳 INVOICE / PLATFORM PAYMENTS */
+        case !!metadata.invoiceId || metadata.paymentType === 'invoice':
+          await this.handlePaymentWebhook(event);
+          break;
+
+        /* 🏦 TRANSFERS / PAYOUTS */
+        case eventType.startsWith('transfer.'):
+          await this.handleTransferWebhook(event);
+          break;
+
+        /* 🔁 SUBSCRIPTIONS */
+        case eventType.startsWith('subscription.'):
+          await this.handlePaymentWebhook(event);
+          break;
+
+        /* 📦 PAYMENT REQUESTS */
+        case eventType.startsWith('paymentrequest.'):
+          await this.handlePaymentWebhook(event);
+          break;
+
+        /* 🔁 REFUNDS / REVERSALS */
+        case eventType.startsWith('refund.'):
+          await this.handlePaymentWebhook(event);
+          break;
+
+        /* ⚠️ FALLBACK */
+        default:
+          this.logger.warn(
+            `Unhandled Paystack event: ${eventType} | metadata: ${JSON.stringify(metadata)}`,
+          );
+      }
+    } catch (error) {
+      this.logger.error(
+        `❌ Webhook processing failed: ${error.message}`,
+        error.stack,
+      );
+
+      // Always return 200 to avoid Paystack retry storm
+      return { status: false, message: 'Webhook received, processing failed' };
+    }
+
+    return { status: true, message: 'Webhook processed successfully' };
+  }
+
+  /* ============================
+     DOMAIN HANDLERS
+  ============================ */
+
+  private async handlePaymentWebhook(event: any): Promise<void> {
+    this.logger.log('💳 Processing payment webhook');
+    await this.paymentsService.handleWebhookEvent(event);
+  }
+
+  private async handleWalletFunding(data: any, metadata: any): Promise<void> {
+    this.logger.log('💰 Processing wallet funding');
+    await this.walletService.credit({
+      userId: metadata.userId,
+      amount: data.amount / 100,
+      reference: data.reference,
+      category: TransactionCategory.WALLET_FUNDING,
+      narration: 'Wallet funding via Paystack',
+      meta: data,
+    });
+  }
+
+  private async handlePinPurchase(data: any, metadata: any): Promise<void> {
+    this.logger.log('🔑 Processing PIN purchase');
+    await this.servicesService.completePurchaseAfterPayment(metadata, data);
+  }
+
+  private async handleTransferWebhook(event: any): Promise<void> {
+    this.logger.log('🏦 Processing transfer webhook');
+    // TODO: implement transfer logic
+  }
+}

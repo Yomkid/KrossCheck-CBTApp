@@ -34,7 +34,8 @@ import { ServicesModule } from './multiservice/services.module';
 import { VTPassModule } from './aggregators/vtpass/vtpass.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
-import { WalletWebhookModule } from './wallet/webhook/wallet-webhook.module';
+// import { WalletWebhookModule } from './wallet/webhook/wallet-webhook.module';
+import { WebhookModule } from './webhook/webhook.module';
 import { ServiceProductsModule } from './service-products/service-products.module'
 import { SimulatorModule } from './simulator/simulator.module';
 import { AgentModule } from './agent/agent.module';
@@ -74,7 +75,8 @@ import { AgentModule } from './agent/agent.module';
     ReportsModule,
     ServicesModule,
     VTPassModule,
-    WalletWebhookModule,
+    // WalletWebhookModule,
+    WebhookModule,
     ServiceProductsModule,
     SimulatorModule,
     AgentModule,

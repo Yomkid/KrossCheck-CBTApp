@@ -77,10 +77,14 @@ async function bootstrap() {
      🔐 PAYSTACK RAW BODY (ONLY)
   ============================ */
   app.use(
-    '/wallet/webhook/paystack',
+    '/webhook/paystack',  // Only one endpoint
     bodyParser.raw({ type: '*/*' }),
   );
-  app.use('/payments/webhook', bodyParser.raw({ type: '*/*' })); // raw for Paystack signature
+  // app.use(
+  //   '/wallet/webhook/paystack',
+  //   bodyParser.raw({ type: '*/*' }),
+  // );
+  // app.use('/payments/webhook', bodyParser.raw({ type: '*/*' })); // raw for Paystack signature
 
 
   /* ============================

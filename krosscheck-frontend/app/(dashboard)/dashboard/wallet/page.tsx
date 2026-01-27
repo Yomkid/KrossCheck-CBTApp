@@ -47,6 +47,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { useLayoutEffect } from 'react';
+
 
 type TransactionFilter = 'today' | 'week' | 'month' | 'all';
 
@@ -88,6 +90,15 @@ export default function WalletPage() {
   useEffect(() => {
     fetchWalletData();
   }, []);
+
+
+// In your WalletPage component:
+useLayoutEffect(() => {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0f172a');
+  return () => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#ffffff');
+  };
+}, []);
 
   useEffect(() => {
     filterTransactions(transactionFilter);
@@ -184,21 +195,21 @@ export default function WalletPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50">
       <div className="container mx-auto px-0 sm:px-6 lg:px-8 py-0 sm:py-6 max-w-7xl">
-        
+
         {/* Main Card Container - No margin on mobile */}
         <div className="bg-white rounded-none sm:rounded-[36px] shadow-none sm:shadow-xl overflow-hidden min-h-screen sm:min-h-0">
-          
+
           {/* Header Section with Balance - Slate Background */}
           <div className="bg-slate-900 px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8 pb-12 sm:pb-16 relative overflow-hidden sticky top-0 z-50">
             {/* Decorative circles */}
             <div className="absolute -top-20 -right-20 w-64 h-64 bg-white/5 rounded-full blur-3xl"></div>
             <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-slate-700/30 rounded-full blur-2xl"></div>
-            
+
             {/* Top Bar */}
             <div className="flex items-center justify-between mb-8 sm:mb-12 relative z-10">
               <div className="flex items-center gap-2 sm:gap-3">
-                <img 
-                  src="/assets/logos/peakpay-whiteblue-logo.png" 
+                <img
+                  src="/assets/logos/peakpay-whiteblue-logo.png"
                   alt="PeakPay Wallet"
                   className="h-8 sm:h-10 md:h-12 w-auto object-contain"
                 />
@@ -207,16 +218,16 @@ export default function WalletPage() {
                   Your Digital Wallet
                 </p>
               </div>
-              
+
               <div className="flex items-center gap-2">
-                <button 
+                <button
                   onClick={handleRefresh}
                   disabled={refreshing}
                   className="p-2 sm:p-2.5 hover:bg-white/10 rounded-full transition-colors disabled:opacity-50"
                 >
                   <RefreshCw className={cn('h-5 w-5 text-white', refreshing && 'animate-spin')} />
                 </button>
-                <button 
+                <button
                   className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 flex items-center justify-center overflow-hidden border border-white/20"
                 >
                   <span className="text-white text-sm font-semibold">
@@ -352,7 +363,7 @@ export default function WalletPage() {
           {/* White Content Section - Rounded top */}
           <div className="bg-white rounded-t-[32px] sm:rounded-t-[36px] -mt-6 relative z-50 pb-24 sm:pb-8">
             <div className="px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8">
-              
+
               {/* Quick Access Cards - Mobile Only */}
               <div className="sm:hidden grid grid-cols-2 gap-3 mb-6">
                 <button
@@ -399,10 +410,10 @@ export default function WalletPage() {
                       </p>
                     </div>
                     <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className="h-full bg-gradient-to-r from-blue-500 to-blue-600 rounded-full transition-all"
-                        style={{ 
-                          width: `${Math.min(((remainingDailyLimit / (wallet?.dailyLimit || 1)) * 100), 100)}%` 
+                        style={{
+                          width: `${Math.min(((remainingDailyLimit / (wallet?.dailyLimit || 1)) * 100), 100)}%`
                         }}
                       ></div>
                     </div>
@@ -422,10 +433,10 @@ export default function WalletPage() {
                       </p>
                     </div>
                     <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 rounded-full transition-all"
-                        style={{ 
-                          width: `${Math.min(((balanceAmount / (wallet?.maxBalance || 1)) * 100), 100)}%` 
+                        style={{
+                          width: `${Math.min(((balanceAmount / (wallet?.maxBalance || 1)) * 100), 100)}%`
                         }}
                       ></div>
                     </div>
@@ -564,7 +575,7 @@ export default function WalletPage() {
               </div>
               <span className="text-xs font-semibold">Home</span>
             </button>
-            <button 
+            <button
               onClick={() => router.push('/wallet/transactions')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >

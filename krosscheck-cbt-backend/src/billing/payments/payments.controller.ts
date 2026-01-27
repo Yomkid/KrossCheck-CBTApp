@@ -57,28 +57,28 @@ export class PaymentsController {
   /**
    * ⚡ Paystack Webhook
    */
-  @Post('webhook')
-  async webhook(
-    @Req() req: any,
-    @Headers('x-paystack-signature') signature: string,
-  ) {
-    const secret = process.env.PAYSTACK_SECRET_KEY;
-    if (!secret) {
-      this.logger.error('PAYSTACK_SECRET_KEY is not defined in environment variables');
-      return { message: 'Server configuration error: missing Paystack secret key' };
-    }
-    const hash = crypto.createHmac('sha512', secret).update(req.body).digest('hex');
+  // @Post('webhook')
+  // async webhook(
+  //   @Req() req: any,
+  //   @Headers('x-paystack-signature') signature: string,
+  // ) {
+  //   const secret = process.env.PAYSTACK_SECRET_KEY;
+  //   if (!secret) {
+  //     this.logger.error('PAYSTACK_SECRET_KEY is not defined in environment variables');
+  //     return { message: 'Server configuration error: missing Paystack secret key' };
+  //   }
+  //   const hash = crypto.createHmac('sha512', secret).update(req.body).digest('hex');
 
-    if (hash !== signature) {
-      this.logger.warn('⚠️ Invalid Paystack signature');
-      return { message: 'Invalid signature, ignored' };
-    }
+  //   if (hash !== signature) {
+  //     this.logger.warn('⚠️ Invalid Paystack signature');
+  //     return { message: 'Invalid signature, ignored' };
+  //   }
 
-    const event = JSON.parse(req.body.toString());
-    await this.paymentsService.handleWebhookEvent(event);
+  //   const event = JSON.parse(req.body.toString());
+  //   await this.paymentsService.handleWebhookEvent(event);
 
-    return { message: 'Webhook processed successfully' };
-  }
+  //   return { message: 'Webhook processed successfully' };
+  // }
 
   /**
    * 🧩 Debug endpoint

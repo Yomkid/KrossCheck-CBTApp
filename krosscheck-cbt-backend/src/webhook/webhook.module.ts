@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { UnifiedWebhookController } from './webhook.controller';
+import { WalletModule } from '../wallet/wallet.module';
+import { PaymentsModule } from '../billing/payments/payments.module';
+import { ServicesModule } from '../multiservice/services.module';
+import { PrismaModule } from '../prisma/prisma.module';
+
+@Module({
+  imports: [
+    WalletModule,
+    PaymentsModule,
+    ServicesModule,
+    PrismaModule,
+  ],
+  controllers: [UnifiedWebhookController],
+})
+export class WebhookModule {}
