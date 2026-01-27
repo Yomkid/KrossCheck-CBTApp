@@ -1,7 +1,5 @@
 // scripts/recover-failed-wallet-fundings.ts
-import { PrismaClient, Prisma, NotificationType } from '@prisma/client';
-import { PaystackService } from '../src/wallet/payment-gateways/paystack.service';
-import { ConfigService } from '@nestjs/config';
+import { PrismaClient, Prisma } from '@prisma/client';
 import * as dotenv from 'dotenv';
 import axios from 'axios';
 
@@ -32,7 +30,7 @@ class SimplePaystackService {
       );
       
       return response.data;
-    } catch (error) {
+    } catch (error: any) {
       console.error(`Paystack verification error for ${reference}:`, error.message);
       throw error;
     }
@@ -107,46 +105,69 @@ class RecoveryService {
     console.log('🔍 Searching for failed wallet credits...');
     console.log(`📅 Period: ${startDate.toISOString()} to ${endDate.toISOString()}\n`);
     
-    // Find all successful Paystack charges that should have credited wallets
-    const payments = await prisma.$queryRaw<FailedPayment[]>`
-      SELECT 
-        p.id as payment_id,
-        p.reference,
-        p.amount,
-        p.currency,
-        p.status as payment_status,
-        p.metadata,
-        p.created_at,
-        p.updated_at,
-        p.user_id,
-        p.customer_email,
-        u.email as user_email,
-        u.first_name,
-        u.last_name,
-        w.id as wallet_id,
-        w.balance as current_wallet_balance,
-        wt.id as wallet_transaction_id,
-        wt.amount as wallet_transaction_amount,
-        wt.status as wallet_transaction_status
-      FROM 
-        payments p
-      LEFT JOIN 
-        users u ON p.user_id = u.id
-      LEFT JOIN 
-        wallets w ON p.user_id = w.user_id
-      LEFT JOIN 
-        wallet_transactions wt ON p.reference = wt.reference
-      WHERE 
-        p.status = 'COMPLETED'
-        AND JSON_EXTRACT(p.metadata, '$.type') = 'wallet_funding'
-        AND p.created_at BETWEEN ${startDate} AND ${endDate}
-        AND (wt.id IS NULL OR wt.status != 'PAID')
-      ORDER BY 
-        p.created_at DESC
-    `;
+    try {
+      // Using Prisma directly instead of raw query
+      const payments = await prisma.payment.findMany({
+        where: {
+          status: 'COMPLETED',
+          metadata: {
+            path: ['type'],
+            equals: 'wallet_funding'
+          },
+          createdAt: {
+            gte: startDate,
+            lte: endDate
+          },
+          NOT: {
+            reference: {
+              in: await prisma.walletTransaction.findMany({
+                where: {
+                  status: 'PAID'
+                },
+                select: {
+                  reference: true
+                }
+              }).then(txs => txs.map(t => t.reference))
+            }
+          }
+        },
+        include: {
+          user: true,
+          walletTransactions: true
+        },
+        orderBy: {
+          createdAt: 'desc'
+        }
+      });
 
-    console.log(`📊 Found ${payments.length} potential failed wallet credits\n`);
-    return payments;
+      // Transform to match interface
+      const transformedPayments = payments.map(payment => ({
+        payment_id: payment.id,
+        reference: payment.reference,
+        amount: payment.amount,
+        currency: payment.currency,
+        payment_status: payment.status,
+        metadata: payment.metadata,
+        created_at: payment.createdAt,
+        updated_at: payment.updatedAt,
+        user_id: payment.userId,
+        customer_email: payment.customerEmail,
+        user_email: payment.user?.email || null,
+        first_name: payment.user?.firstName || null,
+        last_name: payment.user?.lastName || null,
+        wallet_id: null, // We'll fetch this separately if needed
+        current_wallet_balance: null, // We'll fetch this separately
+        wallet_transaction_id: payment.walletTransactions[0]?.id || null,
+        wallet_transaction_amount: payment.walletTransactions[0]?.amount || null,
+        wallet_transaction_status: payment.walletTransactions[0]?.status || null
+      }));
+
+      console.log(`📊 Found ${transformedPayments.length} potential failed wallet credits\n`);
+      return transformedPayments;
+    } catch (error: any) {
+      console.error('Error finding failed credits:', error.message);
+      return [];
+    }
   }
 
   async verifyWithPaystack(reference: string) {
@@ -243,9 +264,9 @@ class RecoveryService {
               balance: 0,
               currency: 'NGN',
               status: 'ACTIVE',
-              maxBalance: 100000000,
-              maxTransaction: 50000000,
-              dailyLimit: 100000000,
+              maxBalance: new Prisma.Decimal(500000),
+              maxTransaction: new Prisma.Decimal(50000),
+              dailyLimit: new Prisma.Decimal(100000),
             },
           });
           console.log(`  ✅ Created new wallet for user ${params.userId}`);
@@ -319,31 +340,23 @@ class RecoveryService {
       
       console.log(`  📧 Sending notification to ${user.user_email}`);
       
+      // Get current wallet balance
+      const wallet = await prisma.wallet.findUnique({
+        where: { userId: user.user_id },
+      });
+
+      const balanceBefore = wallet?.balance || new Prisma.Decimal(0);
+      const balanceAfter = balanceBefore.plus(new Prisma.Decimal(user.amount / 100));
+
       // Send email
       await this.mailService.sendWalletCreditNotification({
         to: user.user_email,
         userName: `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Customer',
         amount: (user.amount / 100).toString(),
         reference: user.reference,
-        balanceBefore: (user.current_wallet_balance || 0).toString(),
-        balanceAfter: ((user.current_wallet_balance || 0) + (user.amount / 100)).toString(),
+        balanceBefore: balanceBefore.toString(),
+        balanceAfter: balanceAfter.toString(),
         narration: 'Wallet funding recovered',
-      });
-
-      // Create in-app notification
-      await prisma.notification.create({
-        data: {
-          userId: user.user_id,
-          type: 'WALLET_UPDATE' as NotificationType,
-          title: 'Wallet Funding Completed',
-          message: `Your wallet has been credited with ₦${user.amount / 100}. We apologize for the delay.`,
-          data: {
-            transactionId: transaction.id,
-            amount: user.amount / 100,
-            reference: user.reference,
-            recovered: true,
-          } as any,
-        },
       });
 
       console.log(`  ✅ Notification sent`);
