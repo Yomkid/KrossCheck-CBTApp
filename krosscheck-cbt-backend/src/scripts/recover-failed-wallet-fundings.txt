@@ -1,522 +1,159 @@
-// scripts/recover-failed-wallet-fundings.ts
+// scripts/simple-fix.ts
 import { PrismaClient, Prisma } from '@prisma/client';
-import * as dotenv from 'dotenv';
 import axios from 'axios';
 
-dotenv.config();
-
 const prisma = new PrismaClient();
+const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY || 'sk_test_your_key';
 
-// Helper class for Paystack without DI
-class SimplePaystackService {
-  private readonly secretKey: string;
-  
-  constructor() {
-    this.secretKey = process.env.PAYSTACK_SECRET_KEY || '';
-    if (!this.secretKey) {
-      throw new Error('PAYSTACK_SECRET_KEY is not defined');
+async function fixMissingWalletCredits() {
+  console.log('🔧 Fixing missing wallet credits...\n');
+
+  // Get all completed payments from the last 30 days
+  const payments = await prisma.payment.findMany({
+    where: {
+      status: 'COMPLETED',
+      createdAt: {
+        gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+      }
+    },
+    include: {
+      invoice: {
+        include: {
+          subscription: true
+        }
+      }
+    },
+    orderBy: {
+      createdAt: 'desc'
     }
-  }
+  });
 
-  async verifyTransaction(reference: string) {
+  console.log(`📊 Found ${payments.length} completed payments\n`);
+
+  let fixedCount = 0;
+  let skippedCount = 0;
+  let errorCount = 0;
+
+  for (const payment of payments) {
+    console.log(`\n--- Checking: ${payment.reference} ---`);
+
+    // Skip if already has wallet transaction
+    const existingTx = await prisma.walletTransaction.findUnique({
+      where: { reference: payment.reference }
+    });
+
+    if (existingTx) {
+      console.log('   ✅ Already has wallet transaction');
+      skippedCount++;
+      continue;
+    }
+
+    // Try to find user
+    let userId = null;
+
+    if (payment.invoice?.subscription?.userId) {
+      userId = payment.invoice.subscription.userId;
+    } else if (payment.invoice?.subscription?.orgId) {
+      // Try to find org admin
+      const admin = await prisma.membership.findFirst({
+        where: {
+          orgId: payment.invoice.subscription.orgId,
+          role: {
+            name: 'ADMIN'
+          }
+        }
+      });
+      if (admin) userId = admin.userId;
+    }
+
+    if (!userId) {
+      console.log('   ⚠️ Could not determine user, skipping');
+      skippedCount++;
+      continue;
+    }
+
     try {
-      const response = await axios.get(
-        `https://api.paystack.co/transaction/verify/${reference}`,
+      // Verify with Paystack
+      const verifyRes = await axios.get(
+        `https://api.paystack.co/transaction/verify/${payment.reference}`,
         {
-          headers: {
-            Authorization: `Bearer ${this.secretKey}`,
-          },
+          headers: { Authorization: `Bearer ${PAYSTACK_SECRET}` }
         }
       );
-      
-      return response.data;
-    } catch (error: any) {
-      console.error(`Paystack verification error for ${reference}:`, error.message);
-      throw error;
-    }
-  }
-}
 
-// Simple mail service for scripts
-class SimpleMailService {
-  async sendWalletCreditNotification(params: {
-    to: string;
-    userName: string;
-    amount: string;
-    reference: string;
-    balanceBefore: string;
-    balanceAfter: string;
-    narration?: string;
-  }) {
-    console.log(`📧 [SIMULATED] Email sent to ${params.to}:`);
-    console.log(`   Subject: Wallet Credit Notification`);
-    console.log(`   Amount: ₦${params.amount}`);
-    console.log(`   Reference: ${params.reference}`);
-    console.log(`   Balance: ${params.balanceBefore} → ${params.balanceAfter}`);
-    
-    // In production, implement actual email sending
-    // For now, just log it
-    return Promise.resolve();
-  }
-}
-
-interface FailedPayment {
-  payment_id: string;
-  reference: string;
-  amount: number;
-  currency: string;
-  payment_status: string;
-  metadata: any;
-  created_at: Date;
-  updated_at: Date;
-  user_id: string;
-  customer_email: string;
-  user_email: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  wallet_id: string | null;
-  current_wallet_balance: Prisma.Decimal | null;
-  wallet_transaction_id: string | null;
-  wallet_transaction_amount: Prisma.Decimal | null;
-  wallet_transaction_status: string | null;
-}
-
-interface RecoveryResult {
-  reference: string;
-  userId: string;
-  amount: number;
-  success: boolean;
-  skipped?: boolean;
-  error?: string;
-  transactionId?: string;
-  timestamp: string;
-}
-
-class RecoveryService {
-  private paystackService: SimplePaystackService;
-  private mailService: SimpleMailService;
-
-  constructor() {
-    this.paystackService = new SimplePaystackService();
-    this.mailService = new SimpleMailService();
-  }
-
-  async findFailedWalletCredits(startDate: Date, endDate: Date): Promise<FailedPayment[]> {
-    console.log('🔍 Searching for failed wallet credits...');
-    console.log(`📅 Period: ${startDate.toISOString()} to ${endDate.toISOString()}\n`);
-    
-    try {
-      // Using Prisma directly instead of raw query
-      const payments = await prisma.payment.findMany({
-        where: {
-          status: 'COMPLETED',
-          metadata: {
-            path: ['type'],
-            equals: 'wallet_funding'
-          },
-          createdAt: {
-            gte: startDate,
-            lte: endDate
-          },
-          NOT: {
-            reference: {
-              in: await prisma.walletTransaction.findMany({
-                where: {
-                  status: 'PAID'
-                },
-                select: {
-                  reference: true
-                }
-              }).then(txs => txs.map(t => t.reference))
-            }
-          }
-        },
-        include: {
-          user: true,
-          walletTransactions: true
-        },
-        orderBy: {
-          createdAt: 'desc'
-        }
-      });
-
-      // Transform to match interface
-      const transformedPayments = payments.map(payment => ({
-        payment_id: payment.id,
-        reference: payment.reference,
-        amount: payment.amount,
-        currency: payment.currency,
-        payment_status: payment.status,
-        metadata: payment.metadata,
-        created_at: payment.createdAt,
-        updated_at: payment.updatedAt,
-        user_id: payment.userId,
-        customer_email: payment.customerEmail,
-        user_email: payment.user?.email || null,
-        first_name: payment.user?.firstName || null,
-        last_name: payment.user?.lastName || null,
-        wallet_id: null, // We'll fetch this separately if needed
-        current_wallet_balance: null, // We'll fetch this separately
-        wallet_transaction_id: payment.walletTransactions[0]?.id || null,
-        wallet_transaction_amount: payment.walletTransactions[0]?.amount || null,
-        wallet_transaction_status: payment.walletTransactions[0]?.status || null
-      }));
-
-      console.log(`📊 Found ${transformedPayments.length} potential failed wallet credits\n`);
-      return transformedPayments;
-    } catch (error: any) {
-      console.error('Error finding failed credits:', error.message);
-      return [];
-    }
-  }
-
-  async verifyWithPaystack(reference: string) {
-    try {
-      console.log(`  🔐 Verifying with Paystack: ${reference}`);
-      
-      const response = await this.paystackService.verifyTransaction(reference);
-      
-      if (response.status && response.data.status === 'success') {
-        console.log(`  ✅ Paystack verification: SUCCESS`);
-        console.log(`     Amount: ${response.data.amount / 100} ${response.data.currency}`);
-        console.log(`     Paid at: ${response.data.paid_at}`);
-        return {
-          verified: true,
-          data: response.data,
-        };
-      } else {
-        console.log(`  ❌ Paystack verification: ${response.data.status || 'FAILED'}`);
-        return {
-          verified: false,
-          data: response.data,
-        };
-      }
-    } catch (error: any) {
-      console.log(`  ⚠️ Paystack verification error: ${error.message}`);
-      return {
-        verified: false,
-        error: error.message,
-      };
-    }
-  }
-
-  async manualCreditWallet(params: {
-    userId: string;
-    amount: number;
-    reference: string;
-    paymentId: string;
-    metadata: any;
-  }) {
-    try {
-      console.log(`  💰 Processing manual credit for user ${params.userId}...`);
-      
-      // Check if transaction already exists
-      const existingTx = await prisma.walletTransaction.findUnique({
-        where: { reference: params.reference },
-      });
-
-      if (existingTx) {
-        console.log(`  ⚠️ Transaction already exists with status: ${existingTx.status}`);
-        
-        if (existingTx.status === 'PAID') {
-          console.log(`  ✅ Already credited, skipping`);
-          return {
-            success: true,
-            skipped: true,
-            transactionId: existingTx.id,
-            message: 'Already processed',
-          };
-        }
-        
-        // Update existing transaction
-        await prisma.walletTransaction.update({
-          where: { id: existingTx.id },
-          data: {
-            status: 'PAID',
-            meta: {
-              ...(existingTx.meta as any),
-              recovered: true,
-              recoveryDate: new Date().toISOString(),
-              originalPaymentId: params.paymentId,
-            },
-          },
-        });
-
-        console.log(`  ✅ Updated existing transaction: ${existingTx.id}`);
-        return {
-          success: true,
-          updated: true,
-          transactionId: existingTx.id,
-        };
+      if (!verifyRes.data.data || verifyRes.data.data.status !== 'success') {
+        console.log('   ❌ Payment not successful on Paystack');
+        errorCount++;
+        continue;
       }
 
-      // Create new transaction
-      const result = await prisma.$transaction(async (tx) => {
-        // Get or create wallet
+      // Credit wallet
+      await prisma.$transaction(async (tx) => {
         let wallet = await tx.wallet.findUnique({
-          where: { userId: params.userId },
+          where: { userId }
         });
 
         if (!wallet) {
           wallet = await tx.wallet.create({
             data: {
-              userId: params.userId,
+              userId,
               balance: 0,
               currency: 'NGN',
-              status: 'ACTIVE',
-              maxBalance: new Prisma.Decimal(500000),
-              maxTransaction: new Prisma.Decimal(50000),
-              dailyLimit: new Prisma.Decimal(100000),
-            },
+              status: 'ACTIVE'
+            }
           });
-          console.log(`  ✅ Created new wallet for user ${params.userId}`);
         }
 
-        const amountDecimal = new Prisma.Decimal(params.amount);
+        const amount = payment.amount;
         const before = wallet.balance;
-        const after = before.plus(amountDecimal);
+        const after = before.plus(amount);
 
-        // Create wallet transaction
-        const walletTx = await tx.walletTransaction.create({
+        await tx.walletTransaction.create({
           data: {
             walletId: wallet.id,
             type: 'CREDIT',
             category: 'WALLET_FUNDING',
-            amount: amountDecimal,
+            amount,
             balanceBefore: before,
             balanceAfter: after,
-            reference: params.reference,
+            reference: payment.reference,
             status: 'PAID',
-            narration: 'Manual recovery: Wallet funding',
+            narration: 'Auto-recovery: Wallet funding',
             meta: {
-              originalPaymentId: params.paymentId,
               recovered: true,
-              recoveryDate: new Date().toISOString(),
-              originalMetadata: params.metadata,
-            } as any,
-          },
+              originalPaymentId: payment.id
+            }
+          }
         });
 
-        // Update wallet balance
         await tx.wallet.update({
           where: { id: wallet.id },
-          data: { balance: after },
+          data: { balance: after }
         });
 
-        return { walletTx, before, after };
+        console.log(`   ✅ Credited ${amount} to user ${userId}`);
+        console.log(`      Balance: ${before} → ${after}`);
       });
 
-      console.log(`  ✅ Successfully credited ${params.amount} to wallet`);
-      console.log(`     Transaction ID: ${result.walletTx.id}`);
-      console.log(`     Balance: ${result.before} → ${result.after}`);
+      fixedCount++;
 
-      return {
-        success: true,
-        transactionId: result.walletTx.id,
-        balanceBefore: result.before.toString(),
-        balanceAfter: result.after.toString(),
-      };
     } catch (error: any) {
-      console.error(`  ❌ Failed to credit wallet: ${error.message}`);
-      
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2002') {
-          console.log(`  ⚠️ Duplicate reference detected, transaction already exists`);
-          return {
-            success: true,
-            skipped: true,
-            message: 'Duplicate reference',
-          };
-        }
-      }
-      
-      throw error;
+      console.log(`   ❌ Error: ${error.message}`);
+      errorCount++;
     }
+
+    // Small delay
+    await new Promise(resolve => setTimeout(resolve, 50));
   }
 
-  async sendRecoveryNotification(user: FailedPayment, transaction: any) {
-    try {
-      if (!user.user_email) return;
-      
-      console.log(`  📧 Sending notification to ${user.user_email}`);
-      
-      // Get current wallet balance
-      const wallet = await prisma.wallet.findUnique({
-        where: { userId: user.user_id },
-      });
-
-      const balanceBefore = wallet?.balance || new Prisma.Decimal(0);
-      const balanceAfter = balanceBefore.plus(new Prisma.Decimal(user.amount / 100));
-
-      // Send email
-      await this.mailService.sendWalletCreditNotification({
-        to: user.user_email,
-        userName: `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Customer',
-        amount: (user.amount / 100).toString(),
-        reference: user.reference,
-        balanceBefore: balanceBefore.toString(),
-        balanceAfter: balanceAfter.toString(),
-        narration: 'Wallet funding recovered',
-      });
-
-      console.log(`  ✅ Notification sent`);
-    } catch (error: any) {
-      console.error(`  ⚠️ Failed to send notification: ${error.message}`);
-    }
-  }
-
-  async generateRecoveryReport(results: RecoveryResult[]) {
-    const report = {
-      generatedAt: new Date().toISOString(),
-      totalProcessed: results.length,
-      successful: results.filter(r => r.success).length,
-      failed: results.filter(r => !r.success).length,
-      skipped: results.filter(r => r.skipped).length,
-      totalAmount: results.reduce((sum, r) => sum + (r.amount || 0), 0),
-      details: results.map(r => ({
-        reference: r.reference,
-        userId: r.userId,
-        amount: r.amount,
-        success: r.success,
-        skipped: r.skipped,
-        error: r.error,
-        transactionId: r.transactionId,
-        timestamp: r.timestamp,
-      })),
-    };
-
-    // Save to file
-    const fs = require('fs');
-    const filename = `recovery-report-${new Date().toISOString().split('T')[0]}.json`;
-    fs.writeFileSync(filename, JSON.stringify(report, null, 2));
-    
-    console.log(`\n📄 Recovery report saved to: ${filename}`);
-    return report;
-  }
-
-  async sendAdminAlert(report: any) {
-    try {
-      console.log('\n📨 [SIMULATED] Admin alert:');
-      console.log(`   Subject: Wallet Recovery Process Completed`);
-      console.log(`   Total Processed: ${report.totalProcessed}`);
-      console.log(`   Successful: ${report.successful}`);
-      console.log(`   Failed: ${report.failed}`);
-      console.log(`   Skipped: ${report.skipped}`);
-      console.log(`   Total Amount: ₦${report.totalAmount}`);
-      
-      // In production, implement actual email sending
-      return Promise.resolve();
-    } catch (error: any) {
-      console.error('Failed to send admin alert:', error.message);
-    }
-  }
+  console.log('\n📊 Summary:');
+  console.log('===========');
+  console.log(`Fixed: ${fixedCount}`);
+  console.log(`Skipped: ${skippedCount}`);
+  console.log(`Errors: ${errorCount}`);
+  console.log(`\n✅ Done!`);
 }
 
-async function main() {
-  console.log('🚀 Starting wallet funding recovery process...\n');
-  
-  const recoveryService = new RecoveryService();
-  
-  // Define time range (last 7 days)
-  const endDate = new Date();
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - 7);
-  
-  // Step 1: Find failed credits
-  const failedPayments = await recoveryService.findFailedWalletCredits(startDate, endDate);
-  
-  if (failedPayments.length === 0) {
-    console.log('✅ No failed wallet credits found');
-    process.exit(0);
-  }
-  
-  const results: RecoveryResult[] = [];
-  
-  // Step 2: Process each payment
-  for (const payment of failedPayments) {
-    console.log(`\n--- Processing Payment ${payment.reference} ---`);
-    console.log(`   User: ${payment.first_name} ${payment.last_name}`);
-    console.log(`   Email: ${payment.customer_email}`);
-    console.log(`   Amount: ${payment.amount / 100} ${payment.currency}`);
-    console.log(`   Date: ${payment.created_at}`);
-    
-    const result: RecoveryResult = {
-      reference: payment.reference,
-      userId: payment.user_id,
-      amount: payment.amount / 100,
-      timestamp: new Date().toISOString(),
-      success: false,
-    };
-    
-    try {
-      // Verify with Paystack
-      const verification = await recoveryService.verifyWithPaystack(payment.reference);
-      
-      if (!verification.verified) {
-        result.success = false;
-        result.error = 'Paystack verification failed';
-        results.push(result);
-        console.log(`  ❌ Skipping - verification failed`);
-        continue;
-      }
-      
-      // Manual credit
-      const creditResult = await recoveryService.manualCreditWallet({
-        userId: payment.user_id,
-        amount: payment.amount / 100,
-        reference: payment.reference,
-        paymentId: payment.payment_id,
-        metadata: payment.metadata,
-      });
-      
-      if (creditResult.success) {
-        result.success = true;
-        result.skipped = creditResult.skipped || false;
-        result.transactionId = creditResult.transactionId;
-        
-        // Send notification if not skipped
-        if (!creditResult.skipped) {
-          await recoveryService.sendRecoveryNotification(payment, {
-            ...payment,
-            id: creditResult.transactionId,
-          });
-        }
-        
-        console.log(`  ✅ Recovery ${creditResult.skipped ? 'skipped' : 'completed'}`);
-      } else {
-        result.success = false;
-        result.error = 'Credit failed';
-        console.log(`  ❌ Credit failed`);
-      }
-    } catch (error: any) {
-      result.success = false;
-      result.error = error.message;
-      console.log(`  ❌ Error: ${error.message}`);
-    }
-    
-    results.push(result);
-    
-    // Small delay to avoid rate limiting
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  
-  // Step 3: Generate report
-  console.log('\n📊 Generating recovery report...');
-  const report = await recoveryService.generateRecoveryReport(results);
-  
-  console.log('\n🎯 Recovery Summary:');
-  console.log(`   Total processed: ${report.totalProcessed}`);
-  console.log(`   Successful: ${report.successful}`);
-  console.log(`   Failed: ${report.failed}`);
-  console.log(`   Skipped: ${report.skipped}`);
-  console.log(`   Total amount: ₦${report.totalAmount}`);
-  
-  // Step 4: Send admin alert
-  await recoveryService.sendAdminAlert(report);
-  
-  console.log('\n✅ Recovery process completed');
-  process.exit(0);
-}
-
-// Run the recovery
-main().catch(console.error);
+fixMissingWalletCredits()
+  .catch(console.error)
+  .finally(() => prisma.$disconnect());
