@@ -51,42 +51,6 @@ export class WalletService {
   }
 
 
-  /* =========================
-     INITIALIZE WALLET FUNDING
- ========================== */
-
-  // async initializeWalletFunding(userId: string, amount: number) {
-  //   const user = await this.prisma.user.findUnique({
-  //     where: { id: userId },
-  //   });
-
-  //   if (!user) {
-  //     throw new NotFoundException('User not found');
-  //   }
-
-  //   // Metadata for webhook routing
-  //   const metadata = {
-  //     type: 'wallet_funding',
-  //     userId: user.id,
-  //   };
-
-  //   // Prepare payload for Paystack
-  //   const payload = {
-  //     email: user.email,
-  //     amount: amount * 100, // Paystack uses kobo
-  //     metadata,
-  //     callback_url: `${process.env.FRONTEND_URL}/wallet/funding-complete`,
-  //   };
-
-  //   // Call Paystack
-  //   const response = await this.paystack.initializeTransaction(payload);
-
-  //   return {
-  //     authorizationUrl: response.data.authorization_url,
-  //     accessCode: response.data.access_code,
-  //     reference: response.data.reference,
-  //   };
-  // }
 
   async initializeWalletFunding(
     userId: string,
