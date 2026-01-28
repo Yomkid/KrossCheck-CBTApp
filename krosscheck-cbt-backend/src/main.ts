@@ -77,7 +77,7 @@ async function bootstrap() {
      🔐 PAYSTACK RAW BODY (ONLY)
   ============================ */
   app.use(
-    '/api/webhook',  // ✅ Match what Paystack sends
+    '/webhook',  // ✅ Match what Paystack sends
     bodyParser.raw({ type: '*/*' }),
   );
 
