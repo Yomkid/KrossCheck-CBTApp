@@ -3,12 +3,12 @@ import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaystackService } from './payment-gateways/paystack.service';
 import { WalletService } from './wallet.service';
-import { TransactionCategory } from '@prisma/client';
-import { 
-  ReconciliationResult, 
+import { TransactionCategory, TransactionStatus, TransactionType } from '@prisma/client';
+import {
+  ReconciliationResult,
   BulkReconciliationResponse,
   ReconciliationReportResponse,
-  ReconciledTransactionDetail 
+  ReconciledTransactionDetail
 } from './types/wallet-reconciliation.types';
 
 @Injectable()
@@ -19,137 +19,165 @@ export class WalletReconciliationService {
     private prisma: PrismaService,
     private paystack: PaystackService,
     private walletService: WalletService,
-  ) {}
+  ) { }
 
   /**
    * Verify a single payment with Paystack and credit wallet if needed
    * ONLY processes wallet_funding transactions
    */
   async reconcileSinglePayment(reference: string): Promise<ReconciliationResult> {
-    this.logger.log(`Starting reconciliation for reference: ${reference}`);
-
     try {
-      // 1. ✅ FIRST: Verify payment with Paystack (source of truth)
-      const paystackResponse = await this.paystack.verifyTransaction(reference);
+      this.logger.log(`🔍 Reconciling payment: ${reference}`);
 
-      if (!paystackResponse) {
-        return {
-          reference,
-          status: 'not_found',
-          message: 'Transaction not found on Paystack',
-        };
-      }
+      /* =========================
+         1) Verify with Paystack
+      ========================== */
+      const verify = await this.paystack.verifyTransaction(reference);
 
-      if (paystackResponse.status !== 'success' || !paystackResponse.data) {
+      if (!verify || verify.status !== true) {
         return {
           reference,
           status: 'payment_failed',
-          message: 'Payment verification failed or payment was not successful on Paystack',
+          message: 'Unable to verify transaction with Paystack',
         };
       }
 
-      const { data } = paystackResponse;
+      const data = verify.data;
 
-      // 2. ✅ Check if this is a wallet funding transaction
-      const metadata = data.metadata;
+      if (data.status !== 'success') {
+        return {
+          reference,
+          status: 'payment_failed',
+          message: `Payment status is ${data.status}`,
+        };
+      }
 
-      if (!metadata || metadata.type !== 'wallet_funding') {
-        this.logger.warn(`Transaction ${reference} is not a wallet funding transaction. Type: ${metadata?.type}`);
+      /* =========================
+         2) Validate metadata
+      ========================== */
+      const meta = data.metadata || {};
+      const userId = meta.userId;
+      const txType = meta.type;
+
+      if (!userId || txType !== 'wallet_funding') {
         return {
           reference,
           status: 'not_wallet_funding',
-          message: `This is not a wallet funding transaction. Type: ${metadata?.type || 'unknown'}`,
+          message: 'Transaction is not wallet funding',
         };
       }
 
-      // 3. Extract payment details
-      const amount = data.amount / 100; // Paystack amount is in kobo
-      const userId = metadata.userId;
+      const amount = Number(data.amount) / 100; // kobo → naira
 
-      if (!userId) {
+      /* =========================
+         3) Fetch wallet
+      ========================== */
+      const wallet = await this.prisma.wallet.findUnique({
+        where: { userId },
+        include: { user: true },
+      });
+
+      if (!wallet) {
         return {
           reference,
           status: 'not_found',
-          message: 'User ID not found in payment metadata',
+          message: 'User wallet not found',
         };
       }
 
-      // 4. Verify user exists
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, email: true, firstName: true, lastName: true },
-      });
-
-      if (!user) {
-        return {
+      /* =========================
+         4) Ledger truth check
+      ========================== */
+      const existingTx = await this.prisma.walletTransaction.findFirst({
+        where: {
           reference,
-          status: 'not_found',
-          message: `User with ID ${userId} not found`,
-        };
-      }
-
-      // 5. ✅ NOW check if wallet transaction already exists (AFTER confirming Paystack says it's successful)
-      const existingTransaction = await this.prisma.walletTransaction.findUnique({
-        where: { reference },
-        include: { wallet: { include: { user: true } } },
+          category: TransactionCategory.WALLET_FUNDING,
+          type: TransactionType.CREDIT,
+        },
+        orderBy: { createdAt: 'desc' },
       });
 
-      if (existingTransaction) {
-        // Transaction exists - check if it was a successful credit
-        this.logger.log(`Transaction ${reference} already exists in database with amount ${existingTransaction.amount}`);
-        
+      /* =========================
+         5) Already processed (REAL CREDIT)
+      ========================== */
+      if (
+        existingTx &&
+        existingTx.status === TransactionStatus.PAID &&
+        existingTx.balanceAfter.gt(existingTx.balanceBefore)
+      ) {
         return {
           reference,
           status: 'already_processed',
-          amount: existingTransaction.amount.toNumber(),
-          message: 'Transaction already processed in wallet',
-          userId: existingTransaction.wallet.userId,
-          userEmail: existingTransaction.wallet.user.email,
+          amount: existingTx.amount.toNumber(),
+          message: 'Wallet already credited',
+          userId,
+          userEmail: wallet.user.email,
         };
       }
 
-      // 6. ✅ Transaction successful on Paystack but NOT in our database - Credit the wallet
-      this.logger.log(`💰 Paystack says SUCCESSFUL but NOT in our DB - Crediting wallet for ${reference}`);
-      
+      /* =========================
+         6) Ghost transaction recovery
+         (exists but no real balance credit)
+      ========================== */
+      if (existingTx) {
+        this.logger.warn(
+          `⚠️ Ghost transaction detected: ${reference} → recovering wallet`,
+        );
+      }
+
+      /* =========================
+         7) Credit wallet (idempotent)
+      ========================== */
+      const creditRef = existingTx
+        ? `${reference}-recovery`
+        : reference;
+
       await this.walletService.credit({
         userId,
         amount,
-        reference,
+        reference: creditRef,
         category: TransactionCategory.WALLET_FUNDING,
-        narration: 'Wallet funding via Paystack (Manual Reconciliation)',
+        narration: existingTx
+          ? 'Wallet funding recovery (ghost transaction)'
+          : 'Wallet funding (reconciled)',
         meta: {
-          paystackReference: data.reference,
-          paidAt: data.paid_at,
-          channel: data.channel,
-          reconciled: true,
+          paystackReference: reference,
+          reconciliation: true,
           reconciledAt: new Date().toISOString(),
-          originalMetadata: metadata,
-          paystackData: data,
+          paystackData: {
+            id: data.id,
+            channel: data.channel,
+            paidAt: data.paid_at,
+            gatewayResponse: data.gateway_response,
+          },
         },
       });
-
-      this.logger.log(`✅ Successfully credited ${amount} NGN to user ${userId} (${user.email}) for reference ${reference}`);
 
       return {
         reference,
         status: 'credited',
         amount,
-        message: `Successfully credited ${amount} NGN to wallet`,
-        userId: user.id,
-        userEmail: user.email,
+        message: existingTx
+          ? 'Wallet recovered and credited'
+          : 'Wallet credited successfully',
+        userId,
+        userEmail: wallet.user.email,
       };
 
     } catch (error) {
-      this.logger.error(`Error reconciling payment ${reference}:`, error.message);
-      
-      // Return a failed status instead of throwing - allows bulk reconciliation to continue
+      this.logger.error(
+        `❌ Reconciliation error for ${reference}`,
+        error?.stack || error,
+      );
+
       return {
         reference,
         status: 'payment_failed',
-        message: `Error during reconciliation: ${error.message}`,
+        message: error?.message || 'Internal reconciliation error',
       };
     }
   }
+
 
   /**
    * Bulk reconciliation for a date range
