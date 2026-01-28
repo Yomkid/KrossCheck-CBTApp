@@ -1,3 +1,5 @@
+/* The `WalletService` class in TypeScript handles wallet operations such as initializing funding,
+crediting, debiting, marking transactions, refunds, and various helper methods. */
 // wallet.service.ts
 import {
   Injectable,
