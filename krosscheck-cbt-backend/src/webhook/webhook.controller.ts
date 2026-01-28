@@ -24,7 +24,18 @@ export class UnifiedWebhookController {
     private readonly servicesService: ServicesService,
     private readonly paymentsService: PaymentsService,
     private readonly prisma: PrismaService,
-  ) {}
+  ) { }
+
+  @Post()  // Handles /api/webhook
+  @HttpCode(200)
+  async handleGenericWebhook(
+    @Req() req: Request,
+    @Headers('x-paystack-signature') signature: string,
+  ) {
+    // Call the same logic
+    return this.handlePaystackWebhook(req, signature);
+  }
+  
 
   @Post('paystack')
   @HttpCode(200)
