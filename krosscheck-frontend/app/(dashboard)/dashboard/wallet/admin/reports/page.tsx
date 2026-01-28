@@ -1,4 +1,4 @@
-// app/(dashboard)/admin/wallet/reports/page.tsx
+// app/(dashboard)/dashboard/wallet/admin/reports/page.tsx
 'use client';
 
 import { useState } from 'react';

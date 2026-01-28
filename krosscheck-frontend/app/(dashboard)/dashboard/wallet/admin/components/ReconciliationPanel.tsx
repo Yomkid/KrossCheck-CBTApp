@@ -1,4 +1,4 @@
-// components/admin/wallet/ReconciliationPanel.tsx
+// components/dashboard/wallet/admin/ReconciliationPanel.tsx
 'use client';
 
 import { useState } from 'react';

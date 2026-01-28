@@ -1,4 +1,4 @@
-// app/(dashboard)/admin/wallet/transactions/page.tsx (FIXED)
+// app/(dashboard)/dashboard/wallet/admin/transactions/page.tsx (FIXED)
 'use client';
 
 import { useState } from 'react';

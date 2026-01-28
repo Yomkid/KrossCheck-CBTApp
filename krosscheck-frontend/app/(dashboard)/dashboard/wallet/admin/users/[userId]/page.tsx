@@ -1,4 +1,4 @@
-// app/(dashboard)/admin/wallet/users/[userId]/page.tsx (COMPLETE)
+// app/(dashboard)/dashboard/wallet/admin/users/[userId]/page.tsx (COMPLETE)
 'use client';
 
 import { useEffect, useState } from 'react';

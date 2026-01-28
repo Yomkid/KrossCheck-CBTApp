@@ -1,4 +1,4 @@
-// components/admin/wallet/TransactionsList.tsx (FIXED)
+// components/dashboard/wallet/admin/TransactionsList.tsx (FIXED)
 'use client';
 
 import { useEffect, useState } from 'react';

@@ -1,4 +1,4 @@
-// app/(dashboard)/admin/wallet/page.tsx
+// app/(dashboard)/dashboard/wallet/admin/page.tsx
 import { WalletDashboardOverview } from './components/DashboardOverview';
 import { UserSearch } from './components/UserSearch';
 

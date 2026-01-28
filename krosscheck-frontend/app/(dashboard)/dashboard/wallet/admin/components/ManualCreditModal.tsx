@@ -1,4 +1,4 @@
-// components/admin/wallet/ManualCreditModal.tsx
+// components/dashboard/wallet/admin/ManualCreditModal.tsx
 'use client';
 
 import { useState } from 'react';

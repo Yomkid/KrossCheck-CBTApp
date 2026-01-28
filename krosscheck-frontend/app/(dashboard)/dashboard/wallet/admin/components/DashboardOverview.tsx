@@ -1,4 +1,4 @@
-// components/admin/wallet/DashboardOverview.tsx
+// components/dashboard/wallet/admin/DashboardOverview.tsx
 'use client';
 
 import { useEffect, useState } from 'react';

@@ -1,4 +1,4 @@
-// components/admin/wallet/UserSearch.tsx
+// components/dashboard/wallet/admin/UserSearch.tsx
 'use client';
 
 import { useState } from 'react';
@@ -26,7 +26,7 @@ export function UserSearch() {
   };
 
   const handleUserClick = (userId: string) => {
-    router.push(`/admin/wallet/users/${userId}`);
+    router.push(`/dashboard/wallet/admin/users/${userId}`);
   };
 
   return (
