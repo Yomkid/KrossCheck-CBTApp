@@ -1,4 +1,4 @@
-// wallet-reconciliation.service.ts (UPDATED)
+// wallet-reconciliation.service.ts (FIXED)
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaystackService } from './payment-gateways/paystack.service';
@@ -29,24 +29,7 @@ export class WalletReconciliationService {
     this.logger.log(`Starting reconciliation for reference: ${reference}`);
 
     try {
-      // 1. Check if transaction already exists in our database
-      const existingTransaction = await this.prisma.walletTransaction.findUnique({
-        where: { reference },
-        include: { wallet: { include: { user: true } } },
-      });
-
-      if (existingTransaction) {
-        return {
-          reference,
-          status: 'already_processed',
-          amount: existingTransaction.amount.toNumber(),
-          message: 'Transaction already processed in wallet',
-          userId: existingTransaction.wallet.userId,
-          userEmail: existingTransaction.wallet.user.email,
-        };
-      }
-
-      // 2. Verify payment with Paystack
+      // 1. ✅ FIRST: Verify payment with Paystack (source of truth)
       const paystackResponse = await this.paystack.verifyTransaction(reference);
 
       if (!paystackResponse) {
@@ -67,7 +50,7 @@ export class WalletReconciliationService {
 
       const { data } = paystackResponse;
 
-      // 3. ✅ CRITICAL: Check if this is a wallet funding transaction
+      // 2. ✅ Check if this is a wallet funding transaction
       const metadata = data.metadata;
 
       if (!metadata || metadata.type !== 'wallet_funding') {
@@ -79,7 +62,7 @@ export class WalletReconciliationService {
         };
       }
 
-      // 4. Extract payment details
+      // 3. Extract payment details
       const amount = data.amount / 100; // Paystack amount is in kobo
       const userId = metadata.userId;
 
@@ -91,7 +74,7 @@ export class WalletReconciliationService {
         };
       }
 
-      // 5. Verify user exists
+      // 4. Verify user exists
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { id: true, email: true, firstName: true, lastName: true },
@@ -105,7 +88,29 @@ export class WalletReconciliationService {
         };
       }
 
-      // 6. Credit the wallet
+      // 5. ✅ NOW check if wallet transaction already exists (AFTER confirming Paystack says it's successful)
+      const existingTransaction = await this.prisma.walletTransaction.findUnique({
+        where: { reference },
+        include: { wallet: { include: { user: true } } },
+      });
+
+      if (existingTransaction) {
+        // Transaction exists - check if it was a successful credit
+        this.logger.log(`Transaction ${reference} already exists in database with amount ${existingTransaction.amount}`);
+        
+        return {
+          reference,
+          status: 'already_processed',
+          amount: existingTransaction.amount.toNumber(),
+          message: 'Transaction already processed in wallet',
+          userId: existingTransaction.wallet.userId,
+          userEmail: existingTransaction.wallet.user.email,
+        };
+      }
+
+      // 6. ✅ Transaction successful on Paystack but NOT in our database - Credit the wallet
+      this.logger.log(`💰 Paystack says SUCCESSFUL but NOT in our DB - Crediting wallet for ${reference}`);
+      
       await this.walletService.credit({
         userId,
         amount,
@@ -119,6 +124,7 @@ export class WalletReconciliationService {
           reconciled: true,
           reconciledAt: new Date().toISOString(),
           originalMetadata: metadata,
+          paystackData: data,
         },
       });
 
@@ -135,7 +141,13 @@ export class WalletReconciliationService {
 
     } catch (error) {
       this.logger.error(`Error reconciling payment ${reference}:`, error.message);
-      throw error;
+      
+      // Return a failed status instead of throwing - allows bulk reconciliation to continue
+      return {
+        reference,
+        status: 'payment_failed',
+        message: `Error during reconciliation: ${error.message}`,
+      };
     }
   }
 
