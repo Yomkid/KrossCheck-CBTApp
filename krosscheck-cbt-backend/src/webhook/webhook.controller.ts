@@ -26,7 +26,7 @@ export class UnifiedWebhookController {
     private readonly prisma: PrismaService,
   ) { }
 
-  @Post()  // Handles /api/webhook
+  @Post('/')  // Handles /api/webhook
   @HttpCode(200)
   async handleGenericWebhook(
     @Req() req: Request,
@@ -35,7 +35,7 @@ export class UnifiedWebhookController {
     // Call the same logic
     return this.handlePaystackWebhook(req, signature);
   }
-  
+
 
   @Post('paystack')
   @HttpCode(200)
