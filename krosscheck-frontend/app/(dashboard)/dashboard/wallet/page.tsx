@@ -490,7 +490,7 @@ useLayoutEffect(() => {
                   </div>
 
                   <button
-                    onClick={() => router.push('/wallet/transactions')}
+                    onClick={() => router.push('/dashboard/wallet/transactions')}
                     className="text-blue-600 font-semibold text-sm hover:text-blue-700 transition-colors sm:hidden"
                   >
                     See all
@@ -530,7 +530,7 @@ useLayoutEffect(() => {
                     <TransactionList
                       transactions={filteredTransactions.slice(0, 10)}
                       showViewAll={false}
-                      onTransactionClick={(tx) => router.push(`/wallet/transactions/${tx.id}`)}
+                      onTransactionClick={(tx) => router.push(`/dashboard/wallet/transactions/${tx.id}`)}
                     />
                   </div>
                 ) : (
@@ -576,7 +576,7 @@ useLayoutEffect(() => {
               <span className="text-xs font-semibold">Home</span>
             </button>
             <button
-              onClick={() => router.push('/wallet/transactions')}
+              onClick={() => router.push('/dashboard/wallet/transactions')}
               className="flex flex-col items-center gap-1 text-slate-400"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center">

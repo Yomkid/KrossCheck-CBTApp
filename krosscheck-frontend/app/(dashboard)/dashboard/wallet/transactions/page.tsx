@@ -1,4 +1,4 @@
-// src/app/(dashboard)/wallet/transactions/page.tsx
+// src/app/(dashboard)/dashboard/wallet/transactions/page.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -299,7 +299,7 @@ export default function TransactionHistoryPage() {
                   transactions={paginatedTransactions}
                   loading={false}
                   showViewAll={false}
-                  onTransactionClick={(tx) => router.push(`/wallet/transactions/${tx.id}`)}
+                  onTransactionClick={(tx) => router.push(`/dashboard/wallet/transactions/${tx.id}`)}
                 />
 
                 {/* Pagination */}
