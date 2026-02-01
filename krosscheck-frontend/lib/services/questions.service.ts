@@ -180,15 +180,6 @@ export const questionsService = {
 
 
 
-
-
-
-
-
-
-
-
-
    // ✅ NEW: Get multiple questions for public access
   async getBatch(questionIds: string[], orgId?: string): Promise<Question[]> {
     if (orgId) {

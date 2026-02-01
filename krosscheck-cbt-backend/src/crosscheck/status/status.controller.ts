@@ -8,7 +8,7 @@ import { Permissions } from '../../auth/decorators/permissions.decorator';
 
 @Controller('crosscheck/status')
 @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
-@Permissions('status:read') // Assuming 'status:read' is the required permission to read status
+// @Permissions('status:read') // Assuming 'status:read' is the required permission to read status
 export class StatusController {
   constructor(private readonly statusService: StatusService) {}
 

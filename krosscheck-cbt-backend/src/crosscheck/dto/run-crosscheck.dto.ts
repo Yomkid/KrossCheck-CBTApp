@@ -1,17 +1,17 @@
 // dto/run-crosscheck.dto.ts
-import { IsInt, IsOptional } from 'class-validator';
+import { IsUUID, IsOptional } from 'class-validator';
 
 export class RunCrosscheckDto {
-  @IsInt()
+  @IsUUID()
   profileId: string;
 
-  @IsInt()
+  @IsUUID()
   courseId: string;
 
+  @IsUUID()
   @IsOptional()
-  @IsInt()
   schoolId?: string;
 
-  @IsInt()
+  @IsUUID()
   admissionYearId: string;
 }

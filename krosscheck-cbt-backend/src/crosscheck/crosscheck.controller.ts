@@ -1,11 +1,20 @@
 import { Controller, Post, Body, Req, Get, Param } from '@nestjs/common';
 import { RunCrosscheckDto } from "./dto/run-crosscheck.dto";
 import { CrosscheckService } from './crosscheck.service';
+import { PublicService } from './public/public.service';
 
 @Controller('crosscheck')
 export class CrosscheckController {
-  publicService: any;
-  constructor(private readonly crosscheckService: CrosscheckService) {}
+  constructor(
+    private readonly crosscheckService: CrosscheckService,
+    private readonly publicService: PublicService, // ✅ Inject it
+  ) { }
+
+  @Get('results/:id')
+  async getCrosscheckResult(@Param('id') id: string) {
+    return this.publicService.getCrosscheckResult(id);
+  }
+
 
   @Post('run')
   run(
@@ -14,11 +23,5 @@ export class CrosscheckController {
   ) {
     return this.crosscheckService.run(req.user.id, dto);
   }
-
-
-  @Get('crosscheck/:id')
-async getCrosscheckResult(@Param('id') id: string) { // Changed to string
-  return this.publicService.getCrosscheckResult(id);
-}
 }
 

@@ -39,6 +39,8 @@ export class SimulatorController {
         private readonly certificateService: CertificateService
     ) { }
 
+
+    // ========== STATIC ROUTES FIRST ==========
     @Post('start')
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({
@@ -136,6 +138,110 @@ export class SimulatorController {
         return this.simulatorService.getSimulatorAnalytics(req.user.id);
     }
 
+
+    @Get('sector/:sectorId/availability')
+    @ApiOperation({
+        summary: 'Check simulator availability',
+        description: 'Checks if user can start a simulator in this sector'
+    })
+    @ApiResponse({
+        status: 200,
+        description: 'Availability checked',
+        schema: {
+            example: {
+                canStart: true,
+                isPremium: false,
+                hasSubscription: false,
+                activeSessionsCount: 1,
+                maxActiveSessions: 3,
+                availableExams: 5,
+                reason: null
+            }
+        }
+    })
+    async checkAvailability(
+        @Req() req,
+        @Param('sectorId', ParseUUIDPipe) sectorId: string
+    ) {
+        return this.simulatorService.checkSimulatorAvailability(
+            req.user.id,
+            sectorId
+        );
+    }
+
+    @Get('sector/:sectorId/exams')
+    @ApiOperation({
+        summary: 'Get available exams for simulator',
+        description: 'Returns all exams available in the sector with difficulty info'
+    })
+    @ApiResponse({ status: 200, description: 'Exams retrieved successfully' })
+    async getSectorExams(
+        @Param('sectorId', ParseUUIDPipe) sectorId: string
+    ) {
+        return this.simulatorService.getSectorExams(sectorId);
+    }
+
+    @Get('difficulty-presets')
+    @ApiOperation({
+        summary: 'Get difficulty presets',
+        description: 'Returns available difficulty configuration presets'
+    })
+    @ApiResponse({
+        status: 200,
+        description: 'Presets retrieved',
+        schema: {
+            example: {
+                REALISTIC: { easy: 30, medium: 50, hard: 20 },
+                BALANCED: { easy: 40, medium: 40, hard: 20 },
+                CHALLENGING: { easy: 20, medium: 40, hard: 40 },
+                EASY_PRACTICE: { easy: 70, medium: 25, hard: 5 }
+            }
+        }
+    })
+    async getDifficultyPresets() {
+        return this.simulatorService.getDifficultyPresets();
+    }
+
+
+    // Certificate verification endpoint
+    @Get('verify-certificate/:id')
+    @ApiOperation({
+        summary: 'Verify certificate authenticity',
+        description: 'Public endpoint to verify certificate via QR code'
+    })
+    @ApiResponse({
+        status: 200,
+        description: 'Certificate verification result',
+        schema: {
+            example: {
+                valid: true,
+                certificateId: 'ABC123456789',
+                studentName: 'John Doe',
+                sector: 'JAMB',
+                score: 85.5,
+                completedAt: '2026-01-13T...'
+            }
+        }
+    })
+    async verifyCertificate(@Param('id', ParseUUIDPipe) simulatorId: string) {
+        return this.simulatorService.verifyCertificate(simulatorId);
+    }
+
+
+    @Post('start-from-template/:templateId')
+    @ApiOperation({
+        summary: 'Start simulator from template',
+        description: 'Create a simulator session using a pre-configured template'
+    })
+    @ApiResponse({ status: 201, description: 'Simulator started from template' })
+    async startFromTemplate(
+        @Req() req,
+        @Param('templateId', ParseUUIDPipe) templateId: string
+    ) {
+        return this.simulatorService.startFromTemplate(templateId, req.user.id, req);
+    }
+
+    // ========== DYNAMIC/PARAMETER ROUTES LAST ==========
     @Get(':id')
     @ApiOperation({
         summary: 'Get simulator session details',
@@ -306,68 +412,7 @@ export class SimulatorController {
         return this.simulatorService.cancelSimulator(simulatorId, req.user.id);
     }
 
-    @Get('sector/:sectorId/availability')
-    @ApiOperation({
-        summary: 'Check simulator availability',
-        description: 'Checks if user can start a simulator in this sector'
-    })
-    @ApiResponse({
-        status: 200,
-        description: 'Availability checked',
-        schema: {
-            example: {
-                canStart: true,
-                isPremium: false,
-                hasSubscription: false,
-                activeSessionsCount: 1,
-                maxActiveSessions: 3,
-                availableExams: 5,
-                reason: null
-            }
-        }
-    })
-    async checkAvailability(
-        @Req() req,
-        @Param('sectorId', ParseUUIDPipe) sectorId: string
-    ) {
-        return this.simulatorService.checkSimulatorAvailability(
-            req.user.id,
-            sectorId
-        );
-    }
 
-    @Get('sector/:sectorId/exams')
-    @ApiOperation({
-        summary: 'Get available exams for simulator',
-        description: 'Returns all exams available in the sector with difficulty info'
-    })
-    @ApiResponse({ status: 200, description: 'Exams retrieved successfully' })
-    async getSectorExams(
-        @Param('sectorId', ParseUUIDPipe) sectorId: string
-    ) {
-        return this.simulatorService.getSectorExams(sectorId);
-    }
-
-    @Get('difficulty-presets')
-    @ApiOperation({
-        summary: 'Get difficulty presets',
-        description: 'Returns available difficulty configuration presets'
-    })
-    @ApiResponse({
-        status: 200,
-        description: 'Presets retrieved',
-        schema: {
-            example: {
-                REALISTIC: { easy: 30, medium: 50, hard: 20 },
-                BALANCED: { easy: 40, medium: 40, hard: 20 },
-                CHALLENGING: { easy: 20, medium: 40, hard: 40 },
-                EASY_PRACTICE: { easy: 70, medium: 25, hard: 5 }
-            }
-        }
-    })
-    async getDifficultyPresets() {
-        return this.simulatorService.getDifficultyPresets();
-    }
 
 
     // Add this temporary debug endpoint to the controller
@@ -607,43 +652,5 @@ export class SimulatorController {
     }
 
 
-    // Add to simulator.controller.ts
 
-    @Get('verify-certificate/:id')
-    @ApiOperation({
-        summary: 'Verify certificate authenticity',
-        description: 'Public endpoint to verify certificate via QR code'
-    })
-    @ApiResponse({
-        status: 200,
-        description: 'Certificate verification result',
-        schema: {
-            example: {
-                valid: true,
-                certificateId: 'ABC123456789',
-                studentName: 'John Doe',
-                sector: 'JAMB',
-                score: 85.5,
-                completedAt: '2026-01-13T...'
-            }
-        }
-    })
-    async verifyCertificate(@Param('id', ParseUUIDPipe) simulatorId: string) {
-        return this.simulatorService.verifyCertificate(simulatorId);
-    }
-
-    // Add to src/simulator/simulator.controller.ts
-
-    @Post('start-from-template/:templateId')
-    @ApiOperation({
-        summary: 'Start simulator from template',
-        description: 'Create a simulator session using a pre-configured template'
-    })
-    @ApiResponse({ status: 201, description: 'Simulator started from template' })
-    async startFromTemplate(
-        @Req() req,
-        @Param('templateId', ParseUUIDPipe) templateId: string
-    ) {
-        return this.simulatorService.startFromTemplate(templateId, req.user.id, req);
-    }
 }

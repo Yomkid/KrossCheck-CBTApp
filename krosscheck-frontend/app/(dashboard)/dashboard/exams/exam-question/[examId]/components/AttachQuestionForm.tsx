@@ -36,26 +36,14 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
     setLoading(true);
     setError(null);
     try {
-      // The API might return an object with a data property instead of direct array
+      // The response is { items: Question[]; total: number }
       const response = await questionsService.list(orgId, {});
-      
-      // Handle different response structures
-      let questions: Question[] = [];
-      
-      if (Array.isArray(response)) {
-        // If response is directly an array
-        questions = response;
-      } else if (response && typeof response === 'object') {
-        // If response is an object with data property
-        if (Array.isArray(response.data)) {
-          questions = response.data;
-        } else if (Array.isArray(response.questions)) {
-          questions = response.questions;
-        } else if (Array.isArray(response.items)) {
-          questions = response.items;
-        }
-      }
-      
+
+      console.log('Response:', response); // Debug
+
+      // Use response.items - that's what the service returns
+      const questions = response.items || [];
+
       console.log('Loaded questions:', questions); // Debug log
       setAvailableQuestions(questions);
     } catch (err: any) {
@@ -96,19 +84,27 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
     const failures: any[] = [];
 
     try {
+      // Convert Set to Array to maintain order
+      const questionIds = Array.from(selectedQuestions);
+
       // Attach questions sequentially to maintain order
-      for (const questionId of Array.from(selectedQuestions)) {
+      for (let i = 0; i < questionIds.length; i++) {
+        const questionId = questionIds[i];
         try {
           const dto: AttachQuestionDto = {
             questionId,
             points: 1, // Default points
-            order: 0, // Will be set by the backend based on existing questions
+            order: i + 1 // IMPORTANT: Add this - start from 1, not 0
           };
+
+          console.log('Sending DTO:', dto);
 
           const attachedQuestion = await examQuestionsService.attach(orgId, examId, dto);
           success.push(attachedQuestion);
         } catch (err: any) {
           console.error(`Failed to attach question ${questionId}:`, err);
+          console.error('Error response:', err.response?.data);
+
           failures.push({
             questionId,
             error: err.response?.data?.message || err.message || 'Failed to attach question'
@@ -125,11 +121,11 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
   };
 
   // Ensure availableQuestions is always an array before filtering
-  const filteredQuestions = Array.isArray(availableQuestions) 
+  const filteredQuestions = Array.isArray(availableQuestions)
     ? availableQuestions.filter(question =>
-        question.text?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        question.tags?.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()))
-      )
+      question.text?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      question.tags?.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()))
+    )
     : [];
 
   const hasSelectedAll = selectedQuestions.size > 0 && selectedQuestions.size === filteredQuestions.length;
@@ -229,9 +225,8 @@ interface QuestionItemProps {
 
 function QuestionItem({ question, isSelected, onToggle }: QuestionItemProps) {
   return (
-    <Card className={`cursor-pointer transition-colors ${
-      isSelected ? 'border-blue-500 bg-blue-50' : 'hover:border-gray-400'
-    }`}>
+    <Card className={`cursor-pointer transition-colors ${isSelected ? 'border-blue-500 bg-blue-50' : 'hover:border-gray-400'
+      }`}>
       <CardContent className="p-4">
         <div className="flex items-start space-x-3">
           <Checkbox
@@ -252,7 +247,7 @@ function QuestionItem({ question, isSelected, onToggle }: QuestionItemProps) {
                   {question.difficulty && (
                     <Badge variant={
                       question.difficulty === 'easy' ? 'success' :
-                      question.difficulty === 'medium' ? 'warning' : 'destructive'
+                        question.difficulty === 'medium' ? 'warning' : 'destructive'
                     } className="text-xs">
                       {question.difficulty}
                     </Badge>

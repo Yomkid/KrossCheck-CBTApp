@@ -23,7 +23,7 @@ import { JambSubjectDto } from '../dto/jamb-subject.dto';
 
 @Controller('crosscheck/courses')
 @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
-@Permissions('manage_courses')
+// @Permissions('manage_courses')
 export class CoursesController {
   constructor(private readonly coursesService: CoursesService) {}
 

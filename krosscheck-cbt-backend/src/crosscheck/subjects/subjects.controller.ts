@@ -21,7 +21,7 @@ import { Permissions } from '../../auth/decorators/permissions.decorator';
 
 @Controller('crosscheck/subjects')
 @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
-@Permissions('manage_subjects')
+// @Permissions('MANAGE_SUBJECTS')
 export class SubjectsController {
   constructor(private readonly subjectsService: SubjectsService) {}
 

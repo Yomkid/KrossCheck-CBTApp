@@ -59,6 +59,7 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
     { name: 'AGENT_MANAGE', description: 'Manage agents' },
     { name: 'AGENT_APPROVE', description: 'Approve agent applications' },
     { name: 'AGENT_VIEW', description: 'View agent details' },
+    { name: 'MANAGE_SUBJECTS', description: 'Manage subjects in Crosscheck' },
 ];
 
 /**
@@ -90,7 +91,8 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
         'FEEDBACK_EXPORT',
         'AGENT_MANAGE',
         'AGENT_APPROVE',
-        'AGENT_VIEW'
+        'AGENT_VIEW',
+        'MANAGE_SUBJECTS'
     ],
     // New role for system menu management
     'System Admin': '*',
@@ -108,5 +110,5 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
     //     // Plus other system-level permissions
     // ],
 
-    Member: ['EXAM_READ', 'EXAM_START', 'EXAM_SUBMIT', 'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE', 'RESULT_READ', 'MENU_READ'],
+    Member: ['EXAM_READ', 'EXAM_START', 'EXAM_SUBMIT', 'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE', 'RESULT_READ', 'MENU_READ', 'SUBJECT_READ'],
 };

@@ -70,11 +70,22 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
       if (Array.isArray(response)) {
         questionsArray = response;
       } else if (response && typeof response === 'object') {
-        if (Array.isArray(response.items)) questionsArray = response.items;
-        else if (Array.isArray(response.data)) questionsArray = response.data;
-        else if (Array.isArray(response.questions)) questionsArray = response.questions;
-        else questionsArray = Object.values(response).find(val => Array.isArray(val)) || [];
+        // Check the actual response structure
+        if ('items' in response && Array.isArray(response.items)) {
+          questionsArray = response.items;
+        } else if ('data' in response && Array.isArray(response.data)) {
+          questionsArray = response.data;
+        } else if ('questions' in response && Array.isArray(response.questions)) {
+          questionsArray = response.questions;
+        } else {
+          // Check if any property is an array
+          questionsArray = Object.values(response).find(val => Array.isArray(val)) || [];
+        }
       }
+
+      // For debugging, log the response structure
+      console.log('Questions response:', response);
+      console.log('Extracted questions:', questionsArray);
 
       const formattedQuestions: QuestionWithSelection[] = questionsArray.map((q: any) => ({
         id: q.id,
@@ -83,7 +94,7 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
         difficulty: q.difficulty,
         tags: q.tags || [],
         points: defaultPoints,
-        order: 0,
+        order: q.order || 0, // Add order from question if exists
         selected: false
       }));
 
@@ -149,59 +160,70 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
   };
 
   // In your AttachQuestionForm component, update the handleSubmit function:
-const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  
-  const selected = questions.filter(q => q.selected);
-  
-  if (selected.length === 0) {
-    setError('Please select at least one question');
-    return;
-  }
-  
-  setSubmitting(true);
-  setError(null);
-  
-  try {
-    // Assign orders if auto-order is enabled
-    const questionsWithOrder = autoOrder 
-      ? selected.map((q, index) => ({ ...q, order: index + 1 }))
-      : selected;
-    
-    const attachData: AttachQuestionDto[] = questionsWithOrder.map(q => ({
-      questionId: q.id,
-      order: q.order,
-      points: q.points
-    }));
-    
-    // Use the new bulk endpoint
-    const results = await examQuestionsService.attachBulk(orgId, examId, attachData);
-    
-    // All questions were successful with bulk endpoint
-    setAttachResults({
-      success: results,
-      failures: []
-    });
-    
-    onSubmit({
-      success: results,
-      failures: []
-    });
-    
-  } catch (err: any) {
-    console.error('Error in bulk attach operation:', err);
-    
-    // Handle bulk operation errors
-    if (err.response?.status === 400 || err.response?.status === 404) {
-      // The backend will return specific error messages
-      setError(err.response?.data?.message || 'Failed to attach questions');
-    } else {
-      setError(err.response?.data?.message || err.message || 'Failed to attach questions');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const selected = questions.filter(q => q.selected);
+
+    if (selected.length === 0) {
+      setError('Please select at least one question');
+      return;
     }
-  } finally {
-    setSubmitting(false);
-  }
-};
+
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      // Don't modify order here - let backend handle it
+      const attachData: AttachQuestionDto[] = selected.map((q, index) => {
+        const dto: any = {
+          questionId: q.id,
+          points: q.points || 1
+        };
+
+        // ONLY send order if it's a valid number >= 1
+        // If order is 0, undefined, or null, DON'T include it
+        if (q.order && q.order >= 1) {
+          dto.order = q.order;
+        }
+
+        // If autoOrder is enabled AND we don't have a valid order, use index+1
+        if (autoOrder && (!q.order || q.order < 1)) {
+          dto.order = index + 1;
+        }
+
+        return dto;
+      });
+
+      console.log('Sending data:', attachData);
+
+      // Use the bulk endpoint
+      const results = await examQuestionsService.attachBulk(orgId, examId, attachData);
+
+      // All questions were successful with bulk endpoint
+      setAttachResults({
+        success: results,
+        failures: []
+      });
+
+      onSubmit({
+        success: results,
+        failures: []
+      });
+
+    } catch (err: any) {
+      console.error('Error in bulk attach operation:', err);
+
+      // Handle bulk operation errors
+      if (err.response?.status === 400) {
+        setError(err.response?.data?.message || 'Failed to attach questions');
+      } else {
+        setError(err.message || 'Failed to attach questions');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const updateSelectedPoints = (points: number) => {
     setQuestions(prev => prev.map(q =>
@@ -216,16 +238,38 @@ const handleSubmit = async (e: React.FormEvent) => {
 
     setQuestions(prev => {
       const newQuestions = [...prev];
+
+      // Get the IDs of selected questions in current order
+      const selectedIds = selected.map(q => q.id);
+
       if (direction === 'up' && index > 0) {
-        // Swap with previous selected question
-        const temp = selected[index].order;
-        selected[index].order = selected[index - 1].order;
-        selected[index - 1].order = temp;
+        // Swap orders for the two selected questions
+        const currentId = selectedIds[index];
+        const prevId = selectedIds[index - 1];
+
+        return newQuestions.map(q => {
+          if (q.id === currentId) {
+            return { ...q, order: selected[index - 1].order };
+          }
+          if (q.id === prevId) {
+            return { ...q, order: selected[index].order };
+          }
+          return q;
+        });
       } else if (direction === 'down' && index < selected.length - 1) {
-        // Swap with next selected question
-        const temp = selected[index].order;
-        selected[index].order = selected[index + 1].order;
-        selected[index + 1].order = temp;
+        // Swap orders for the two selected questions
+        const currentId = selectedIds[index];
+        const nextId = selectedIds[index + 1];
+
+        return newQuestions.map(q => {
+          if (q.id === currentId) {
+            return { ...q, order: selected[index + 1].order };
+          }
+          if (q.id === nextId) {
+            return { ...q, order: selected[index].order };
+          }
+          return q;
+        });
       }
       return newQuestions;
     });
@@ -236,9 +280,36 @@ const handleSubmit = async (e: React.FormEvent) => {
 
   return (
     <>
+    <Button 
+  type="button" 
+  variant="outline" 
+  onClick={async () => {
+    // Test with minimal payload
+    const testPayload = {
+      questions: [
+        {
+          questionId: questions[0]?.id,
+          points: 1
+          // No order field
+        }
+      ]
+    };
+    
+    console.log('Testing with:', testPayload);
+    
+    try {
+      const result = await examQuestionsService.attachBulk(orgId, examId, testPayload.questions);
+      console.log('Test success:', result);
+    } catch (err: any) {
+      console.error('Test error:', err.response?.data);
+    }
+  }}
+>
+  Test Minimal Payload
+</Button>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label>Add Questions to Exam</Label>
+          <Label>Add Questions tsddso Exam</Label>
 
           {error && (
             <Alert variant="destructive" className="py-2">
@@ -504,13 +575,26 @@ function QuestionItem({ question, onToggle, onPointsChange }: {
   return (
     <div
       className={`p-3 border rounded-md cursor-pointer transition-colors ${question.selected
-          ? 'bg-blue-50 border-blue-200'
-          : 'hover:bg-gray-50'
+        ? 'bg-blue-50 border-blue-200'
+        : 'hover:bg-gray-50'
         }`}
       onClick={() => onToggle(question.id)}
     >
       <div className="flex items-start justify-between">
         <div className="flex-1">
+          <div className="flex items-center gap-2 mb-2">
+            {question.selected ? (
+              <Check className="h-4 w-4 text-blue-600" />
+            ) : (
+              <div className="h-4 w-4 border rounded" />
+            )}
+            <span className="font-medium">{question.text}</span>
+            {question.selected && question.order > 0 && (
+              <Badge variant="outline" className="text-xs">
+                Order: {question.order}
+              </Badge>
+            )}
+          </div>
           <div className="flex items-center gap-2 mb-2">
             {question.selected ? (
               <Check className="h-4 w-4 text-blue-600" />

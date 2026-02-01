@@ -1,17 +1,18 @@
 // /src/crosscheck/dto/check-eligibility.dto.ts
-import { IsInt, IsOptional } from 'class-validator';
+// dto/check-eligibility.dto.ts
+import { IsUUID, IsOptional } from 'class-validator';
 
 export class CheckEligibilityDto {
-  @IsInt()
+  @IsUUID()
   profileId: string;
 
-  @IsInt()
+  @IsUUID()
   courseId: string;
 
-  @IsInt()
-  admissionYearId: string;
-
-  @IsInt()
+  @IsUUID()
   @IsOptional()
   schoolId?: string;
+
+  @IsUUID()
+  admissionYearId: string;
 }

@@ -1,4 +1,5 @@
 // app/dashboard/orgs/[orgId]/exams/[examId]/attempt/[attemptId]/page.tsx
+// app/dashboard/exams/[examId]/attempt/[attemptId]/page.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
