@@ -196,21 +196,48 @@ export interface ReviewQuestion {
   order: number;
   text: string;
   type: string;
-  options: any;
+  // options: any;
   difficulty: string;
   points: number;
   sourceExam: {
     id: string;
     title: string;
   };
-  media?: any;
-  userAnswer: string[] | null;
+  options?: Array<{
+    text: string;
+    imageUrl?: string;  // ✅ Added
+  }>;
+  imageUrl?: string;     // ✅ Added
+  exam?: {               // ✅ Added
+    title: string;
+    id: string;
+  }; userAnswer: string[] | null;
   correctAnswer: string[];
   isCorrect: boolean;
   explanation: string;
   isFlagged: boolean;
   tags: string[];
 }
+// export interface ReviewQuestion {
+//   questionId: string;
+//   order: number;
+//   text: string;
+//   type: string;
+//   options: any;
+//   difficulty: string;
+//   points: number;
+//   sourceExam: {
+//     id: string;
+//     title: string;
+//   };
+//   media?: any;
+//   userAnswer: string[] | null;
+//   correctAnswer: string[];
+//   isCorrect: boolean;
+//   explanation: string;
+//   isFlagged: boolean;
+//   tags: string[];
+// }
 
 export interface PauseStatus {
   simulatorId: string;
