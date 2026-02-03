@@ -14,6 +14,7 @@ export interface SectorExam {
   createdAt: string;
   updatedAt: string;
   exam?: Exam;
+  code?: string;
 }
 
 // Reuse your existing Exam type or create a basic one
@@ -51,4 +52,5 @@ export interface Exam {
   completionRate?: number;
   difficulty?: string;
   attemptCount?: number;
+  code?: string;
 }

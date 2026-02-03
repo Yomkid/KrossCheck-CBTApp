@@ -236,6 +236,7 @@ export interface SimulatorAvailability {
 }
 
 export interface SectorExam {
+  code: string;
   id: string;
   title: string;
   description: string;

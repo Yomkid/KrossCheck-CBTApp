@@ -11,6 +11,7 @@ export interface SectorExam {
   createdAt: string;
   updatedAt: string;
   exam?: Exam;
+  code?: string;
 }
 
 export interface Exam {
@@ -29,6 +30,7 @@ export interface Exam {
   publishedAt: string | null
   createdAt: string
   updatedAt: string
+  code?: string;
 }
 
   

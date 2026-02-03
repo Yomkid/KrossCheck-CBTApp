@@ -39,6 +39,7 @@ export interface SimulatorMetadata {
   practiceMode: boolean;
   allowReview: boolean;
   createdAt: string;
+  instructions?: string[];
 }
 
 export interface DifficultyBreakdown {
@@ -263,6 +264,7 @@ export interface SimulatorAvailability {
 }
 
 export interface SectorExam {
+  code: any;
   id: string;
   title: string;
   description: string;

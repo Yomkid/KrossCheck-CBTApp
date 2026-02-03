@@ -359,22 +359,22 @@ export default function SectorSimulatorPage() {
             <div className="lg:col-span-1">
               <div className="lg:sticky lg:top-24 space-y-6">
                 <ConfigurationPanel
-                  totalQuestions={totalQuestions}
-                  onTotalQuestionsChange={setTotalQuestions}
-                  duration={duration}
-                  onDurationChange={setDuration}
-                  timed={timed}
-                  onTimedChange={setTimed}
-                  practiceMode={practiceMode}
-                  onPracticeModeChange={setPracticeMode}
-                  difficultyMode={difficultyMode}
-                  onDifficultyModeChange={setDifficultyMode}
-                  selectedExamsCount={selectedExamIds.length}
-                  sectorName={sector.name}
-                  onStart={handleStartSimulator}
-                  starting={starting}
-                  canStart={selectedExamIds.length >= 2}
-                />
+                    totalQuestions={totalQuestions}
+                    onTotalQuestionsChange={setTotalQuestions}
+                    duration={duration}
+                    onDurationChange={setDuration}
+                    timed={timed}
+                    onTimedChange={setTimed}
+                    practiceMode={practiceMode}
+                    onPracticeModeChange={setPracticeMode}
+                    difficultyMode={difficultyMode}
+                    onDifficultyModeChange={(value: string) => setDifficultyMode(value as 'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE')}
+                    selectedExamsCount={selectedExamIds.length}
+                    sectorName={sector.name}
+                    onStart={handleStartSimulator}
+                    starting={starting}
+                    canStart={selectedExamIds.length >= 2}
+                  />
               </div>
             </div>
           </div>
