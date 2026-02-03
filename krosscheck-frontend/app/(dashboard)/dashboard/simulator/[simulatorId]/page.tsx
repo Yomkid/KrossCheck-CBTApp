@@ -20,9 +20,9 @@ import {
   Info,
   Lightbulb
 } from 'lucide-react';
-import { ExamTimer } from '../components/ExamTimer';
-import { QuestionPalette } from '../components/QuestionPalette';
-import { SimulatorQuestion } from '../components/SimulatorQuestion';
+import { ExamTimer } from '@/components/simulator/ExamTimer';
+import { QuestionPalette } from '@/components/simulator/QuestionPalette';
+import { SimulatorQuestion } from '@/components/simulator/SimulatorQuestion';
 import { SimulatorQuestionsResponse, SimulatorSession } from '@/types/simulator';
 
 export default function SimulatorAttemptPage() {
