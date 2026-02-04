@@ -40,12 +40,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+} from '@/components/system/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Plus, Edit, Trash2, Eye, Check, X, RefreshCw } from 'lucide-react';
 import { planService } from '@/lib/services/plan.service';
-import type { Plan, CreatePlanDto } from '@/types/plan.types';
+import type { Plan, CreatePlanDto } from '@/types/plans';
 
 const BILLING_CYCLES = [
   { value: 'monthly', label: 'Monthly' },
