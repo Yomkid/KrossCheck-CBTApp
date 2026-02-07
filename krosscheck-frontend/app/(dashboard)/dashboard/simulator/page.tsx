@@ -9,13 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Progress } from '@/components/ui/progress';
 import {
   Play,
   Clock,
   Trophy,
-  TrendingUp,
-  Calendar,
   Target,
   Award,
   Loader2,
@@ -24,10 +21,17 @@ import {
   XCircle,
   Pause,
   Eye,
-  Trash2
+  Trash2,
+  BarChart3,
+  Calendar,
+  ChevronRight,
+  TrendingUp,
+  TrendingDown
 } from 'lucide-react';
 import { SimulatorSession } from '@/types/simulator';
 import { format } from 'date-fns';
+import { SimulatorHero } from '@/components/simulator/SimulatorHero';
+import { SimulatorStatsCard } from '@/components/simulator/SimulatorStatsCard';
 
 export default function SimulatorDashboardPage() {
   const router = useRouter();
@@ -98,355 +102,392 @@ export default function SimulatorDashboardPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-12 w-12 animate-spin text-gray-500" />
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <Loader2 className="h-12 w-12 animate-spin text-blue-600 mx-auto" />
+          <p className="text-gray-600 font-medium">Loading dashboard...</p>
         </div>
       </div>
     );
   }
 
+  const passRate = analytics?.stats.totalSimulators > 0
+    ? ((analytics.stats.passes / analytics.stats.totalSimulators) * 100)
+    : 0;
+
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Simulators</h1>
-          <p className="text-gray-600">Practice with realistic exam simulations</p>
-        </div>
-        <Button
-          onClick={() => router.push('/dashboard/simulator/new')}
-          size="lg"
-          className="bg-blue-600 hover:bg-blue-700"
-        >
-          <Play className="h-5 w-5 mr-2" />
-          Start New Simulator
-        </Button>
-      </div>
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-purple-50/30">
+      <div className="container mx-auto px-4 py-6 md:py-8 space-y-6 md:space-y-8">
+        {/* Hero Section */}
+        <SimulatorHero
+          onStartNew={() => router.push('/dashboard/simulator/new')}
+          stats={analytics?.stats}
+        />
 
-      {/* Analytics Cards */}
-      {analytics && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Total Simulators</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-blue-600">
-                {analytics.stats.totalSimulators}
-              </div>
-              <p className="text-sm text-gray-600 mt-1">Completed sessions</p>
-            </CardContent>
-          </Card>
+        {/* Stats Grid - 4 cards per row on all screen sizes */}
+        {analytics && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+            <SimulatorStatsCard
+              title="Total Tests"
+              value={analytics.stats.totalSimulators}
+              subtitle="Completed sessions"
+              icon={BarChart3}
+              iconColor="text-blue-600"
+              iconBgColor="bg-blue-100"
+              valueColor="text-blue-600"
+            />
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Average Score</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-green-600">
-                {analytics.stats.averageScore.toFixed(1)}%
-              </div>
-              <Progress value={analytics.stats.averageScore} className="mt-2" />
-            </CardContent>
-          </Card>
+            <SimulatorStatsCard
+              title="Average Score"
+              value={`${analytics.stats.averageScore.toFixed(1)}%`}
+              subtitle="Overall performance"
+              icon={Target}
+              iconColor="text-green-600"
+              iconBgColor="bg-green-100"
+              valueColor="text-green-600"
+              progress={analytics.stats.averageScore}
+            />
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Highest Score</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-purple-600">
-                {analytics.stats.highestScore.toFixed(1)}%
-              </div>
-              <div className="flex items-center gap-1 mt-2 text-sm text-gray-600">
-                <Trophy className="h-4 w-4" />
-                Personal best
-              </div>
-            </CardContent>
-          </Card>
+            <SimulatorStatsCard
+              title="Best Score"
+              value={`${analytics.stats.highestScore.toFixed(1)}%`}
+              subtitle="Personal best"
+              icon={Trophy}
+              iconColor="text-purple-600"
+              iconBgColor="bg-purple-100"
+              valueColor="text-purple-600"
+            />
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>Pass Rate</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-orange-600">
-                {analytics.stats.totalSimulators > 0
-                  ? ((analytics.stats.passes / analytics.stats.totalSimulators) * 100).toFixed(0)
-                  : 0}%
-              </div>
-              <p className="text-sm text-gray-600 mt-1">
-                {analytics.stats.passes} / {analytics.stats.totalSimulators} passed
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            <SimulatorStatsCard
+              title="Pass Rate"
+              value={`${passRate.toFixed(0)}%`}
+              subtitle={`${analytics.stats.passes} / ${analytics.stats.totalSimulators} passed`}
+              icon={Award}
+              iconColor="text-orange-600"
+              iconBgColor="bg-orange-100"
+              valueColor="text-orange-600"
+              progress={passRate}
+            />
+          </div>
+        )}
 
-      {/* Recent Improvement */}
-      {analytics?.stats.recentImprovement !== 0 && (
-        <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <TrendingUp className="h-8 w-8 text-blue-600" />
-              <div>
-                <div className="font-semibold text-blue-900">Performance Trend</div>
-                <div className="text-sm text-blue-700">
+        {/* Performance Trend Alert */}
+        {analytics?.stats.recentImprovement !== 0 && (
+          <Card className={`border-2 ${
+            analytics.stats.recentImprovement > 0 
+              ? 'bg-gradient-to-r from-green-50 to-emerald-50 border-green-200' 
+              : 'bg-gradient-to-r from-orange-50 to-amber-50 border-orange-200'
+          }`}>
+            <CardContent className="p-4 md:p-6">
+              <div className="flex items-center gap-3 md:gap-4">
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                  analytics.stats.recentImprovement > 0 ? 'bg-green-100' : 'bg-orange-100'
+                }`}>
                   {analytics.stats.recentImprovement > 0 ? (
-                    <span className="text-green-600">
-                      ↑ {analytics.stats.recentImprovement.toFixed(1)}% improvement in recent attempts
-                    </span>
+                    <TrendingUp className="h-6 w-6 text-green-600" />
                   ) : (
-                    <span className="text-orange-600">
-                      ↓ {Math.abs(analytics.stats.recentImprovement).toFixed(1)}% decline in recent attempts
-                    </span>
+                    <TrendingDown className="h-6 w-6 text-orange-600" />
                   )}
                 </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className={`font-semibold mb-1 ${
+                    analytics.stats.recentImprovement > 0 ? 'text-green-900' : 'text-orange-900'
+                  }`}>
+                    Performance Trend
+                  </h3>
+                  <p className={`text-sm ${
+                    analytics.stats.recentImprovement > 0 ? 'text-green-700' : 'text-orange-700'
+                  }`}>
+                    {analytics.stats.recentImprovement > 0 ? (
+                      <>
+                        <span className="font-semibold">+{analytics.stats.recentImprovement.toFixed(1)}%</span> improvement in recent attempts! Keep up the great work! 🎉
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold">{analytics.stats.recentImprovement.toFixed(1)}%</span> decline in recent attempts. Stay focused and keep practicing! 💪
+                      </>
+                    )}
+                  </p>
+                </div>
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tabs Section */}
+        <div className="bg-white rounded-2xl shadow-sm border">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <div className="border-b px-4 md:px-6">
+              <TabsList className="bg-transparent border-0 w-full justify-start h-auto p-0">
+                <TabsTrigger 
+                  value="active" 
+                  className="relative rounded-none border-0 bg-transparent px-4 py-4 font-medium text-gray-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none data-[state=active]:after:absolute data-[state=active]:after:bottom-0 data-[state=active]:after:left-0 data-[state=active]:after:right-0 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-blue-600"
+                >
+                  <PlayCircle className="h-4 w-4 mr-2" />
+                  <span className="hidden sm:inline">Active Sessions</span>
+                  <span className="sm:hidden">Active</span>
+                  <Badge className="ml-2 bg-blue-100 text-blue-700 hover:bg-blue-100">
+                    {activeSessions.length}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger 
+                  value="history"
+                  className="relative rounded-none border-0 bg-transparent px-4 py-4 font-medium text-gray-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none data-[state=active]:after:absolute data-[state=active]:after:bottom-0 data-[state=active]:after:left-0 data-[state=active]:after:right-0 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-blue-600"
+                >
+                  <Calendar className="h-4 w-4 mr-2" />
+                  <span className="hidden sm:inline">History</span>
+                  <span className="sm:hidden">Past</span>
+                </TabsTrigger>
+              </TabsList>
             </div>
-          </CardContent>
-        </Card>
-      )}
 
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="active">
-            Active Sessions ({activeSessions.length})
-          </TabsTrigger>
-          <TabsTrigger value="history">
-            History
-          </TabsTrigger>
-        </TabsList>
-
-        {/* Active Sessions */}
-        <TabsContent value="active" className="space-y-4">
-          {activeSessions.length === 0 ? (
-            <Card>
-              <CardContent className="text-center py-12">
-                <PlayCircle className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">
-                  No active sessions
-                </h3>
-                <p className="text-gray-600 mb-4">
-                  Start a new simulator to begin practicing
-                </p>
-                <Button onClick={() => router.push('/dashboard/simulator/new')}>
-                  <Play className="h-4 w-4 mr-2" />
-                  Start New Simulator
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            activeSessions.map(session => (
-              <Card key={session.id}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <CardTitle>{session.sector.name} Simulator</CardTitle>
-                      <CardDescription>
-                        Started {format(new Date(session.startedAt), 'PPp')}
-                      </CardDescription>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={
-                          session.status === 'IN_PROGRESS' ? 'default' :
-                          session.status === 'PAUSED' ? 'secondary' : 'outline'
-                        }
-                      >
-                        {session.status === 'PAUSED' && <Pause className="h-3 w-3 mr-1" />}
-                        {session.status}
-                      </Badge>
-                      {session.metadata?.practiceMode && (
-                        <Badge className="bg-yellow-100 text-yellow-800">
-                          Practice Mode
-                        </Badge>
-                      )}
-                    </div>
+            {/* Active Sessions Tab */}
+            <TabsContent value="active" className="p-4 md:p-6 space-y-4">
+              {activeSessions.length === 0 ? (
+                <div className="text-center py-12 md:py-16">
+                  <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <PlayCircle className="h-10 w-10 text-blue-600" />
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <div className="text-gray-600">Questions</div>
-                      <div className="font-medium">{session.totalQuestions}</div>
-                    </div>
-                    {session.duration && (
-                      <div>
-                        <div className="text-gray-600">Duration</div>
-                        <div className="font-medium">{Math.floor(session.duration / 60)} min</div>
-                      </div>
-                    )}
-                    <div>
-                      <div className="text-gray-600">Difficulty</div>
-                      <div className="font-medium">
-                        {session.metadata?.difficultyMode || 'Standard'}
-                      </div>
-                    </div>
-                    {session.violations > 0 && (
-                      <div>
-                        <div className="text-gray-600">Violations</div>
-                        <div className="font-medium text-red-600">{session.violations}</div>
-                      </div>
-                    )}
-                  </div>
+                  <h3 className="text-lg md:text-xl font-semibold text-gray-900 mb-2">
+                    No active sessions
+                  </h3>
+                  <p className="text-gray-600 mb-6 max-w-sm mx-auto">
+                    Start a new simulator to begin practicing and track your progress
+                  </p>
+                  <Button 
+                    onClick={() => router.push('/dashboard/simulator/new')}
+                    size="lg"
+                    className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+                  >
+                    <Play className="h-5 w-5 mr-2" />
+                    Start New Simulator
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid gap-4">
+                  {activeSessions.map(session => (
+                    <Card key={session.id} className="border-2 hover:shadow-md transition-all duration-200">
+                      <CardContent className="p-4 md:p-6">
+                        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-4">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-2">
+                              <h3 className="font-semibold text-lg text-gray-900">
+                                {session.sector.name}
+                              </h3>
+                              <Badge
+                                variant={session.status === 'IN_PROGRESS' ? 'default' : 'secondary'}
+                                className="flex items-center gap-1"
+                              >
+                                {session.status === 'PAUSED' && <Pause className="h-3 w-3" />}
+                                {session.status}
+                              </Badge>
+                              {session.metadata?.practiceMode && (
+                                <Badge className="bg-amber-100 text-amber-800 border-amber-200">
+                                  Practice Mode
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-sm text-gray-600">
+                              Started {format(new Date(session.startedAt), 'PPp')}
+                            </p>
+                          </div>
+                        </div>
 
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => handleResumeSession(session.id)}
-                      className="flex-1"
-                    >
-                      {session.status === 'PAUSED' ? (
-                        <>
-                          <Play className="h-4 w-4 mr-2" />
-                          Resume
-                        </>
-                      ) : (
-                        <>
-                          <PlayCircle className="h-4 w-4 mr-2" />
-                          Continue
-                        </>
-                      )}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => handleCancelSession(session.id)}
-                      className="text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Cancel
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </TabsContent>
-
-        {/* History */}
-        <TabsContent value="history" className="space-y-4">
-          {history.sessions.length === 0 ? (
-            <Card>
-              <CardContent className="text-center py-12">
-                <Calendar className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">
-                  No history yet
-                </h3>
-                <p className="text-gray-600">
-                  Complete a simulator to see your history
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            history.sessions.map((session: any) => {
-              const result = session.attempt?.result;
-              const passed = result?.passed;
-              const score = result?.score || 0;
-
-              return (
-                <Card key={session.id}>
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="flex items-center gap-2">
-                          {session.sector.name}
-                          {passed ? (
-                            <CheckCircle className="h-5 w-5 text-green-600" />
-                          ) : (
-                            <XCircle className="h-5 w-5 text-red-600" />
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                          <div className="bg-gray-50 rounded-lg p-3">
+                            <p className="text-xs text-gray-600 mb-1">Questions</p>
+                            <p className="font-semibold text-gray-900">{session.totalQuestions}</p>
+                          </div>
+                          {session.duration && (
+                            <div className="bg-gray-50 rounded-lg p-3">
+                              <p className="text-xs text-gray-600 mb-1">Duration</p>
+                              <p className="font-semibold text-gray-900 flex items-center gap-1">
+                                <Clock className="h-3 w-3" />
+                                {Math.floor(session.duration / 60)}m
+                              </p>
+                            </div>
                           )}
-                        </CardTitle>
-                        <CardDescription>
-                          Completed {format(new Date(session.completedAt), 'PPp')}
-                        </CardDescription>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-2xl font-bold">
-                          {score.toFixed(1)}%
+                          <div className="bg-gray-50 rounded-lg p-3">
+                            <p className="text-xs text-gray-600 mb-1">Difficulty</p>
+                            <p className="font-semibold text-gray-900">
+                              {session.metadata?.difficultyMode || 'Standard'}
+                            </p>
+                          </div>
+                          {session.violations > 0 && (
+                            <div className="bg-red-50 rounded-lg p-3">
+                              <p className="text-xs text-red-600 mb-1">Violations</p>
+                              <p className="font-semibold text-red-900">{session.violations}</p>
+                            </div>
+                          )}
                         </div>
-                        <Badge variant={passed ? 'default' : 'destructive'}>
-                          {passed ? 'Passed' : 'Failed'}
-                        </Badge>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                      <div>
-                        <div className="text-gray-600">Questions</div>
-                        <div className="font-medium">{session.totalQuestions}</div>
-                      </div>
-                      <div>
-                        <div className="text-gray-600">Score</div>
-                        <div className="font-medium">{score.toFixed(1)}%</div>
-                      </div>
-                      {session.duration && (
-                        <div>
-                          <div className="text-gray-600">Duration</div>
-                          <div className="font-medium">{Math.floor(session.duration / 60)} min</div>
+
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <Button
+                            onClick={() => handleResumeSession(session.id)}
+                            className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+                          >
+                            {session.status === 'PAUSED' ? (
+                              <>
+                                <Play className="h-4 w-4 mr-2" />
+                                Resume Simulator
+                              </>
+                            ) : (
+                              <>
+                                <PlayCircle className="h-4 w-4 mr-2" />
+                                Continue
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            onClick={() => handleCancelSession(session.id)}
+                            className="text-red-600 hover:bg-red-50 border-red-200"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            <span className="hidden sm:inline">Cancel</span>
+                          </Button>
                         </div>
-                      )}
-                      <div>
-                        <div className="text-gray-600">Status</div>
-                        <div className="font-medium">{session.status}</div>
-                      </div>
-                    </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
 
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => handleViewResults(session.id)}
-                      >
-                        <Eye className="h-4 w-4 mr-2" />
-                        View Results
-                      </Button>
-                      {result?.score >= 70 && (
-                        <Button
-                          variant="outline"
-                          onClick={() => simulatorService.downloadCertificate(session.id)}
-                          className="text-green-600 hover:bg-green-50"
-                        >
-                          <Award className="h-4 w-4 mr-2" />
-                          Certificate
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
+            {/* History Tab */}
+            <TabsContent value="history" className="p-4 md:p-6 space-y-4">
+              {history.sessions.length === 0 ? (
+                <div className="text-center py-12 md:py-16">
+                  <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Calendar className="h-10 w-10 text-gray-400" />
+                  </div>
+                  <h3 className="text-lg md:text-xl font-semibold text-gray-900 mb-2">
+                    No history yet
+                  </h3>
+                  <p className="text-gray-600 max-w-sm mx-auto">
+                    Complete a simulator to see your performance history and track your progress
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-4">
+                  {history.sessions.map((session: any) => {
+                    const result = session.attempt?.result;
+                    const passed = result?.passed;
+                    const score = result?.score || 0;
 
-          {/* Pagination */}
-          {history.pagination && history.pagination.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2">
-              <Button
-                variant="outline"
-                disabled={history.pagination.page === 1}
-                onClick={() => {
-                  // Load previous page
-                }}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-gray-600">
-                Page {history.pagination.page} of {history.pagination.totalPages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={history.pagination.page === history.pagination.totalPages}
-                onClick={() => {
-                  // Load next page
-                }}
-              >
-                Next
-              </Button>
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+                    return (
+                      <Card key={session.id} className="border-2 hover:shadow-md transition-all duration-200">
+                        <CardContent className="p-4 md:p-6">
+                          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap mb-2">
+                                <h3 className="font-semibold text-lg text-gray-900">
+                                  {session.sector.name}
+                                </h3>
+                                {passed ? (
+                                  <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0" />
+                                ) : (
+                                  <XCircle className="h-5 w-5 text-red-600 flex-shrink-0" />
+                                )}
+                              </div>
+                              <p className="text-sm text-gray-600">
+                                Completed {format(new Date(session.completedAt), 'PPp')}
+                              </p>
+                            </div>
+                            
+                            <div className="flex items-center gap-3">
+                              <div className="text-right">
+                                <p className="text-2xl md:text-3xl font-bold text-gray-900">
+                                  {score.toFixed(1)}%
+                                </p>
+                                <Badge variant={passed ? 'default' : 'destructive'} className="mt-1">
+                                  {passed ? 'Passed' : 'Failed'}
+                                </Badge>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                            <div className="bg-gray-50 rounded-lg p-3">
+                              <p className="text-xs text-gray-600 mb-1">Questions</p>
+                              <p className="font-semibold text-gray-900">{session.totalQuestions}</p>
+                            </div>
+                            <div className="bg-gray-50 rounded-lg p-3">
+                              <p className="text-xs text-gray-600 mb-1">Score</p>
+                              <p className="font-semibold text-gray-900">{score.toFixed(1)}%</p>
+                            </div>
+                            {session.duration && (
+                              <div className="bg-gray-50 rounded-lg p-3">
+                                <p className="text-xs text-gray-600 mb-1">Duration</p>
+                                <p className="font-semibold text-gray-900 flex items-center gap-1">
+                                  <Clock className="h-3 w-3" />
+                                  {Math.floor(session.duration / 60)}m
+                                </p>
+                              </div>
+                            )}
+                            <div className="bg-gray-50 rounded-lg p-3">
+                              <p className="text-xs text-gray-600 mb-1">Status</p>
+                              <p className="font-semibold text-gray-900">{session.status}</p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Button
+                              variant="outline"
+                              onClick={() => handleViewResults(session.id)}
+                              className="flex-1"
+                            >
+                              <Eye className="h-4 w-4 mr-2" />
+                              View Results
+                            </Button>
+                            {result?.score >= 70 && (
+                              <Button
+                                variant="outline"
+                                onClick={() => simulatorService.downloadCertificate(session.id)}
+                                className="text-green-600 hover:bg-green-50 border-green-200"
+                              >
+                                <Award className="h-4 w-4 mr-2" />
+                                Certificate
+                              </Button>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pagination */}
+              {history.pagination && history.pagination.totalPages > 1 && (
+                <div className="flex items-center justify-center gap-2 pt-4">
+                  <Button
+                    variant="outline"
+                    disabled={history.pagination.page === 1}
+                    onClick={() => {
+                      // Load previous page
+                    }}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-sm text-gray-600 px-4">
+                    Page {history.pagination.page} of {history.pagination.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    disabled={history.pagination.page === history.pagination.totalPages}
+                    onClick={() => {
+                      // Load next page
+                    }}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        </div>
+      </div>
     </div>
   );
 }
