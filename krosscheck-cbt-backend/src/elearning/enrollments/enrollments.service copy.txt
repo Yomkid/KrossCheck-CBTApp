@@ -1,0 +1,590 @@
+// ============================================
+// ENROLLMENT SERVICE - Complete Implementation
+// ============================================
+
+import { PrismaClient } from '@prisma/client';
+import { EventEmitter } from '../shared/services/event-emitter.service';
+import { 
+  EnrollmentNotFoundException,
+  CourseFullException,
+  AlreadyEnrolledException,
+  PrerequisitesNotMetException
+} from '../shared/exceptions';
+
+export class EnrollmentService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly events: EventEmitter
+  ) {}
+
+  /**
+   * Enroll user in a course
+   */
+  async enrollUser(
+    userId: string,
+    courseId: string,
+    options?: {
+      paymentId?: string;
+      pricePaid?: number;
+      couponId?: string;
+      source?: string;
+    }
+  ) {
+    // Check if already enrolled
+    const existing = await this.prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_userId: {
+          courseId,
+          userId
+        }
+      }
+    });
+
+    if (existing) {
+      throw new AlreadyEnrolledException();
+    }
+
+    // Get course details
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      include: {
+        prerequisites: {
+          include: {
+            prerequisite: true
+          }
+        }
+      }
+    });
+
+    if (!course) {
+      throw new Error('Course not found');
+    }
+
+    // Check enrollment limit
+    if (course.enrollmentLimit && course.currentEnrollments >= course.enrollmentLimit) {
+      throw new CourseFullException();
+    }
+
+    // Check prerequisites
+    if (course.prerequisites.length > 0) {
+      const hasMetPrerequisites = await this.checkPrerequisites(
+        userId,
+        course.prerequisites.map(p => p.prerequisiteId)
+      );
+
+      if (!hasMetPrerequisites) {
+        throw new PrerequisitesNotMetException();
+      }
+    }
+
+    // Calculate expiry if course has access duration
+    let expiresAt: Date | null = null;
+    if (course.accessDuration) {
+      expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + course.accessDuration);
+    }
+
+    // Create enrollment
+    const enrollment = await this.prisma.courseEnrollment.create({
+      data: {
+        userId,
+        courseId,
+        pricePaid: options?.pricePaid,
+        paymentId: options?.paymentId,
+        couponId: options?.couponId,
+        source: options?.source || 'DIRECT',
+        expiresAt,
+        lastAccessedAt: new Date()
+      },
+      include: {
+        course: {
+          include: {
+            modules: {
+              include: {
+                lessons: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    // Initialize progress tracking for all lessons
+    const lessons = enrollment.course.modules.flatMap(m => m.lessons);
+    
+    await this.prisma.lessonProgress.createMany({
+      data: lessons.map(lesson => ({
+        enrollmentId: enrollment.id,
+        lessonId: lesson.id,
+        completed: false
+      })),
+      skipDuplicates: true
+    });
+
+    // Update course enrollment count
+    await this.prisma.course.update({
+      where: { id: courseId },
+      data: {
+        currentEnrollments: { increment: 1 },
+        totalStudents: { increment: 1 }
+      }
+    });
+
+    // Create welcome notification
+    await this.prisma.notification.create({
+      data: {
+        userId,
+        orgId: course.orgId,
+        type: 'ENROLLMENT_SUCCESS',
+        title: 'Welcome to the course!',
+        message: `You have successfully enrolled in ${course.title}`,
+        meta: {
+          courseId,
+          enrollmentId: enrollment.id
+        }
+      }
+    });
+
+    // Emit event
+    await this.events.emit('enrollment.created', {
+      enrollment,
+      userId,
+      courseId
+    });
+
+    return enrollment;
+  }
+
+  /**
+   * Mark lesson as complete
+   */
+  async markLessonComplete(
+    userId: string,
+    lessonId: string,
+    metadata?: {
+      watchedDuration?: number;
+      totalDuration?: number;
+    }
+  ) {
+    // Get lesson and enrollment
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: lessonId },
+      include: {
+        module: {
+          include: {
+            course: true
+          }
+        }
+      }
+    });
+
+    if (!lesson) {
+      throw new Error('Lesson not found');
+    }
+
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_userId: {
+          courseId: lesson.module.courseId,
+          userId
+        }
+      }
+    });
+
+    if (!enrollment) {
+      throw new EnrollmentNotFoundException();
+    }
+
+    // Check completion criteria
+    let canComplete = true;
+
+    if (lesson.completionCriteria === 'VIDEO_COMPLETE') {
+      if (metadata?.watchedDuration && metadata?.totalDuration) {
+        const watchedPercentage = (metadata.watchedDuration / metadata.totalDuration) * 100;
+        const minPercentage = lesson.minWatchPercentage || 80;
+        
+        if (watchedPercentage < minPercentage) {
+          canComplete = false;
+        }
+      }
+    }
+
+    if (!canComplete) {
+      throw new Error('Lesson completion criteria not met');
+    }
+
+    // Update lesson progress
+    const progress = await this.prisma.lessonProgress.upsert({
+      where: {
+        lessonId_enrollmentId: {
+          lessonId,
+          enrollmentId: enrollment.id
+        }
+      },
+      update: {
+        completed: true,
+        completedAt: new Date()
+      },
+      create: {
+        lessonId,
+        enrollmentId: enrollment.id,
+        completed: true,
+        completedAt: new Date()
+      }
+    });
+
+    // Update lesson view
+    await this.prisma.lessonView.upsert({
+      where: {
+        userId_lessonId: {
+          userId,
+          lessonId
+        }
+      },
+      update: {
+        viewCount: { increment: 1 },
+        lastViewedAt: new Date(),
+        completedDuration: metadata?.watchedDuration || 0,
+        totalDuration: metadata?.totalDuration || 0,
+        lastPosition: metadata?.watchedDuration || 0
+      },
+      create: {
+        userId,
+        lessonId,
+        enrollmentId: enrollment.id,
+        viewCount: 1,
+        completedDuration: metadata?.watchedDuration || 0,
+        totalDuration: metadata?.totalDuration || 0,
+        lastPosition: metadata?.watchedDuration || 0
+      }
+    });
+
+    // Recalculate course progress
+    await this.updateEnrollmentProgress(enrollment.id);
+
+    // Emit event
+    await this.events.emit('lesson.completed', {
+      userId,
+      lessonId,
+      courseId: lesson.module.courseId
+    });
+
+    return progress;
+  }
+
+  /**
+   * Update enrollment progress percentage
+   */
+  async updateEnrollmentProgress(enrollmentId: string) {
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: { id: enrollmentId },
+      include: {
+        course: {
+          include: {
+            modules: {
+              include: {
+                lessons: {
+                  where: {
+                    isOptional: false
+                  }
+                }
+              }
+            }
+          }
+        },
+        progressLogs: true
+      }
+    });
+
+    if (!enrollment) {
+      throw new EnrollmentNotFoundException();
+    }
+
+    // Get required lessons only
+    const requiredLessons = enrollment.course.modules
+      .flatMap(m => m.lessons)
+      .filter(l => !l.isOptional);
+
+    const totalLessons = requiredLessons.length;
+    
+    if (totalLessons === 0) {
+      return enrollment;
+    }
+
+    const completedLessons = enrollment.progressLogs.filter(
+      p => p.completed && requiredLessons.some(l => l.id === p.lessonId)
+    ).length;
+
+    const progress = (completedLessons / totalLessons) * 100;
+
+    // Check if course is completed
+    const isCompleted = progress === 100;
+    const completedAt = isCompleted && !enrollment.completedAt ? new Date() : enrollment.completedAt;
+
+    // Check certificate eligibility
+    const certificateEligible = progress >= 80 && enrollment.course.hasCertificate;
+
+    // Update enrollment
+    const updated = await this.prisma.courseEnrollment.update({
+      where: { id: enrollmentId },
+      data: {
+        progress,
+        completedAt,
+        certificateEligible,
+        status: isCompleted ? 'COMPLETED' : 'ACTIVE',
+        lastAccessedAt: new Date()
+      }
+    });
+
+    // If just completed
+    if (isCompleted && !enrollment.completedAt) {
+      await this.handleCourseCompletion(updated);
+    }
+
+    return updated;
+  }
+
+  /**
+   * Handle course completion
+   */
+  private async handleCourseCompletion(enrollment: any) {
+    // Update course completion count
+    await this.prisma.course.update({
+      where: { id: enrollment.courseId },
+      data: {
+        completionRate: {
+          increment: 1
+        }
+      }
+    });
+
+    // Create completion notification
+    await this.prisma.notification.create({
+      data: {
+        userId: enrollment.userId,
+        type: 'COURSE_COMPLETED',
+        title: 'Congratulations! 🎉',
+        message: 'You have completed the course!',
+        meta: {
+          courseId: enrollment.courseId,
+          enrollmentId: enrollment.id
+        }
+      }
+    });
+
+    // Award points if gamification enabled
+    await this.prisma.studentPoints.create({
+      data: {
+        userId: enrollment.userId,
+        courseId: enrollment.courseId,
+        points: 100,
+        reason: 'COURSE_COMPLETION'
+      }
+    });
+
+    // Check achievements
+    await this.checkAchievements(enrollment.userId);
+
+    // Emit event
+    await this.events.emit('course.completed', {
+      enrollment,
+      userId: enrollment.userId,
+      courseId: enrollment.courseId
+    });
+  }
+
+  /**
+   * Get student dashboard
+   */
+  async getStudentDashboard(userId: string) {
+    const enrollments = await this.prisma.courseEnrollment.findMany({
+      where: { userId },
+      include: {
+        course: {
+          select: {
+            id: true,
+            title: true,
+            thumbnail: true,
+            slug: true,
+            totalLessons: true,
+            totalDuration: true
+          }
+        },
+        progressLogs: {
+          where: {
+            completed: true
+          }
+        }
+      },
+      orderBy: {
+        lastAccessedAt: 'desc'
+      }
+    });
+
+    const stats = {
+      totalCourses: enrollments.length,
+      activeCourses: enrollments.filter(e => e.status === 'ACTIVE').length,
+      completedCourses: enrollments.filter(e => e.status === 'COMPLETED').length,
+      totalPoints: await this.getUserTotalPoints(userId),
+      certificates: await this.getUserCertificateCount(userId)
+    };
+
+    return {
+      enrollments,
+      stats
+    };
+  }
+
+  /**
+   * Request course refund
+   */
+  async requestRefund(
+    enrollmentId: string,
+    userId: string,
+    reason: string
+  ) {
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: { id: enrollmentId },
+      include: {
+        course: true
+      }
+    });
+
+    if (!enrollment) {
+      throw new EnrollmentNotFoundException();
+    }
+
+    if (enrollment.userId !== userId) {
+      throw new Error('Unauthorized');
+    }
+
+    // Check refund eligibility (e.g., within 30 days, < 50% completed)
+    const daysSinceEnrollment = Math.floor(
+      (Date.now() - enrollment.startedAt.getTime()) / (1000 * 60 * 60 * 24)
+    );
+
+    if (daysSinceEnrollment > 30) {
+      throw new Error('Refund period expired');
+    }
+
+    if (enrollment.progress > 50) {
+      throw new Error('Cannot refund after completing more than 50% of the course');
+    }
+
+    // Create refund request
+    const refund = await this.prisma.enrollmentRefund.create({
+      data: {
+        enrollmentId,
+        userId,
+        amount: enrollment.pricePaid || 0,
+        reason,
+        status: 'PENDING'
+      }
+    });
+
+    // Emit event
+    await this.events.emit('refund.requested', {
+      refund,
+      enrollment
+    });
+
+    return refund;
+  }
+
+  // ============================================
+  // PRIVATE HELPER METHODS
+  // ============================================
+
+  private async checkPrerequisites(
+    userId: string,
+    prerequisiteIds: string[]
+  ): Promise<boolean> {
+    const completedCourses = await this.prisma.courseEnrollment.findMany({
+      where: {
+        userId,
+        courseId: { in: prerequisiteIds },
+        status: 'COMPLETED'
+      }
+    });
+
+    return completedCourses.length === prerequisiteIds.length;
+  }
+
+  private async getUserTotalPoints(userId: string): Promise<number> {
+    const result = await this.prisma.studentPoints.aggregate({
+      where: { userId },
+      _sum: {
+        points: true
+      }
+    });
+
+    return result._sum.points || 0;
+  }
+
+  private async getUserCertificateCount(userId: string): Promise<number> {
+    return await this.prisma.issuedCertificate.count({
+      where: {
+        userId,
+        status: 'ACTIVE'
+      }
+    });
+  }
+
+  private async checkAchievements(userId: string) {
+    // Check for "First Course Completion" achievement
+    const completedCount = await this.prisma.courseEnrollment.count({
+      where: {
+        userId,
+        status: 'COMPLETED'
+      }
+    });
+
+    const achievements = await this.prisma.achievement.findMany({
+      where: {
+        isActive: true
+      }
+    });
+
+    for (const achievement of achievements) {
+      const criteria = achievement.criteria as any;
+      let earned = false;
+
+      // Check different achievement types
+      if (criteria.type === 'COURSE_COMPLETION') {
+        if (completedCount >= criteria.count) {
+          earned = true;
+        }
+      }
+
+      if (earned) {
+        // Check if already earned
+        const existing = await this.prisma.studentAchievement.findUnique({
+          where: {
+            userId_achievementId: {
+              userId,
+              achievementId: achievement.id
+            }
+          }
+        });
+
+        if (!existing) {
+          await this.prisma.studentAchievement.create({
+            data: {
+              userId,
+              achievementId: achievement.id
+            }
+          });
+
+          // Award points
+          await this.prisma.studentPoints.create({
+            data: {
+              userId,
+              points: achievement.points,
+              reason: `ACHIEVEMENT_${achievement.name.toUpperCase()}`
+            }
+          });
+        }
+      }
+    }
+  }
+}

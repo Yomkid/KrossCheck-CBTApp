@@ -1,0 +1,948 @@
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CreateAssignmentDto,
+  UpdateAssignmentDto,
+  SubmitAssignmentDto,
+  GradeAssignmentDto,
+  AssignmentFilterDto,
+  AssignmentStatus,
+  SubmissionStatus,
+} from './dto/assignment.dto';
+
+@Injectable()
+export class AssignmentService {
+  constructor(private prisma: PrismaService) {}
+
+  async createAssignment(data: CreateAssignmentDto, userId: string, orgId: string) {
+    // Validate module exists and belongs to org
+    const module = await this.prisma.courseModule.findFirst({
+      where: {
+        id: data.moduleId,
+        course: {
+          orgId,
+        },
+      },
+    });
+
+    if (!module) {
+      throw new NotFoundException('Module not found');
+    }
+
+    return this.prisma.assignment.create({
+      data: {
+        title: data.title,
+        description: data.description,
+        instructions: data.instructions,
+        totalMarks: data.totalMarks,
+        passingScore: data.passingScore,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        availableFrom: data.availableFrom ? new Date(data.availableFrom) : null,
+        availableUntil: data.availableUntil ? new Date(data.availableUntil) : null,
+        status: data.status,
+        allowLateSubmission: data.allowLateSubmission,
+        latePenalty: data.latePenalty,
+        allowResubmission: data.allowResubmission,
+        maxAttempts: data.maxAttempts,
+        allowedFileTypes: data.allowedFileTypes,
+        maxFileSize: data.maxFileSize,
+        requiresReview: data.requiresReview,
+        moduleId: data.moduleId,
+      },
+    });
+  }
+
+  async getAssignments(filter: AssignmentFilterDto, orgId: string) {
+    const where: any = {
+      module: {
+        course: {
+          orgId,
+        },
+      },
+    };
+
+    if (filter.status) {
+      where.status = filter.status;
+    }
+
+    if (filter.moduleId) {
+      where.moduleId = filter.moduleId;
+    }
+
+    if (filter.dueBefore) {
+      where.dueDate = {
+        ...where.dueDate,
+        lte: new Date(filter.dueBefore),
+      };
+    }
+
+    if (filter.dueAfter) {
+      where.dueDate = {
+        ...where.dueDate,
+        gte: new Date(filter.dueAfter),
+      };
+    }
+
+    const assignments = await this.prisma.assignment.findMany({
+      where,
+      include: {
+        module: {
+          include: {
+            course: true,
+          },
+        },
+        submissions: {
+          select: {
+            id: true,
+            grade: true,
+          },
+        },
+        _count: {
+          select: {
+            submissions: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return assignments.map(assignment => ({
+      ...assignment,
+      submissionCount: assignment._count.submissions,
+      gradedCount: assignment.submissions.filter(s => s.grade !== null).length,
+    }));
+  }
+
+  async getAssignment(id: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+      include: {
+        module: {
+          include: {
+            course: true,
+          },
+        },
+        attachments: true,
+        submissions: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    return assignment;
+  }
+
+  async updateAssignment(id: string, data: UpdateAssignmentDto, userId: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    return this.prisma.assignment.update({
+      where: { id },
+      data: {
+        title: data.title,
+        description: data.description,
+        instructions: data.instructions,
+        totalMarks: data.totalMarks,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        status: data.status,
+        allowLateSubmission: data.allowLateSubmission,
+        latePenalty: data.latePenalty,
+        allowResubmission: data.allowResubmission,
+      },
+    });
+  }
+
+  async deleteAssignment(id: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    await this.prisma.assignment.delete({
+      where: { id },
+    });
+
+    return { message: 'Assignment deleted successfully' };
+  }
+
+  async submitAssignment(assignmentId: string, userId: string, data: SubmitAssignmentDto) {
+    const assignment = await this.prisma.assignment.findUnique({
+      where: { id: assignmentId },
+      include: {
+        module: {
+          include: {
+            course: {
+              include: {
+                enrollments: {
+                  where: {
+                    userId,
+                    status: 'ACTIVE',
+                  },
+                },
+              },
+            },
+          },
+        },
+        submissions: {
+          where: { userId },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    // Check if user is enrolled in the course
+    if (assignment.module.course.enrollments.length === 0) {
+      throw new ForbiddenException('You are not enrolled in this course');
+    }
+
+    // Check if assignment is available
+    const now = new Date();
+    if (assignment.availableFrom && now < assignment.availableFrom) {
+      throw new BadRequestException('Assignment is not yet available');
+    }
+
+    if (assignment.availableUntil && now > assignment.availableUntil) {
+      throw new BadRequestException('Assignment submission period has ended');
+    }
+
+    // Check max attempts
+    if (assignment.maxAttempts && assignment.submissions.length >= assignment.maxAttempts) {
+      throw new BadRequestException('Maximum submission attempts reached');
+    }
+
+    // Check if resubmission is allowed
+    if (!assignment.allowResubmission && assignment.submissions.length > 0) {
+      throw new BadRequestException('Resubmission is not allowed');
+    }
+
+    // Check due date for late submission
+    let isLate = false;
+    if (assignment.dueDate && now > assignment.dueDate) {
+      if (!assignment.allowLateSubmission) {
+        throw new BadRequestException('Late submission is not allowed');
+      }
+      isLate = true;
+    }
+
+    const submission = await this.prisma.assignmentSubmission.create({
+      data: {
+        assignmentId,
+        userId,
+        textSubmission: data.textSubmission,
+        fileUrls: data.fileUrls,
+        comments: data.comments,
+        submittedAt: now,
+        isLate,
+        status: isLate ? SubmissionStatus.LATE : SubmissionStatus.SUBMITTED,
+      },
+      include: {
+        assignment: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+
+    return submission;
+  }
+
+  async getAssignmentSubmissions(assignmentId: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id: assignmentId,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    const submissions = await this.prisma.assignmentSubmission.findMany({
+      where: { assignmentId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+      orderBy: {
+        submittedAt: 'desc',
+      },
+    });
+
+    return submissions;
+  }
+
+  async getSubmission(submissionId: string, userId: string) {
+    const submission = await this.prisma.assignmentSubmission.findUnique({
+      where: { id: submissionId },
+      include: {
+        assignment: {
+          include: {
+            module: {
+              include: {
+                course: true,
+              },
+            },
+          },
+        },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+
+    if (!submission) {
+      throw new NotFoundException('Submission not found');
+    }
+
+    // Check if user owns the submission or is an instructor
+    if (submission.userId !== userId) {
+      const isInstructor = await this.prisma.courseInstructor.findFirst({
+        where: {
+          courseId: submission.assignment.module.course.id,
+          userId,
+        },
+      });
+
+      if (!isInstructor) {
+        throw new ForbiddenException('You do not have permission to view this submission');
+      }
+    }
+
+    return submission;
+  }
+
+  async gradeSubmission(submissionId: string, data: GradeAssignmentDto, graderId: string) {
+    const submission = await this.prisma.assignmentSubmission.findUnique({
+      where: { id: submissionId },
+      include: {
+        assignment: {
+          include: {
+            module: {
+              include: {
+                course: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!submission) {
+      throw new NotFoundException('Submission not found');
+    }
+
+    // Check if grader is instructor
+    const isInstructor = await this.prisma.courseInstructor.findFirst({
+      where: {
+        courseId: submission.assignment.module.course.id,
+        userId: graderId,
+      },
+    });
+
+    if (!isInstructor) {
+      throw new ForbiddenException('Only instructors can grade assignments');
+    }
+
+    // Validate score
+    if (submission.assignment.totalMarks && data.score > submission.assignment.totalMarks) {
+      throw new BadRequestException('Score cannot exceed total marks');
+    }
+
+    return this.prisma.assignmentSubmission.update({
+      where: { id: submissionId },
+      data: {
+        score: data.score,
+        feedback: data.feedback,
+        gradedAt: new Date(),
+        status: SubmissionStatus.GRADED,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+  }
+
+  async getModuleAssignments(moduleId: string, userId: string, orgId: string) {
+    const module = await this.prisma.courseModule.findFirst({
+      where: {
+        id: moduleId,
+        course: {
+          orgId,
+        },
+      },
+    });
+
+    if (!module) {
+      throw new NotFoundException('Module not found');
+    }
+
+    const assignments = await this.prisma.assignment.findMany({
+      where: { moduleId },
+      include: {
+        submissions: {
+          where: { userId },
+        },
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+    });
+
+    return assignments.map(assignment => ({
+      ...assignment,
+      userSubmission: assignment.submissions[0] || null,
+    }));
+  }
+
+  async getStudentSubmissions(userId: string) {
+    const submissions = await this.prisma.assignmentSubmission.findMany({
+      where: { userId },
+      include: {
+        assignment: {
+          include: {
+            module: {
+              include: {
+                course: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        submittedAt: 'desc',
+      },
+    });
+
+    return submissions;
+  }
+}
+
+
+
+
+
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CreateAssignmentDto,
+  UpdateAssignmentDto,
+  SubmitAssignmentDto,
+  GradeAssignmentDto,
+  AssignmentFilterDto,
+  AssignmentStatus,
+  SubmissionStatus,
+} from './dto/assignment.dto';
+
+@Injectable()
+export class AssignmentService {
+  constructor(private prisma: PrismaService) {}
+
+  async createAssignment(data: CreateAssignmentDto, userId: string, orgId: string) {
+    // Validate module exists and belongs to org
+    const module = await this.prisma.courseModule.findFirst({
+      where: {
+        id: data.moduleId,
+        course: {
+          orgId,
+        },
+      },
+    });
+
+    if (!module) {
+      throw new NotFoundException('Module not found');
+    }
+
+    return this.prisma.assignment.create({
+      data: {
+        title: data.title,
+        description: data.description,
+        totalMarks: data.totalMarks,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        moduleId: data.moduleId,
+      },
+    });
+  }
+
+  async getAssignments(filter: AssignmentFilterDto, orgId: string) {
+    const where: any = {
+      module: {
+        course: {
+          orgId,
+        },
+      },
+    };
+
+    if (filter.status) {
+      where.status = filter.status;
+    }
+
+    if (filter.moduleId) {
+      where.moduleId = filter.moduleId;
+    }
+
+    if (filter.dueBefore) {
+      where.dueDate = {
+        ...where.dueDate,
+        lte: new Date(filter.dueBefore),
+      };
+    }
+
+    if (filter.dueAfter) {
+      where.dueDate = {
+        ...where.dueDate,
+        gte: new Date(filter.dueAfter),
+      };
+    }
+
+    const assignments = await this.prisma.assignment.findMany({
+      where,
+      include: {
+        module: {
+          include: {
+            course: true,
+          },
+        },
+        submissions: {
+          select: {
+            id: true,
+            grade: true,
+          },
+        },
+        _count: {
+          select: {
+            submissions: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return assignments.map(assignment => ({
+      ...assignment,
+      submissionCount: assignment._count.submissions,
+      gradedCount: assignment.submissions.filter(s => s.grade !== null).length,
+    }));
+  }
+
+  async getAssignment(id: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+      include: {
+        module: {
+          include: {
+            course: true,
+          },
+        },
+        attachments: true,
+        submissions: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    return assignment;
+  }
+
+  async updateAssignment(id: string, data: UpdateAssignmentDto, userId: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    return this.prisma.assignment.update({
+      where: { id },
+      data: {
+        title: data.title,
+        description: data.description,
+        totalMarks: data.totalMarks,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        // Remove status field if it doesn't exist in schema
+      },
+    });
+  }
+
+  async deleteAssignment(id: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    await this.prisma.assignment.delete({
+      where: { id },
+    });
+
+    return { message: 'Assignment deleted successfully' };
+  }
+
+  async submitAssignment(assignmentId: string, userId: string, data: SubmitAssignmentDto) {
+    const assignment = await this.prisma.assignment.findUnique({
+      where: { id: assignmentId },
+      include: {
+        module: {
+          include: {
+            course: {
+              include: {
+                enrollments: {
+                  where: {
+                    userId,
+                    status: 'ACTIVE',
+                  },
+                },
+              },
+            },
+          },
+        },
+        submissions: {
+          where: { userId },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    // Check if user is enrolled in the course
+    if (assignment.module.course.enrollments.length === 0) {
+      throw new ForbiddenException('You are not enrolled in this course');
+    }
+
+    // Check due date for late submission
+    let isLate = false;
+    const now = new Date();
+    if (assignment.dueDate && now > assignment.dueDate) {
+      isLate = true;
+    }
+
+    const submission = await this.prisma.assignmentSubmission.create({
+      data: {
+        assignmentId,
+        userId,
+        fileUrl: data.fileUrls?.[0], // Simplified - just take first file
+        submittedAt: now,
+        // Remove isLate and status fields if they don't exist
+      },
+      include: {
+        assignment: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+
+    return submission;
+  }
+
+  async getAssignmentSubmissions(assignmentId: string, orgId: string) {
+    const assignment = await this.prisma.assignment.findFirst({
+      where: {
+        id: assignmentId,
+        module: {
+          course: {
+            orgId,
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('Assignment not found');
+    }
+
+    const submissions = await this.prisma.assignmentSubmission.findMany({
+      where: { assignmentId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+      orderBy: {
+        submittedAt: 'desc',
+      },
+    });
+
+    return submissions;
+  }
+
+  async getSubmission(submissionId: string, userId: string) {
+    const submission = await this.prisma.assignmentSubmission.findUnique({
+      where: { id: submissionId },
+      include: {
+        assignment: {
+          include: {
+            module: {
+              include: {
+                course: true,
+              },
+            },
+          },
+        },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+
+    if (!submission) {
+      throw new NotFoundException('Submission not found');
+    }
+
+    // Check if user owns the submission or is an instructor
+    if (submission.userId !== userId) {
+      const isInstructor = await this.prisma.courseInstructor.findFirst({
+        where: {
+          courseId: submission.assignment.module.course.id,
+          userId,
+        },
+      });
+
+      if (!isInstructor) {
+        throw new ForbiddenException('You do not have permission to view this submission');
+      }
+    }
+
+    return submission;
+  }
+
+  async gradeSubmission(submissionId: string, data: GradeAssignmentDto, graderId: string) {
+    const submission = await this.prisma.assignmentSubmission.findUnique({
+      where: { id: submissionId },
+      include: {
+        assignment: {
+          include: {
+            module: {
+              include: {
+                course: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!submission) {
+      throw new NotFoundException('Submission not found');
+    }
+
+    // Check if grader is instructor
+    const isInstructor = await this.prisma.courseInstructor.findFirst({
+      where: {
+        courseId: submission.assignment.module.course.id,
+        userId: graderId,
+      },
+    });
+
+    if (!isInstructor) {
+      throw new ForbiddenException('Only instructors can grade assignments');
+    }
+
+    // Validate score
+    if (submission.assignment.totalMarks && data.score > submission.assignment.totalMarks) {
+      throw new BadRequestException('Score cannot exceed total marks');
+    }
+
+    return this.prisma.assignmentSubmission.update({
+      where: { id: submissionId },
+      data: {
+        grade: data.score,
+        feedback: data.feedback,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+  }
+
+  async getModuleAssignments(moduleId: string, userId: string, orgId: string) {
+    const module = await this.prisma.courseModule.findFirst({
+      where: {
+        id: moduleId,
+        course: {
+          orgId,
+        },
+      },
+    });
+
+    if (!module) {
+      throw new NotFoundException('Module not found');
+    }
+
+    const assignments = await this.prisma.assignment.findMany({
+      where: { moduleId },
+      include: {
+        submissions: {
+          where: { userId },
+        },
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+    });
+
+    return assignments.map(assignment => ({
+      ...assignment,
+      userSubmission: assignment.submissions[0] || null,
+    }));
+  }
+
+  async getStudentSubmissions(userId: string) {
+    const submissions = await this.prisma.assignmentSubmission.findMany({
+      where: { userId },
+      include: {
+        assignment: {
+          include: {
+            module: {
+              include: {
+                course: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        submittedAt: 'desc',
+      },
+    });
+
+    return submissions;
+  }
+}

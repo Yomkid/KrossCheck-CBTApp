@@ -1,0 +1,90 @@
+// ============================================
+// NESTJS MODULE STRUCTURE
+// src/modules/elearning/elearning.module.ts
+// ============================================
+
+import { Module } from '@nestjs/common';
+import { PrismaModule } from '../prisma/prisma.module';
+
+// Course Module
+import { CourseController } from './courses/courses.controller';
+import { CourseService } from './courses/courses.service';
+
+// Enrollment Module
+import { EnrollmentController } from './enrollments/enrollments.controller';
+import { EnrollmentService } from './enrollments/enrollments.service';
+
+// Certificate Module
+import { CertificateController } from './certificates/certificates.controller';
+import { CertificateService } from './certificates/certificates.service';
+
+// Quiz Module
+import { QuizController } from './quizzes/quiz.controller';
+import { QuizService } from './quizzes/quiz.service';
+
+// Analytics Module
+import { AnalyticsController } from './analytics/analytics.controller';
+import { AnalyticsService } from './analytics/analytics.service';
+
+// Module Module (for course modules/sections)
+import { ModuleController } from './modules/module.controller';
+import { ModuleService } from './modules/module.service';
+
+// Lesson Module
+import { LessonController } from './lessons/lessons.controller';
+import { LessonService } from './lessons/lessons.service';
+
+// Discussion Module
+import { DiscussionController } from './discussions/discussion.controller';
+import { DiscussionService } from './discussions/discussion.service';
+
+// Assignment Module
+import { AssignmentController } from './assignments/assignment.controller';
+import { AssignmentService } from './assignments/assignments.service';
+
+// Shared Services
+import { S3Service } from '@/shared/services/s3.service';
+import { resolveFileUrl } from '../uploads/utils/file-utils'; // Or wherever your resolveFileUrl is
+import { MailService } from '../mail/mail.service';
+import { PaymentsService } from '../billing/payments/payments.service';
+
+
+
+
+@Module({
+  imports: [PrismaModule],
+  controllers: [
+    CourseController,
+    EnrollmentController,
+    CertificateController,
+    QuizController,
+    AnalyticsController,
+    ModuleController,
+    LessonController,
+    DiscussionController,
+    AssignmentController
+  ],
+  providers: [
+    // Course Services
+    CourseService,
+    EnrollmentService,
+    CertificateService,
+    QuizService,
+    AnalyticsService,
+    ModuleService,
+    LessonService,
+    DiscussionService,
+    AssignmentService,
+    
+    // Shared Services
+    S3Service,
+    MailService,
+    PaymentsService
+  ],
+  exports: [
+    CourseService,
+    EnrollmentService,
+    CertificateService
+  ]
+})
+export class ElearningModule {}

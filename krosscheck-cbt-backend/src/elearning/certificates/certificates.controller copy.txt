@@ -1,0 +1,188 @@
+// ============================================
+// CERTIFICATE CONTROLLER - NestJS
+// src/elearning/certificates/certificate.controller.ts
+// ============================================
+
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  UseGuards,
+  Request,
+  HttpCode,
+  HttpStatus,
+  ParseUUIDPipe
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth
+} from '@nestjs/swagger';
+import { CertificateService } from './certificate.service';
+import { JwtAuthGuard } from '@/shared/guards/jwt-auth.guard';
+import { PermissionsGuard } from '@/shared/guards/permissions.guard';
+import { Permissions } from '@/shared/decorators/permissions.decorator';
+import { Public } from '@/shared/decorators/public.decorator';
+import {
+  RequestCertificateDto,
+  RevokeCertificateDto,
+  CertificateResponseDto,
+  VerifyCertificateResponseDto
+} from './dto';
+
+@ApiTags('Certificates')
+@Controller('certificates')
+export class CertificateController {
+  constructor(private readonly certificateService: CertificateService) {}
+
+  /**
+   * Request certificate for a course
+   */
+  @Post('request')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Request certificate for completed course' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Certificate request processed',
+    schema: {
+      oneOf: [
+        {
+          type: 'object',
+          properties: {
+            requiresPayment: { type: 'boolean', example: true },
+            amount: { type: 'number', example: 3000 },
+            paymentUrl: { type: 'string' },
+            reference: { type: 'string' }
+          }
+        },
+        {
+          type: 'object',
+          properties: {
+            certificateId: { type: 'string' },
+            certificateCode: { type: 'string' },
+            pdfUrl: { type: 'string' }
+          }
+        }
+      ]
+    }
+  })
+  @ApiResponse({ status: 400, description: 'Not eligible for certificate' })
+  @HttpCode(HttpStatus.OK)
+  async requestCertificate(
+    @Body() requestCertificateDto: RequestCertificateDto,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    
+    return this.certificateService.requestCertificate(
+      userId,
+      requestCertificateDto.courseId
+    );
+  }
+
+  /**
+   * Verify certificate (Public endpoint)
+   */
+  @Public()
+  @Get('verify/:code')
+  @ApiOperation({ summary: 'Verify certificate by code' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Certificate verification result',
+    type: VerifyCertificateResponseDto
+  })
+  async verifyCertificate(@Param('code') code: string) {
+    return this.certificateService.verifyCertificate(code);
+  }
+
+  /**
+   * Get my certificates
+   */
+  @Get('my-certificates')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get all certificates for current user' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Certificates retrieved successfully',
+    type: [CertificateResponseDto]
+  })
+  async getMyCertificates(@Request() req: any) {
+    const userId = req.user.id;
+    return this.certificateService.getUserCertificates(userId);
+  }
+
+  /**
+   * Download certificate PDF
+   */
+  @Get(':certificateId/download')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get certificate download URL' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Download URL retrieved',
+    schema: {
+      type: 'object',
+      properties: {
+        pdfUrl: { type: 'string' },
+        certificateCode: { type: 'string' }
+      }
+    }
+  })
+  async downloadCertificate(
+    @Param('certificateId', ParseUUIDPipe) certificateId: string,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    return this.certificateService.getCertificateDownloadUrl(certificateId, userId);
+  }
+
+  /**
+   * Revoke certificate (Admin only)
+   */
+  @Post(':certificateId/revoke')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('certificates.revoke')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke certificate' })
+  @ApiResponse({ status: 200, description: 'Certificate revoked successfully' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  async revokeCertificate(
+    @Param('certificateId', ParseUUIDPipe) certificateId: string,
+    @Body() revokeCertificateDto: RevokeCertificateDto,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    
+    return this.certificateService.revokeCertificate(
+      certificateId,
+      revokeCertificateDto.reason,
+      userId
+    );
+  }
+
+  /**
+   * Get certificate by ID (Admin/Owner)
+   */
+  @Get(':certificateId')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get certificate details' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Certificate retrieved successfully',
+    type: CertificateResponseDto
+  })
+  async getCertificate(
+    @Param('certificateId', ParseUUIDPipe) certificateId: string,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    return this.certificateService.getCertificateById(certificateId, userId);
+  }
+}

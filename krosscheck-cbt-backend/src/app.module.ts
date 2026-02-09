@@ -39,6 +39,7 @@ import { WebhookModule } from './webhook/webhook.module';
 import { ServiceProductsModule } from './service-products/service-products.module'
 import { SimulatorModule } from './simulator/simulator.module';
 import { AgentModule } from './agent/agent.module';
+import { ElearningModule } from './elearning/elearning.module';
 
 
 @Module({
@@ -81,6 +82,7 @@ import { AgentModule } from './agent/agent.module';
     SimulatorModule,
     AgentModule,
     SentryModule.forRoot(),
+    ElearningModule,
   ],
   controllers: [AppController],
   providers: [

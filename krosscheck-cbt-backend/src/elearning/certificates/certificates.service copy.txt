@@ -1,0 +1,609 @@
+// ============================================
+// CERTIFICATE SERVICE - Complete Implementation
+// ============================================
+
+import { PrismaClient } from '@prisma/client';
+import PDFDocument from 'pdfkit';
+import { S3Service } from '@/shared/services/s3.service';
+import { EmailService } from '@/shared/services/email.service';
+import { PaymentService } from '@/modules/payments/payment.service';
+import { EventEmitter } from '@/shared/services/event-emitter.service';
+import * as fs from 'fs';
+import * as path from 'path';
+
+export class CertificateService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly s3: S3Service,
+    private readonly email: EmailService,
+    private readonly payment: PaymentService,
+    private readonly events: EventEmitter
+  ) {}
+
+  /**
+   * Request certificate (initiates payment if required)
+   */
+  async requestCertificate(
+    userId: string,
+    courseId: string,
+    organizationId?: string
+  ) {
+    // Get enrollment
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_userId: {
+          courseId,
+          userId
+        }
+      },
+      include: {
+        course: {
+          include: {
+            org: true
+          }
+        }
+      }
+    });
+
+    if (!enrollment) {
+      throw new Error('Enrollment not found');
+    }
+
+    // Check eligibility
+    if (!enrollment.certificateEligible) {
+      throw new Error(
+        `Certificate not available. You need to complete at least 80% of the course. Current progress: ${enrollment.progress.toFixed(1)}%`
+      );
+    }
+
+    // Check if certificate already issued
+    const existing = await this.prisma.issuedCertificate.findFirst({
+      where: {
+        userId,
+        courseId,
+        status: 'ACTIVE'
+      }
+    });
+
+    if (existing) {
+      return {
+        certificateId: existing.id,
+        certificateCode: existing.certificateCode,
+        pdfUrl: existing.pdfUrl,
+        alreadyIssued: true
+      };
+    }
+
+    // Check if course has certificate fee
+    const certificateFee = 3000; // ₦3,000 or get from course settings
+
+    if (certificateFee > 0 && !enrollment.certificateIssued) {
+      // Initialize payment
+      const paymentRef = `CERT-${Date.now()}-${userId.slice(0, 8)}`;
+      
+      const paymentUrl = await this.payment.initializePayment({
+        amount: certificateFee,
+        email: (await this.prisma.user.findUnique({ where: { id: userId } }))?.email!,
+        reference: paymentRef,
+        metadata: {
+          type: 'CERTIFICATE',
+          userId,
+          courseId,
+          enrollmentId: enrollment.id
+        }
+      });
+
+      return {
+        requiresPayment: true,
+        amount: certificateFee,
+        paymentUrl,
+        reference: paymentRef
+      };
+    }
+
+    // Issue certificate directly (free)
+    return await this.issueCertificate(userId, courseId);
+  }
+
+  /**
+   * Issue certificate after payment verification
+   */
+  async issueCertificate(
+    userId: string,
+    courseId: string,
+    paymentId?: string
+  ) {
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_userId: {
+          courseId,
+          userId
+        }
+      },
+      include: {
+        course: {
+          include: {
+            org: true
+          }
+        },
+        user: true
+      }
+    });
+
+    if (!enrollment) {
+      throw new Error('Enrollment not found');
+    }
+
+    // Generate certificate code
+    const certificateCode = await this.generateCertificateCode(enrollment.course.orgId);
+
+    // Get certificate template
+    const template = await this.getCertificateTemplate(
+      enrollment.course.orgId,
+      courseId
+    );
+
+    // Create certificate record
+    const certificate = await this.prisma.issuedCertificate.create({
+      data: {
+        userId,
+        courseId,
+        certificateCode,
+        templateId: template?.id,
+        status: 'ACTIVE',
+        metadata: {
+          completionDate: enrollment.completedAt,
+          finalScore: enrollment.progress,
+          paymentId
+        }
+      }
+    });
+
+    // Generate PDF
+    const pdfBuffer = await this.generateCertificatePDF(certificate.id);
+
+    // Upload to S3
+    const pdfKey = `certificates/${enrollment.course.orgId}/${certificateCode}.pdf`;
+    const pdfUrl = await this.s3.upload(pdfKey, pdfBuffer, 'application/pdf');
+
+    // Update certificate with PDF URL
+    const updated = await this.prisma.issuedCertificate.update({
+      where: { id: certificate.id },
+      data: {
+        pdfUrl,
+        imageUrl: pdfUrl // Could generate thumbnail
+      }
+    });
+
+    // Update enrollment
+    await this.prisma.courseEnrollment.update({
+      where: { id: enrollment.id },
+      data: {
+        certificateIssued: true
+      }
+    });
+
+    // Send email with certificate
+    await this.sendCertificateEmail(userId, updated);
+
+    // Create notification
+    await this.prisma.notification.create({
+      data: {
+        userId,
+        orgId: enrollment.course.orgId,
+        type: 'CERTIFICATE_ISSUED',
+        title: 'Certificate Issued! 🎓',
+        message: `Your certificate for ${enrollment.course.title} is ready!`,
+        meta: {
+          certificateId: certificate.id,
+          certificateCode,
+          pdfUrl
+        }
+      }
+    });
+
+    // Emit event
+    await this.events.emit('certificate.issued', {
+      certificate: updated,
+      userId,
+      courseId
+    });
+
+    return {
+      certificateId: updated.id,
+      certificateCode: updated.certificateCode,
+      pdfUrl: updated.pdfUrl
+    };
+  }
+
+  /**
+   * Verify certificate by code
+   */
+  async verifyCertificate(certificateCode: string) {
+    const certificate = await this.prisma.issuedCertificate.findUnique({
+      where: { certificateCode },
+      include: {
+        user: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true
+          }
+        },
+        course: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            org: {
+              select: {
+                name: true,
+                logo: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!certificate) {
+      return {
+        valid: false,
+        message: 'Certificate not found'
+      };
+    }
+
+    if (certificate.status !== 'ACTIVE') {
+      return {
+        valid: false,
+        message: `Certificate has been ${certificate.status.toLowerCase()}`,
+        revokedReason: certificate.revokedReason
+      };
+    }
+
+    if (certificate.expiresAt && certificate.expiresAt < new Date()) {
+      return {
+        valid: false,
+        message: 'Certificate has expired'
+      };
+    }
+
+    return {
+      valid: true,
+      certificate: {
+        code: certificate.certificateCode,
+        studentName: `${certificate.user.firstName} ${certificate.user.lastName}`,
+        courseName: certificate.course.title,
+        organization: certificate.course.org.name,
+        organizationLogo: certificate.course.org.logo,
+        issuedDate: certificate.issuedAt,
+        expiresAt: certificate.expiresAt,
+        pdfUrl: certificate.pdfUrl
+      }
+    };
+  }
+
+  /**
+   * Revoke certificate
+   */
+  async revokeCertificate(
+    certificateId: string,
+    reason: string,
+    revokedBy: string
+  ) {
+    const certificate = await this.prisma.issuedCertificate.update({
+      where: { id: certificateId },
+      data: {
+        status: 'REVOKED',
+        revokedAt: new Date(),
+        revokedReason: reason
+      },
+      include: {
+        user: true,
+        course: true
+      }
+    });
+
+    // Notify user
+    await this.prisma.notification.create({
+      data: {
+        userId: certificate.userId,
+        type: 'CERTIFICATE_REVOKED',
+        title: 'Certificate Revoked',
+        message: `Your certificate for ${certificate.course?.title} has been revoked. Reason: ${reason}`,
+        meta: {
+          certificateId,
+          reason
+        }
+      }
+    });
+
+    await this.events.emit('certificate.revoked', {
+      certificate,
+      reason,
+      revokedBy
+    });
+
+    return certificate;
+  }
+
+  /**
+   * Get user certificates
+   */
+  async getUserCertificates(userId: string) {
+    return await this.prisma.issuedCertificate.findMany({
+      where: {
+        userId,
+        status: 'ACTIVE'
+      },
+      include: {
+        course: {
+          select: {
+            title: true,
+            thumbnail: true,
+            org: {
+              select: {
+                name: true,
+                logo: true
+              }
+            }
+          }
+        }
+      },
+      orderBy: {
+        issuedAt: 'desc'
+      }
+    });
+  }
+
+  // ============================================
+  // PRIVATE HELPER METHODS
+  // ============================================
+
+  /**
+   * Generate unique certificate code
+   */
+  private async generateCertificateCode(orgId: string): Promise<string> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { slug: true }
+    });
+
+    const year = new Date().getFullYear();
+    const count = await this.prisma.issuedCertificate.count({
+      where: {
+        course: {
+          orgId
+        }
+      }
+    });
+
+    const orgPrefix = org?.slug.substring(0, 2).toUpperCase() || 'LX';
+    const sequence = String(count + 1).padStart(6, '0');
+
+    return `${orgPrefix}-${year}-${sequence}`;
+  }
+
+  /**
+   * Get certificate template
+   */
+  private async getCertificateTemplate(orgId: string, courseId?: string) {
+    // First try to get course-specific template
+    if (courseId) {
+      const courseTemplate = await this.prisma.certificateTemplate.findFirst({
+        where: {
+          orgId,
+          // Add course-specific logic here
+        }
+      });
+
+      if (courseTemplate) return courseTemplate;
+    }
+
+    // Fall back to default org template
+    return await this.prisma.certificateTemplate.findFirst({
+      where: {
+        orgId,
+        isDefault: true
+      }
+    });
+  }
+
+  /**
+   * Generate certificate PDF
+   */
+  private async generateCertificatePDF(certificateId: string): Promise<Buffer> {
+    const certificate = await this.prisma.issuedCertificate.findUnique({
+      where: { id: certificateId },
+      include: {
+        user: true,
+        course: {
+          include: {
+            org: true
+          }
+        },
+        template: true
+      }
+    });
+
+    if (!certificate) {
+      throw new Error('Certificate not found');
+    }
+
+    return new Promise((resolve, reject) => {
+      try {
+        const doc = new PDFDocument({
+          size: 'A4',
+          layout: 'landscape',
+          margin: 50
+        });
+
+        const chunks: Buffer[] = [];
+
+        doc.on('data', (chunk) => chunks.push(chunk));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', reject);
+
+        // Certificate design
+        const pageWidth = doc.page.width;
+        const pageHeight = doc.page.height;
+
+        // Border
+        doc
+          .lineWidth(10)
+          .strokeColor('#2563eb')
+          .rect(30, 30, pageWidth - 60, pageHeight - 60)
+          .stroke();
+
+        // Organization logo (if available)
+        if (certificate.course.org.logo) {
+          // Download and add logo
+          // doc.image(logoPath, pageWidth / 2 - 50, 60, { width: 100 });
+        }
+
+        // Organization name
+        doc
+          .fontSize(16)
+          .fillColor('#64748b')
+          .text(certificate.course.org.name, 0, 100, {
+            align: 'center'
+          });
+
+        // "Certificate of Completion" title
+        doc
+          .fontSize(48)
+          .fillColor('#1e293b')
+          .font('Helvetica-Bold')
+          .text('Certificate of Completion', 0, 160, {
+            align: 'center'
+          });
+
+        // Presented to
+        doc
+          .fontSize(18)
+          .fillColor('#64748b')
+          .font('Helvetica')
+          .text('This certificate is proudly presented to', 0, 240, {
+            align: 'center'
+          });
+
+        // Student name
+        doc
+          .fontSize(36)
+          .fillColor('#0f172a')
+          .font('Helvetica-Bold')
+          .text(
+            `${certificate.user.firstName} ${certificate.user.lastName}`,
+            0,
+            280,
+            { align: 'center' }
+          );
+
+        // For completing
+        doc
+          .fontSize(16)
+          .fillColor('#64748b')
+          .font('Helvetica')
+          .text('for successfully completing the course', 0, 340, {
+            align: 'center'
+          });
+
+        // Course name
+        doc
+          .fontSize(28)
+          .fillColor('#2563eb')
+          .font('Helvetica-Bold')
+          .text(certificate.course?.title || '', 0, 370, {
+            align: 'center'
+          });
+
+        // Date and certificate ID
+        const issuedDate = certificate.issuedAt.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+
+        doc
+          .fontSize(12)
+          .fillColor('#64748b')
+          .font('Helvetica')
+          .text(`Issued on: ${issuedDate}`, 0, 460, { align: 'center' });
+
+        doc
+          .fontSize(10)
+          .text(`Certificate ID: ${certificate.certificateCode}`, 0, 480, {
+            align: 'center'
+          });
+
+        // Verification URL
+        const verifyUrl = `${process.env.APP_URL}/verify/${certificate.certificateCode}`;
+        doc
+          .fontSize(10)
+          .fillColor('#3b82f6')
+          .text(`Verify at: ${verifyUrl}`, 0, 500, {
+            align: 'center',
+            link: verifyUrl
+          });
+
+        // QR Code (optional - requires qrcode library)
+        // const QRCode = require('qrcode');
+        // const qrCodeDataUrl = await QRCode.toDataURL(verifyUrl);
+        // doc.image(qrCodeDataUrl, pageWidth - 150, pageHeight - 150, { width: 100 });
+
+        // Footer text
+        doc
+          .fontSize(8)
+          .fillColor('#94a3b8')
+          .text(
+            'This certificate is digitally verifiable',
+            0,
+            pageHeight - 60,
+            { align: 'center' }
+          );
+
+        doc.end();
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * Send certificate email
+   */
+  private async sendCertificateEmail(
+    userId: string,
+    certificate: any
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId }
+    });
+
+    if (!user?.email) {
+      return;
+    }
+
+    const course = await this.prisma.course.findUnique({
+      where: { id: certificate.courseId },
+      include: {
+        org: true
+      }
+    });
+
+    await this.email.send({
+      to: user.email,
+      subject: `Your Certificate for ${course?.title}`,
+      template: 'certificate-issued',
+      data: {
+        firstName: user.firstName,
+        courseName: course?.title,
+        certificateCode: certificate.certificateCode,
+        pdfUrl: certificate.pdfUrl,
+        verifyUrl: `${process.env.APP_URL}/verify/${certificate.certificateCode}`,
+        organizationName: course?.org.name
+      }
+    });
+  }
+}

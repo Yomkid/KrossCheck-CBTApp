@@ -1,0 +1,184 @@
+// ============================================
+// ENROLLMENT CONTROLLER - NestJS
+// src/modules/elearning/enrollments/enrollment.controller.ts
+// ============================================
+
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  Request,
+  HttpCode,
+  HttpStatus,
+  ParseUUIDPipe
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth
+} from '@nestjs/swagger';
+import { EnrollmentService } from './enrollments.service';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgContextGuard } from '../../auth/guards/org-context.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { Permissions } from '../../auth/decorators/permissions.decorator';
+import {
+  CreateEnrollmentDto,
+  UpdateEnrollmentDto,
+  EnrollmentFilterDto,
+  EnrollmentResponseDto,
+  EnrollmentStatisticsDto,
+  BulkEnrollmentDto,
+  TransferEnrollmentDto,
+} from './dto/enrollment.dto';
+
+@ApiTags('Enrollments')
+@Controller('enrollments')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+export class EnrollmentController {
+  constructor(private readonly enrollmentService: EnrollmentService) {}
+
+  /**
+   * Enroll in a course
+   */
+  @Post()
+  @ApiOperation({ summary: 'Enroll in a course' })
+  @ApiResponse({ 
+    status: 201, 
+    description: 'Successfully enrolled in course',
+    type: EnrollmentResponseDto
+  })
+  @ApiResponse({ status: 400, description: 'Already enrolled or prerequisites not met' })
+  @ApiResponse({ status: 404, description: 'Course not found' })
+  @HttpCode(HttpStatus.CREATED)
+  async enrollUser(
+    @Body() enrollUserDto: EnrollUserDto,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    
+    return this.enrollmentService.enrollUser(
+      userId,
+      enrollUserDto.courseId,
+      {
+        couponId: enrollUserDto.couponCode,
+        source: 'DIRECT'
+      }
+    );
+  }
+
+  /**
+   * Get my learning dashboard
+   */
+  @Get('my-courses')
+  @ApiOperation({ summary: 'Get student dashboard with enrolled courses' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Dashboard retrieved successfully',
+    type: StudentDashboardDto
+  })
+  async getMyDashboard(@Request() req: any) {
+    const userId = req.user.id;
+    return this.enrollmentService.getStudentDashboard(userId);
+  }
+
+  /**
+   * Get specific enrollment details
+   */
+  @Get(':enrollmentId')
+  @ApiOperation({ summary: 'Get enrollment details' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Enrollment retrieved successfully',
+    type: EnrollmentResponseDto
+  })
+  @ApiResponse({ status: 404, description: 'Enrollment not found' })
+  async getEnrollment(
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    return this.enrollmentService.getEnrollmentById(enrollmentId, userId);
+  }
+
+  /**
+   * Mark lesson as complete
+   */
+  @Post('lessons/:lessonId/complete')
+  @ApiOperation({ summary: 'Mark lesson as complete' })
+  @ApiResponse({ status: 200, description: 'Lesson marked as complete' })
+  @ApiResponse({ status: 400, description: 'Completion criteria not met' })
+  @ApiResponse({ status: 404, description: 'Lesson not found or not enrolled' })
+  async markLessonComplete(
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Body() markLessonDto: MarkLessonCompleteDto,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    
+    return this.enrollmentService.markLessonComplete(
+      userId,
+      lessonId,
+      {
+        watchedDuration: markLessonDto.watchedDuration,
+        totalDuration: markLessonDto.totalDuration
+      }
+    );
+  }
+
+  /**
+   * Unmark lesson (mark as incomplete)
+   */
+  @Post('lessons/:lessonId/uncomplete')
+  @ApiOperation({ summary: 'Mark lesson as incomplete' })
+  @ApiResponse({ status: 200, description: 'Lesson marked as incomplete' })
+  async unmarkLessonComplete(
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    return this.enrollmentService.unmarkLessonComplete(userId, lessonId);
+  }
+
+  /**
+   * Get course progress
+   */
+  @Get('courses/:courseId/progress')
+  @ApiOperation({ summary: 'Get course progress' })
+  @ApiResponse({ status: 200, description: 'Progress retrieved successfully' })
+  async getCourseProgress(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    return this.enrollmentService.getCourseProgress(userId, courseId);
+  }
+
+  /**
+   * Request refund
+   */
+  @Post(':enrollmentId/refund')
+  @ApiOperation({ summary: 'Request course refund' })
+  @ApiResponse({ status: 201, description: 'Refund request submitted' })
+  @ApiResponse({ status: 400, description: 'Refund not eligible' })
+  @HttpCode(HttpStatus.CREATED)
+  async requestRefund(
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+    @Body() requestRefundDto: RequestRefundDto,
+    @Request() req: any
+  ) {
+    const userId = req.user.id;
+    
+    return this.enrollmentService.requestRefund(
+      enrollmentId,
+      userId,
+      requestRefundDto.reason
+    );
+  }
+}

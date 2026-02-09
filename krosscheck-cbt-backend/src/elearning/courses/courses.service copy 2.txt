@@ -1,0 +1,720 @@
+// ============================================
+// BACKEND ARCHITECTURE - FOLDER STRUCTURE
+// ============================================
+
+/**
+ * Recommended folder structure:
+ * 
+ * src/
+ * ├── modules/
+ * │   ├── elearning/
+ * │   │   ├── courses/
+ * │   │   │   ├── dto/
+ * │   │   │   ├── services/
+ * │   │   │   ├── controllers/
+ * │   │   │   └── validators/
+ * │   │   ├── enrollments/
+ * │   │   ├── lessons/
+ * │   │   ├── modules/
+ * │   │   ├── assignments/
+ * │   │   ├── quizzes/
+ * │   │   ├── discussions/
+ * │   │   ├── certificates/
+ * │   │   ├── analytics/
+ * │   │   └── live-sessions/
+ * │   ├── payments/
+ * │   ├── auth/
+ * │   └── ...
+ * ├── shared/
+ * │   ├── utils/
+ * │   ├── middleware/
+ * │   ├── types/
+ * │   └── constants/
+ * ├── config/
+ * └── prisma/
+ */
+
+// ============================================
+// COURSE SERVICE - Complete Implementation
+// ============================================
+
+import { PrismaClient, Prisma } from '@prisma/client';
+import { 
+  CreateCourseDto, 
+  UpdateCourseDto, 
+  CourseFilterDto,
+  PublishCourseDto 
+} from './dto';
+import { CourseNotFoundException, UnauthorizedException } from '../shared/exceptions';
+import { slugify } from '@/shared/utils';
+import { CacheService } from '@/shared/services/cache.service';
+import { EventEmitter } from '@/shared/services/event-emitter.service';
+
+export class CourseService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly cache: CacheService,
+    private readonly events: EventEmitter
+  ) {}
+
+  /**
+   * Create a new course
+   */
+  async createCourse(
+    orgId: string,
+    userId: string,
+    data: CreateCourseDto
+  ) {
+    // Generate slug
+    const slug = data.slug || slugify(data.title);
+
+    // Check if slug exists
+    const existing = await this.prisma.course.findUnique({
+      where: { orgId_slug: { orgId, slug } }
+    });
+
+    if (existing) {
+      throw new Error('Course with this slug already exists');
+    }
+
+    // Create course
+    const course = await this.prisma.course.create({
+      data: {
+        orgId,
+        title: data.title,
+        slug,
+        description: data.description,
+        thumbnail: data.thumbnail,
+        level: data.level,
+        price: data.price,
+        language: data.language || 'en',
+        subtitle: data.subtitle,
+        learningObjectives: data.learningObjectives,
+        requirements: data.requirements,
+        targetAudience: data.targetAudience,
+        videoPreviewUrl: data.videoPreviewUrl,
+        skillLevel: data.skillLevel,
+        estimatedHours: data.estimatedHours,
+        enrollmentLimit: data.enrollmentLimit,
+        isFeatured: data.isFeatured || false,
+        isPrivate: data.isPrivate || false,
+        accessDuration: data.accessDuration,
+        hasDiscussions: data.hasDiscussions ?? true,
+        hasQA: data.hasQA ?? true,
+        hasCertificate: data.hasCertificate || false,
+        hasDownloadables: data.hasDownloadables || false,
+        createdBy: userId,
+        status: 'DRAFT'
+      },
+      include: {
+        org: true
+      }
+    });
+
+    // Assign categories
+    if (data.categoryIds?.length) {
+      await this.assignCategories(course.id, data.categoryIds);
+    }
+
+    // Assign tags
+    if (data.tagIds?.length) {
+      await this.assignTags(course.id, data.tagIds);
+    }
+
+    // Emit event
+    await this.events.emit('course.created', { course, userId });
+
+    return course;
+  }
+
+  /**
+   * Update course
+   */
+  async updateCourse(
+    courseId: string,
+    userId: string,
+    data: UpdateCourseDto
+  ) {
+    // Verify permission
+    await this.verifyCourseAccess(courseId, userId);
+
+    const course = await this.prisma.course.update({
+      where: { id: courseId },
+      data: {
+        ...data,
+        updatedBy: userId,
+        lastUpdatedContent: new Date()
+      },
+      include: {
+        modules: {
+          include: {
+            lessons: true
+          }
+        }
+      }
+    });
+
+    // Update categories if provided
+    if (data.categoryIds) {
+      await this.updateCategories(courseId, data.categoryIds);
+    }
+
+    // Update tags if provided
+    if (data.tagIds) {
+      await this.updateTags(courseId, data.tagIds);
+    }
+
+    // Clear cache
+    await this.cache.del(`course:${courseId}`);
+
+    // Emit event
+    await this.events.emit('course.updated', { course, userId });
+
+    return course;
+  }
+
+  /**
+   * Publish course
+   */
+  async publishCourse(
+    courseId: string,
+    userId: string
+  ) {
+    // Verify course is ready for publishing
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      include: {
+        modules: {
+          include: {
+            lessons: true
+          }
+        }
+      }
+    });
+
+    if (!course) {
+      throw new CourseNotFoundException();
+    }
+
+    // Validation checks
+    const errors: string[] = [];
+
+    if (!course.title || course.title.trim().length === 0) {
+      errors.push('Course title is required');
+    }
+
+    if (!course.description || course.description.trim().length < 50) {
+      errors.push('Course description must be at least 50 characters');
+    }
+
+    if (!course.thumbnail) {
+      errors.push('Course thumbnail is required');
+    }
+
+    if (!course.modules || course.modules.length === 0) {
+      errors.push('Course must have at least one module');
+    }
+
+    const totalLessons = course.modules.reduce(
+      (sum, module) => sum + module.lessons.length, 
+      0
+    );
+
+    if (totalLessons === 0) {
+      errors.push('Course must have at least one lesson');
+    }
+
+    if (errors.length > 0) {
+      throw new Error(`Cannot publish course: ${errors.join(', ')}`);
+    }
+
+    // Update course
+    const published = await this.prisma.course.update({
+      where: { id: courseId },
+      data: {
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+        updatedBy: userId
+      }
+    });
+
+    // Emit event
+    await this.events.emit('course.published', { course: published, userId });
+
+    return published;
+  }
+
+  /**
+   * Get course with full details
+   */
+  async getCourseById(courseId: string, userId?: string) {
+    // Try cache first
+    const cached = await this.cache.get(`course:${courseId}`);
+    if (cached) return JSON.parse(cached);
+
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      include: {
+        org: {
+          select: {
+            id: true,
+            name: true,
+            logo: true
+          }
+        },
+        modules: {
+          orderBy: { order: 'asc' },
+          include: {
+            lessons: {
+              orderBy: { order: 'asc' },
+              include: {
+                attachments: true,
+                quiz: true
+              }
+            },
+            assignments: true
+          }
+        },
+        instructors: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                avatar: true
+              }
+            }
+          }
+        },
+        categories: {
+          include: {
+            category: true
+          }
+        },
+        tags: {
+          include: {
+            tag: true
+          }
+        },
+        reviews: {
+          take: 10,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            user: {
+              select: {
+                firstName: true,
+                lastName: true,
+                avatar: true
+              }
+            }
+          }
+        },
+        prerequisites: {
+          include: {
+            prerequisite: {
+              select: {
+                id: true,
+                title: true,
+                slug: true,
+                thumbnail: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!course) {
+      throw new CourseNotFoundException();
+    }
+
+    // Check if user is enrolled
+    let enrollment = null;
+    if (userId) {
+      enrollment = await this.prisma.courseEnrollment.findUnique({
+        where: {
+          courseId_userId: {
+            courseId,
+            userId
+          }
+        },
+        include: {
+          progressLogs: true
+        }
+      });
+    }
+
+    const result = {
+      ...course,
+      enrollment
+    };
+
+    // Cache for 5 minutes
+    await this.cache.set(`course:${courseId}`, JSON.stringify(result), 300);
+
+    return result;
+  }
+
+  /**
+   * List courses with filters
+   */
+  async listCourses(
+    filters: CourseFilterDto,
+    page: number = 1,
+    limit: number = 20
+  ) {
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.CourseWhereInput = {
+      status: 'PUBLISHED'
+    };
+
+    // Apply filters
+    if (filters.orgId) {
+      where.orgId = filters.orgId;
+    }
+
+    if (filters.categoryId) {
+      where.categories = {
+        some: {
+          categoryId: filters.categoryId
+        }
+      };
+    }
+
+    if (filters.level) {
+      where.level = filters.level;
+    }
+
+    if (filters.priceMin !== undefined || filters.priceMax !== undefined) {
+      where.price = {};
+      if (filters.priceMin !== undefined) {
+        where.price.gte = filters.priceMin;
+      }
+      if (filters.priceMax !== undefined) {
+        where.price.lte = filters.priceMax;
+      }
+    }
+
+    if (filters.isFree) {
+      where.price = 0;
+    }
+
+    if (filters.search) {
+      where.OR = [
+        { title: { contains: filters.search, mode: 'insensitive' } },
+        { description: { contains: filters.search, mode: 'insensitive' } }
+      ];
+    }
+
+    if (filters.language) {
+      where.language = filters.language;
+    }
+
+    if (filters.rating) {
+      where.averageRating = { gte: filters.rating };
+    }
+
+    // Sorting
+    let orderBy: Prisma.CourseOrderByWithRelationInput = {};
+
+    switch (filters.sortBy) {
+      case 'popular':
+        orderBy = { totalStudents: 'desc' };
+        break;
+      case 'rating':
+        orderBy = { averageRating: 'desc' };
+        break;
+      case 'newest':
+        orderBy = { publishedAt: 'desc' };
+        break;
+      case 'price_low':
+        orderBy = { price: 'asc' };
+        break;
+      case 'price_high':
+        orderBy = { price: 'desc' };
+        break;
+      default:
+        orderBy = { createdAt: 'desc' };
+    }
+
+    const [courses, total] = await Promise.all([
+      this.prisma.course.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy,
+        include: {
+          org: {
+            select: {
+              id: true,
+              name: true,
+              logo: true
+            }
+          },
+          instructors: {
+            include: {
+              user: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                  avatar: true
+                }
+              }
+            }
+          },
+          categories: {
+            include: {
+              category: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true
+                }
+              }
+            }
+          },
+          _count: {
+            select: {
+              enrollments: true,
+              reviews: true
+            }
+          }
+        }
+      }),
+      this.prisma.course.count({ where })
+    ]);
+
+    return {
+      data: courses,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit)
+      }
+    };
+  }
+
+  /**
+   * Delete course
+   */
+  async deleteCourse(courseId: string, userId: string) {
+    await this.verifyCourseAccess(courseId, userId);
+
+    // Check if course has enrollments
+    const enrollmentCount = await this.prisma.courseEnrollment.count({
+      where: { courseId }
+    });
+
+    if (enrollmentCount > 0) {
+      throw new Error(
+        'Cannot delete course with active enrollments. Archive it instead.'
+      );
+    }
+
+    await this.prisma.course.delete({
+      where: { id: courseId }
+    });
+
+    await this.cache.del(`course:${courseId}`);
+
+    await this.events.emit('course.deleted', { courseId, userId });
+  }
+
+  /**
+   * Archive course
+   */
+  async archiveCourse(courseId: string, userId: string) {
+    await this.verifyCourseAccess(courseId, userId);
+
+    const course = await this.prisma.course.update({
+      where: { id: courseId },
+      data: {
+        status: 'ARCHIVED',
+        updatedBy: userId
+      }
+    });
+
+    await this.cache.del(`course:${courseId}`);
+
+    await this.events.emit('course.archived', { course, userId });
+
+    return course;
+  }
+
+  /**
+   * Duplicate course
+   */
+  async duplicateCourse(courseId: string, userId: string) {
+    const original = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      include: {
+        modules: {
+          include: {
+            lessons: {
+              include: {
+                attachments: true
+              }
+            },
+            assignments: true
+          }
+        },
+        categories: true,
+        tags: true
+      }
+    });
+
+    if (!original) {
+      throw new CourseNotFoundException();
+    }
+
+    // Create new course
+    const newSlug = `${original.slug}-copy-${Date.now()}`;
+
+    const duplicated = await this.prisma.course.create({
+      data: {
+        orgId: original.orgId,
+        title: `${original.title} (Copy)`,
+        slug: newSlug,
+        description: original.description,
+        thumbnail: original.thumbnail,
+        level: original.level,
+        price: original.price,
+        language: original.language,
+        subtitle: original.subtitle,
+        learningObjectives: original.learningObjectives,
+        requirements: original.requirements,
+        targetAudience: original.targetAudience,
+        videoPreviewUrl: original.videoPreviewUrl,
+        skillLevel: original.skillLevel,
+        estimatedHours: original.estimatedHours,
+        createdBy: userId,
+        status: 'DRAFT'
+      }
+    });
+
+    // Duplicate modules and lessons
+    for (const module of original.modules) {
+      const newModule = await this.prisma.courseModule.create({
+        data: {
+          courseId: duplicated.id,
+          title: module.title,
+          description: module.description,
+          order: module.order,
+          duration: module.duration
+        }
+      });
+
+      // Duplicate lessons
+      for (const lesson of module.lessons) {
+        await this.prisma.lesson.create({
+          data: {
+            moduleId: newModule.id,
+            title: lesson.title,
+            description: lesson.description,
+            type: lesson.type,
+            videoUrl: lesson.videoUrl,
+            videoProvider: lesson.videoProvider,
+            videoDuration: lesson.videoDuration,
+            linkUrl: lesson.linkUrl,
+            order: lesson.order,
+            duration: lesson.duration,
+            isOptional: lesson.isOptional
+          }
+        });
+      }
+    }
+
+    return duplicated;
+  }
+
+  // ============================================
+  // PRIVATE HELPER METHODS
+  // ============================================
+
+  private async verifyCourseAccess(courseId: string, userId: string) {
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId }
+    });
+
+    if (!course) {
+      throw new CourseNotFoundException();
+    }
+
+    // Check if user is instructor or admin
+    const isInstructor = await this.prisma.courseInstructor.findFirst({
+      where: {
+        courseId,
+        userId
+      }
+    });
+
+    const membership = await this.prisma.membership.findFirst({
+      where: {
+        userId,
+        orgId: course.orgId
+      },
+      include: {
+        role: {
+          include: {
+            rolePermissions: {
+              include: {
+                permission: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const hasPermission = membership?.role.rolePermissions.some(
+      rp => rp.permission.name === 'courses.manage'
+    );
+
+    if (!isInstructor && !hasPermission) {
+      throw new UnauthorizedException('You do not have access to this course');
+    }
+  }
+
+  private async assignCategories(courseId: string, categoryIds: string[]) {
+    await this.prisma.courseCategoryAssignment.createMany({
+      data: categoryIds.map(categoryId => ({
+        courseId,
+        categoryId
+      })),
+      skipDuplicates: true
+    });
+  }
+
+  private async assignTags(courseId: string, tagIds: string[]) {
+    await this.prisma.courseTagAssignment.createMany({
+      data: tagIds.map(tagId => ({
+        courseId,
+        tagId
+      })),
+      skipDuplicates: true
+    });
+  }
+
+  private async updateCategories(courseId: string, categoryIds: string[]) {
+    // Remove existing
+    await this.prisma.courseCategoryAssignment.deleteMany({
+      where: { courseId }
+    });
+
+    // Add new
+    await this.assignCategories(courseId, categoryIds);
+  }
+
+  private async updateTags(courseId: string, tagIds: string[]) {
+    // Remove existing
+    await this.prisma.courseTagAssignment.deleteMany({
+      where: { courseId }
+    });
+
+    // Add new
+    await this.assignTags(courseId, tagIds);
+  }
+}
