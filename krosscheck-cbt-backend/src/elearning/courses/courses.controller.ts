@@ -37,7 +37,7 @@ export class CourseController {
   @Post()
   @ApiOperation({ summary: 'Create a new course' })
   @ApiResponse({ status: 201, type: CourseResponseDto })
-  @Permissions('course:create')
+  @Permissions('COURSE_CREATE')
   async createCourse(
     @Body() data: CreateCourseDto,
     @Req() req: any,
@@ -50,7 +50,7 @@ export class CourseController {
   @Get()
   @ApiOperation({ summary: 'Get all courses' })
   @ApiResponse({ status: 200 })
-  @Permissions('course:read')
+  @Permissions('COURSE_READ')
   async getCourses(
     @Query() filter: CourseFilterDto,
     @Req() req: any,
@@ -63,7 +63,7 @@ export class CourseController {
   @Get(':id')
   @ApiOperation({ summary: 'Get course by ID' })
   @ApiResponse({ status: 200, type: CourseResponseDto })
-  @Permissions('course:read')
+  @Permissions('COURSE_READ')
   async getCourse(
     @Param('id') id: string,
     @Req() req: any,
@@ -76,7 +76,7 @@ export class CourseController {
   @Put(':id')
   @ApiOperation({ summary: 'Update a course' })
   @ApiResponse({ status: 200, type: CourseResponseDto })
-  @Permissions('course:update')
+  @Permissions('COURSE_UPDATE')
   async updateCourse(
     @Param('id') id: string,
     @Body() data: UpdateCourseDto,
@@ -90,7 +90,7 @@ export class CourseController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a course' })
   @ApiResponse({ status: 200 })
-  @Permissions('course:delete')
+  @Permissions('COURSE_DELETE')
   async deleteCourse(
     @Param('id') id: string,
     @Req() req: any,
@@ -102,7 +102,7 @@ export class CourseController {
   @Post(':id/publish')
   @ApiOperation({ summary: 'Publish a course' })
   @ApiResponse({ status: 200 })
-  @Permissions('course:publish')
+  @Permissions('COURSE_PUBLISH')
   async publishCourse(
     @Param('id') id: string,
     @Body() data: PublishCourseDto,
@@ -115,7 +115,7 @@ export class CourseController {
   @Post(':id/instructors')
   @ApiOperation({ summary: 'Add instructor to course' })
   @ApiResponse({ status: 200 })
-  @Permissions('course:manage_instructors')
+  @Permissions('COURSE_MANAGE_INSTRUCTORS')
   async addInstructor(
     @Param('id') courseId: string,
     @Body() data: AddInstructorDto,
@@ -129,7 +129,7 @@ export class CourseController {
   @Delete(':id/instructors/:instructorId')
   @ApiOperation({ summary: 'Remove instructor from course' })
   @ApiResponse({ status: 200 })
-  @Permissions('course:manage_instructors')
+  @Permissions('COURSE_MANAGE_INSTRUCTORS')
   async removeInstructor(
     @Param('id') courseId: string,
     @Param('instructorId') instructorId: string,
@@ -154,7 +154,7 @@ export class CourseController {
   @Get(':id/statistics')
   @ApiOperation({ summary: 'Get course statistics' })
   @ApiResponse({ status: 200, type: CourseStatisticsDto })
-  @Permissions('course:view_statistics')
+  @Permissions('COURSE_VIEW_STATISTICS')
   async getCourseStatistics(
     @Param('id') courseId: string,
     @Req() req: any,
@@ -166,7 +166,7 @@ export class CourseController {
   @Post(':id/duplicate')
   @ApiOperation({ summary: 'Duplicate a course' })
   @ApiResponse({ status: 201, type: CourseResponseDto })
-  @Permissions('course:create')
+  @Permissions('COURSE_CREATE')
   async duplicateCourse(
     @Param('id') id: string,
     @Req() req: any,
