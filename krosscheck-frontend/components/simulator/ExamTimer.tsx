@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Clock, Pause, Play } from 'lucide-react';
+import { Clock, Pause, Play, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -16,6 +16,7 @@ interface ExamTimerProps {
   onResume?: () => void;
   canPause?: boolean;
   className?: string;
+  compact?: boolean; // Add compact prop
 }
 
 export function ExamTimer({
@@ -27,7 +28,8 @@ export function ExamTimer({
   onPause,
   onResume,
   canPause = false,
-  className
+  className,
+  compact = false // Default to false
 }: ExamTimerProps) {
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
 
@@ -82,6 +84,68 @@ export function ExamTimer({
   const isWarning = timeRemaining <= 300; // 5 minutes
   const isCritical = timeRemaining <= 60; // 1 minute
 
+  // COMPACT MODE - For header use
+  if (compact) {
+    return (
+      <div className={cn('flex items-center', className)}>
+        <div className={cn(
+          "flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors",
+          {
+            'bg-red-50 text-red-700 border border-red-200': isCritical && !isPaused,
+            'bg-orange-50 text-orange-700 border border-orange-200': isWarning && !isCritical && !isPaused,
+            'bg-gray-50 text-gray-700 border border-gray-200': !isWarning && !isPaused,
+            'bg-gray-100 text-gray-500 border border-gray-300': isPaused
+          }
+        )}>
+          {isCritical && !isPaused ? (
+            <AlertCircle className="h-3.5 w-3.5" />
+          ) : (
+            <Clock className="h-3.5 w-3.5" />
+          )}
+          <span className={cn(
+            "font-mono font-medium text-xs",
+            isCritical && !isPaused && "font-bold"
+          )}>
+            {formatTime(timeRemaining)}
+          </span>
+          {isPaused && (
+            <span className="text-[10px] font-normal text-gray-500 ml-0.5">
+              (Paused)
+            </span>
+          )}
+        </div>
+
+        {canPause && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={isPaused ? onResume : onPause}
+            disabled={timeRemaining === 0}
+            className={cn(
+              "h-6 px-2 ml-1 text-xs font-medium",
+              isPaused 
+                ? "text-blue-600 hover:text-blue-700 hover:bg-blue-50" 
+                : "text-gray-600 hover:text-gray-700 hover:bg-gray-100"
+            )}
+          >
+            {isPaused ? (
+              <>
+                <Play className="h-3 w-3 mr-1" />
+                Resume
+              </>
+            ) : (
+              <>
+                <Pause className="h-3 w-3 mr-1" />
+                Pause
+              </>
+            )}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // FULL MODE - For larger displays
   return (
     <div className={cn('flex items-center gap-2', className)}>
       <div

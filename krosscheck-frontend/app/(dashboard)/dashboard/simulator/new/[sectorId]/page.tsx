@@ -10,17 +10,17 @@ import { subscriptionService } from '@/lib/services/subscriptions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { 
-  Loader2, 
-  ArrowLeft, 
-  AlertTriangle, 
+import {
+  Loader2,
+  ArrowLeft,
+  AlertTriangle,
   Crown,
   Sparkles
 } from 'lucide-react';
-import { 
-  StartSimulatorDto, 
-  SectorExam, 
-  SimulatorAvailability 
+import {
+  StartSimulatorDto,
+  SectorExam,
+  SimulatorAvailability
 } from '@/types/simulator';
 import { Sector } from '@/types/sector';
 import Link from 'next/link';
@@ -259,26 +259,6 @@ export default function SectorSimulatorPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50">
       {/* Header */}
-      <div className="bg-white border-b shadow-sm sticky top-0 z-20">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <Link href="/dashboard/simulator/new">
-              <Button variant="ghost" size="sm" className="gap-2">
-                <ArrowLeft className="h-4 w-4" />
-                Back to Sectors
-              </Button>
-            </Link>
-            
-            {sector.isPremium && (
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-full">
-                <Crown className="h-4 w-4 text-amber-600" />
-                <span className="text-sm font-medium text-amber-900">Premium</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
       <div className="container mx-auto px-4 py-6 md:py-8 space-y-8">
         {/* Hero Section */}
         <SectorHero
@@ -302,7 +282,7 @@ export default function SectorSimulatorPage() {
                   Subscribe to unlock simulators for {sector.name}
                 </p>
               </div>
-              <Button 
+              <Button
                 onClick={handleSubscribe}
                 size="lg"
                 className="bg-amber-600 hover:bg-amber-700"
@@ -359,22 +339,22 @@ export default function SectorSimulatorPage() {
             <div className="lg:col-span-1">
               <div className="lg:sticky lg:top-24 space-y-6">
                 <ConfigurationPanel
-                    totalQuestions={totalQuestions}
-                    onTotalQuestionsChange={setTotalQuestions}
-                    duration={duration}
-                    onDurationChange={setDuration}
-                    timed={timed}
-                    onTimedChange={setTimed}
-                    practiceMode={practiceMode}
-                    onPracticeModeChange={setPracticeMode}
-                    difficultyMode={difficultyMode}
-                    onDifficultyModeChange={(value: string) => setDifficultyMode(value as 'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE')}
-                    selectedExamsCount={selectedExamIds.length}
-                    sectorName={sector.name}
-                    onStart={handleStartSimulator}
-                    starting={starting}
-                    canStart={selectedExamIds.length >= 2}
-                  />
+                  totalQuestions={totalQuestions}
+                  onTotalQuestionsChange={setTotalQuestions}
+                  duration={duration}
+                  onDurationChange={setDuration}
+                  timed={timed}
+                  onTimedChange={setTimed}
+                  practiceMode={practiceMode}
+                  onPracticeModeChange={setPracticeMode}
+                  difficultyMode={difficultyMode}
+                  onDifficultyModeChange={(value: string) => setDifficultyMode(value as 'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE')}
+                  selectedExamsCount={selectedExamIds.length}
+                  sectorName={sector.name}
+                  onStart={handleStartSimulator}
+                  starting={starting}
+                  canStart={selectedExamIds.length >= 2}
+                />
               </div>
             </div>
           </div>

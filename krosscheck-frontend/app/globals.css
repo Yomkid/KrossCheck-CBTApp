@@ -732,6 +732,16 @@ input[type='number'] {
   }
 }
 
+/* For extra small screens */
+@screen xs {
+  .xs\:inline {
+    display: inline;
+  }
+  .xs\:hidden {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

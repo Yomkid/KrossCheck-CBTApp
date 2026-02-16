@@ -125,11 +125,11 @@ export function ExamSelector({
           </div>
 
           {/* Description */}
-          {exam.description && (
+          {/* {exam.description && (
             <p className="text-sm text-gray-600 line-clamp-2">
               {exam.description}
             </p>
-          )}
+          )} */}
 
           {/* Stats */}
           <div className="flex items-center gap-3 pt-2 border-t">

@@ -7,11 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/system/slider';
-import { 
-  Play, 
-  Clock, 
-  Lightbulb, 
-  Target, 
+import {
+  Play,
+  Clock,
+  Lightbulb,
+  Target,
   Zap,
   TrendingUp,
   Brain,
@@ -38,37 +38,37 @@ interface ConfigurationPanelProps {
 }
 
 const DIFFICULTY_OPTIONS = [
-  { 
-    value: 'BALANCED', 
-    label: 'Balanced', 
+  {
+    value: 'BALANCED',
+    label: 'Balanced',
     desc: '40% Easy, 40% Medium, 20% Hard',
     icon: TrendingUp,
     color: 'text-blue-600'
   },
-  { 
-    value: 'REALISTIC', 
-    label: 'Realistic', 
+  {
+    value: 'REALISTIC',
+    label: 'Realistic',
     desc: '30% Easy, 50% Medium, 20% Hard',
     icon: Target,
     color: 'text-purple-600'
   },
-  { 
-    value: 'EASY_PRACTICE', 
-    label: 'Easy Practice', 
+  {
+    value: 'EASY_PRACTICE',
+    label: 'Easy Practice',
     desc: '70% Easy, 25% Medium, 5% Hard',
     icon: Lightbulb,
     color: 'text-green-600'
   },
-  { 
-    value: 'CHALLENGING', 
-    label: 'Challenging', 
+  {
+    value: 'CHALLENGING',
+    label: 'Challenging',
     desc: '20% Easy, 40% Medium, 40% Hard',
     icon: Zap,
     color: 'text-red-600'
   },
-  { 
-    value: 'ALL_DIFFICULTIES', 
-    label: 'All Difficulties', 
+  {
+    value: 'ALL_DIFFICULTIES',
+    label: 'All Difficulties',
     desc: 'Equal distribution',
     icon: Brain,
     color: 'text-orange-600'
@@ -98,6 +98,24 @@ export function ConfigurationPanel({
   return (
     <div className="space-y-6">
       {/* Quick Settings Card */}
+      <Button
+        onClick={onStart}
+        disabled={!canStart || starting}
+        size="lg"
+        className="w-full bg-gradient-to-r from-red-700 to-red-700 hover:from-red-700 hover:to-red-700 text-white shadow-lg"
+      >
+        {starting ? (
+          <>
+            <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent mr-2" />
+            Starting...
+          </>
+        ) : (
+          <>
+            <Play className="h-5 w-5 mr-2" />
+            Start Simulator
+          </>
+        )}
+      </Button>
       <Card className="border-2">
         <CardHeader className="pb-4">
           <CardTitle className="text-lg flex items-center gap-2">
@@ -184,11 +202,10 @@ export function ConfigurationPanel({
           </div>
 
           {/* Practice Mode */}
-          <div className={`p-4 rounded-lg border-2 transition-all ${
-            practiceMode 
-              ? 'bg-gradient-to-br from-amber-50 to-yellow-50 border-amber-300' 
-              : 'bg-white border-gray-200'
-          }`}>
+          <div className={`p-4 rounded-lg border-2 transition-all ${practiceMode
+            ? 'bg-gradient-to-br from-amber-50 to-yellow-50 border-amber-300'
+            : 'bg-white border-gray-200'
+            }`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className={`p-2 rounded-lg ${practiceMode ? 'bg-amber-100' : 'bg-gray-100'}`}>
@@ -218,7 +235,7 @@ export function ConfigurationPanel({
               {DIFFICULTY_OPTIONS.map((option) => {
                 const Icon = option.icon;
                 const isSelected = difficultyMode === option.value;
-                
+
                 return (
                   <button
                     key={option.value}
@@ -226,8 +243,8 @@ export function ConfigurationPanel({
                     onClick={() => onDifficultyModeChange(option.value)}
                     className={`
                       p-3 rounded-lg border-2 text-left transition-all
-                      ${isSelected 
-                        ? 'bg-blue-50 border-blue-500 shadow-sm' 
+                      ${isSelected
+                        ? 'bg-blue-50 border-blue-500 shadow-sm'
                         : 'bg-white border-gray-200 hover:border-gray-300'
                       }
                     `}

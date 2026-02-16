@@ -14,7 +14,7 @@ import {
   RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
   Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
-  CheckCircle, ClipboardCheck, ClipboardSignature,
+  CheckCircle, ClipboardCheck, ClipboardSignature, Laptop, Tablet, Smartphone, Watch, Cpu, Server, Cloud, Database,
 } from "lucide-react";
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
@@ -37,7 +37,7 @@ const iconComponents = {
   RefreshCw, Repeat, Shuffle, Video, Image, Music, Mic, Phone, MessageSquare,
   Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
-  CheckCircle, ClipboardCheck, ClipboardSignature,
+  CheckCircle, ClipboardCheck, ClipboardSignature, Laptop, Tablet, Smartphone, Watch, Cpu, Server, Cloud, Database,
 };
 
 const getInitials = (name: string) =>
