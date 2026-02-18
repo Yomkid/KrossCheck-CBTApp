@@ -145,20 +145,24 @@ export default function ExamAttemptPage() {
     };
 
     // ✅ NEW: Helper function to load answers with fallback logic
-    const loadAnswersData = async () => {
+    // Also update the loadAnswersData function to handle the response format correctly:
+    const loadAnswersData = async (): Promise<any[]> => {
         try {
             if (activeOrg?.id) {
                 try {
-                    return await answersService.listAttemptAnswers(activeOrg.id, examId, attemptId);
+                    const answers = await answersService.listAttemptAnswers(activeOrg.id, examId, attemptId);
+                    return answers;
                 } catch (error: any) {
                     // If org route fails, try public route
                     if (error.response?.status === 400 || error.response?.status === 404) {
-                        return await loadAnswersViaPublicRoute();
+                        const res = await apiClient.get(`/exams/${examId}/attempts/${attemptId}/answers`);
+                        return res.data;
                     }
                     throw error;
                 }
             } else {
-                return await loadAnswersViaPublicRoute();
+                const res = await apiClient.get(`/exams/${examId}/attempts/${attemptId}/answers`);
+                return res.data;
             }
         } catch (error) {
             console.error('Error loading answers:', error);
@@ -167,15 +171,15 @@ export default function ExamAttemptPage() {
     };
 
     // ✅ NEW: Load answers using public route
-    const loadAnswersViaPublicRoute = async () => {
-        try {
-            const res = await apiClient.get(`/exams/${examId}/attempts/${attemptId}/answers`);
-            return res.data;
-        } catch (error) {
-            console.error('Error loading answers via public route:', error);
-            return [];
-        }
-    };
+    // const loadAnswersViaPublicRoute = async () => {
+    //     try {
+    //         const res = await apiClient.get(`/exams/${examId}/attempts/${attemptId}/answers`);
+    //         return res.data;
+    //     } catch (error) {
+    //         console.error('Error loading answers via public route:', error);
+    //         return [];
+    //     }
+    // };
 
     // Timer effect (keep your existing timer logic)
     useEffect(() => {
@@ -265,43 +269,134 @@ export default function ExamAttemptPage() {
     };
 
     // ✅ FIXED: Handle answer selection with fallback logic
+    // In your exam attempt page, update the handleAnswerSelect function:
+
     const handleAnswerSelect = async (selectedAnswer: string) => {
         try {
+            const currentQuestion = questions[currentQuestionIndex];
+            if (!currentQuestion) return;
+
+            // Create the DTO in the EXACT format expected by your backend
             const dto = {
                 questionId: currentQuestion.id,
-                response: selectedAnswer
-            };
-
-            // Submit answer with fallback logic
-            const submitAnswer = async () => {
-                if (activeOrg?.id) {
-                    try {
-                        return await answersService.submitAnswer(activeOrg.id, examId, attemptId, dto);
-                    } catch (error: any) {
-                        // If org route fails, try public route
-                        if (error.response?.status === 400 || error.response?.status === 404) {
-                            return await submitAnswerViaPublicRoute(dto);
-                        }
-                        throw error;
-                    }
-                } else {
-                    return await submitAnswerViaPublicRoute(dto);
+                response: {
+                    selectedOption: selectedAnswer  // Wrap the answer in an object
                 }
             };
 
-            // Submit in background without blocking UI
-            submitAnswer().then(async () => {
-                // Update answers in background
-                const updatedAnswers = await loadAnswersData();
-                setAnswers(updatedAnswers);
-            }).catch(error => {
-                console.error('Error saving answer:', error);
+            console.log('📤 Submitting answer with DTO:', dto);
+
+            // Optimistically update UI
+            // In handleAnswerSelect, when creating tempAnswer:
+            const tempAnswer = {
+                id: `temp-${Date.now()}`,
+                attemptId: attemptId,
+                questionId: currentQuestion.id,
+                response: { selectedOption: selectedAnswer },  // Keep as object
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            };
+
+            // Update local state immediately for better UX
+            setAnswers(prev => {
+                const existingIndex = prev.findIndex(a => a.questionId === currentQuestion.id);
+                if (existingIndex >= 0) {
+                    const updated = [...prev];
+                    updated[existingIndex] = tempAnswer;
+                    return updated;
+                } else {
+                    return [...prev, tempAnswer];
+                }
             });
 
+            // Submit to API
+            if (activeOrg?.id) {
+                // Use the org-based route
+                answersService.submitAnswer(
+                    activeOrg.id,
+                    examId,
+                    attemptId,
+                    dto  // Now matches the DTO expected by backend
+                ).then((savedAnswer) => {
+                    console.log('✅ Answer saved successfully:', savedAnswer);
+                    // Refresh answers to get the saved version
+                    loadAnswersData().then(updatedAnswers => {
+                        setAnswers(updatedAnswers);
+                    });
+                }).catch(async (error) => {
+                    console.error('❌ Error saving answer with org route:', error);
+
+                    // If org route fails, try public route
+                    if (error.response?.status === 400 || error.response?.status === 404) {
+                        try {
+                            // Public route expects the same format
+                            const publicResponse = await apiClient.post(
+                                `/exams/${examId}/attempts/${attemptId}/answers`,
+                                dto  // Same DTO format
+                            );
+                            console.log('✅ Answer saved via public route:', publicResponse.data);
+
+                            // Refresh answers
+                            const updatedAnswers = await loadAnswersData();
+                            setAnswers(updatedAnswers);
+                        } catch (publicError) {
+                            console.error('❌ Error saving answer via public route:', publicError);
+                            // Revert optimistic update
+                            loadAnswersData().then(updatedAnswers => {
+                                setAnswers(updatedAnswers);
+                            });
+
+                            toast({
+                                title: "Error saving answer",
+                                description: "Your answer may not have been saved. Please try again.",
+                                variant: "destructive"
+                            });
+                        }
+                    } else {
+                        // Revert optimistic update on other errors
+                        loadAnswersData().then(updatedAnswers => {
+                            setAnswers(updatedAnswers);
+                        });
+
+                        toast({
+                            title: "Error saving answer",
+                            description: "Your answer may not have been saved. Please try again.",
+                            variant: "destructive"
+                        });
+                    }
+                });
+            } else {
+                // No org, use public route directly
+                try {
+                    const publicResponse = await apiClient.post(
+                        `/exams/${examId}/attempts/${attemptId}/answers`,
+                        dto  // Same DTO format
+                    );
+                    console.log('✅ Answer saved via public route:', publicResponse.data);
+
+                    // Refresh answers
+                    const updatedAnswers = await loadAnswersData();
+                    setAnswers(updatedAnswers);
+                } catch (publicError) {
+                    console.error('❌ Error saving answer via public route:', publicError);
+                    // Revert optimistic update
+                    loadAnswersData().then(updatedAnswers => {
+                        setAnswers(updatedAnswers);
+                    });
+
+                    toast({
+                        title: "Error saving answer",
+                        description: "Your answer may not have been saved. Please try again.",
+                        variant: "destructive"
+                    });
+                }
+            }
+
         } catch (error: any) {
-            console.error('Error preparing answer:', error);
+            console.error('Error in handleAnswerSelect:', error);
         }
     };
+
 
     // ✅ NEW: Submit answer using public route
     const submitAnswerViaPublicRoute = async (dto: any) => {
@@ -324,8 +419,14 @@ export default function ExamAttemptPage() {
         });
     };
 
+    // Update the getCurrentAnswer function to handle the object format
     const getCurrentAnswer = (questionId: string) => {
-        return answers.find(answer => answer.questionId === questionId);
+        const answer = answers.find(answer => answer.questionId === questionId);
+        if (answer) {
+            // Log to see what we're getting
+            console.log('🔍 Found answer for question:', questionId, answer);
+        }
+        return answer;
     };
 
     const formatTimeRemaining = (ms: number) => {
@@ -712,16 +813,16 @@ export default function ExamAttemptPage() {
 
                                                         {/* Question Text - Mobile Optimized */}
                                                         <div className="space-y-4">
-                                                            
+
                                                             <CardTitle className="text-xl leading-relaxed text-gray-900 md:text-2xl">
-    <EditorContentDisplay
-        content={currentQuestion.text}
-        format="auto-detect"
-        className="prose prose-sm max-w-none"
-        showTooltip={false}
-        allowBasicFormatting={true}
-    />
-</CardTitle>
+                                                                <EditorContentDisplay
+                                                                    content={currentQuestion.text}
+                                                                    format="auto-detect"
+                                                                    className="prose prose-sm max-w-none"
+                                                                    showTooltip={false}
+                                                                    allowBasicFormatting={true}
+                                                                />
+                                                            </CardTitle>
 
                                                             {/* Question Media */}
                                                             {currentQuestion.media?.url && (
@@ -801,81 +902,115 @@ export default function ExamAttemptPage() {
 
                                                 {/* Options List - Mobile Optimized */}
                                                 {/* Options List - Mobile Optimized with EditorContentDisplay */}
-{currentQuestion.options && currentQuestion.options.length > 0 && (
-    <div className="space-y-2">
-        {currentQuestion.options.map((option: any) => {
-            const isSelected = currentAnswer?.response === option.key;
-            return (
-                <motion.button
-                    key={option.key}
-                    onClick={() => handleAnswerSelect(option.key)}
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.99 }}
-                    className={`
+                                                {/* Options List - Mobile Optimized with EditorContentDisplay */}
+                                                {currentQuestion.options && currentQuestion.options.length > 0 && (
+                                                    <div className="space-y-2">
+                                                        {currentQuestion.options.map((option: any) => {
+                                                            // ✅ FIXED: Get the current answer and check if this option is selected
+                                                            const answer = currentAnswer;
+
+                                                            // Handle different possible response formats
+                                                            let isSelected = false;
+
+                                                            if (answer) {
+                                                                // Check if response is an object with selectedOption
+                                                                if (typeof answer.response === 'object' && answer.response !== null) {
+                                                                    isSelected = answer.response.selectedOption === option.key;
+                                                                }
+                                                                // Check if response is a direct string (fallback)
+                                                                else if (typeof answer.response === 'string') {
+                                                                    isSelected = answer.response === option.key;
+                                                                }
+                                                                // Check if response is in the format we're using
+                                                                else if (answer.response && answer.response.selectedOption) {
+                                                                    isSelected = answer.response.selectedOption === option.key;
+                                                                }
+                                                            }
+
+                                                            // Also check in the answers array if currentAnswer is not working
+                                                            // This is a backup check
+                                                            if (!isSelected) {
+                                                                const answerInArray = answers.find(a => a.questionId === currentQuestion.id);
+                                                                if (answerInArray) {
+                                                                    if (typeof answerInArray.response === 'object' && answerInArray.response !== null) {
+                                                                        isSelected = answerInArray.response.selectedOption === option.key;
+                                                                    } else if (typeof answerInArray.response === 'string') {
+                                                                        isSelected = answerInArray.response === option.key;
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            return (
+                                                                <motion.button
+                                                                    key={option.key}
+                                                                    onClick={() => handleAnswerSelect(option.key)}
+                                                                    whileHover={{ scale: 1.01 }}
+                                                                    whileTap={{ scale: 0.99 }}
+                                                                    className={`
                         w-full text-left p-3 rounded-xl border-2 transition-all duration-150
                         hover:border-blue-300 hover:bg-blue-50
                         ${isSelected
-                            ? 'border-blue-500 bg-blue-50 shadow-sm'
-                            : 'border-gray-200 bg-white'
-                        }
+                                                                            ? 'border-blue-500 bg-blue-50 shadow-sm'
+                                                                            : 'border-gray-200 bg-white'
+                                                                        }
                         cursor-pointer
                     `}
-                >
-                    <div className="flex items-start gap-3">
-                        <div className={`
+                                                                >
+                                                                    <div className="flex items-start gap-3">
+                                                                        <div className={`
                             flex-shrink-0 flex items-center justify-center w-7 h-7 rounded-lg font-medium text-sm
                             ${isSelected
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-gray-100 text-gray-700 border border-gray-300'
-                            }
+                                                                                ? 'bg-blue-600 text-white'
+                                                                                : 'bg-gray-100 text-gray-700 border border-gray-300'
+                                                                            }
                         `}>
-                            {option.key}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <div className="font-medium text-gray-900 break-words text-sm">
-                                <EditorContentDisplay
-                                    content={option.text}
-                                    format="auto-detect"
-                                    className="prose prose-sm max-w-none"
-                                    showTooltip={false}
-                                    allowBasicFormatting={true}
-                                />
-                            </div>
-                            {/* Option Media */}
-                            {option.media?.url && (
-                                <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200 option-media-container">
-                                    <div className="flex justify-center">
-                                        <img
-                                            src={option.media.url}
-                                            alt={option.media.caption || `Option ${option.key} media`}
-                                            className="max-w-full h-auto max-h-24 rounded-lg object-contain border option-media"
-                                            onError={(e) => {
-                                                const container = e.currentTarget.closest('.option-media-container');
-                                                if (container) {
-                                                    (container as HTMLElement).style.display = 'none';
-                                                }
-                                            }}
-                                        />
-                                    </div>
-                                    {option.media.caption && (
-                                        <p className="text-xs text-gray-600 text-center mt-1">
-                                            {option.media.caption}
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </motion.button>
-            );
-        })}
-    </div>
-)}
+                                                                            {option.key}
+                                                                        </div>
+                                                                        <div className="flex-1 min-w-0">
+                                                                            <div className="font-medium text-gray-900 break-words text-sm">
+                                                                                <EditorContentDisplay
+                                                                                    content={option.text}
+                                                                                    format="auto-detect"
+                                                                                    className="prose prose-sm max-w-none"
+                                                                                    showTooltip={false}
+                                                                                    allowBasicFormatting={true}
+                                                                                />
+                                                                            </div>
+                                                                            {/* Option Media */}
+                                                                            {option.media?.url && (
+                                                                                <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200 option-media-container">
+                                                                                    <div className="flex justify-center">
+                                                                                        <img
+                                                                                            src={option.media.url}
+                                                                                            alt={option.media.caption || `Option ${option.key} media`}
+                                                                                            className="max-w-full h-auto max-h-24 rounded-lg object-contain border option-media"
+                                                                                            onError={(e) => {
+                                                                                                const container = e.currentTarget.closest('.option-media-container');
+                                                                                                if (container) {
+                                                                                                    (container as HTMLElement).style.display = 'none';
+                                                                                                }
+                                                                                            }}
+                                                                                        />
+                                                                                    </div>
+                                                                                    {option.media.caption && (
+                                                                                        <p className="text-xs text-gray-600 text-center mt-1">
+                                                                                            {option.media.caption}
+                                                                                        </p>
+                                                                                    )}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                </motion.button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
 
 
-{/* If you have an explanation field that shows after submission, add this: */}
-{/* Explanation Section (typically shown after exam completion) */}
-{/* {currentQuestion.explanation && (
+                                                {/* If you have an explanation field that shows after submission, add this: */}
+                                                {/* Explanation Section (typically shown after exam completion) */}
+                                                {/* {currentQuestion.explanation && (
     <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
         <div className="flex items-start gap-2 mb-2">
             <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">

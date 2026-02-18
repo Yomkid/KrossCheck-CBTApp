@@ -10,6 +10,8 @@ export interface Question {
   explanation?: string;
   difficulty?: string;
   tags: string[];
+  updatedAt?: string;  // Add this to base interface
+  createdAt?: string;
 }
 
 export const questionsService = {
@@ -20,7 +22,7 @@ export const questionsService = {
   //     .then((res) => res.data);
   // },
 
-    // ✅ UPDATED: orgId is now optional
+  // ✅ UPDATED: orgId is now optional
   async list(orgId?: string, query: any = {}): Promise<{ items: Question[]; total: number }> {
     if (orgId) {
       const res = await apiClient.get(`/orgs/${orgId}/questions`, { params: query });
@@ -55,18 +57,18 @@ export const questionsService = {
   //     .then((res) => res.data);
   // },
 
-    // In questions.service.ts - ensure you have:
-// async getOne(questionId: string, orgId?: string) {
-//   if (orgId) {
-//     return apiClient.get(`/orgs/${orgId}/questions/${questionId}`).then((res) => res.data);
-//   } else {
-//     return apiClient.get(`/questions/${questionId}`);
-//   }
-// },
+  // In questions.service.ts - ensure you have:
+  // async getOne(questionId: string, orgId?: string) {
+  //   if (orgId) {
+  //     return apiClient.get(`/orgs/${orgId}/questions/${questionId}`).then((res) => res.data);
+  //   } else {
+  //     return apiClient.get(`/questions/${questionId}`);
+  //   }
+  // },
 
 
 
- // ✅ UPDATED: orgId is now optional
+  // ✅ UPDATED: orgId is now optional
   async getOne(questionId: string, orgId?: string): Promise<Question> {
     if (orgId) {
       const res = await apiClient.get(`/orgs/${orgId}/questions/${questionId}`);
@@ -180,7 +182,7 @@ export const questionsService = {
 
 
 
-   // ✅ NEW: Get multiple questions for public access
+  // ✅ NEW: Get multiple questions for public access
   async getBatch(questionIds: string[], orgId?: string): Promise<Question[]> {
     if (orgId) {
       // For org context, get questions individually
