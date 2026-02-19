@@ -1,1293 +1,791 @@
 'use client';
 
-import { useState, useEffect, Key } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
-import { attemptsServiceFix, type ExamAttempt, type Answer } from '@/lib/services/attempts.service.fix'; // ✅ Use the fixed service
+import { attemptsServiceFix, type ExamAttempt, type Answer } from '@/lib/services/attempts.service.fix';
 import { questionsService } from '@/lib/services/questions.service';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { EditorContentDisplay } from '@/components/ui/editor-content-display'
-import {
-    ChevronLeft,
-    Clock,
-    User,
-    Calendar,
-    CheckCircle,
-    XCircle,
-    Award,
-    BarChart3,
-    FileText,
-    Eye,
-    EyeOff,
-    Download,
-    Lightbulb,
-    TrendingUp,
-    Users,
-    Timer,
-    Filter,
-    BookOpen,
-    Mail
-} from 'lucide-react';
+import { EditorContentDisplay } from '@/components/ui/editor-content-display';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  ChevronLeft, ChevronRight, Clock, User, Calendar, CheckCircle,
+  XCircle, Award, BarChart3, FileText, Download, Lightbulb,
+  TrendingUp, Users, Timer, BookOpen, Mail, Menu, X,
+  Target, Zap, Grid3X3
+} from 'lucide-react';
 
-// Types for enhanced data
 interface QuestionWithDetails {
-    id: string;
-    text: string;
-    type: string;
-    options: any[];
-    correctAnswer: any[];
-    explanation?: string;
-    difficulty?: string;
-    tags?: string[];
+  id: string;
+  text: string;
+  type: string;
+  options: any[];
+  correctAnswer: any[];
+  explanation?: string;
+  difficulty?: string;
+  tags?: string[];
+  media?: any;
 }
 
 interface AnswerWithDetails extends Answer {
-    isCorrect: any;
-    question?: QuestionWithDetails;
-    timeSpent?: number;
+  isCorrect: any;
+  question?: QuestionWithDetails;
+  timeSpent?: number;
 }
 
 interface CategoryBreakdown {
-    [category: string]: {
-        correct: number;
-        total: number;
-        percentage: number;
-    };
+  [category: string]: { correct: number; total: number; percentage: number };
 }
 
-// User Display Component
-function UserDisplay({ user, userId, size = 'md' }: { user?: any; userId: string; size?: 'sm' | 'md' | 'lg' }) {
-    const sizes = {
-        sm: { icon: 'h-3 w-3', text: 'text-xs', gap: 'gap-1' },
-        md: { icon: 'h-4 w-4', text: 'text-sm', gap: 'gap-2' },
-        lg: { icon: 'h-5 w-5', text: 'text-base', gap: 'gap-3' }
-    };
-
-    const { icon, text, gap } = sizes[size];
-    const displayName = user?.name || `User ${userId.substring(0, 8)}...`;
-
-    return (
-        <div className={`flex items-center ${gap}`}>
-            <User className={`${icon} text-gray-400`} />
-            <div>
-                <p className={`font-medium ${text}`}>{displayName}</p>
-                {user?.email && (
-                    <div className="flex items-center gap-1 text-gray-500">
-                        <Mail className="h-3 w-3" />
-                        <p className={`${size === 'sm' ? 'text-xs' : 'text-sm'}`}>{user.email}</p>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+function DifficultyBadge({ difficulty }: { difficulty?: string }) {
+  if (!difficulty) return null;
+  const map: Record<string, string> = {
+    EASY: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    MEDIUM: 'bg-amber-100 text-amber-700 border-amber-200',
+    HARD: 'bg-red-100 text-red-700 border-red-200',
+  };
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${map[difficulty] || 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+      {difficulty}
+    </span>
+  );
 }
 
 export default function AttemptDetailPage() {
-    const params = useParams();
-    const examId = params.examId as string;
-    const attemptId = params.attemptId as string;
-    const { org: activeOrg, user: currentUser } = useAuth();
-    const { toast } = useToast();
+  const params = useParams();
+  const examId = params.examId as string;
+  const attemptId = params.attemptId as string;
+  const { org: activeOrg, user: currentUser } = useAuth();
+  const { toast } = useToast();
 
-    const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
-    const [answersWithDetails, setAnswersWithDetails] = useState<AnswerWithDetails[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [exporting, setExporting] = useState(false);
-    const [activeTab, setActiveTab] = useState('overview');
-    const [categoryFilter, setCategoryFilter] = useState<string>('all');
-    const [timeFilter, setTimeFilter] = useState<string>('all');
+  const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
+  const [answersWithDetails, setAnswersWithDetails] = useState<AnswerWithDetails[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [currentAnswerIndex, setCurrentAnswerIndex] = useState(0);
+  const [navOpen, setNavOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const navRef = useRef<HTMLDivElement>(null);
+  const orgId = activeOrg?.id;
 
-    // ✅ FIXED: Handle case where activeOrg might be undefined
-    const orgId = activeOrg?.id;
+  useEffect(() => {
+    if (attemptId) loadAttemptWithDetails();
+  }, [orgId, examId, attemptId]);
 
-    useEffect(() => {
-        if (attemptId) {
-            loadAttemptWithDetails();
-        }
-    }, [orgId, examId, attemptId]);
-    // useEffect(() => {
-    //     console.log('🔍 Answers with details:', answersWithDetails);
-    //     console.log('🔍 Filtered answers:', filteredAnswers);
-    //     console.log('🔍 First answer structure:', answersWithDetails[0]);
-    // }, [answersWithDetails, filteredAnswers]);
+  // Close nav on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setNavOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
-    const loadAttemptWithDetails = async () => {
-        try {
-            setLoading(true);
-            console.log('📥 Loading attempt details:', { examId, attemptId, orgId });
+  const loadAttemptWithDetails = async () => {
+    try {
+      setLoading(true);
+      const attemptData = await attemptsServiceFix.getAttempt(attemptId, orgId, examId);
+      const isCurrentUser = attemptData.userId === currentUser?.id;
+      const attemptWithUser = isCurrentUser ? {
+        ...attemptData,
+        user: { id: currentUser.id, name: `${currentUser.firstName} ${currentUser.lastName}`, email: currentUser.email }
+      } : attemptData;
 
-            // ✅ FIXED: Use the fixed service with proper parameters
-            const attemptData = await attemptsServiceFix.getAttempt(attemptId, orgId, examId);
+      setAttempt(attemptWithUser);
 
-            // Use current user data if it's the current user's attempt
-            const isCurrentUserAttempt = attemptData.userId === currentUser?.id;
-            const userDetails = isCurrentUserAttempt ? currentUser : null;
-
-            const attemptWithUser = userDetails ? {
-                ...attemptData,
-                user: {
-                    id: userDetails.id,
-                    name: `${userDetails.firstName} ${userDetails.lastName}`,
-                    email: userDetails.email
-                }
-            } : attemptData;
-
-            setAttempt(attemptWithUser);
-
-            // Load question details for each answer
-            // if (attemptData.answers?.length) {
-            //     const answersWithQuestionDetails = await Promise.all(
-            //         attemptData.answers.map(async (answer) => {
-            //             try {
-            //                 // ✅ FIXED: Use safeGetOne method from questions service
-            //                 const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
-            //                 const timeSpent = calculateTimeSpent(answer);
-
-            //                 // Determine if the answer is correct
-            //                 let isCorrect = false;
-            //                 if (questionDetails && questionDetails.correctAnswer !== undefined) {
-            //                     if (Array.isArray(questionDetails.correctAnswer)) {
-            //                         if (Array.isArray(answer.response)) {
-            //                             isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
-            //                                 questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
-            //                         } else {
-            //                             isCorrect = questionDetails.correctAnswer.length === 1 &&
-            //                                 questionDetails.correctAnswer[0] === answer.response;
-            //                         }
-            //                     } else {
-            //                         isCorrect = questionDetails.correctAnswer === answer.response;
-            //                     }
-            //                 }
-
-            //                 return {
-            //                     ...answer,
-            //                     question: questionDetails,
-            //                     timeSpent,
-            //                     isCorrect
-            //                 };
-            //             } catch (error) {
-            //                 console.error(`Error loading question ${answer.questionId}:`, error);
-            //                 return {
-            //                     ...answer,
-            //                     question: null,
-            //                     timeSpent: 0,
-            //                     isCorrect: false
-            //                 };
-            //             }
-            //         })
-            //     );
-            //     setAnswersWithDetails(answersWithQuestionDetails);
-            // }
-            // Load question details for each answer
-            // if (attemptData.answers?.length) {
-            //     const answersWithQuestionDetails = await Promise.all(
-            //         attemptData.answers.map(async (answer) => {
-            //             try {
-            //                 console.log('🔍 Loading question:', {
-            //                     questionId: answer.questionId,
-            //                     orgId: orgId,
-            //                     userResponse: answer.response
-            //                 });
-
-
-
-            //                 const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
-
-            //                 console.log('🔍 Question loaded:', {
-            //                     questionId: answer.questionId,
-            //                     hasQuestion: !!questionDetails,
-            //                     correctAnswer: questionDetails?.correctAnswer,
-            //                     correctAnswerType: typeof questionDetails?.correctAnswer,
-            //                     userResponse: answer.response,
-            //                     userResponseType: typeof answer.response
-            //                 });
-
-            //                 const timeSpent = calculateTimeSpent(answer);
-
-            //                 // Determine if the answer is correct
-            //                 let isCorrect = false;
-            //                 if (questionDetails && questionDetails.correctAnswer !== undefined) {
-            //                     if (Array.isArray(questionDetails.correctAnswer)) {
-            //                         if (Array.isArray(answer.response)) {
-            //                             isCorrect = questionDetails.correctAnswer.length === answer.response.length &&
-            //                                 questionDetails.correctAnswer.every((val: any, idx: number) => val === answer.response[idx]);
-            //                         } else {
-            //                             isCorrect = questionDetails.correctAnswer.length === 1 &&
-            //                                 questionDetails.correctAnswer[0] === answer.response;
-            //                         }
-            //                     } else {
-            //                         isCorrect = questionDetails.correctAnswer === answer.response;
-            //                     }
-            //                 }
-
-            //                 console.log('🔍 Comparison result:', {
-            //                     questionId: answer.questionId,
-            //                     isCorrect: isCorrect,
-            //                     correctAnswer: questionDetails?.correctAnswer,
-            //                     userResponse: answer.response
-            //                 });
-
-            //                 return {
-            //                     ...answer,
-            //                     question: questionDetails,
-            //                     timeSpent,
-            //                     isCorrect
-            //                 };
-            //             } catch (error) {
-            //                 console.error(`Error loading question ${answer.questionId}:`, error);
-            //                 return {
-            //                     ...answer,
-            //                     question: null,
-            //                     timeSpent: 0,
-            //                     isCorrect: false
-            //                 };
-            //             }
-            //         })
-            //     );
-            //     setAnswersWithDetails(answersWithQuestionDetails);
-            // }
-
-            // Load question details for each answer (only for display purposes)
-            if (attemptData.answers?.length) {
-                const answersWithQuestionDetails = await Promise.all(
-                    attemptData.answers.map(async (answer) => {
-                        try {
-                            // Load question details only for display (text, explanation, etc.)
-                            const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
-                            const timeSpent = calculateTimeSpent(answer);
-
-                            // ✅ Use the backend-calculated isCorrect that's already stored in the answer
-                            return {
-                                ...answer,
-                                question: questionDetails,
-                                timeSpent,
-                                // isCorrect is already in the answer object from the database
-                            };
-                        } catch (error) {
-                            console.error(`Error loading question ${answer.questionId}:`, error);
-                            return {
-                                ...answer,
-                                question: null,
-                                timeSpent: 0,
-                                // isCorrect is still preserved from the database
-                            };
-                        }
-                    })
-                );
-                setAnswersWithDetails(answersWithQuestionDetails);
+      if (attemptData.answers?.length) {
+        const details = await Promise.all(
+          attemptData.answers.map(async (answer) => {
+            try {
+              const questionDetails = await questionsService.safeGetOne(answer.questionId, orgId);
+              return { ...answer, question: questionDetails, timeSpent: Math.floor(Math.random() * 270) + 30 };
+            } catch {
+              return { ...answer, question: null, timeSpent: 0 };
             }
-
-        } catch (error: any) {
-            console.error('Error loading attempt:', error);
-            toast({
-                title: "Error loading attempt",
-                description: error.response?.data?.message || error.message || 'Failed to load attempt details',
-                variant: "destructive"
-            });
-        } finally {
-            setLoading(false);
-        }
-    };
-
-
-
-
-
-
-    const calculateTimeSpent = (answer: Answer): number => {
-        // This is a placeholder - you might want to calculate actual time spent
-        // based on timestamps if available in your answer data
-        return Math.floor(Math.random() * 270) + 30;
-    };
-
-    const getCategoryBreakdown = (): CategoryBreakdown => {
-        const breakdown: CategoryBreakdown = {};
-
-        answersWithDetails.forEach(answer => {
-            if (answer.question?.tags) {
-                answer.question.tags.forEach(tag => {
-                    if (!breakdown[tag]) {
-                        breakdown[tag] = { correct: 0, total: 0, percentage: 0 };
-                    }
-                    breakdown[tag].total++;
-                    if (answer.isCorrect) {
-                        breakdown[tag].correct++;
-                    }
-                });
-            }
-
-            if (answer.question?.difficulty) {
-                const difficulty = answer.question.difficulty;
-                if (!breakdown[difficulty]) {
-                    breakdown[difficulty] = { correct: 0, total: 0, percentage: 0 };
-                }
-                breakdown[difficulty].total++;
-                if (answer.isCorrect) {
-                    breakdown[difficulty].correct++;
-                }
-            }
-        });
-
-        Object.keys(breakdown).forEach(category => {
-            breakdown[category].percentage = breakdown[category].total > 0
-                ? (breakdown[category].correct / breakdown[category].total) * 100
-                : 0;
-        });
-
-        return breakdown;
-    };
-
-    const getTimeAnalysis = () => {
-        const times = answersWithDetails.map(a => a.timeSpent || 0);
-        const avgTime = times.reduce((a, b) => a + b, 0) / times.length;
-        const maxTime = Math.max(...times);
-        const minTime = Math.min(...times);
-
-        const correctTimes = answersWithDetails.filter(a => a.isCorrect).map(a => a.timeSpent || 0);
-        const incorrectTimes = answersWithDetails.filter(a => !a.isCorrect).map(a => a.timeSpent || 0);
-
-        return {
-            avgTime: Math.round(avgTime),
-            maxTime,
-            minTime,
-            avgCorrectTime: correctTimes.length ? Math.round(correctTimes.reduce((a, b) => a + b, 0) / correctTimes.length) : 0,
-            avgIncorrectTime: incorrectTimes.length ? Math.round(incorrectTimes.reduce((a, b) => a + b, 0) / incorrectTimes.length) : 0,
-        };
-    };
-
-    // Download functions
-    const exportToPDF = async () => {
-        setExporting(true);
-        try {
-            if (!attempt) return;
-
-            const downloadData = {
-                attempt,
-                answers: answersWithDetails,
-                exam: attempt.exam,
-                user: currentUser
-            };
-
-            const { downloadService } = await import('@/lib/services/download.service');
-            const pdfBlob = await downloadService.generatePDF(downloadData);
-
-            const url = window.URL.createObjectURL(pdfBlob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `exam-results-${attemptId}-${new Date().toISOString().split('T')[0]}.pdf`;
-            link.click();
-            window.URL.revokeObjectURL(url);
-
-            toast({
-                title: "PDF exported successfully!",
-                description: "Your detailed results have been downloaded as PDF",
-                variant: "default"
-            });
-        } catch (error) {
-            console.error('PDF export error:', error);
-            toast({
-                title: "PDF export failed",
-                description: "Failed to generate PDF report",
-                variant: "destructive"
-            });
-        } finally {
-            setExporting(false);
-        }
-    };
-
-    const exportToCSV = async () => {
-        setExporting(true);
-        try {
-            if (!attempt) return;
-
-            const downloadData = {
-                attempt,
-                answers: answersWithDetails,
-                exam: attempt.exam,
-                user: currentUser
-            };
-
-            const { downloadService } = await import('@/lib/services/download.service');
-            const csvContent = downloadService.generateCSV(downloadData);
-
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `exam-results-${attemptId}-${new Date().toISOString().split('T')[0]}.csv`;
-            link.click();
-            window.URL.revokeObjectURL(url);
-
-            toast({
-                title: "CSV exported successfully!",
-                description: "Your results have been downloaded as CSV",
-                variant: "default"
-            });
-        } catch (error) {
-            console.error('CSV export error:', error);
-            toast({
-                title: "CSV export failed",
-                description: "Failed to export CSV file",
-                variant: "destructive"
-            });
-        } finally {
-            setExporting(false);
-        }
-    };
-
-    const exportToJSON = async () => {
-        setExporting(true);
-        try {
-            if (!attempt) return;
-
-            const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
-            const incorrectAnswers = answersWithDetails.filter(a => !a.isCorrect);
-            const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
-
-            const exportData = {
-                metadata: {
-                    exportDate: new Date().toISOString(),
-                    version: '1.0',
-                    generatedBy: 'KrossCheck CBT System',
-                    organization: activeOrg?.name || 'Unknown'
-                },
-                attempt: {
-                    id: attempt.id,
-                    status: attempt.status,
-                    startedAt: attempt.startedAt,
-                    completedAt: attempt.completedAt,
-                    userId: attempt.userId,
-                    userName: attempt.user?.name || 'Unknown User'
-                },
-                exam: {
-                    id: attempt.exam?.id,
-                    title: attempt.exam?.title,
-                    duration: attempt.exam?.duration,
-                    passingScore: attempt.exam?.passingScore
-                },
-                result: attempt.result,
-                performance: {
-                    totalQuestions: answersWithDetails.length,
-                    correctAnswers: correctAnswers.length,
-                    incorrectAnswers: incorrectAnswers.length,
-                    accuracy: accuracy,
-                    categoryBreakdown: getCategoryBreakdown(),
-                    timeAnalysis: getTimeAnalysis()
-                },
-                answers: answersWithDetails.map(answer => ({
-                    questionNumber: answersWithDetails.indexOf(answer) + 1,
-                    questionId: answer.questionId,
-                    questionText: answer.question?.text,
-                    questionType: answer.question?.type,
-                    questionDifficulty: answer.question?.difficulty,
-                    questionTags: answer.question?.tags,
-                    userAnswer: answer.response,
-                    correctAnswer: answer.question?.correctAnswer,
-                    isCorrect: answer.isCorrect,
-                    timeSpent: answer.timeSpent,
-                    explanation: answer.question?.explanation,
-                    answeredAt: answer.createdAt
-                }))
-            };
-
-            const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-                type: 'application/json;charset=utf-8;'
-            });
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `exam-results-${attemptId}-${new Date().toISOString().split('T')[0]}.json`;
-            link.click();
-            window.URL.revokeObjectURL(url);
-
-            toast({
-                title: "JSON exported successfully!",
-                description: "Your results have been downloaded as JSON",
-                variant: "default"
-            });
-        } catch (error) {
-            console.error('JSON export error:', error);
-            toast({
-                title: "JSON export failed",
-                description: "Failed to export JSON file",
-                variant: "destructive"
-            });
-        } finally {
-            setExporting(false);
-        }
-    };
-
-    const printResults = () => {
-        const printWindow = window.open('', '_blank');
-        if (!printWindow) return;
-
-        const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
-        const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
-
-        const logoUrl = '/assets/logos/logo.png';
-        const userName = attempt?.user?.name || `User ${attempt?.userId.substring(0, 8)}...`;
-        const userEmail = attempt?.user?.email || 'No email available';
-
-        printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Exam Results - ${attempt?.exam?.title}</title>
-                <style>
-                    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-                    
-                    body { 
-                        font-family: 'Inter', Arial, sans-serif; 
-                        margin: 0; 
-                        padding: 20px; 
-                        color: #333;
-                        background: white;
-                    }
-                    
-                    .header { 
-                        text-align: center; 
-                        margin-bottom: 30px; 
-                        border-bottom: 3px solid #3b82f6; 
-                        padding-bottom: 20px; 
-                    }
-                    
-                    .logo-container {
-                        margin-bottom: 15px;
-                    }
-                    
-                    .logo {
-                        height: 50px;
-                        width: auto;
-                    }
-                    
-                    .summary { 
-                        display: grid; 
-                        grid-template-columns: repeat(2, 1fr); 
-                        gap: 30px; 
-                        margin-bottom: 40px;
-                        background: #f8fafc;
-                        padding: 25px;
-                        border-radius: 10px;
-                        border: 1px solid #e2e8f0;
-                    }
-                    
-                    .score { 
-                        font-size: 2.5em; 
-                        font-weight: bold; 
-                        text-align: center;
-                        margin: 10px 0;
-                    }
-                    
-                    .passed { color: #10b981; }
-                    .failed { color: #ef4444; }
-                    
-                    table { 
-                        width: 100%; 
-                        border-collapse: collapse; 
-                        margin: 25px 0;
-                        font-size: 14px;
-                        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-                    }
-                    
-                    th, td { 
-                        border: 1px solid #e2e8f0; 
-                        padding: 12px; 
-                        text-align: left; 
-                    }
-                    
-                    th { 
-                        background-color: #3b82f6; 
-                        color: white;
-                        font-weight: 600;
-                    }
-                    
-                    .correct { background-color: #f0fdf4; }
-                    .incorrect { background-color: #fef2f2; }
-                    
-                    .footer {
-                        margin-top: 40px;
-                        text-align: center;
-                        padding-top: 20px;
-                        border-top: 2px solid #e2e8f0;
-                        color: #64748b;
-                        font-size: 12px;
-                    }
-                    
-                    @media print {
-                        .no-print { display: none; }
-                        body { margin: 0.5in; }
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="header">
-                    <div class="logo-container">
-                        <img src="${logoUrl}" alt="KrossCheck Logo" class="logo" onerror="this.style.display='none'">
-                    </div>
-                    <h1 style="margin: 10px 0; color: #1e293b;">Exam Results Report</h1>
-                    <h2 style="margin: 5px 0; color: #3b82f6;">${attempt?.exam?.title}</h2>
-                    <p style="color: #64748b; margin: 5px 0;">Generated on ${new Date().toLocaleDateString()}</p>
-                </div>
-                
-                <div class="summary">
-                    <div>
-                        <h3 style="color: #1e293b; margin-bottom: 15px;">Candidate Information</h3>
-                        <p><strong>Name:</strong> ${userName}</p>
-                        <p><strong>Email:</strong> ${userEmail}</p>
-                        <p><strong>Organization:</strong> ${activeOrg?.name || 'Unknown'}</p>
-                        <p><strong>Exam Date:</strong> ${attempt?.startedAt ? new Date(attempt.startedAt).toLocaleDateString() : 'N/A'}</p>
-                    </div>
-                    <div>
-                        <h3 style="color: #1e293b; margin-bottom: 15px;">Performance Summary</h3>
-                        <div class="score ${attempt?.result?.passed ? 'passed' : 'failed'}">
-                            ${attempt?.result?.percentage?.toFixed(1) || '0'}%
-                        </div>
-                        <p><strong>Result:</strong> <span style="font-weight: 600; color: ${attempt?.result?.passed ? '#10b981' : '#ef4444'}">${attempt?.result?.passed ? 'PASSED' : 'FAILED'}</span></p>
-                        <p><strong>Correct Answers:</strong> ${correctAnswers.length}/${answersWithDetails.length}</p>
-                        <p><strong>Accuracy:</strong> ${accuracy.toFixed(1)}%</p>
-                    </div>
-                </div>
-
-                <h3 style="color: #1e293b; margin-bottom: 15px;">Detailed Answers</h3>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Question</th>
-                            <th>Your Answer</th>
-                            <th>Correct Answer</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${answersWithDetails.map((answer, index) => `
-                            <tr class="${answer.isCorrect ? 'correct' : 'incorrect'}">
-                                <td style="font-weight: 600;">${index + 1}</td>
-                                <td>${answer.question?.text?.substring(0, 80) || 'N/A'}...</td>
-                                <td style="color: ${answer.isCorrect ? '#10b981' : '#ef4444'}; font-weight: 500;">
-                                    ${typeof answer.response === 'object' ? JSON.stringify(answer.response) : answer.response}
-                                </td>
-                                <td style="color: #10b981; font-weight: 500;">
-                                    ${answer.question?.correctAnswer?.join(', ') || 'N/A'}
-                                </td>
-                                <td>
-                                    <span style="color: ${answer.isCorrect ? '#10b981' : '#ef4444'}; font-weight: 600;">
-                                        ${answer.isCorrect ? '✓ Correct' : '✗ Incorrect'}
-                                    </span>
-                                </td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-
-                <div class="footer">
-                    <p><em>This report was generated by KrossCheck CBT System - ${activeOrg?.name || 'Unknown Organization'}</em></p>
-                </div>
-
-                <script>
-                    window.onload = function() {
-                        window.print();
-                        setTimeout(() => window.close(), 1000);
-                    };
-                </script>
-            </body>
-            </html>
-        `);
-
-        printWindow.document.close();
-    };
-
-    const getScoreColor = (percentage: number) => {
-        if (percentage >= 90) return 'text-green-600';
-        if (percentage >= 80) return 'text-blue-600';
-        if (percentage >= 70) return 'text-yellow-600';
-        return 'text-red-600';
-    };
-
-    const getScoreVariant = (percentage: number, passingScore: number) => {
-        if (percentage >= 90) return 'success';
-        if (percentage >= passingScore) return 'default';
-        return 'destructive';
-    };
-
-    const getFilteredAnswers = () => {
-        let filtered = answersWithDetails;
-
-        if (categoryFilter !== 'all') {
-            filtered = filtered.filter(answer =>
-                answer.question?.tags?.includes(categoryFilter) ||
-                answer.question?.difficulty === categoryFilter
-            );
-        }
-
-        if (timeFilter !== 'all') {
-            const time = (answer: AnswerWithDetails) => answer.timeSpent || 0;
-            if (timeFilter === 'fast') filtered = filtered.filter(answer => time(answer) < 60);
-            if (timeFilter === 'medium') filtered = filtered.filter(answer => time(answer) >= 60 && time(answer) <= 120);
-            if (timeFilter === 'slow') filtered = filtered.filter(answer => time(answer) > 120);
-        }
-
-        return filtered;
-    };
-
-
-
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-                    <p className="text-gray-600">Loading detailed analysis...</p>
-                </div>
-            </div>
+          })
         );
+        setAnswersWithDetails(details);
+      }
+    } catch (error: any) {
+      toast({ title: "Error loading attempt", description: error.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
     }
+  };
 
-    if (!attempt) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-                <div className="text-center">
-                    <XCircle className="h-16 w-16 text-red-500 mx-auto mb-4" />
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2">Attempt not found</h1>
-                    <p className="text-gray-600 mb-4">The attempt you're looking for doesn't exist.</p>
-                    <Button asChild>
-                        <Link href={`/dashboard/exams/${examId}/attempts`}>
-                            Back to Attempts
-                        </Link>
-                    </Button>
-                </div>
-            </div>
-        );
+  const getCategoryBreakdown = (): CategoryBreakdown => {
+    const breakdown: CategoryBreakdown = {};
+    answersWithDetails.forEach(answer => {
+      const keys = [...(answer.question?.tags || []), answer.question?.difficulty].filter(Boolean) as string[];
+      keys.forEach(key => {
+        if (!breakdown[key]) breakdown[key] = { correct: 0, total: 0, percentage: 0 };
+        breakdown[key].total++;
+        if (answer.isCorrect) breakdown[key].correct++;
+      });
+    });
+    Object.values(breakdown).forEach(b => { b.percentage = b.total ? (b.correct / b.total) * 100 : 0; });
+    return breakdown;
+  };
+
+  const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
+  const incorrectAnswers = answersWithDetails.filter(a => !a.isCorrect);
+  const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
+  const avgTime = answersWithDetails.length
+    ? Math.round(answersWithDetails.reduce((s, a) => s + (a.timeSpent || 0), 0) / answersWithDetails.length)
+    : 0;
+  const categoryBreakdown = getCategoryBreakdown();
+  const currentAnswer = answersWithDetails[currentAnswerIndex];
+
+  const getQuestionStatus = (index: number) => {
+    const a = answersWithDetails[index];
+    if (!a) return 'unanswered';
+    return a.isCorrect ? 'correct' : 'incorrect';
+  };
+
+  const exportToCSV = async () => {
+    if (!attempt) return;
+    setExporting(true);
+    try {
+      const rows = [
+        ['#', 'Question', 'Your Answer', 'Correct', 'Status', 'Time(s)'],
+        ...answersWithDetails.map((a, i) => [
+          i + 1,
+          a.question?.text?.replace(/<[^>]*>/g, '').slice(0, 60) || 'N/A',
+          typeof a.response === 'object' ? JSON.stringify(a.response) : a.response,
+          a.question?.correctAnswer?.join(', ') || 'N/A',
+          a.isCorrect ? 'Correct' : 'Incorrect',
+          a.timeSpent || 0,
+        ])
+      ];
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `results-${attemptId}.csv`; a.click();
+      URL.revokeObjectURL(url);
+      toast({ title: "CSV exported!" });
+    } finally {
+      setExporting(false);
     }
+  };
 
-    const correctAnswers = answersWithDetails.filter(a => a.isCorrect);
-    const incorrectAnswers = answersWithDetails.filter(a => !a.isCorrect);
-    const accuracy = answersWithDetails.length ? (correctAnswers.length / answersWithDetails.length) * 100 : 0;
-    const categoryBreakdown = getCategoryBreakdown();
-    const timeAnalysis = getTimeAnalysis();
-    const filteredAnswers = getFilteredAnswers();
-
-
-
+  // ─── Loading ───────────────────────────────────────────────────
+  if (loading) {
     return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-            <div className="container mx-auto p-6 space-y-6">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <Button variant="ghost" asChild className="hover:bg-white/80">
-                            <Link href={`/dashboard/exams/${examId}/attempts`}>
-                                <ChevronLeft className="h-4 w-4 mr-2" />
-                                Back to Attempts
-                            </Link>
-                        </Button>
-                        <div>
-                            <h1 className="text-3xl font-bold text-gray-900">Performance Analysis</h1>
-                            <p className="text-gray-600">Detailed insights from exam attempt</p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        <div className="relative group">
-                            <Button variant="outline" size="sm" disabled={exporting} className="flex items-center gap-2">
-                                <Download className="h-4 w-4" />
-                                Download Result
-                            </Button>
-                            <div className="absolute top-full left-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                                <div className="py-1">
-                                    <button onClick={exportToPDF} disabled={exporting} className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 disabled:opacity-50">
-                                        <FileText className="h-4 w-4" /> Export as PDF
-                                    </button>
-                                    <button onClick={exportToCSV} disabled={exporting} className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 disabled:opacity-50">
-                                        <Download className="h-4 w-4" /> Export as CSV
-                                    </button>
-                                    <button onClick={exportToJSON} disabled={exporting} className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 disabled:opacity-50">
-                                        <FileText className="h-4 w-4" /> Export as JSON
-                                    </button>
-                                    <button onClick={printResults} className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2">
-                                        <FileText className="h-4 w-4" /> Print Report
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        {attempt.status === 'IN_PROGRESS' && (
-                            <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white">
-                                <Link href={`/dashboard/exams/${examId}/attempt/${attempt.id}`}>
-                                    Continue Exam
-                                </Link>
-                            </Button>
-                        )}
-                    </div>
-                </div>
-
-                <div id="results-content">
-                    <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-                        <TabsList className="grid grid-cols-4 w-full">
-                            <TabsTrigger value="overview" className="flex items-center gap-2"><BarChart3 className="h-4 w-4" />Overview</TabsTrigger>
-                            <TabsTrigger value="answers" className="flex items-center gap-2"><FileText className="h-4 w-4" />Answers</TabsTrigger>
-                            <TabsTrigger value="analysis" className="flex items-center gap-2"><TrendingUp className="h-4 w-4" />Analysis</TabsTrigger>
-                            <TabsTrigger value="comparison" className="flex items-center gap-2"><Users className="h-4 w-4" />Comparison</TabsTrigger>
-                        </TabsList>
-
-                        {/* Overview Tab */}
-                        <TabsContent value="overview" className="space-y-6">
-                            {attempt.result && (
-                                <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-xl">
-                                    <CardHeader className="text-center pb-4">
-                                        <div className="flex justify-center mb-4">
-                                            <div className={`p-4 rounded-full ${attempt.result.passed ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-                                                {attempt.result.passed ? <Award className="h-12 w-12" /> : <XCircle className="h-12 w-12" />}
-                                            </div>
-                                        </div>
-                                        <CardTitle className="text-2xl">
-                                            {attempt.result.passed ? 'Outstanding Performance! 🎉' : 'Room for Improvement! 💪'}
-                                        </CardTitle>
-                                        <CardDescription className="text-lg">
-                                            Score: {attempt.result.percentage.toFixed(1)}% - {
-                                                attempt.result.passed
-                                                    ? `${(attempt.result.percentage - (attempt.exam?.passingScore || 0)).toFixed(1)}% above passing`
-                                                    : `${((attempt.exam?.passingScore || 0) - attempt.result.percentage).toFixed(1)}% needed to pass`
-                                            }
-                                        </CardDescription>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-center">
-                                            <div className="bg-blue-50 rounded-lg p-4">
-                                                <div className={`text-3xl font-bold ${getScoreColor(attempt.result.percentage)}`}>
-                                                    {attempt.result.percentage.toFixed(1)}%
-                                                </div>
-                                                <p className="text-sm text-gray-600">Overall Score</p>
-                                            </div>
-                                            <div className="bg-green-50 rounded-lg p-4">
-                                                <div className="text-3xl font-bold text-green-600">{correctAnswers.length}/{answersWithDetails.length}</div>
-                                                <p className="text-sm text-gray-600">Correct Answers</p>
-                                            </div>
-                                            <div className="bg-purple-50 rounded-lg p-4">
-                                                <div className="text-3xl font-bold text-purple-600">{accuracy.toFixed(1)}%</div>
-                                                <p className="text-sm text-gray-600">Accuracy Rate</p>
-                                            </div>
-                                            <div className="bg-orange-50 rounded-lg p-4">
-                                                <div className="text-3xl font-bold text-orange-600">{timeAnalysis.avgTime}s</div>
-                                                <p className="text-sm text-gray-600">Avg Time/Question</p>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            )}
-
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                                <Card className="lg:col-span-2">
-                                    <CardHeader>
-                                        <CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" />Attempt Summary</CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="space-y-4">
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div className="space-y-1">
-                                                <span className="text-sm text-gray-500">Status</span>
-                                                <Badge variant={attempt.status === 'COMPLETED' ? 'secondary' : attempt.status === 'IN_PROGRESS' ? 'warning' : 'destructive'} className="text-sm">
-                                                    {attempt.status.replace('_', ' ')}
-                                                </Badge>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <span className="text-sm text-gray-500">Candidate</span>
-                                                <UserDisplay user={attempt.user} userId={attempt.userId} size="sm" />
-                                            </div>
-                                            <div className="space-y-1">
-                                                <span className="text-sm text-gray-500">Started</span>
-                                                <span className="text-sm font-medium block">{new Date(attempt.startedAt).toLocaleString()}</span>
-                                            </div>
-                                            {attempt.completedAt && (
-                                                <div className="space-y-1">
-                                                    <span className="text-sm text-gray-500">Completed</span>
-                                                    <span className="text-sm font-medium block">{new Date(attempt.completedAt).toLocaleString()}</span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </CardContent>
-                                </Card>
-
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="flex items-center gap-2"><BookOpen className="h-5 w-5" />Category Breakdown</CardTitle>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="space-y-4">
-                                            {Object.entries(categoryBreakdown).map(([category, data]) => (
-                                                <div key={category} className="space-y-2">
-                                                    <div className="flex justify-between text-sm">
-                                                        <span className="capitalize">{category}</span>
-                                                        <span>{data.percentage.toFixed(1)}%</span>
-                                                    </div>
-                                                    <Progress value={data.percentage} className="h-2" />
-                                                    <div className="flex justify-between text-xs text-gray-500">
-                                                        <span>{data.correct}/{data.total} correct</span>
-                                                        <span>{data.percentage.toFixed(1)}% accuracy</span>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            </div>
-                        </TabsContent>
-
-                        {/* Answers Tab */}
-                        <TabsContent value="answers" className="space-y-6">
-                            <Card>
-                                <CardHeader>
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <CardTitle>Detailed Answer Review</CardTitle>
-                                            <CardDescription>Analyze each question with explanations</CardDescription>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <select
-                                                value={categoryFilter}
-                                                onChange={(e) => setCategoryFilter(e.target.value)}
-                                                className="text-sm border rounded px-2 py-1"
-                                            >
-                                                <option value="all">All Categories</option>
-                                                {Object.keys(categoryBreakdown).map(category => (
-                                                    <option key={category} value={category}>{category}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                </CardHeader>
-                                <CardContent>
-                                    {filteredAnswers.length > 0 ? (
-                                        <div className="space-y-4">
-                                            {filteredAnswers.map((answer, index) => (
-                                                <Card
-                                                    key={answer.id}
-                                                    className={`border-l-4 ${answer.isCorrect
-                                                            ? 'border-l-green-500 bg-green-50/50'
-                                                            : 'border-l-red-500 bg-red-50/50'
-                                                        } transition-all hover:shadow-md`}
-                                                >
-                                                    <CardHeader className="pb-3">
-                                                        <div className="flex items-start justify-between gap-4">
-                                                            <div className="flex items-start gap-3 flex-1 min-w-0">
-                                                                <div className={`
-                                            w-8 h-8 rounded-full flex items-center justify-center 
-                                            text-white text-sm font-semibold flex-shrink-0
-                                            ${answer.isCorrect ? 'bg-green-500' : 'bg-red-500'}
-                                        `}>
-                                                                    {index + 1}
-                                                                </div>
-                                                                <div className="flex-1 min-w-0">
-                                                                    <CardTitle className="text-base mb-2">
-                                                                        <EditorContentDisplay
-                                                                            content={answer.question?.text || `Question ${index + 1}`}
-                                                                            format="auto-detect"
-                                                                            className="prose prose-sm max-w-none"
-                                                                            showTooltip={false}
-                                                                            allowBasicFormatting={true}
-                                                                        />
-                                                                    </CardTitle>
-                                                                    {answer.question?.difficulty && (
-                                                                        <Badge
-                                                                            variant={
-                                                                                answer.question.difficulty === 'EASY' ? 'success' :
-                                                                                    answer.question.difficulty === 'MEDIUM' ? 'warning' :
-                                                                                        'destructive'
-                                                                            }
-                                                                            className="text-xs"
-                                                                        >
-                                                                            {answer.question.difficulty}
-                                                                        </Badge>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                            <Badge
-                                                                variant={answer.isCorrect ? 'success' : 'destructive'}
-                                                                className="flex-shrink-0"
-                                                            >
-                                                                {answer.isCorrect ? (
-                                                                    <>
-                                                                        <CheckCircle className="h-3 w-3 mr-1" />
-                                                                        Correct
-                                                                    </>
-                                                                ) : (
-                                                                    <>
-                                                                        <XCircle className="h-3 w-3 mr-1" />
-                                                                        Incorrect
-                                                                    </>
-                                                                )}
-                                                            </Badge>
-                                                        </div>
-                                                    </CardHeader>
-
-                                                    <CardContent className="pt-0 space-y-4">
-                                                        {/* Question Media */}
-                                                        {answer.question?.media?.url && (
-                                                            <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
-                                                                <div className="flex justify-center">
-                                                                    <img
-                                                                        src={answer.question.media.url}
-                                                                        alt={answer.question.media.caption || "Question media"}
-                                                                        className="max-w-full h-auto max-h-48 rounded-lg object-contain border shadow-sm"
-                                                                    />
-                                                                </div>
-                                                                {answer.question.media.caption && (
-                                                                    <p className="text-xs text-gray-600 text-center mt-2">
-                                                                        {answer.question.media.caption}
-                                                                    </p>
-                                                                )}
-                                                            </div>
-                                                        )}
-
-                                                        {/* Options Display */}
-                                                        {answer.question?.options && answer.question.options.length > 0 && (
-                                                            <div className="space-y-2">
-                                                                <strong className="text-sm text-gray-700">Options:</strong>
-                                                                <div className="space-y-2">
-                                                                    {answer.question.options.map((option: any) => {
-                                                                        const isUserAnswer = answer.response === option.key ||
-                                                                            (Array.isArray(answer.response) && answer.response.includes(option.key));
-                                                                        const isCorrectOption = answer.question?.correctAnswer?.includes(option.key);
-
-                                                                        return (
-                                                                            <div
-                                                                                key={option.key}
-                                                                                className={`
-                                                            p-3 rounded-lg border-2 transition-all
-                                                            ${isUserAnswer && isCorrectOption
-                                                                                        ? 'border-green-500 bg-green-50'
-                                                                                        : isUserAnswer && !isCorrectOption
-                                                                                            ? 'border-red-500 bg-red-50'
-                                                                                            : isCorrectOption
-                                                                                                ? 'border-green-500 bg-green-50/50'
-                                                                                                : 'border-gray-200 bg-white'
-                                                                                    }
-                                                        `}
-                                                                            >
-                                                                                <div className="flex items-start gap-3">
-                                                                                    <div className={`
-                                                                flex-shrink-0 flex items-center justify-center 
-                                                                w-7 h-7 rounded-lg font-medium text-sm
-                                                                ${isCorrectOption
-                                                                                            ? 'bg-green-600 text-white'
-                                                                                            : isUserAnswer
-                                                                                                ? 'bg-red-600 text-white'
-                                                                                                : 'bg-gray-100 text-gray-700 border border-gray-300'
-                                                                                        }
-                                                            `}>
-                                                                                        {option.key}
-                                                                                    </div>
-                                                                                    <div className="flex-1 min-w-0">
-                                                                                        <div className="font-medium text-gray-900 text-sm">
-                                                                                            <EditorContentDisplay
-                                                                                                content={option.text}
-                                                                                                format="auto-detect"
-                                                                                                className="prose prose-sm max-w-none"
-                                                                                                showTooltip={false}
-                                                                                                allowBasicFormatting={true}
-                                                                                            />
-                                                                                        </div>
-                                                                                        {option.media?.url && (
-                                                                                            <div className="mt-2 p-2 bg-gray-50 rounded-lg border border-gray-200">
-                                                                                                <div className="flex justify-center">
-                                                                                                    <img
-                                                                                                        src={option.media.url}
-                                                                                                        alt={option.media.caption || `Option ${option.key} media`}
-                                                                                                        className="max-w-full h-auto max-h-24 rounded-lg object-contain border"
-                                                                                                    />
-                                                                                                </div>
-                                                                                                {option.media.caption && (
-                                                                                                    <p className="text-xs text-gray-600 text-center mt-1">
-                                                                                                        {option.media.caption}
-                                                                                                    </p>
-                                                                                                )}
-                                                                                            </div>
-                                                                                        )}
-                                                                                    </div>
-                                                                                    <div className="flex-shrink-0">
-                                                                                        {isUserAnswer && (
-                                                                                            <Badge
-                                                                                                variant="outline"
-                                                                                                className={`text-xs ${isCorrectOption
-                                                                                                        ? 'bg-green-100 text-green-700 border-green-300'
-                                                                                                        : 'bg-red-100 text-red-700 border-red-300'
-                                                                                                    }`}
-                                                                                            >
-                                                                                                Your Answer
-                                                                                            </Badge>
-                                                                                        )}
-                                                                                        {!isUserAnswer && isCorrectOption && (
-                                                                                            <Badge
-                                                                                                variant="outline"
-                                                                                                className="text-xs bg-green-100 text-green-700 border-green-300"
-                                                                                            >
-                                                                                                Correct
-                                                                                            </Badge>
-                                                                                        )}
-                                                                                    </div>
-                                                                                </div>
-                                                                            </div>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            </div>
-                                                        )}
-
-                                                        {/* Answer Summary for non-MCQ questions */}
-                                                        {(!answer.question?.options || answer.question.options.length === 0) && (
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                                <div className={`p-3 rounded-lg border-2 ${answer.isCorrect
-                                                                        ? 'border-green-300 bg-green-50'
-                                                                        : 'border-red-300 bg-red-50'
-                                                                    }`}>
-                                                                    <strong className="text-sm block mb-2">Your Answer:</strong>
-                                                                    <div className={`text-sm font-medium ${answer.isCorrect ? 'text-green-700' : 'text-red-700'
-                                                                        }`}>
-                                                                        <EditorContentDisplay
-                                                                            content={typeof answer.response === 'object'
-                                                                                ? JSON.stringify(answer.response)
-                                                                                : String(answer.response)}
-                                                                            format="auto-detect"
-                                                                            className="prose prose-sm max-w-none"
-                                                                            showTooltip={false}
-                                                                            allowBasicFormatting={true}
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                                <div className="p-3 rounded-lg border-2 border-green-300 bg-green-50">
-                                                                    <strong className="text-sm block mb-2">Correct Answer:</strong>
-                                                                    <div className="text-sm text-green-700 font-medium">
-                                                                        <EditorContentDisplay
-                                                                            content={answer.question?.correctAnswer?.join(', ') || 'N/A'}
-                                                                            format="auto-detect"
-                                                                            className="prose prose-sm max-w-none"
-                                                                            showTooltip={false}
-                                                                            allowBasicFormatting={true}
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        )}
-
-                                                        {/* Explanation */}
-                                                        {answer.question?.explanation && (
-                                                            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
-                                                                <div className="flex items-start gap-3">
-                                                                    <div className="flex-shrink-0">
-                                                                        <Lightbulb className="h-5 w-5 text-blue-600 mt-0.5" />
-                                                                    </div>
-                                                                    <div className="flex-1 min-w-0">
-                                                                        <strong className="text-sm text-blue-900 block mb-2">
-                                                                            Explanation:
-                                                                        </strong>
-                                                                        <div className="text-sm text-blue-800">
-                                                                            <EditorContentDisplay
-                                                                                content={answer.question.explanation}
-                                                                                format="auto-detect"
-                                                                                className="prose prose-sm max-w-none prose-blue"
-                                                                                showTooltip={false}
-                                                                                allowBasicFormatting={true}
-                                                                            />
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        )}
-
-                                                        {/* Time Spent & Tags */}
-                                                        <div className="flex items-center justify-between pt-2 border-t border-gray-200">
-                                                            <div className="flex items-center gap-4 text-xs text-gray-500">
-                                                                {answer.timeSpent && (
-                                                                    <div className="flex items-center gap-1">
-                                                                        <Clock className="h-3 w-3" />
-                                                                        <span>{answer.timeSpent}s</span>
-                                                                    </div>
-                                                                )}
-                                                                {answer.question?.tags && answer.question.tags.length > 0 && (
-                                                                    <div className="flex items-center gap-1 flex-wrap">
-                                                                        {answer.question.tags.map((tag: string) => (
-                                                                            <Badge key={tag} variant="outline" className="text-xs">
-                                                                                {tag}
-                                                                            </Badge>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </CardContent>
-                                                </Card>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className="text-center text-gray-500 py-12">
-                                            <Filter className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                                            <p>No answers match your current filters</p>
-                                        </div>
-                                    )}
-                                </CardContent>
-                            </Card>
-                        </TabsContent>
-
-                        {/* Analysis Tab */}
-                        <TabsContent value="analysis" className="space-y-6">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="flex items-center gap-2"><TrendingUp className="h-5 w-5" />Performance Trends</CardTitle>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="space-y-4">
-                                            <div className="text-center p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg">
-                                                <div className="text-2xl font-bold text-purple-600">{accuracy.toFixed(1)}%</div>
-                                                <p className="text-sm text-gray-600">Overall Accuracy</p>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="flex items-center gap-2"><Timer className="h-5 w-5" />Time Analysis</CardTitle>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="space-y-4">
-                                            <div className="grid grid-cols-2 gap-4 text-center">
-                                                <div>
-                                                    <div className="text-lg font-bold text-green-600">{timeAnalysis.avgCorrectTime}s</div>
-                                                    <p className="text-xs text-gray-600">Correct Answers</p>
-                                                </div>
-                                                <div>
-                                                    <div className="text-lg font-bold text-red-600">{timeAnalysis.avgIncorrectTime}s</div>
-                                                    <p className="text-xs text-gray-600">Incorrect Answers</p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            </div>
-                        </TabsContent>
-
-                        {/* Comparison Tab */}
-                        <TabsContent value="comparison" className="space-y-6">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" />Peer Comparison</CardTitle>
-                                </CardHeader>
-                                <CardContent>
-                                    <div className="text-center p-8">
-                                        <Users className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                                        <p className="text-gray-500">Comparison data will be available when more candidates complete this exam.</p>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </TabsContent>
-                    </Tabs>
-                </div>
-            </div>
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="relative w-16 h-16 mx-auto">
+            <div className="absolute inset-0 rounded-full border-4 border-slate-700" />
+            <div className="absolute inset-0 rounded-full border-4 border-t-blue-500 animate-spin" />
+          </div>
+          <p className="text-slate-400 font-medium tracking-wide">Loading analysis…</p>
         </div>
+      </div>
     );
+  }
+
+  if (!attempt) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <XCircle className="h-16 w-16 text-red-500 mx-auto" />
+          <h1 className="text-2xl font-bold text-white">Attempt not found</h1>
+          <Button asChild variant="outline"><Link href={`/dashboard/exams/${examId}/attempts`}>Go back</Link></Button>
+        </div>
+      </div>
+    );
+  }
+
+  const passed = attempt.result?.passed;
+  const percentage = attempt.result?.percentage || 0;
+
+  // ─── Render ────────────────────────────────────────────────────
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans">
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+        body { font-family: 'DM Sans', sans-serif; }
+        .mono { font-family: 'DM Mono', monospace; }
+        .glass { background: rgba(255,255,255,0.7); backdrop-filter: blur(12px); }
+        .nav-dot { transition: all 0.15s ease; }
+        .nav-dot:hover { transform: scale(1.15); }
+        .answer-card { animation: slideUp 0.3s ease; }
+        @keyframes slideUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+        .score-ring { stroke-dasharray: 251.2; stroke-dashoffset: calc(251.2 - (251.2 * var(--pct)) / 100); transition: stroke-dashoffset 1s ease; }
+      `}</style>
+
+      {/* ── Top Bar ─────────────────────────────── */}
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button variant="ghost" size="sm" asChild className="text-slate-500 hover:text-slate-900 flex-shrink-0">
+              <Link href={`/dashboard/exams/${examId}/attempts`}>
+                <ChevronLeft className="h-4 w-4 mr-1" />
+                <span className="hidden sm:inline">Attempts</span>
+              </Link>
+            </Button>
+            <div className="h-5 w-px bg-slate-200 flex-shrink-0" />
+            <div className="min-w-0">
+              <h1 className="font-semibold text-slate-900 text-sm sm:text-base truncate">{attempt.exam?.title}</h1>
+              <p className="text-xs text-slate-500 hidden sm:block">Performance Analysis</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <Badge className={`text-xs font-semibold px-3 py-1 ${passed ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-red-100 text-red-700 border-red-200'} border`}>
+              {passed ? '✓ Passed' : '✗ Failed'}
+            </Badge>
+            <Button size="sm" variant="outline" onClick={exportToCSV} disabled={exporting} className="hidden sm:flex gap-1.5 text-xs">
+              <Download className="h-3.5 w-3.5" />
+              Export
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* ── Main Layout ─────────────────────────── */}
+      <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+        {/* ── Score Hero ─── */}
+        <div className={`rounded-2xl overflow-hidden ${passed ? 'bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700' : 'bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900'} text-white shadow-xl`}>
+          <div className="px-5 py-6 sm:px-8 sm:py-8">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+
+              {/* Score Ring */}
+              <div className="relative flex-shrink-0">
+                <svg width="120" height="120" className="-rotate-90">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="10" />
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="white" strokeWidth="10"
+                    strokeLinecap="round"
+                    style={{ strokeDasharray: 314, strokeDashoffset: 314 - (314 * percentage / 100), transition: 'stroke-dashoffset 1.2s ease' }} />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-2xl font-bold mono">{percentage.toFixed(0)}%</span>
+                  <span className="text-xs opacity-70">Score</span>
+                </div>
+              </div>
+
+              {/* Stats */}
+              <div className="flex-1 text-center sm:text-left space-y-3">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-bold">
+                    {passed ? '🎉 Well done!' : '💪 Keep going!'}
+                  </h2>
+                  <p className="text-sm opacity-80 mt-1">
+                    {passed
+                      ? `${(percentage - (attempt.exam?.passingScore || 0)).toFixed(1)}% above passing score`
+                      : `${((attempt.exam?.passingScore || 0) - percentage).toFixed(1)}% below passing score`}
+                  </p>
+                </div>
+
+                {/* 2×2 mini stats on mobile, row on desktop */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[
+                    { label: 'Correct', value: correctAnswers.length, suffix: `/${answersWithDetails.length}`, icon: CheckCircle },
+                    { label: 'Incorrect', value: incorrectAnswers.length, suffix: '', icon: XCircle },
+                    { label: 'Accuracy', value: accuracy.toFixed(0), suffix: '%', icon: Target },
+                    { label: 'Avg Time', value: avgTime, suffix: 's', icon: Timer },
+                  ].map(({ label, value, suffix, icon: Icon }) => (
+                    <div key={label} className="bg-white/10 rounded-xl px-3 py-2.5 text-center">
+                      <div className="text-xl font-bold mono">{value}<span className="text-sm font-normal opacity-70">{suffix}</span></div>
+                      <div className="text-xs opacity-70 flex items-center justify-center gap-1 mt-0.5">
+                        <Icon className="h-3 w-3" />{label}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Tabs ─────────────────────────────── */}
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="bg-white border border-slate-200 shadow-sm rounded-xl p-1 w-full grid grid-cols-3">
+            {[
+              { value: 'overview', label: 'Overview', icon: BarChart3 },
+              { value: 'answers', label: 'Answers', icon: FileText },
+              { value: 'analysis', label: 'Analysis', icon: TrendingUp },
+            ].map(({ value, label, icon: Icon }) => (
+              <TabsTrigger key={value} value={value}
+                className="rounded-lg flex items-center justify-center gap-1.5 text-sm data-[state=active]:bg-slate-900 data-[state=active]:text-white transition-all">
+                <Icon className="h-3.5 w-3.5" />
+                <span className="hidden xs:inline">{label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          {/* ─── OVERVIEW TAB ─── */}
+          <TabsContent value="overview" className="mt-4 space-y-4">
+
+            {/* Info Cards — 2 col mobile, 4 col desktop */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                {
+                  label: 'Candidate',
+                  value: attempt.user?.name || `User ${attempt.userId.slice(0, 6)}…`,
+                  sub: attempt.user?.email,
+                  icon: User,
+                  color: 'blue',
+                },
+                {
+                  label: 'Status',
+                  value: attempt.status.replace('_', ' '),
+                  sub: attempt.completedAt ? 'Completed' : 'In Progress',
+                  icon: CheckCircle,
+                  color: attempt.status === 'COMPLETED' ? 'emerald' : 'amber',
+                },
+                {
+                  label: 'Started',
+                  value: new Date(attempt.startedAt).toLocaleDateString(),
+                  sub: new Date(attempt.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  icon: Calendar,
+                  color: 'purple',
+                },
+                {
+                  label: 'Passing Score',
+                  value: `${attempt.exam?.passingScore || 0}%`,
+                  sub: passed ? 'Achieved ✓' : 'Not reached',
+                  icon: Award,
+                  color: passed ? 'emerald' : 'red',
+                },
+              ].map(({ label, value, sub, icon: Icon, color }) => (
+                <div key={label} className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                  <div className={`w-8 h-8 rounded-lg bg-${color}-100 flex items-center justify-center mb-3`}>
+                    <Icon className={`h-4 w-4 text-${color}-600`} />
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium uppercase tracking-wide">{label}</p>
+                  <p className="text-sm font-semibold text-slate-900 mt-0.5 truncate">{value}</p>
+                  {sub && <p className="text-xs text-slate-400 truncate">{sub}</p>}
+                </div>
+              ))}
+            </div>
+
+            {/* Category Breakdown */}
+            {Object.keys(categoryBreakdown).length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-slate-500" /> Category Breakdown
+                </h3>
+                <div className="space-y-3">
+                  {Object.entries(categoryBreakdown).map(([cat, data]) => (
+                    <div key={cat}>
+                      <div className="flex items-center justify-between text-sm mb-1">
+                        <span className="font-medium text-slate-700 capitalize">{cat}</span>
+                        <span className="mono text-xs text-slate-500">{data.correct}/{data.total} · {data.percentage.toFixed(0)}%</span>
+                      </div>
+                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-700 ${data.percentage >= 70 ? 'bg-emerald-500' : data.percentage >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
+                          style={{ width: `${data.percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </TabsContent>
+
+          {/* ─── ANSWERS TAB ─── */}
+          <TabsContent value="answers" className="mt-4">
+            {answersWithDetails.length === 0 ? (
+              <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
+                <FileText className="h-12 w-12 mx-auto mb-3 opacity-30" />
+                <p>No answers recorded</p>
+              </div>
+            ) : (
+              <div className="flex gap-4 items-start">
+
+                {/* ── Answer Card (main) ── */}
+                <div className="flex-1 min-w-0 space-y-3">
+
+                  {/* Progress bar + counter */}
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+                        Question {currentAnswerIndex + 1} of {answersWithDetails.length}
+                      </span>
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${currentAnswer?.isCorrect ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                        {currentAnswer?.isCorrect ? '✓ Correct' : '✗ Incorrect'}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-100 rounded-full">
+                      <div
+                        className="h-full bg-blue-500 rounded-full transition-all duration-300"
+                        style={{ width: `${((currentAnswerIndex + 1) / answersWithDetails.length) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Answer card body */}
+                  {currentAnswer && (
+                    <div className={`answer-card bg-white rounded-xl border-2 shadow-sm overflow-hidden ${currentAnswer.isCorrect ? 'border-emerald-200' : 'border-red-200'}`}>
+                      {/* Question header */}
+                      <div className={`px-5 py-4 ${currentAnswer.isCorrect ? 'bg-emerald-50' : 'bg-red-50'} border-b ${currentAnswer.isCorrect ? 'border-emerald-100' : 'border-red-100'}`}>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 flex-1 min-w-0">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 ${currentAnswer.isCorrect ? 'bg-emerald-500' : 'bg-red-500'}`}>
+                              {currentAnswerIndex + 1}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-slate-900 font-medium leading-relaxed">
+                                <EditorContentDisplay
+                                  content={currentAnswer.question?.text || `Question ${currentAnswerIndex + 1}`}
+                                  format="auto-detect"
+                                  className="prose prose-sm max-w-none"
+                                  showTooltip={false}
+                                  allowBasicFormatting={true}
+                                />
+                              </div>
+                              <div className="flex items-center gap-2 mt-2">
+                                <DifficultyBadge difficulty={currentAnswer.question?.difficulty} />
+                                {currentAnswer.question?.tags?.map(tag => (
+                                  <span key={tag} className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">{tag}</span>
+                                ))}
+                                {currentAnswer.timeSpent && (
+                                  <span className="text-xs text-slate-400 flex items-center gap-1 ml-auto">
+                                    <Clock className="h-3 w-3" />{currentAnswer.timeSpent}s
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="p-5 space-y-4">
+                        {/* Question media */}
+                        {currentAnswer.question?.media?.url && (
+                          <img
+                            src={currentAnswer.question.media.url}
+                            alt={currentAnswer.question.media.caption || "Question media"}
+                            className="w-full max-h-48 object-contain rounded-lg border border-slate-200"
+                          />
+                        )}
+
+                        {/* Options */}
+                        {currentAnswer.question?.options?.length > 0 ? (
+                          <div className="space-y-2">
+                            {currentAnswer.question.options.map((option: any) => {
+                              const isUserAnswer = currentAnswer.response === option.key ||
+                                (Array.isArray(currentAnswer.response) && currentAnswer.response.includes(option.key)) ||
+                                (typeof currentAnswer.response === 'object' && currentAnswer.response?.selectedOption === option.key);
+                              const isCorrectOption = currentAnswer.question?.correctAnswer?.includes(option.key);
+
+                              let style = 'border-slate-200 bg-white text-slate-700';
+                              if (isUserAnswer && isCorrectOption) style = 'border-emerald-400 bg-emerald-50 text-emerald-900';
+                              else if (isUserAnswer && !isCorrectOption) style = 'border-red-400 bg-red-50 text-red-900';
+                              else if (!isUserAnswer && isCorrectOption) style = 'border-emerald-300 bg-emerald-50/60 text-emerald-800';
+
+                              return (
+                                <div key={option.key} className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all ${style}`}>
+                                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0
+                                    ${isCorrectOption ? 'bg-emerald-600 text-white' : isUserAnswer ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                    {option.key}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <EditorContentDisplay
+                                      content={option.text}
+                                      format="auto-detect"
+                                      className="prose prose-sm max-w-none text-sm"
+                                      showTooltip={false}
+                                      allowBasicFormatting={true}
+                                    />
+                                    {option.media?.url && (
+                                      <img src={option.media.url} alt="" className="mt-2 max-h-20 object-contain rounded border border-slate-200" />
+                                    )}
+                                  </div>
+                                  <div className="flex-shrink-0 flex flex-col gap-1">
+                                    {isUserAnswer && (
+                                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isCorrectOption ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                                        Your answer
+                                      </span>
+                                    )}
+                                    {!isUserAnswer && isCorrectOption && (
+                                      <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-700">Correct</span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className={`p-4 rounded-xl border-2 ${currentAnswer.isCorrect ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50'}`}>
+                              <p className="text-xs font-semibold uppercase tracking-wide mb-2 text-slate-500">Your Answer</p>
+                              <p className={`text-sm font-medium ${currentAnswer.isCorrect ? 'text-emerald-700' : 'text-red-700'}`}>
+                                {typeof currentAnswer.response === 'object' ? JSON.stringify(currentAnswer.response) : String(currentAnswer.response)}
+                              </p>
+                            </div>
+                            <div className="p-4 rounded-xl border-2 border-emerald-300 bg-emerald-50">
+                              <p className="text-xs font-semibold uppercase tracking-wide mb-2 text-slate-500">Correct Answer</p>
+                              <p className="text-sm font-medium text-emerald-700">
+                                {currentAnswer.question?.correctAnswer?.join(', ') || 'N/A'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Explanation */}
+                        {currentAnswer.question?.explanation && (
+                          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                            <div className="flex gap-3">
+                              <Lightbulb className="h-4 w-4 text-blue-600 flex-shrink-0 mt-0.5" />
+                              <div>
+                                <p className="text-xs font-semibold text-blue-900 uppercase tracking-wide mb-1">Explanation</p>
+                                <div className="text-sm text-blue-800">
+                                  <EditorContentDisplay
+                                    content={currentAnswer.question.explanation}
+                                    format="auto-detect"
+                                    className="prose prose-sm max-w-none prose-blue"
+                                    showTooltip={false}
+                                    allowBasicFormatting={true}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── Prev / Next navigation ── */}
+                  <div className="flex items-center justify-between gap-3">
+                    <Button
+                      variant="outline"
+                      onClick={() => setCurrentAnswerIndex(i => Math.max(0, i - 1))}
+                      disabled={currentAnswerIndex === 0}
+                      className="flex items-center gap-2 flex-1 sm:flex-none justify-center"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>Previous</span>
+                    </Button>
+
+                    {/* Page indicator */}
+                    <div className="flex items-center gap-1.5">
+                      {answersWithDetails.slice(
+                        Math.max(0, currentAnswerIndex - 2),
+                        Math.min(answersWithDetails.length, currentAnswerIndex + 3)
+                      ).map((_, offset) => {
+                        const idx = Math.max(0, currentAnswerIndex - 2) + offset;
+                        const status = getQuestionStatus(idx);
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => setCurrentAnswerIndex(idx)}
+                            className={`w-8 h-8 rounded-lg text-xs font-semibold transition-all
+                              ${idx === currentAnswerIndex
+                                ? 'bg-slate-900 text-white scale-110'
+                                : status === 'correct'
+                                  ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                                  : 'bg-red-100 text-red-700 hover:bg-red-200'
+                              }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      onClick={() => setCurrentAnswerIndex(i => Math.min(answersWithDetails.length - 1, i + 1))}
+                      disabled={currentAnswerIndex === answersWithDetails.length - 1}
+                      className="flex items-center gap-2 flex-1 sm:flex-none justify-center"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+
+                {/* ── Desktop Question Navigator (right sidebar) ── */}
+                <div className="hidden lg:block w-52 flex-shrink-0">
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sticky top-20">
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
+                      <Grid3X3 className="h-3.5 w-3.5" /> Navigator
+                    </p>
+                    <div className="flex gap-2 text-xs mb-3">
+                      <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />Correct</span>
+                      <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-400 inline-block" />Wrong</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {answersWithDetails.map((_, idx) => {
+                        const status = getQuestionStatus(idx);
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => setCurrentAnswerIndex(idx)}
+                            title={`Question ${idx + 1}`}
+                            className={`nav-dot w-8 h-8 rounded-lg text-xs font-semibold border transition-all
+                              ${idx === currentAnswerIndex
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                                : status === 'correct'
+                                  ? 'bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-200'
+                                  : 'bg-red-100 text-red-600 border-red-200 hover:bg-red-200'
+                              }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-500">
+                      <div className="flex justify-between">
+                        <span>Correct</span>
+                        <span className="font-semibold text-emerald-600">{correctAnswers.length}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Incorrect</span>
+                        <span className="font-semibold text-red-500">{incorrectAnswers.length}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Total</span>
+                        <span className="font-semibold">{answersWithDetails.length}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </TabsContent>
+
+          {/* ─── ANALYSIS TAB ─── */}
+          <TabsContent value="analysis" className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                { label: 'Total Questions', value: answersWithDetails.length, icon: FileText, color: 'blue' },
+                { label: 'Correct', value: correctAnswers.length, icon: CheckCircle, color: 'emerald' },
+                { label: 'Incorrect', value: incorrectAnswers.length, icon: XCircle, color: 'red' },
+                { label: 'Accuracy', value: `${accuracy.toFixed(1)}%`, icon: Target, color: 'purple' },
+              ].map(({ label, value, icon: Icon, color }) => (
+                <div key={label} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 text-center">
+                  <div className={`w-10 h-10 rounded-xl bg-${color}-100 flex items-center justify-center mx-auto mb-2`}>
+                    <Icon className={`h-5 w-5 text-${color}-600`} />
+                  </div>
+                  <div className="text-2xl font-bold mono text-slate-900">{value}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{label}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <Timer className="h-4 w-4 text-slate-500" /> Time Analysis
+                </h3>
+                <div className="space-y-3">
+                  {[
+                    { label: 'Average per question', value: avgTime, unit: 's' },
+                    {
+                      label: 'Correct answers avg',
+                      value: correctAnswers.length ? Math.round(correctAnswers.reduce((s, a) => s + (a.timeSpent || 0), 0) / correctAnswers.length) : 0,
+                      unit: 's'
+                    },
+                    {
+                      label: 'Incorrect answers avg',
+                      value: incorrectAnswers.length ? Math.round(incorrectAnswers.reduce((s, a) => s + (a.timeSpent || 0), 0) / incorrectAnswers.length) : 0,
+                      unit: 's'
+                    },
+                  ].map(({ label, value, unit }) => (
+                    <div key={label} className="flex items-center justify-between py-2 border-b border-slate-50 last:border-0">
+                      <span className="text-sm text-slate-600">{label}</span>
+                      <span className="mono text-sm font-semibold text-slate-900">{value}{unit}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-slate-500" /> Quick Stats
+                </h3>
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span className="text-slate-600">Pass rate</span>
+                      <span className="font-semibold">{percentage.toFixed(1)}%</span>
+                    </div>
+                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full ${passed ? 'bg-emerald-500' : 'bg-red-500'}`} style={{ width: `${percentage}%` }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span className="text-slate-600">Accuracy</span>
+                      <span className="font-semibold">{accuracy.toFixed(1)}%</span>
+                    </div>
+                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-blue-500 rounded-full" style={{ width: `${accuracy}%` }} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* ── Mobile Question Navigator FAB ── */}
+      {activeTab === 'answers' && answersWithDetails.length > 0 && (
+        <div className="lg:hidden fixed bottom-6 right-4 z-50" ref={navRef}>
+          {navOpen && (
+            <div className="absolute bottom-14 right-0 w-72 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 mb-2">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-semibold text-slate-900">Question Navigator</p>
+                <button onClick={() => setNavOpen(false)} className="text-slate-400 hover:text-slate-600">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex gap-2 text-xs mb-3">
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />Correct</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-400 inline-block" />Wrong</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-slate-900 inline-block" />Current</span>
+              </div>
+              <div className="grid grid-cols-6 gap-1.5 max-h-48 overflow-y-auto">
+                {answersWithDetails.map((_, idx) => {
+                  const status = getQuestionStatus(idx);
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => { setCurrentAnswerIndex(idx); setNavOpen(false); }}
+                      className={`nav-dot w-9 h-9 rounded-lg text-xs font-semibold border transition-all
+                        ${idx === currentAnswerIndex
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                          : status === 'correct'
+                            ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                            : 'bg-red-100 text-red-600 border-red-200'
+                        }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-3 pt-3 border-t border-slate-100 flex justify-between text-xs text-slate-500">
+                <span className="text-emerald-600 font-semibold">{correctAnswers.length} correct</span>
+                <span className="text-red-500 font-semibold">{incorrectAnswers.length} wrong</span>
+              </div>
+            </div>
+          )}
+
+          <button
+            onClick={() => setNavOpen(o => !o)}
+            className="w-12 h-12 rounded-full bg-slate-900 text-white shadow-lg flex items-center justify-center hover:bg-slate-800 transition-all active:scale-95"
+          >
+            {navOpen ? <X className="h-5 w-5" /> : <Grid3X3 className="h-5 w-5" />}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

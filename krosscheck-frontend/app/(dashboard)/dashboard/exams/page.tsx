@@ -25,7 +25,8 @@ import {
     FileDown,
     Download,
     Filter,
-    X
+    X,
+    Globe
 } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
 import Link from 'next/link'
@@ -191,11 +192,32 @@ export default function ExamsListPage() {
         }
     }
 
+
     const totalPages = Math.ceil(total / pageSize) || 1
+
+    const handleToggleVisibility = async (examId: string, currentIsPublic: boolean) => {
+        if (!activeOrg?.id) return
+        try {
+            await examsService.toggleVisibility(activeOrg.id, examId, !currentIsPublic)
+            toast({
+                title: currentIsPublic ? 'Exam set to private' : 'Exam is now public',
+                description: currentIsPublic
+                    ? 'Only org members can access this exam.'
+                    : 'Anyone with the link can take this exam.',
+            })
+            fetchExams()
+        } catch (err: any) {
+            toast({
+                title: 'Failed to update visibility',
+                description: err.response?.data?.message || 'Please try again',
+                variant: 'destructive',
+            })
+        }
+    }
 
     return (
         <div className="p-3 sm:p-4 md:p-6 space-y-4 md:space-y-6 max-w-7xl mx-auto">
-        
+
             {/* Header Section */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
                 <div>
@@ -507,6 +529,14 @@ export default function ExamsListPage() {
                                                                             <Plus className="h-4 w-4 mr-2" />
                                                                             Assign Questions
                                                                         </Link>
+                                                                    </DropdownMenuItem>
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => handleToggleVisibility(exam.id, exam.isPublic ?? false)}
+                                                                        className="cursor-pointer"
+                                                                        disabled={exam.status !== 'PUBLISHED'}
+                                                                    >
+                                                                        <Globe className="h-4 w-4 mr-2" />
+                                                                        {exam.isPublic ? 'Make Private' : 'Make Public'}
                                                                     </DropdownMenuItem>
                                                                     <DropdownMenuSeparator />
                                                                     <DropdownMenuItem

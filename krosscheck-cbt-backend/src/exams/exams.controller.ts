@@ -216,6 +216,20 @@ export class ExamsController {
   }
 
 
+  // In ExamsController (org-scoped, already has JwtAuthGuard + OrgContextGuard)
+  @UseGuards(PermissionsGuard)
+  @Permissions('EXAM_UPDATE')
+  @Patch(':examId/visibility')
+  async toggleVisibility(
+    @Param('orgId') orgId: string,
+    @Param('examId') examId: string,
+    @Body() dto: { isPublic: boolean },
+    @Req() req: any,
+  ) {
+    return this.exams.toggleVisibility(orgId, examId, req.user.id, dto.isPublic, req);
+  }
+
+
 }
 
 
@@ -233,4 +247,8 @@ export class PublicExamsController {
   async getPublicExams() {
     return this.examsService.getPublicExams();
   }
+
+
+
+
 }

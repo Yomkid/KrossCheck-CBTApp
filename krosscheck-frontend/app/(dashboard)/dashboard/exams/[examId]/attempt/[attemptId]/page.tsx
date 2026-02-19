@@ -826,15 +826,12 @@ export default function ExamAttemptPage() {
 
                                                             {/* Question Media */}
                                                             {currentQuestion.media?.url && (
-                                                                <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200 question-media-container">
-                                                                    <div className="flex items-center gap-2 mb-2">
-                                                                        <span className="text-xs font-medium text-gray-700">Media:</span>
-                                                                    </div>
+                                                                <div className="mt-3 question-media-container">
                                                                     <div className="flex justify-center">
                                                                         <img
                                                                             src={currentQuestion.media.url}
                                                                             alt={currentQuestion.media.caption || "Question media"}
-                                                                            className="max-w-full h-auto max-h-48 rounded-lg object-contain border shadow-sm question-media"
+                                                                            className="max-w-full h-auto max-h-48 object-contain  question-media"
                                                                             onError={(e) => {
                                                                                 const container = e.currentTarget.closest('.question-media-container');
                                                                                 if (container) {

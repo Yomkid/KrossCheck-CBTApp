@@ -105,51 +105,51 @@ export class AnswersService {
 
   /** List answers for an attempt */
   /** List answers for an attempt */
-async listAttemptAnswers(attemptId: string, userId?: string, orgId?: string) {
-  // First verify the attempt
-  const attempt = await this.prisma.examAttempt.findUnique({
-    where: { id: attemptId },
-    include: { exam: true },
-  });
-  
-  if (!attempt) {
-    throw new NotFoundException('Attempt not found');
-  }
+  async listAttemptAnswers(attemptId: string, userId?: string, orgId?: string) {
+    // First verify the attempt
+    const attempt = await this.prisma.examAttempt.findUnique({
+      where: { id: attemptId },
+      include: { exam: true },
+    });
 
-  // If userId is provided, verify ownership
-  if (userId && attempt.userId !== userId) {
-    throw new BadRequestException('You do not own this attempt');
-  }
+    if (!attempt) {
+      throw new NotFoundException('Attempt not found');
+    }
 
-  // If orgId is provided, verify organization
-  if (orgId && attempt.exam.orgId !== orgId) {
-    throw new BadRequestException('Exam does not belong to this organization');
-  }
+    // If userId is provided, verify ownership
+    if (userId && attempt.userId !== userId) {
+      throw new BadRequestException('You do not own this attempt');
+    }
 
-  // ✅ IMPORTANT: Only include correctAnswer if attempt is completed
-  const includeCorrectAnswer = attempt.status === 'COMPLETED';
+    // If orgId is provided, verify organization
+    if (orgId && attempt.exam.orgId !== orgId) {
+      throw new BadRequestException('Exam does not belong to this organization');
+    }
 
-  return this.prisma.answer.findMany({ 
-    where: { attemptId },
-    include: {
-      question: {
-        select: {
-          id: true,
-          text: true,
-          type: true,
-          options: true,
-          media: true,
-          difficulty: true,
-          tags: true,
-          explanation: true,
-          // ✅ Conditionally include correctAnswer
-          correctAnswer: includeCorrectAnswer,
+    // ✅ IMPORTANT: Only include correctAnswer if attempt is completed
+    const includeCorrectAnswer = attempt.status === 'COMPLETED';
+
+    return this.prisma.answer.findMany({
+      where: { attemptId },
+      include: {
+        question: {
+          select: {
+            id: true,
+            text: true,
+            type: true,
+            options: true,
+            media: true,
+            difficulty: true,
+            tags: true,
+            explanation: true,
+            // ✅ Conditionally include correctAnswer
+            correctAnswer: includeCorrectAnswer,
+          }
         }
-      }
-    },
-    orderBy: { createdAt: 'asc' }
-  });
-}
+      },
+      orderBy: { createdAt: 'asc' }
+    });
+  }
 
   /** ✅ Validate if submitted answer matches correct answer */
   private validateAnswer(question: any, submittedAnswer: any): boolean {
@@ -157,65 +157,52 @@ async listAttemptAnswers(attemptId: string, userId?: string, orgId?: string) {
       return false;
     }
 
-    console.log('🎯 VALIDATING ANSWER:');
-    console.log('Question Type:', question.type);
-    console.log('Correct Answer Array:', question.correctAnswer);
-    console.log('Submitted Answer:', submittedAnswer);
+    // ✅ Extract the actual answer value from the response object
+    let normalizedSubmitted: string;
 
-    // Convert correct answer array to comparable strings
+    if (typeof submittedAnswer === 'object' && submittedAnswer !== null) {
+      // Handle { selectedOption: 'A' } format
+      if (submittedAnswer.selectedOption !== undefined) {
+        normalizedSubmitted = String(submittedAnswer.selectedOption).toLowerCase().trim();
+      }
+      // Handle { selectedOptions: ['A', 'B'] } for multiple response
+      else if (Array.isArray(submittedAnswer.selectedOptions)) {
+        // handled below in MULTIPLE_RESPONSE case
+        normalizedSubmitted = '';
+      } else {
+        normalizedSubmitted = String(submittedAnswer).toLowerCase().trim();
+      }
+    } else {
+      normalizedSubmitted = String(submittedAnswer).toLowerCase().trim();
+    }
+
     const correctAnswers = question.correctAnswer.map((ca: any) =>
       String(ca).toLowerCase().trim()
     );
 
-    // Convert submitted answer to comparable string
-    const submitted = String(submittedAnswer).toLowerCase().trim();
-
-    console.log('Normalized Correct Answers:', correctAnswers);
-    console.log('Normalized Submitted Answer:', submitted);
-
-    // Handle different question types
     switch (question.type) {
       case 'MULTIPLE_CHOICE':
-        // For multiple choice, check if submitted answer matches any correct answer
-        // Since correctAnswer is an array, we check if it includes the submitted answer
-        const isValid = correctAnswers.includes(submitted);
-        console.log('Multiple Choice Validation Result:', isValid);
-        return isValid;
+      case 'TRUE_FALSE':
+        return correctAnswers.includes(normalizedSubmitted);
 
       case 'MULTIPLE_RESPONSE':
-        // For multiple response questions, submittedAnswer should be an array
-        // and should match all correct answers (order doesn't matter)
-        if (!Array.isArray(submittedAnswer)) {
-          return false;
-        }
-        const submittedArray = submittedAnswer.map((sa: any) =>
-          String(sa).toLowerCase().trim()
-        );
-        const multipleResponseValid =
+        const submittedArray = Array.isArray(submittedAnswer?.selectedOptions)
+          ? submittedAnswer.selectedOptions.map((s: any) => String(s).toLowerCase().trim())
+          : Array.isArray(submittedAnswer)
+            ? submittedAnswer.map((s: any) => String(s).toLowerCase().trim())
+            : [];
+        return (
           correctAnswers.length === submittedArray.length &&
-          correctAnswers.every(ca => submittedArray.includes(ca));
-        console.log('Multiple Response Validation Result:', multipleResponseValid);
-        return multipleResponseValid;
-
-      case 'TRUE_FALSE':
-        // For true/false, direct comparison
-        const tfValid = correctAnswers[0] === submitted;
-        console.log('True/False Validation Result:', tfValid);
-        return tfValid;
+          correctAnswers.every(ca => submittedArray.includes(ca))
+        );
 
       case 'SHORT_ANSWER':
-        // For short answer, allow partial matching (case insensitive)
-        const shortAnswerValid = correctAnswers.some(ca =>
-          submitted.includes(ca) || ca.includes(submitted)
+        return correctAnswers.some(ca =>
+          normalizedSubmitted.includes(ca) || ca.includes(normalizedSubmitted)
         );
-        console.log('Short Answer Validation Result:', shortAnswerValid);
-        return shortAnswerValid;
 
       default:
-        // Default: check if submitted answer matches any correct answer
-        const defaultValid = correctAnswers.includes(submitted);
-        console.log('Default Validation Result:', defaultValid);
-        return defaultValid;
+        return correctAnswers.includes(normalizedSubmitted);
     }
   }
 

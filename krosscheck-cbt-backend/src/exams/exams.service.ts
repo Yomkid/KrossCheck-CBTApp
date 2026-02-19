@@ -375,7 +375,38 @@ export class ExamsService {
 
 
 
+  async toggleVisibility(orgId: string, examId: string, userId: string, isPublic: boolean, req?: any) {
+    const exam = await this.prisma.exam.findUnique({ where: { id: examId } });
+    if (!exam || exam.orgId !== orgId) {
+      throw new NotFoundException('Exam not found in this organization');
+    }
 
+    // Only published exams can be made public
+    if (isPublic && exam.status !== 'PUBLISHED') {
+      throw new BadRequestException('Only published exams can be made public');
+    }
+
+    const updated = await this.prisma.exam.update({
+      where: { id: examId },
+      data: { isPublic },
+    });
+
+    await this.audit.log({
+      orgId,
+      userId,
+      action: isPublic ? 'EXAM_MADE_PUBLIC' : 'EXAM_MADE_PRIVATE',
+      entityType: 'Exam',
+      entityId: updated.id,
+      entityName: updated.title,
+      metadata: { isPublic },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+      notify: false,
+      mail: false,
+    });
+
+    return updated;
+  }
 
 }
 

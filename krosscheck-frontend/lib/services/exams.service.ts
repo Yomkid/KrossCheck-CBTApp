@@ -20,7 +20,7 @@ export interface Exam {
 
 export const examsService = {
   // ============= ORG-SPECIFIC METHODS =============
-  
+
   // List org exams
   async list(orgId: string, query: any = {}) {
     const res = await apiClient.get(`/orgs/${orgId}/exams`, { params: query })
@@ -48,6 +48,12 @@ export const examsService = {
   // Delete org exam
   async remove(examId: string, orgId: string) {
     const res = await apiClient.delete(`/orgs/${orgId}/exams/${examId}`)
+    return res.data
+  },
+
+  // Toggle exam public/private visibility
+  async toggleVisibility(orgId: string, examId: string, isPublic: boolean) {
+    const res = await apiClient.patch(`/orgs/${orgId}/exams/${examId}/visibility`, { isPublic })
     return res.data
   },
 
@@ -98,7 +104,7 @@ export const examsService = {
   },
 
   // ============= PUBLIC EXAM METHODS =============
-  
+
   // Get public exam (no org required)
   async getPublicExam(examId: string) {
     const res = await apiClient.get(`/exams/${examId}`)
@@ -112,7 +118,7 @@ export const examsService = {
   },
 
   // ============= HELPER METHODS =============
-  
+
   // Safe method to get exam - tries org route first, then public
   async safeGetOne(examId: string, orgId?: string) {
     try {
@@ -120,14 +126,12 @@ export const examsService = {
         try {
           return await this.getOne(examId, orgId)
         } catch (error: any) {
-          // If org route fails (404 or 403), try public route
           if (error.response?.status === 404 || error.response?.status === 403) {
             return await this.getPublicExam(examId)
           }
           throw error
         }
       }
-      // If no orgId, use public route
       return await this.getPublicExam(examId)
     } catch (error) {
       console.error('Error in safeGetOne:', error)
@@ -138,7 +142,6 @@ export const examsService = {
   // Determine which route to use for an exam
   async getExamRoute(examId: string, orgId?: string): Promise<{ usePublicRoute: boolean; exam?: Exam }> {
     try {
-      // If no orgId provided, definitely use public route
       if (!orgId) {
         try {
           const publicExam = await this.getPublicExam(examId)
@@ -148,12 +151,10 @@ export const examsService = {
         }
       }
 
-      // If orgId provided, try org route first
       try {
         const orgExam = await this.getOne(examId, orgId)
         return { usePublicRoute: false, exam: orgExam }
       } catch (error: any) {
-        // If org route fails with 404/403, try public route
         if (error.response?.status === 404 || error.response?.status === 403) {
           try {
             const publicExam = await this.getPublicExam(examId)
