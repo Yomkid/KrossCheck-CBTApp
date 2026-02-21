@@ -41,6 +41,9 @@ import { SimulatorModule } from './simulator/simulator.module';
 import { AgentModule } from './agent/agent.module';
 import { ElearningModule } from './elearning/elearning.module';
 
+import { ActivitiesModule } from './activities/activities.module'
+import { AnalyticsModule } from './analytics/analytics.module'
+
 
 @Module({
   imports: [
@@ -83,6 +86,10 @@ import { ElearningModule } from './elearning/elearning.module';
     AgentModule,
     SentryModule.forRoot(),
     ElearningModule,
+
+
+    AnalyticsModule,
+    ActivitiesModule,
   ],
   controllers: [AppController],
   providers: [

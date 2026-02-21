@@ -28,7 +28,7 @@ export default function ExamsPage() {
     ) || false;
 
     // Method 2: Check by role name (simpler, if you use standard role names)
-    const hasAdminRole = role?.name === 'ADMIN' || role?.name === 'SUPER_ADMIN';
+    const hasAdminRole = role?.name === 'ADMIN' || role?.name === 'System Administrator';
 
     // Method 3: Check if org is system org by name pattern
     const isSystemOrg = org?.name?.toLowerCase().includes('system') || org?.name === 'Admin';
