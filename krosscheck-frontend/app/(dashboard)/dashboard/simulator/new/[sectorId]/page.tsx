@@ -259,7 +259,7 @@ export default function SectorSimulatorPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50">
       {/* Header */}
-      <div className="container mx-auto px-4 py-6 md:py-8 space-y-8">
+      <div className="container mx-auto px-4 py-6 md:py-0 space-y-8">
         {/* Hero Section */}
         <SectorHero
           sector={sector}
