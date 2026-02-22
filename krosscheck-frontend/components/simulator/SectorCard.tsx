@@ -1,9 +1,8 @@
-// components/simulator/SectorCard.tsx
 'use client';
 
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Crown, Users, BookOpen, Lock, CheckCircle2 } from 'lucide-react';
+// components/simulator/SectorCard.tsx
+
+import { Crown, BookOpen } from 'lucide-react';
 import { Sector } from '@/types/sector';
 
 interface SectorCardProps {
@@ -14,130 +13,68 @@ interface SectorCardProps {
 }
 
 export function SectorCard({ sector, isSubscribed, imageUrl, onClick }: SectorCardProps) {
-  const canAccess = !sector.isPremium || isSubscribed;
+  const isPremium = sector.isPremium;
 
   return (
-    <Card
-      onClick={onClick}
+    <div
+      onClick={sector.isActive ? onClick : undefined}
       className={`
-        group relative overflow-hidden cursor-pointer transition-all duration-300
-        ${!sector.isActive ? 'opacity-60' : 'hover:shadow-2xl hover:-translate-y-1'}
-        ${sector.isPremium && !isSubscribed 
-          ? 'border-2 border-red-200 hover:border-red-400' 
-          : 'border border-gray-200 hover:border-blue-500'
-        }
+        group relative flex h-[80px] overflow-hidden bg-white
+        transition-all duration-200
+        ${sector.isActive
+          ? 'cursor-pointer hover:shadow-md'
+          : 'cursor-not-allowed opacity-50'}
+        ${isPremium
+          ? 'border border-amber-300 hover:border-amber-500'
+          : 'border border-slate-200 hover:border-slate-400'}
       `}
     >
-      {/* Image Section */}
-      <div className="relative h-44 overflow-hidden bg-gradient-to-br from-gray-900 to-black">
+      {/* LEFT: square image — same height as card */}
+      <div className="relative flex-shrink-0 w-[80px] h-full overflow-hidden bg-slate-100">
         <img
           src={imageUrl}
           alt={sector.name}
-          className={`
-            w-full h-full object-cover transition-transform duration-500
-            ${canAccess ? 'group-hover:scale-110' : 'group-hover:scale-105 opacity-70'}
-          `}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          onError={(e) => {
+            const t = e.currentTarget;
+            t.style.display = 'none';
+            const p = t.parentElement;
+            if (p && !p.querySelector('.fb')) {
+              const d = document.createElement('div');
+              d.className = `fb w-full h-full flex items-center justify-center font-bold text-xl
+                ${isPremium ? 'bg-amber-100 text-amber-600' : 'bg-slate-200 text-slate-500'}`;
+              d.textContent = sector.name.charAt(0).toUpperCase();
+              p.appendChild(d);
+            }
+          }}
         />
-        
-        {/* Dark Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
-        
-        {/* Premium Badge */}
-        {sector.isPremium && (
-          <div className="absolute top-3 right-3">
-            <Badge className={`
-              border-0 backdrop-blur-sm
-              ${isSubscribed 
-                ? 'bg-blue-600/90 text-white' 
-                : 'bg-red-600/90 text-white'
-              }
-            `}>
-              <Crown className="h-3 w-3 mr-1" />
-              Premium
-            </Badge>
-          </div>
-        )}
-
-        {/* Lock Overlay for Unsubscribed Premium */}
-        {sector.isPremium && !isSubscribed && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-[1px]">
-            <div className="text-center">
-              <div className="w-16 h-16 bg-red-600 rounded-full flex items-center justify-center mx-auto mb-2">
-                <Lock className="h-8 w-8 text-white" />
-              </div>
-              <p className="text-white text-sm font-medium">Subscribe to Access</p>
-            </div>
-          </div>
-        )}
-
-        {/* Sector Code Badge */}
-        <div className="absolute bottom-3 left-3">
-          <Badge className="bg-white/20 backdrop-blur-md text-white border border-white/30 font-semibold">
-            {sector.code}
-          </Badge>
-        </div>
       </div>
 
-      {/* Content Section */}
-      <div className="p-4 space-y-3 bg-white">
-        {/* Title */}
-        <div>
-          <h3 className="font-bold text-lg text-gray-900 line-clamp-1 group-hover:text-blue-600 transition-colors">
-            {sector.name}
-          </h3>
-          <p className="text-sm text-gray-600 line-clamp-2 mt-1">
-            {sector.description || `Practice for ${sector.code} exams`}
-          </p>
-        </div>
-
-        {/* Stats */}
-        <div className="flex items-center justify-between text-xs text-gray-500">
-          <div className="flex items-center gap-1">
-            <BookOpen className="h-3.5 w-3.5" />
-            <span>{sector.examCount || 0} Exams</span>
-          </div>
-          {sector.subscriberCount !== undefined && (
-            <div className="flex items-center gap-1">
-              <Users className="h-3.5 w-3.5" />
-              <span>{sector.subscriberCount}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Type Badge */}
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="text-xs">
-            {sector.type}
-          </Badge>
-          
-          {/* Status */}
-          {!sector.isActive ? (
-            <Badge variant="outline" className="text-xs text-gray-500">
-              Inactive
-            </Badge>
-          ) : sector.isPremium && !isSubscribed ? (
-            <Badge className="text-xs bg-red-50 text-red-700 hover:bg-red-100 border-red-200">
-              🔒 Locked
-            </Badge>
-          ) : sector.isPremium ? (
-            <Badge className="text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-200">
-              <CheckCircle2 className="h-3 w-3 mr-1" />
-              Active
-            </Badge>
-          ) : (
-            <Badge className="text-xs bg-gray-50 text-gray-700 hover:bg-gray-100">
-              Free
-            </Badge>
+      {/* CENTER: title + meta */}
+      <div className="flex-1 flex flex-col justify-center px-3 py-2 min-w-0">
+        <h3 className={`font-semibold text-sm leading-snug transition-colors
+          ${sector.isActive ? 'text-slate-900 group-hover:text-blue-700' : 'text-slate-500'}`}>
+          {sector.name}
+        </h3>
+        <div className="flex items-center gap-2 mt-1">
+          <span className="text-[11px] text-slate-400 font-mono">{sector.code}</span>
+          {!!sector.examCount && (
+            <>
+              <span className="text-slate-200">·</span>
+              <span className="flex items-center gap-0.5 text-[11px] text-slate-400">
+                <BookOpen className="h-2.5 w-2.5" />{sector.examCount} exams
+              </span>
+            </>
           )}
         </div>
       </div>
 
-      {/* Hover Indicator */}
-      <div className={`
-        absolute bottom-0 left-0 right-0 h-1 transform origin-left transition-transform duration-300
-        ${sector.isPremium && !isSubscribed ? 'bg-red-600' : 'bg-blue-600'}
-        ${canAccess ? 'scale-x-0 group-hover:scale-x-100' : 'scale-x-0'}
-      `} />
-    </Card>
+      {/* TOP-RIGHT crown for premium */}
+      {isPremium && (
+        <div className="absolute top-0 right-0 w-7 h-7 bg-amber-400 flex items-center justify-center">
+          <Crown className="h-3.5 w-3.5 text-white" />
+        </div>
+      )}
+    </div>
   );
 }
