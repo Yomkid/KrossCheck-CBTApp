@@ -5,198 +5,156 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useToast } from '@/components/ui/use-toast';
 import { simulatorService } from '@/lib/services/simulator.service';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  ChevronLeft,
-  ChevronRight,
-  Send,
-  Loader2,
-  AlertTriangle,
-  Info,
-  Lightbulb,
-  Clock,
-  CheckCircle,
-  XCircle,
-  ArrowBigLeftDash,
-  ArrowLeft,
-  Award,
-  FileText,
-  Play
+  ChevronLeft, ChevronRight, Send, Loader2,
+  AlertTriangle, Lightbulb, Clock, CheckCircle,
+  XCircle, ArrowLeft, Award, FileText, Play
 } from 'lucide-react';
 import { ExamTimer } from '@/components/simulator/ExamTimer';
 import { SimulatorQuestion } from '@/components/simulator/SimulatorQuestion';
 import { SimulatorQuestionsResponse, SimulatorSession } from '@/types/simulator';
 import { cn } from '@/lib/utils';
 
-// New Question Navigation Component
+// ── Question nav grid ────────────────────────────────────────
 function QuestionNavigation({
-  questions,
-  currentIndex,
-  onNavigate,
-  practiceMode,
-  isPaused
+  questions, currentIndex, onNavigate, practiceMode, isPaused
 }: {
-  questions: any[];
-  currentIndex: number;
-  onNavigate: (index: number) => void;
-  practiceMode: boolean;
-  isPaused: boolean;
+  questions: any[]; currentIndex: number; onNavigate: (i: number) => void;
+  practiceMode: boolean; isPaused: boolean;
 }) {
-  const getQuestionStatus = (question: any, index: number) => {
-    if (index === currentIndex) return 'current';
-    if (question.isAnswered) return 'answered';
-    if (question.isFlagged) return 'flagged';
+  const status = (q: any, i: number) => {
+    if (i === currentIndex) return 'current';
+    if (q.isAnswered)       return 'answered';
+    if (q.isFlagged)        return 'flagged';
     return 'unanswered';
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'current': return 'bg-blue-600 text-white border-blue-600';
-      case 'answered': return 'bg-green-100 text-green-800 border-green-300';
-      case 'flagged': return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-      default: return 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200';
-    }
+  const color: Record<string, string> = {
+    current:   'bg-slate-900 text-white border-slate-900',
+    answered:  'bg-emerald-100 text-emerald-800 border-emerald-300',
+    flagged:   'bg-amber-100 text-amber-800 border-amber-300',
+    unanswered:'bg-white text-slate-600 border-slate-200 hover:border-slate-400',
   };
 
-  const getPracticeModeIcon = (question: any) => {
-    if (!practiceMode || !question.isAnswered) return null;
-
-    if (question.isCorrect) {
-      return <CheckCircle className="h-3 w-3 text-green-600 absolute -top-1 -right-1" />;
-    }
-    return <XCircle className="h-3 w-3 text-red-600 absolute -top-1 -right-1" />;
-  };
+  const answered  = questions.filter(q => q.isAnswered).length;
+  const unanswered = questions.length - answered;
+  const flagged   = questions.filter(q => q.isFlagged).length;
 
   return (
-    <Card className="h-full">
-      <CardContent className="p-6">
-        <div className="space-y-4">
-          <div>
-            <h3 className="font-semibold text-lg mb-2">Question Navigation</h3>
-            <p className="text-sm text-gray-600">Click any question to navigate</p>
-          </div>
+    <div className="bg-white border border-slate-200 shadow-sm overflow-hidden"
+      style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
 
-          <div className="grid grid-cols-4 gap-2">
-            {questions.map((question, index) => {
-              const status = getQuestionStatus(question, index);
-              return (
-                <button
-                  key={question.id}
-                  onClick={() => !isPaused && onNavigate(index)}
-                  disabled={isPaused}
-                  className={`
-                    relative p-3 rounded-lg border transition-all duration-200
-                    ${getStatusColor(status)}
-                    ${!isPaused ? 'hover:scale-105 active:scale-95' : 'opacity-50 cursor-not-allowed'}
-                    ${status === 'current' ? 'ring-2 ring-offset-2 ring-blue-400' : ''}
-                  `}
-                >
-                  <div className="flex flex-col items-center">
-                    <span className="font-medium text-sm">{index + 1}</span>
-                    {question.isFlagged && (
-                      <span className="text-xs mt-1">🚩</span>
-                    )}
-                  </div>
-                  {getPracticeModeIcon(question)}
-                </button>
-              );
-            })}
+      {/* Stats bar */}
+      <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
+        {[
+          { label: 'Answered', value: answered,   color: 'text-emerald-600' },
+          { label: 'Remaining',value: unanswered, color: 'text-slate-500'   },
+          { label: 'Flagged',  value: flagged,    color: 'text-amber-600'   },
+        ].map(({ label, value, color: c }) => (
+          <div key={label} className="py-2 text-center">
+            <p className={`text-base font-bold font-mono ${c}`}>{value}</p>
+            <p className="text-[10px] text-slate-400 uppercase tracking-wide">{label}</p>
           </div>
+        ))}
+      </div>
 
-          <div className="pt-4 border-t space-y-2">
-            <div className="flex items-center gap-2 text-sm">
-              <div className="w-4 h-4 rounded bg-blue-600"></div>
-              <span>Current</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="w-4 h-4 rounded bg-green-100 border border-green-300"></div>
-              <span>Answered</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="w-4 h-4 rounded bg-gray-100 border border-gray-300"></div>
-              <span>Unanswered</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="w-4 h-4 rounded bg-yellow-100 border border-yellow-300"></div>
-              <span>Flagged</span>
-            </div>
-          </div>
+      {/* Grid */}
+      <div className="p-3 grid grid-cols-5 gap-1.5">
+        {questions.map((q, i) => {
+          const s = status(q, i);
+          return (
+            <button
+              key={q.id}
+              onClick={() => !isPaused && onNavigate(i)}
+              disabled={isPaused}
+              className={`
+                relative h-8 w-full border text-[12px] font-semibold font-mono
+                transition-all disabled:opacity-40 disabled:cursor-not-allowed
+                ${color[s]}
+              `}
+            >
+              {i + 1}
+              {q.isFlagged && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-amber-400 rounded-full" />
+              )}
+              {practiceMode && q.isAnswered && (
+                <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full
+                  ${q.isCorrect ? 'bg-emerald-500' : 'bg-red-500'}`} />
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-          {/* Stats */}
-          <div className="pt-4 border-t">
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="bg-gray-50 p-2 rounded text-center">
-                <div className="font-semibold text-gray-900">
-                  {questions.filter(q => q.isAnswered).length}
-                </div>
-                <div className="text-gray-600">Answered</div>
-              </div>
-              <div className="bg-gray-50 p-2 rounded text-center">
-                <div className="font-semibold text-gray-900">
-                  {questions.filter(q => !q.isAnswered).length}
-                </div>
-                <div className="text-gray-600">Remaining</div>
-              </div>
-            </div>
+      {/* Legend */}
+      <div className="flex items-center justify-center gap-3 px-3 py-2 border-t border-slate-100 bg-slate-50">
+        {[
+          { bg: 'bg-slate-900',      label: 'Current'  },
+          { bg: 'bg-emerald-100 border border-emerald-300', label: 'Answered'  },
+          { bg: 'bg-white border border-slate-200',         label: 'Unanswered'},
+          { bg: 'bg-amber-100 border border-amber-300',     label: 'Flagged'   },
+        ].map(({ bg, label }) => (
+          <div key={label} className="flex items-center gap-1">
+            <div className={`w-3 h-3 flex-shrink-0 ${bg}`} />
+            <span className="text-[10px] text-slate-500">{label}</span>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+        ))}
+      </div>
+    </div>
   );
 }
 
+// ── Main page ────────────────────────────────────────────────
 export default function SimulatorAttemptPage() {
-  const params = useParams();
-  const router = useRouter();
+  const params      = useParams();
+  const router      = useRouter();
   const simulatorId = params.simulatorId as string;
-  const { toast } = useToast();
+  const { toast }   = useToast();
 
-  const [session, setSession] = useState<SimulatorSession | null>(null);
-  const [questionsData, setQuestionsData] = useState<SimulatorQuestionsResponse | null>(null);
+  const [session,              setSession]              = useState<SimulatorSession | null>(null);
+  const [questionsData,        setQuestionsData]        = useState<SimulatorQuestionsResponse | null>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [showSubmitDialog, setShowSubmitDialog] = useState(false);
-  const [practiceMode, setPracticeMode] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+  const [loading,              setLoading]              = useState(true);
+  const [submitting,           setSubmitting]           = useState(false);
+  const [showSubmitDialog,     setShowSubmitDialog]     = useState(false);
+  const [practiceMode,         setPracticeMode]         = useState(false);
+  const [isPaused,             setIsPaused]             = useState(false);
 
+  useEffect(() => { loadSimulatorData(); }, [simulatorId]);
+
+  // Keyboard navigation
   useEffect(() => {
-    loadSimulatorData();
-  }, [simulatorId]);
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft')  navigateToQuestion(currentQuestionIndex - 1);
+      if (e.key === 'ArrowRight') navigateToQuestion(currentQuestionIndex + 1);
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [currentQuestionIndex, questionsData]);
 
   const loadSimulatorData = async () => {
     try {
       setLoading(true);
       const [sessionData, questionsResponse] = await Promise.all([
         simulatorService.getSession(simulatorId),
-        simulatorService.getQuestions(simulatorId)
+        simulatorService.getQuestions(simulatorId),
       ]);
-
       setSession(sessionData);
       setQuestionsData(questionsResponse);
       setPracticeMode(sessionData.metadata?.practiceMode || false);
       setIsPaused(sessionData.status === 'PAUSED');
 
       if (sessionData.status === 'COMPLETED') {
-        toast({
-          title: "Simulator completed",
-          description: "This simulator has already been submitted.",
-        });
         router.push(`/dashboard/simulator/${simulatorId}/results`);
         return;
       }
-
-    } catch (error: any) {
-      console.error('Error loading simulator:', error);
+    } catch (err: any) {
       toast({
-        title: "Error loading simulator",
-        description: error.response?.data?.message || 'Failed to load simulator data',
-        variant: "destructive"
+        title: 'Error loading simulator',
+        description: err.response?.data?.message || 'Failed to load',
+        variant: 'destructive',
       });
       router.push('/dashboard/simulator');
     } finally {
@@ -204,62 +162,26 @@ export default function SimulatorAttemptPage() {
     }
   };
 
-  // app/dashboard/simulator/[simulatorId]/page.tsx - Fix the handleAnswerChange function
+  // Silent answer save — no toast
   const handleAnswerChange = useCallback(async (questionId: string, answerId: string) => {
-    try {
-      // Auto-save the answer immediately using submitAnswer
-      await simulatorService.submitAnswer(simulatorId, {
-        questionId: questionId,
-        response: { selectedOptions: [answerId] }
-      });
-
-      // Update local state
-      if (questionsData) {
-        const updatedQuestions = questionsData.questions.map(q =>
-          q.id === questionId
-            ? {
-              ...q,
-              // We don't have selectedAnswerId in the type, so we'll track it differently
-              isAnswered: true
-            }
-            : q
-        );
-        setQuestionsData({
-          ...questionsData,
-          questions: updatedQuestions
-        });
-      }
-
-      toast({
-        title: "Answer saved",
-        description: "Your answer has been saved automatically.",
-        duration: 1500,
-      });
-
-    } catch (error) {
-      console.error('Error saving answer:', error);
-      toast({
-        title: "Error",
-        description: "Failed to save answer. Please try again.",
-        variant: "destructive"
-      });
-    }
-  }, [simulatorId, questionsData]);
+    if (!questionsData) return;
+    setQuestionsData(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        questions: prev.questions.map(q =>
+          q.id === questionId ? { ...q, isAnswered: true } : q
+        ),
+      };
+    });
+  }, [questionsData]);
 
   const handlePause = async () => {
     try {
       await simulatorService.pause(simulatorId, 'User requested pause');
       setIsPaused(true);
-      toast({
-        title: "Simulator paused",
-        description: "Your progress has been saved. Resume when ready.",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error pausing simulator",
-        description: error.response?.data?.message || 'Failed to pause',
-        variant: "destructive"
-      });
+    } catch (err: any) {
+      toast({ title: 'Failed to pause', description: err.response?.data?.message, variant: 'destructive' });
     }
   };
 
@@ -267,52 +189,30 @@ export default function SimulatorAttemptPage() {
     try {
       await simulatorService.resume(simulatorId);
       setIsPaused(false);
-      toast({
-        title: "Simulator resumed",
-        description: "Timer has been restarted.",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error resuming simulator",
-        description: error.response?.data?.message || 'Failed to resume',
-        variant: "destructive"
-      });
+    } catch (err: any) {
+      toast({ title: 'Failed to resume', description: err.response?.data?.message, variant: 'destructive' });
     }
   };
 
   const handleTimeUp = async () => {
     try {
       await simulatorService.submit(simulatorId);
-      toast({
-        title: "Time's up!",
-        description: "Your simulator has been automatically submitted.",
-        className: "bg-blue-50 text-blue-800 border-blue-200"
-      });
       router.push(`/dashboard/simulator/${simulatorId}/results`);
-    } catch (error) {
-      console.error('Error auto-submitting:', error);
-    }
+    } catch {}
   };
 
   const handleSubmit = async () => {
     try {
       setSubmitting(true);
       const result = await simulatorService.submit(simulatorId);
-
       toast({
-        title: "Simulator submitted!",
-        description: `Score: ${result.score.toFixed(1)}% - ${result.passed ? 'Passed ✓' : 'Not passed'}`,
-        className: result.passed ? "bg-green-50 text-green-800 border-green-200" : undefined
+        title: result.passed ? 'Passed! ✓' : 'Submitted',
+        description: `Score: ${result.score.toFixed(1)}%`,
+        className: result.passed ? 'bg-green-50 text-green-800 border-green-200' : undefined,
       });
-
       router.push(`/dashboard/simulator/${simulatorId}/results`);
-    } catch (error: any) {
-      console.error('Error submitting simulator:', error);
-      toast({
-        title: "Error submitting simulator",
-        description: error.response?.data?.message || 'Failed to submit',
-        variant: "destructive"
-      });
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.response?.data?.message, variant: 'destructive' });
     } finally {
       setSubmitting(false);
       setShowSubmitDialog(false);
@@ -320,366 +220,285 @@ export default function SimulatorAttemptPage() {
   };
 
   const navigateToQuestion = (index: number) => {
-    if (index >= 0 && index < (questionsData?.questions.length || 0)) {
+    const max = questionsData?.questions.length ?? 0;
+    if (index >= 0 && index < max) {
       setCurrentQuestionIndex(index);
-      // Scroll to top of question area
       document.getElementById('question-area')?.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const handleTogglePracticeMode = async () => {
     try {
-      const newMode = !practiceMode;
-      await simulatorService.togglePracticeMode(simulatorId, newMode);
-      setPracticeMode(newMode);
-      toast({
-        title: newMode ? "Practice mode enabled" : "Practice mode disabled",
-        description: newMode
-          ? "You'll see correct answers immediately"
-          : "Answers will be revealed after final submission",
-      });
-
-      // Reload questions to get updated practice mode data
-      if (newMode) {
-        const questionsResponse = await simulatorService.getQuestions(simulatorId);
-        setQuestionsData(questionsResponse);
+      const next = !practiceMode;
+      await simulatorService.togglePracticeMode(simulatorId, next);
+      setPracticeMode(next);
+      if (next) {
+        const updated = await simulatorService.getQuestions(simulatorId);
+        setQuestionsData(updated);
       }
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.response?.data?.message || 'Failed to toggle practice mode',
-        variant: "destructive"
-      });
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.response?.data?.message, variant: 'destructive' });
     }
   };
 
-  if (loading) {
-    return (
-      <div className="container mx-auto p-6">
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-12 w-12 animate-spin text-gray-500" />
-        </div>
-      </div>
-    );
-  }
+  if (loading) return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+    </div>
+  );
 
-  if (!session || !questionsData) {
-    return (
-      <div className="container mx-auto p-6">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900">Simulator not found</h1>
-          <p className="text-gray-600">The simulator session doesn't exist.</p>
-        </div>
-      </div>
-    );
-  }
+  if (!session || !questionsData) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <p className="text-slate-500">Simulator not found.</p>
+    </div>
+  );
 
   const currentQuestion = questionsData.questions[currentQuestionIndex];
+  const answered        = questionsData.questions.filter(q => q.isAnswered).length;
+  const total           = questionsData.totalQuestions;
+  const progressPct     = Math.round((answered / total) * 100);
+
+  // FIX: duration comes from backend in SECONDS — convert to display minutes
+  const durationSeconds = session.duration ?? 0;
+  const durationDisplay = durationSeconds > 0 ? `${Math.round(durationSeconds / 60)} min` : null;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Professional Header - Clean, Compact, and Intuitive */}
-      {/* Professional Header - Clean, Compact, and Intuitive */}
-<header className="sticky top-0 z-50 bg-white border-b border-gray-200">
-  <div className="px-6 py-2">
-    {/* Main Header Row */}
-    <div className="flex items-center justify-between">
-      
-      {/* Left Section: Exit Button - Always visible, professional placement */}
-      <div className="flex items-center">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => router.push('/dashboard/simulator')}
-          className="text-gray-500 hover:text-gray-900 -ml-2 px-2"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span className="sr-only md:not-sr-only md:ml-1.5 text-sm">Exit</span>
-        </Button>
-      </div>
+    <div className="min-h-screen bg-[#f8f8f7]"
+      style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');`}</style>
 
-      {/* Center Section: Title & Meta - Prominently displayed */}
-      <div className="flex-1 flex justify-center min-w-0 px-4">
-        <div className="flex items-center gap-3 max-w-full">
-          {/* Sector Name - Never truncated, full visibility */}
-          <h1 className="text-base font-semibold text-gray-900 whitespace-nowrap">
+      {/* ── Sticky header ──────────────────────────────────────── */}
+      <header className="sticky top-0 z-50 bg-white border-b border-slate-200">
+        <div className="flex items-center gap-3 px-4 h-12">
+
+          {/* Exit */}
+          <button onClick={() => router.push('/dashboard/simulator')}
+            className="flex-shrink-0 flex items-center gap-1 text-[12px] text-slate-500
+              hover:text-slate-900 transition-colors">
+            <ArrowLeft className="h-4 w-4" />
+            <span className="hidden sm:inline">Exit</span>
+          </button>
+
+          {/* Divider */}
+          <div className="h-5 w-px bg-slate-200 flex-shrink-0" />
+
+          {/* Sector name */}
+          <p className="font-semibold text-[14px] text-slate-900 whitespace-nowrap flex-shrink-0">
             {session.sector.name}
-          </h1>
-          
-          {/* Badge for exam type/count - Professional touch */}
-          <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-            {questionsData.totalQuestions} Questions
-          </span>
+          </p>
 
-          {/* Desktop Meta Info - Clean separation */}
-          <div className="hidden lg:flex items-center gap-2 text-xs text-gray-500 bg-gray-50 px-3 py-1 rounded-full">
-            <div className="flex items-center gap-1.5">
-              <Award className="h-3.5 w-3.5 text-gray-400" />
-              <span>{questionsData.totalPoints} pts</span>
-            </div>
-            {session.duration && (
+          {/* Meta — questions count and duration */}
+          <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1">
+              <FileText className="h-3 w-3" />
+              {total}Q
+            </span>
+            <span className="text-slate-200">·</span>
+            <span className="flex items-center gap-1">
+              <Award className="h-3 w-3" />
+              {questionsData.totalPoints} pts
+            </span>
+            {durationDisplay && (
               <>
-                <span className="text-gray-300">|</span>
-                <div className="flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-gray-400" />
-                  <span>{session.duration} min</span>
-                </div>
+                <span className="text-slate-200">·</span>
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  {durationDisplay}
+                </span>
               </>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* Right Section: Practice Mode + Timer + Submit */}
-      <div className="flex items-center gap-2">
-        {/* Practice Mode Toggle - Refined toggle design */}
-        <div className="hidden lg:flex items-center">
+          <div className="flex-1" />
+
+          {/* Practice mode toggle */}
           <button
             onClick={handleTogglePracticeMode}
             disabled={isPaused}
-            className={cn(
-              "flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium transition-all",
-              practiceMode 
-                ? "bg-blue-100 text-blue-700 hover:bg-blue-200" 
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            )}
-          >
-            <Lightbulb className={cn(
-              "h-3.5 w-3.5",
-              practiceMode ? "text-blue-600" : "text-gray-500"
-            )} />
-            <span>Practice</span>
-            <span className={cn(
-              "ml-0.5 px-1 py-0.5 rounded text-[10px] font-bold uppercase",
-              practiceMode 
-                ? "bg-blue-200 text-blue-800" 
-                : "bg-gray-300 text-gray-700"
-            )}>
-              {practiceMode ? "On" : "Off"}
-            </span>
+            className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold
+              border transition-colors disabled:opacity-40
+              ${practiceMode
+                ? 'bg-blue-50 border-blue-300 text-blue-700'
+                : 'bg-white border-slate-200 text-slate-500 hover:border-slate-400'}`}>
+            <Lightbulb className="h-3 w-3" />
+            Practice {practiceMode ? 'On' : 'Off'}
+          </button>
+
+          {/* Timer */}
+          {durationSeconds > 0 && (
+            <ExamTimer
+              duration={durationSeconds}
+              startedAt={new Date(session.startedAt)}
+              totalPausedTime={session.totalPausedTime}
+              isPaused={isPaused}
+              onTimeUp={handleTimeUp}
+              onPause={handlePause}
+              onResume={handleResume}
+              canPause
+              compact
+            />
+          )}
+
+          {/* Submit */}
+          <button
+            onClick={() => setShowSubmitDialog(true)}
+            disabled={submitting || isPaused}
+            className="flex items-center gap-1.5 h-8 px-3 bg-emerald-600 hover:bg-emerald-700
+              text-white text-[12px] font-bold transition-colors
+              disabled:opacity-40 disabled:cursor-not-allowed">
+            {submitting
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <Send className="h-3.5 w-3.5" />}
+            <span>Submit</span>
           </button>
         </div>
 
-        {/* Timer - Compact Professional Design */}
-        {session.duration && (
-          <ExamTimer
-            duration={session.duration}
-            startedAt={new Date(session.startedAt)}
-            totalPausedTime={session.totalPausedTime}
-            isPaused={isPaused}
-            onTimeUp={handleTimeUp}
-            onPause={handlePause}
-            onResume={handleResume}
-            canPause={true}
-            compact
+        {/* Progress bar */}
+        <div className="h-0.5 bg-slate-100">
+          <div
+            className="h-full bg-emerald-500 transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
           />
-        )}
+        </div>
+      </header>
 
-        {/* Submit Button - Clean & Professional */}
-        <Button
-          onClick={() => setShowSubmitDialog(true)}
-          disabled={submitting || isPaused}
-          size="sm"
-          className={cn(
-            "bg-green-600 hover:bg-green-700 text-white",
-            "px-3 h-8 text-xs font-medium rounded-md",
-            "shadow-sm hover:shadow transition-all",
-            "disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-green-600"
-          )}
-        >
-          {submitting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-          ) : (
-            <Send className="h-3.5 w-3.5 mr-1.5" />
-          )}
-          <span className="hidden xs:inline">Submit</span>
-          <span className="xs:hidden">Go</span>
-        </Button>
-      </div>
-    </div>
-
-    {/* Mobile Meta Row - Enhanced for mobile */}
-    <div className="md:hidden flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
-      <div className="flex items-center gap-2 text-xs text-gray-600">
-        <span className="flex items-center gap-1.5 bg-gray-50 px-2 py-1 rounded-full">
-          <FileText className="h-3.5 w-3.5 text-gray-500" />
-          {questionsData.totalQuestions} Q
-        </span>
-        <span className="flex items-center gap-1.5 bg-gray-50 px-2 py-1 rounded-full">
-          <Award className="h-3.5 w-3.5 text-gray-500" />
-          {questionsData.totalPoints} pts
-        </span>
-        {session.duration && (
-          <span className="flex items-center gap-1.5 bg-gray-50 px-2 py-1 rounded-full">
-            <Clock className="h-3.5 w-3.5 text-gray-500" />
-            {session.duration} min
-          </span>
-        )}
-      </div>
-      
-      {/* Mobile Practice Toggle - Consistent with desktop */}
-      <button
-        onClick={handleTogglePracticeMode}
-        disabled={isPaused}
-        className={cn(
-          "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium",
-          practiceMode 
-            ? "bg-blue-100 text-blue-700" 
-            : "bg-gray-100 text-gray-600"
-        )}
-      >
-        <Lightbulb className={cn(
-          "h-3.5 w-3.5",
-          practiceMode ? "text-blue-600" : "text-gray-500"
-        )} />
-        <span>{practiceMode ? "On" : "Off"}</span>
-      </button>
-    </div>
-  </div>
-</header>
-
-{/* Paused Alert - Integrated seamlessly */}
-{isPaused && (
-  <div className="sticky top-[57px] z-40 bg-amber-50 border-b border-amber-200 px-6 py-2">
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2 text-sm text-amber-800">
-        <AlertTriangle className="h-4 w-4" />
-        <span className="font-medium">Simulator Paused</span>
-        <span className="text-xs text-amber-600 hidden sm:inline">
-          Your progress is saved
-        </span>
-      </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={handleResume}
-        className="h-7 px-3 text-xs font-medium text-amber-700 hover:text-amber-800 hover:bg-amber-100"
-      >
-        <Play className="h-3.5 w-3.5 mr-1.5" />
-        Resume Now
-      </Button>
-    </div>
-  </div>
-)}
-
-      {/* Main Content */}
-      <div className="container mx-auto px-6 py-6">
-
-        {/* Question Area */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Main Question Area */}
-          <div className="lg:col-span-2 space-y-6" id="question-area">
-            {currentQuestion && (
-              <SimulatorQuestion
-                simulatorId={simulatorId}
-                question={currentQuestion}
-                questionNumber={currentQuestionIndex + 1}
-                practiceMode={practiceMode}
-                isPaused={isPaused}
-                onAnswerChange={handleAnswerChange}
-              />
-            )}
-
-            {/* Question Navigation */}
-            <div className="flex justify-between items-center bg-white border rounded-lg p-4">
-              <Button
-                variant="outline"
-                onClick={() => navigateToQuestion(currentQuestionIndex - 1)}
-                disabled={currentQuestionIndex === 0 || isPaused}
-                className="min-w-[120px]"
-              >
-                <ChevronLeft className="h-4 w-4 mr-2" />
-                Previous
-              </Button>
-
-              <div className="text-sm text-gray-600">
-                Press <kbd className="px-2 py-1 bg-gray-100 border rounded">←</kbd> or <kbd className="px-2 py-1 bg-gray-100 border rounded">→</kbd> to navigate
-              </div>
-
-              <Button
-                onClick={() => navigateToQuestion(currentQuestionIndex + 1)}
-                disabled={currentQuestionIndex === questionsData.questions.length - 1 || isPaused}
-                className="min-w-[120px]"
-              >
-                Next
-                <ChevronRight className="h-4 w-4 ml-2" />
-              </Button>
-            </div>
+      {/* Paused banner */}
+      {isPaused && (
+        <div className="sticky top-12 z-40 flex items-center justify-between
+          px-4 py-2 bg-amber-50 border-b border-amber-200">
+          <div className="flex items-center gap-2 text-[12px] font-semibold text-amber-800">
+            <AlertTriangle className="h-3.5 w-3.5" />
+            Simulator paused — progress saved
           </div>
+          <button onClick={handleResume}
+            className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700
+              hover:text-amber-900 transition-colors">
+            <Play className="h-3 w-3" /> Resume
+          </button>
+        </div>
+      )}
 
-          {/* Question Navigation Panel */}
-          <div className="lg:col-span-1">
-            <div className="bg-white border rounded-lg p-4">
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Progress</span>
-                  <span className="font-medium">
-                    {Math.round(((currentQuestionIndex + 1) / questionsData.totalQuestions) * 100)}%
-                  </span>
-                </div>
-                <Progress value={((currentQuestionIndex + 1) / questionsData.totalQuestions) * 100} />
-                <div className="text-xs text-gray-500">
-                  Question {currentQuestionIndex + 1} of {questionsData.totalQuestions}
-                </div>
-              </div>
-            </div>
-            <QuestionNavigation
-              questions={questionsData.questions}
-              currentIndex={currentQuestionIndex}
-              onNavigate={navigateToQuestion}
+      {/* ── Body ─────────────────────────────────────────────── */}
+      <div className="max-w-6xl mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+
+        {/* Question */}
+        <div className="lg:col-span-2 space-y-3" id="question-area">
+          {currentQuestion && (
+            <SimulatorQuestion
+              simulatorId={simulatorId}
+              question={currentQuestion}
+              questionNumber={currentQuestionIndex + 1}
               practiceMode={practiceMode}
               isPaused={isPaused}
+              onAnswerChange={handleAnswerChange}
             />
+          )}
+
+          {/* Prev / Next */}
+          <div className="flex items-center justify-between bg-white border border-slate-200 px-4 py-2.5">
+            <button
+              onClick={() => navigateToQuestion(currentQuestionIndex - 1)}
+              disabled={currentQuestionIndex === 0 || isPaused}
+              className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600
+                hover:text-slate-900 disabled:opacity-30 transition-colors">
+              <ChevronLeft className="h-4 w-4" /> Previous
+            </button>
+
+            <span className="text-[11px] text-slate-400 hidden sm:block">
+              ← → to navigate
+            </span>
+
+            <button
+              onClick={() => navigateToQuestion(currentQuestionIndex + 1)}
+              disabled={currentQuestionIndex === total - 1 || isPaused}
+              className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600
+                hover:text-slate-900 disabled:opacity-30 transition-colors">
+              Next <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
+        </div>
+
+        {/* Right panel */}
+        <div className="lg:col-span-1 space-y-3 lg:sticky lg:top-16">
+          {/* Progress card */}
+          <div className="bg-white border border-slate-200 shadow-sm px-4 py-3 space-y-2">
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="text-slate-500">
+                Question <span className="font-bold text-slate-900 font-mono">{currentQuestionIndex + 1}</span> of{" "}
+                <span className="font-bold text-slate-900 font-mono">{total}</span>
+              </span>
+              <span className="font-bold text-slate-700 font-mono">{progressPct}%</span>
+            </div>
+            <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Question nav */}
+          <QuestionNavigation
+            questions={questionsData.questions}
+            currentIndex={currentQuestionIndex}
+            onNavigate={navigateToQuestion}
+            practiceMode={practiceMode}
+            isPaused={isPaused}
+          />
+
+          {/* Mobile practice toggle */}
+          <button
+            onClick={handleTogglePracticeMode}
+            disabled={isPaused}
+            className={`lg:hidden w-full flex items-center justify-center gap-2 h-9
+              text-[12px] font-semibold border transition-colors disabled:opacity-40
+              ${practiceMode
+                ? 'bg-blue-50 border-blue-300 text-blue-700'
+                : 'bg-white border-slate-200 text-slate-500'}`}>
+            <Lightbulb className="h-3.5 w-3.5" />
+            Practice Mode: {practiceMode ? 'On' : 'Off'}
+          </button>
         </div>
       </div>
 
-      {/* Submit Confirmation Dialog */}
+      {/* Submit dialog */}
       <Dialog open={showSubmitDialog} onOpenChange={setShowSubmitDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Submit Simulator?</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to submit your simulator? This action cannot be undone.
-            </DialogDescription>
+            <DialogDescription>This cannot be undone.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="bg-gray-50 p-4 rounded-lg space-y-2">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="text-center p-3 bg-green-50 rounded-lg">
-                  <div className="text-2xl font-bold text-green-700">
-                    {questionsData.questions.filter(q => q.isAnswered).length}
-                  </div>
-                  <div className="text-sm text-green-600">Answered</div>
-                </div>
-                <div className="text-center p-3 bg-orange-50 rounded-lg">
-                  <div className="text-2xl font-bold text-orange-700">
-                    {questionsData.questions.filter(q => !q.isAnswered).length}
-                  </div>
-                  <div className="text-sm text-orange-600">Unanswered</div>
-                </div>
-              </div>
-              {questionsData.flaggedCount > 0 && (
-                <div className="text-center p-3 bg-blue-50 rounded-lg">
-                  <div className="text-lg font-bold text-blue-700">
-                    {questionsData.flaggedCount}
-                  </div>
-                  <div className="text-sm text-blue-600">Flagged for review</div>
-                </div>
-              )}
-            </div>
 
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setShowSubmitDialog(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleSubmit} disabled={submitting} className="bg-green-600">
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : null}
-                Confirm Submit
-              </Button>
+          <div className="grid grid-cols-2 gap-3 my-2">
+            <div className="text-center bg-emerald-50 border border-emerald-200 py-4">
+              <p className="text-2xl font-bold text-emerald-700 font-mono">{answered}</p>
+              <p className="text-[11px] text-emerald-600 uppercase tracking-wide mt-1">Answered</p>
             </div>
+            <div className="text-center bg-amber-50 border border-amber-200 py-4">
+              <p className="text-2xl font-bold text-amber-700 font-mono">{total - answered}</p>
+              <p className="text-[11px] text-amber-600 uppercase tracking-wide mt-1">Unanswered</p>
+            </div>
+          </div>
+
+          {questionsData.flaggedCount > 0 && (
+            <div className="text-center bg-blue-50 border border-blue-200 py-3">
+              <p className="text-lg font-bold text-blue-700 font-mono">{questionsData.flaggedCount}</p>
+              <p className="text-[11px] text-blue-600 uppercase tracking-wide mt-1">Flagged</p>
+            </div>
+          )}
+
+          <div className="flex gap-2 justify-end mt-2">
+            <button onClick={() => setShowSubmitDialog(false)}
+              className="px-4 py-2 text-[13px] font-semibold border border-slate-200
+                text-slate-600 hover:border-slate-400 transition-colors">
+              Cancel
+            </button>
+            <button onClick={handleSubmit} disabled={submitting}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700
+                text-white text-[13px] font-bold transition-colors disabled:opacity-50">
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Confirm & Submit
+            </button>
           </div>
         </DialogContent>
       </Dialog>

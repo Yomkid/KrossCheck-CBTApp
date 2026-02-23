@@ -117,7 +117,7 @@ export default function SimulatorDashboardPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-purple-50/30">
-      <div className="container mx-auto px-4 py-6 md:py-8 space-y-6 md:space-y-8">
+      <div className="container mx-auto px-4 py-6 md:py-0 space-y-6 md:space-y-8">
         {/* Hero Section */}
         <SimulatorHero
           onStartNew={() => router.push('/dashboard/simulator/new')}

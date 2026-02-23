@@ -1,5 +1,6 @@
-// app/dashboard/simulator/new/[sectorId]/page.tsx
 'use client';
+
+// app/dashboard/simulator/new/[sectorId]/page.tsx
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -7,105 +8,92 @@ import { useToast } from '@/components/ui/use-toast';
 import { simulatorService } from '@/lib/services/simulator.service';
 import { getSectorById } from '@/lib/services/sectors';
 import { subscriptionService } from '@/lib/services/subscriptions';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import {
-  Loader2,
-  ArrowLeft,
-  AlertTriangle,
-  Crown,
-  Sparkles
-} from 'lucide-react';
+import { Loader2, AlertTriangle, Crown, Sparkles } from 'lucide-react';
 import {
   StartSimulatorDto,
   SectorExam,
-  SimulatorAvailability
+  SimulatorAvailability,
 } from '@/types/simulator';
 import { Sector } from '@/types/sector';
-import Link from 'next/link';
 import SectorHero from '../../components/SectorHero';
 import { ExamSelector } from '@/components/simulator/ExamSelector';
 import { ConfigurationPanel } from '@/components/simulator/ConfigurationPanel';
 
 export default function SectorSimulatorPage() {
-  const params = useParams();
-  const router = useRouter();
+  const params  = useParams();
+  const router  = useRouter();
   const { toast } = useToast();
 
-  // State
-  const [sector, setSector] = useState<Sector | null>(null);
+  /* ── Remote data ─────────────────────────────────────────── */
+  const [sector,         setSector]         = useState<Sector | null>(null);
   const [availableExams, setAvailableExams] = useState<SectorExam[]>([]);
-  const [availability, setAvailability] = useState<SimulatorAvailability | null>(null);
-  const [hasSubscription, setHasSubscription] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadingExams, setLoadingExams] = useState(false);
-  const [starting, setStarting] = useState(false);
+  const [availability,   setAvailability]   = useState<SimulatorAvailability | null>(null);
+  const [hasSubscription,setHasSubscription]= useState(false);
+  const [loading,        setLoading]        = useState(true);
+  const [loadingExams,   setLoadingExams]   = useState(false);
+  const [starting,       setStarting]       = useState(false);
 
-  // Form state
+  /* ── Exam selection ──────────────────────────────────────── */
   const [selectedExamIds, setSelectedExamIds] = useState<string[]>([]);
-  const [totalQuestions, setTotalQuestions] = useState(20);
-  const [duration, setDuration] = useState(30);
-  const [difficultyMode, setDifficultyMode] = useState<'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE'>('BALANCED');
-  const [practiceMode, setPracticeMode] = useState(false);
-  const [allowReview, setAllowReview] = useState(true);
-  const [timed, setTimed] = useState(true);
 
-  // Load sector data
+  // Derived: full SectorExam objects for selected ids (needed by ConfigurationPanel)
+  const selectedExams = availableExams.filter(e => selectedExamIds.includes(e.id));
+
+  /* ── Simulator config ────────────────────────────────────── */
+  const [totalQuestions,       setTotalQuestions]       = useState(40);
+  const [duration,             setDuration]             = useState(60);
+  const [timed,                setTimed]                = useState(true);
+  const [practiceMode,         setPracticeMode]         = useState(false);
+  const [difficultyMode,       setDifficultyMode]       = useState<
+    'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE'
+  >('BALANCED');
+
+  // Per-exam question distribution  (examId → count)  — empty = auto
+  const [distribution,         setDistribution]         = useState<Record<string, number>>({});
+
+  // Custom difficulty split  (only used when difficultyMode === 'CUSTOM')
+  const [difficultyDistribution, setDifficultyDistribution] = useState<{
+    easy: number; medium: number; hard: number;
+  }>({ easy: 40, medium: 40, hard: 20 });
+
+  /* ── Load data ───────────────────────────────────────────── */
   useEffect(() => {
-    if (params.sectorId) {
-      loadSectorData(params.sectorId as string);
-    }
+    if (params.sectorId) loadSectorData(params.sectorId as string);
   }, [params.sectorId]);
 
   const loadSectorData = async (sectorId: string) => {
     try {
       setLoading(true);
-
       const sectorData = await getSectorById(sectorId);
       setSector(sectorData);
 
       if (sectorData.isPremium) {
-        const accessResult = await subscriptionService.checkAccess(sectorId);
-        setHasSubscription(accessResult.hasAccess);
+        const access = await subscriptionService.checkAccess(sectorId);
+        setHasSubscription(access.hasAccess);
       } else {
         setHasSubscription(true);
       }
 
-      try {
-        setLoadingExams(true);
-        const [examsData, availabilityData] = await Promise.all([
-          simulatorService.getSectorExams(sectorId),
-          simulatorService.checkAvailability(sectorId)
-        ]);
+      setLoadingExams(true);
+      const [examsData, availData] = await Promise.all([
+        simulatorService.getSectorExams(sectorId),
+        simulatorService.checkAvailability(sectorId),
+      ]);
+      setAvailableExams(examsData);
+      setAvailability(availData);
 
-        setAvailableExams(examsData);
-        setAvailability(availabilityData);
-
-        // Auto-select English for JAMB
-        if (sectorData.code === 'JAMB') {
-          const englishExam = examsData.find(e =>
-            e.code === 'ENG' || e.title.toLowerCase().includes('english')
-          );
-          if (englishExam) {
-            setSelectedExamIds([englishExam.id]);
-          }
-        }
-      } catch (examsError) {
-        console.error('Error loading exams:', examsError);
-        toast({
-          title: "Error loading exams",
-          description: "Could not load available exams",
-          variant: "destructive"
-        });
+      // Auto-select English for JAMB
+      if (sectorData.code === 'JAMB') {
+        const eng = examsData.find(
+          e => e.code === 'ENG' || e.title.toLowerCase().includes('english')
+        );
+        if (eng) setSelectedExamIds([eng.id]);
       }
-
-    } catch (error: any) {
-      console.error('Error loading sector:', error);
+    } catch (err: any) {
       toast({
-        title: "Error loading sector",
-        description: error.response?.data?.message || 'Sector not found',
-        variant: "destructive"
+        title: 'Error loading sector',
+        description: err.response?.data?.message || 'Sector not found',
+        variant: 'destructive',
       });
       router.push('/dashboard/simulator/new');
     } finally {
@@ -114,248 +102,238 @@ export default function SectorSimulatorPage() {
     }
   };
 
+  /* ── Exam toggle ─────────────────────────────────────────── */
   const handleExamSelect = (examId: string) => {
-    const selectedExam = availableExams.find(e => e.id === examId);
+    const exam      = availableExams.find(e => e.id === examId);
+    const isJAMB    = sector?.code === 'JAMB';
+    const isEnglish = exam &&
+      (exam.code === 'ENG' || exam.title.toLowerCase().includes('english'));
 
-    if (sector?.code === 'JAMB' && selectedExam) {
-      const isEnglish = selectedExam.code === 'ENG' ||
-        selectedExam.title.toLowerCase().includes('english');
+    setSelectedExamIds(prev => {
+      if (prev.includes(examId)) return prev.filter(id => id !== examId);
 
-      setSelectedExamIds(prev => {
-        if (isEnglish) {
-          if (prev.includes(examId)) {
-            return prev.filter(id => id !== examId);
-          } else {
-            return [examId, ...prev.filter(id => id !== examId)];
-          }
-        } else {
-          if (prev.includes(examId)) {
-            return prev.filter(id => id !== examId);
-          } else {
-            const englishExam = availableExams.find(e =>
-              e.code === 'ENG' || e.title.toLowerCase().includes('english')
-            );
-            const englishId = englishExam?.id;
-            const hasEnglish = englishId && prev.includes(englishId);
+      if (isJAMB && isEnglish) return [examId, ...prev];
 
-            if (hasEnglish) {
-              return [englishId, ...prev.filter(id => id !== englishId), examId];
-            }
-            return [...prev, examId];
-          }
-        }
-      });
-    } else {
-      setSelectedExamIds(prev =>
-        prev.includes(examId)
-          ? prev.filter(id => id !== examId)
-          : [...prev, examId]
-      );
-    }
-  };
+      const engId = isJAMB
+        ? availableExams.find(e => e.code === 'ENG' || e.title.toLowerCase().includes('english'))?.id
+        : undefined;
 
-  const handleSubscribe = async () => {
-    if (!sector) return;
+      if (isJAMB && engId && !prev.includes(engId)) {
+        return [engId, ...prev, examId];
+      }
 
-    toast({
-      title: "Redirecting to subscription...",
-      description: "You'll be redirected to the subscription page",
+      return [...prev, examId];
     });
-
-    router.push(`/subscription?sectorId=${sector.id}&returnUrl=/dashboard/simulator/new/${sector.id}`);
   };
 
-  const validateForm = (): string | null => {
-    if (!sector) return "Sector not found";
-    if (selectedExamIds.length < 2) return "Please select at least 2 exams";
-    if (sector.code === 'JAMB' && selectedExamIds.length !== 4) {
-      return "JAMB requires exactly 4 subjects (English + 3 others)";
+  /* ── Validation + start ──────────────────────────────────── */
+  const validate = (): string | null => {
+    if (!sector)                       return 'Sector not found';
+    if (selectedExamIds.length < 2)    return 'Select at least 2 exams';
+    if (sector.code === 'JAMB' && selectedExamIds.length !== 4)
+      return 'JAMB requires exactly 4 subjects (English + 3 others)';
+
+    // When using custom per-exam distribution, validate the sum
+    const hasCustomDist = Object.keys(distribution).length > 0;
+    if (hasCustomDist) {
+      const total = Object.values(distribution).reduce((a, b) => a + b, 0);
+      if (total < 10) return 'Total questions must be at least 10';
+    } else {
+      if (totalQuestions < 10 || totalQuestions > 200)
+        return 'Total questions must be between 10 and 200';
     }
-    if (totalQuestions < 10 || totalQuestions > 200) {
-      return "Total questions must be between 10 and 200";
+
+    if (difficultyMode === 'CUSTOM') {
+      const pct = difficultyDistribution.easy + difficultyDistribution.medium + difficultyDistribution.hard;
+      if (Math.round(pct) !== 100) return 'Difficulty percentages must add up to 100%';
     }
+
     return null;
   };
 
-  const handleStartSimulator = async () => {
+  const handleStart = async () => {
     if (!sector) return;
-
-    const error = validateForm();
-    if (error) {
-      toast({
-        title: "Validation Error",
-        description: error,
-        variant: "destructive"
-      });
-      return;
-    }
+    const err = validate();
+    if (err) { toast({ title: 'Validation Error', description: err, variant: 'destructive' }); return; }
 
     try {
       setStarting(true);
 
+      // Figure out effective total questions
+      const hasCustomDist = Object.keys(distribution).length > 0;
+      const effectiveTotal = hasCustomDist
+        ? Object.values(distribution).reduce((a, b) => a + b, 0)
+        : totalQuestions;
+
       const dto: StartSimulatorDto = {
-        sectorId: sector.id,
-        examIds: selectedExamIds,
-        totalQuestions,
+        sectorId:    sector.id,
+        examIds:     selectedExamIds,
+        totalQuestions: effectiveTotal,
         difficultyMode,
         practiceMode,
-        allowReview,
-        timed
+        allowReview: true,
+        timed,
+        ...(timed && duration    ? { duration: duration * 60 }  : {}),
+        ...(hasCustomDist        ? { distribution }              : {}),
+        ...(difficultyMode === 'CUSTOM' ? { difficultyDistribution } : {}),
       };
-
-      if (timed && duration) {
-        dto.duration = duration * 60;
-      }
 
       const result = await simulatorService.start(dto);
 
       toast({
-        title: "Simulator Started!",
-        description: `Starting with ${result.totalQuestions} questions`,
-        className: "bg-green-50 text-green-800 border-green-200"
+        title: 'Simulator started!',
+        description: `${result.totalQuestions} questions ready`,
+        className: 'bg-green-50 text-green-800 border-green-200',
       });
 
       router.push(`/dashboard/simulator/${result.simulatorId}`);
-
-    } catch (error: any) {
-      console.error('Error starting simulator:', error);
+    } catch (err: any) {
       toast({
-        title: "Error starting simulator",
-        description: error.response?.data?.message || 'Failed to start simulator',
-        variant: "destructive"
+        title: 'Error starting simulator',
+        description: err.response?.data?.message || 'Failed to start simulator',
+        variant: 'destructive',
       });
     } finally {
       setStarting(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <Loader2 className="h-12 w-12 animate-spin text-blue-600 mx-auto" />
-          <p className="text-gray-600 font-medium">Loading sector details...</p>
-        </div>
-      </div>
-    );
-  }
+  const handleSubscribe = () => {
+    if (!sector) return;
+    router.push(`/subscription?sectorId=${sector.id}&returnUrl=/dashboard/simulator/new/${sector.id}`);
+  };
 
-  if (!sector) {
-    return (
-      <div className="container mx-auto p-6">
-        <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>Sector not found</AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
+  /* ── UI states ───────────────────────────────────────────── */
+  if (loading) return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+    </div>
+  );
 
-  const canAccess = !sector.isPremium || (sector.isPremium && hasSubscription);
-  const englishExam = availableExams.find(e =>
-    e.code === 'ENG' || e.title.toLowerCase().includes('english')
+  if (!sector) return (
+    <div className="container mx-auto p-6">
+      <div className="flex items-center gap-2 text-red-600">
+        <AlertTriangle className="h-5 w-5" />
+        <p>Sector not found</p>
+      </div>
+    </div>
+  );
+
+  const canAccess  = !sector.isPremium || hasSubscription;
+  const englishExam = availableExams.find(
+    e => e.code === 'ENG' || e.title.toLowerCase().includes('english')
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50">
-      {/* Header */}
-      <div className="container mx-auto px-4 py-6 md:py-0 space-y-8">
-        {/* Hero Section */}
+    <div className="min-h-screen bg-[#f8f8f7]"
+      style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');`}</style>
+
+      <div className="container mx-auto px-4 py-6 space-y-6">
+
+        {/* Hero */}
         <SectorHero
           sector={sector}
           hasSubscription={hasSubscription}
           onSubscribe={handleSubscribe}
         />
 
-        {/* Access Check */}
+        {/* Premium gate */}
         {sector.isPremium && !hasSubscription ? (
-          <Card className="border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-yellow-50">
-            <CardContent className="p-8 text-center space-y-4">
-              <div className="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
-                <Crown className="h-8 w-8 text-amber-600" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-amber-900 mb-2">
-                  Premium Sector
-                </h3>
-                <p className="text-amber-700 mb-4">
-                  Subscribe to unlock simulators for {sector.name}
-                </p>
-              </div>
-              <Button
-                onClick={handleSubscribe}
-                size="lg"
-                className="bg-amber-600 hover:bg-amber-700"
-              >
-                <Sparkles className="h-5 w-5 mr-2" />
-                Subscribe Now
-              </Button>
-            </CardContent>
-          </Card>
+          <div className="border-2 border-amber-300 bg-amber-50 p-8 text-center space-y-4">
+            <Crown className="h-10 w-10 text-amber-600 mx-auto" />
+            <div>
+              <h3 className="text-lg font-bold text-amber-900">Premium Sector</h3>
+              <p className="text-amber-700 text-sm mt-1">Subscribe to unlock simulators for {sector.name}</p>
+            </div>
+            <button
+              onClick={handleSubscribe}
+              className="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-700
+                text-white text-sm font-semibold px-5 py-2.5 transition-colors">
+              <Sparkles className="h-4 w-4" />
+              Subscribe Now
+            </button>
+          </div>
+
         ) : availability && !availability.canStart ? (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              {availability.reason || 'Cannot start simulator at this time'}
-            </AlertDescription>
-          </Alert>
+          <div className="flex items-center gap-3 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+            {availability.reason || 'Cannot start simulator at this time'}
+          </div>
+
         ) : canAccess ? (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
-            {/* Left Column - Exam Selection */}
-            <div className="lg:col-span-2 space-y-6">
-              <Card className="border-2">
-                <CardContent className="p-6">
-                  {loadingExams ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                      <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
-                      <p className="text-gray-600">Loading exams...</p>
-                    </div>
-                  ) : availableExams.length === 0 ? (
-                    <div className="text-center py-12">
-                      <AlertTriangle className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                      <h3 className="font-medium text-gray-900 mb-2">
-                        No exams available
-                      </h3>
-                      <p className="text-gray-500">
-                        This sector doesn't have any exams yet
-                      </p>
-                    </div>
-                  ) : (
-                    <ExamSelector
-                      exams={availableExams}
-                      selectedExamIds={selectedExamIds}
-                      onSelectExam={handleExamSelect}
-                      sectorCode={sector.code}
-                      minSelection={2}
-                      maxSelection={sector.code === 'JAMB' ? 4 : 8}
-                      requiredExamId={sector.code === 'JAMB' ? englishExam?.id : undefined}
-                    />
-                  )}
-                </CardContent>
-              </Card>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 items-start">
+
+            {/* ── LEFT: Exam selector ── */}
+            <div className="lg:col-span-2 bg-white border border-slate-200 shadow-sm overflow-hidden">
+
+              {/* Header */}
+              <div className="px-4 py-3 border-b border-slate-100">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Step 1</p>
+                <h2 className="text-sm font-semibold text-slate-900 mt-0.5">Choose Exams</h2>
+              </div>
+
+              <div className="p-4">
+                {loadingExams ? (
+                  <div className="flex items-center justify-center py-16">
+                    <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                  </div>
+                ) : availableExams.length === 0 ? (
+                  <div className="text-center py-12">
+                    <AlertTriangle className="h-8 w-8 text-slate-300 mx-auto mb-3" />
+                    <p className="text-sm text-slate-500">No exams available for this sector</p>
+                  </div>
+                ) : (
+                  <ExamSelector
+                    exams={availableExams}
+                    selectedExamIds={selectedExamIds}
+                    onSelectExam={handleExamSelect}
+                    sectorCode={sector.code}
+                    minSelection={2}
+                    maxSelection={sector.code === 'JAMB' ? 4 : 8}
+                    requiredExamId={sector.code === 'JAMB' ? englishExam?.id : undefined}
+                  />
+                )}
+              </div>
             </div>
 
-            {/* Right Column - Configuration */}
-            <div className="lg:col-span-1">
-              <div className="lg:sticky lg:top-24 space-y-6">
-                <ConfigurationPanel
-                  totalQuestions={totalQuestions}
-                  onTotalQuestionsChange={setTotalQuestions}
-                  duration={duration}
-                  onDurationChange={setDuration}
-                  timed={timed}
-                  onTimedChange={setTimed}
-                  practiceMode={practiceMode}
-                  onPracticeModeChange={setPracticeMode}
-                  difficultyMode={difficultyMode}
-                  onDifficultyModeChange={(value: string) => setDifficultyMode(value as 'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE')}
-                  selectedExamsCount={selectedExamIds.length}
-                  sectorName={sector.name}
-                  onStart={handleStartSimulator}
-                  starting={starting}
-                  canStart={selectedExamIds.length >= 2}
-                />
+            {/* ── RIGHT: Configuration ── */}
+            <div className="lg:col-span-1 lg:sticky lg:top-6">
+              <div className="mb-3 px-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Step 2</p>
+                <h2 className="text-sm font-semibold text-slate-900 mt-0.5">Configure Simulator</h2>
               </div>
+
+              <ConfigurationPanel
+                /* questions */
+                totalQuestions={totalQuestions}
+                onTotalQuestionsChange={setTotalQuestions}
+                /* per-exam split — pass FULL exam objects + setter */
+                selectedExams={selectedExams}
+                distribution={distribution}
+                onDistributionChange={setDistribution}
+                /* timer */
+                duration={duration}
+                onDurationChange={setDuration}
+                timed={timed}
+                onTimedChange={setTimed}
+                /* mode */
+                practiceMode={practiceMode}
+                onPracticeModeChange={setPracticeMode}
+                /* difficulty */
+                difficultyMode={difficultyMode}
+                onDifficultyModeChange={v =>
+                  setDifficultyMode(v as typeof difficultyMode)
+                }
+                difficultyDistribution={difficultyDistribution}
+                onDifficultyDistributionChange={setDifficultyDistribution}
+                /* meta */
+                selectedExamsCount={selectedExamIds.length}
+                sectorName={sector.name}
+                onStart={handleStart}
+                starting={starting}
+                canStart={selectedExamIds.length >= 2}
+              />
             </div>
           </div>
         ) : null}

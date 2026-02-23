@@ -2,8 +2,8 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  Clock, Play, Eye, BookOpen, Search, Users,
-  Star, Lock, Globe, Target, Repeat, X, ChevronRight, BarChart3, Loader2
+  Clock, Play, Eye, BookOpen, Search,
+  Lock, Target, X, BarChart3, Loader2
 } from 'lucide-react';
 import { SectorExam } from '@/types/sector-exam';
 import { useRouter } from 'next/navigation';
@@ -25,31 +25,13 @@ function formatDuration(minutes: number) {
   return `${m}m`;
 }
 
-function DifficultyPip({ difficulty }: { difficulty?: string }) {
-  const map: Record<string, { dot: string; label: string }> = {
-    beginner:     { dot: 'bg-emerald-500', label: 'Beginner' },
-    intermediate: { dot: 'bg-blue-500',    label: 'Intermediate' },
-    advanced:     { dot: 'bg-purple-500',  label: 'Advanced' },
-    expert:       { dot: 'bg-red-500',     label: 'Expert' },
-  };
-  const key = difficulty?.toLowerCase() || '';
-  const config = map[key] || { dot: 'bg-slate-300', label: 'General' };
-  return (
-    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${config.dot}`} />
-      {config.label}
-    </span>
-  );
-}
-
-function MetaPill({ icon: Icon, label }: { icon: any; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-      <Icon className="h-3 w-3 flex-shrink-0" />
-      {label}
-    </span>
-  );
-}
+// Difficulty color dot
+const DIFFICULTY: Record<string, { dot: string; label: string }> = {
+  beginner:     { dot: '#10b981', label: 'Beginner'     },
+  intermediate: { dot: '#3b82f6', label: 'Intermediate' },
+  advanced:     { dot: '#8b5cf6', label: 'Advanced'     },
+  expert:       { dot: '#ef4444', label: 'Expert'       },
+};
 
 export function ExamsList({
   exams,
@@ -59,34 +41,20 @@ export function ExamsList({
   onPreviewExam,
   isSubscribed,
 }: ExamsListProps) {
-  const [search, setSearch] = useState('');
+  const [search,     setSearch]     = useState('');
   const [startingId, setStartingId] = useState<string | null>(null);
   const router = useRouter();
 
-  // Creates attempt if needed, then navigates directly to the exam attempt page
   const handleGoToAttempt = async (se: SectorExam) => {
     if (!se.exam) return;
-    const examId = se.examId;
-
-    // If there's already an attemptId on the sectorExam, go straight there
     if (se.attemptId) {
-      router.push(`/dashboard/exams/${examId}/attempt/${se.attemptId}`);
+      router.push(`/dashboard/exams/${se.examId}/attempt/${se.attemptId}`);
       return;
     }
-
-    // Otherwise create a new attempt then redirect
     setStartingId(se.id);
     try {
-      let attempt;
-      try {
-        const res = await apiClient.post(`/exams/${examId}/attempts`);
-        attempt = res.data;
-      } catch {
-        // fallback to org route if public route fails — caller can pass orgId as needed
-        const res = await apiClient.post(`/exams/${examId}/attempts`);
-        attempt = res.data;
-      }
-      router.push(`/dashboard/exams/${examId}/attempt/${attempt.id}`);
+      const res = await apiClient.post(`/exams/${se.examId}/attempts`);
+      router.push(`/dashboard/exams/${se.examId}/attempt/${res.data.id}`);
     } catch (err) {
       console.error('Failed to start attempt:', err);
     } finally {
@@ -99,259 +67,192 @@ export function ExamsList({
     if (!q) return exams;
     return exams.filter(se =>
       se.exam?.title?.toLowerCase().includes(q) ||
-      se.exam?.description?.toLowerCase().includes(q) ||
-      se.exam?.difficulty?.toLowerCase().includes(q)
+      se.exam?.description?.toLowerCase().includes(q)
     );
   }, [exams, search]);
 
   return (
-    <div className="flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
-        .exam-row-btn { transition: background 0.1s; }
-        .exam-row-btn:hover { background: #f8fafc; }
-        .exam-row-btn:active { background: #f1f5f9; }
-        .action-btn { transition: all 0.12s ease; }
-        .action-btn:hover { transform: translateY(-1px); }
-        .action-btn:active { transform: translateY(0); }
       `}</style>
 
-      {/* ── Search header ── */}
-      <div className="px-4 pt-4 pb-3 border-b border-slate-100">
+      {/* ── Search bar ── */}
+      <div className="px-4 py-3 border-b border-slate-100 bg-white">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Search exams…"
-            className="w-full pl-9 pr-8 py-2.5 text-sm bg-slate-100 rounded-xl border-0 outline-none
-              focus:bg-white focus:ring-2 focus:ring-blue-500/30 focus:shadow-sm
-              transition-all duration-150 placeholder:text-slate-400 text-slate-900"
+            className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-200 text-[13px]
+              text-slate-900 placeholder:text-slate-400 outline-none
+              focus:bg-white focus:border-slate-400 transition-colors"
           />
           {search && (
             <button
               onClick={() => setSearch('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-            >
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
-
-        {/* Result count */}
-        <div className="flex items-center justify-between mt-2 px-0.5">
-          <p className="text-xs text-slate-400">
-            {search
-              ? `${filtered.length} of ${exams.length} exams`
-              : `${exams.length} exam${exams.length !== 1 ? 's' : ''}`}
+        {search && (
+          <p className="text-[11px] text-slate-400 mt-1.5 px-0.5">
+            {filtered.length} of {exams.length} exams
           </p>
-          {search && filtered.length === 0 && (
-            <button onClick={() => setSearch('')} className="text-xs text-blue-600 hover:underline">
-              Clear
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* ── Empty: no exams at all ── */}
+      {/* ── Empty states ── */}
       {exams.length === 0 && (
-        <div className="flex flex-col items-center py-16 px-6 text-center">
-          <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mb-3">
-            <BookOpen className="h-6 w-6 text-slate-400" />
-          </div>
-          <p className="font-semibold text-slate-700 text-sm">No exams available</p>
-          <p className="text-xs text-slate-400 mt-1 max-w-xs">
-            No exams have been added to this sector yet.
-          </p>
+        <div className="flex flex-col items-center py-14 text-center">
+          <BookOpen className="h-8 w-8 text-slate-200 mb-3" />
+          <p className="text-sm font-medium text-slate-500">No exams yet</p>
+          <p className="text-xs text-slate-400 mt-1">No exams have been added to this sector.</p>
         </div>
       )}
 
-      {/* ── Empty: no search results ── */}
       {exams.length > 0 && filtered.length === 0 && (
-        <div className="flex flex-col items-center py-12 px-6 text-center">
-          <Search className="h-8 w-8 text-slate-300 mb-3" />
-          <p className="font-medium text-slate-600 text-sm">No matches found</p>
-          <p className="text-xs text-slate-400 mt-1">Try a different keyword</p>
+        <div className="flex flex-col items-center py-12 text-center">
+          <p className="text-sm text-slate-400">No results for "{search}"</p>
+          <button onClick={() => setSearch('')} className="text-xs text-blue-600 hover:underline mt-2">Clear</button>
         </div>
       )}
 
-      {/* ── Exam rows ── */}
-      <div className="divide-y divide-slate-100">
-        {filtered.map((se, idx) => {
+      {/* ── Exam rows — match SectorCard style ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 bg-slate-50/60">
+        {filtered.map(se => {
           const exam = se.exam;
           if (!exam) return null;
 
-          const locked = exam.isPremium && !isSubscribed;
-          const qCount = exam.questionCount || exam.totalQuestions || 0;
+          const locked   = exam.isPremium && !isSubscribed;
+          const qCount   = exam.questionCount || exam.totalQuestions || 0;
+          const diff     = DIFFICULTY[exam.difficulty?.toLowerCase() || ''];
+          const starting = startingId === se.id;
 
           return (
-            <div key={se.id} className="exam-row-btn group">
-              <div className="flex items-start gap-3 px-4 py-3.5">
+            <div
+              key={se.id}
+              className={`
+                group relative flex h-[84px] overflow-hidden bg-white
+                border border-slate-100 shadow-sm
+                transition-all duration-150
+                ${locked ? 'opacity-75' : 'cursor-pointer hover:border-slate-300 hover:shadow-md'}
+              `}
+            >
+              {/* LEFT: accent bar */}
+              <div className={`flex-shrink-0 w-1 h-full
+                ${locked ? 'bg-slate-200' : exam.isPremium ? 'bg-amber-400' : 'bg-blue-500'}`} />
 
-                {/* ── Icon ── */}
-                <div className={`flex-shrink-0 mt-0.5 w-10 h-10 rounded-xl flex items-center justify-center
-                  ${locked ? 'bg-slate-100' : 'bg-blue-50'}`}>
-                  {locked
-                    ? <Lock className="h-4.5 w-4.5 text-slate-400" />
-                    : <BookOpen className="h-4.5 w-4.5 text-blue-500" />}
-                </div>
+              {/* CENTER: title + meta */}
+              <div className="flex-1 flex flex-col justify-center px-3 py-2 min-w-0">
+                <h3 className={`font-semibold text-[13px] leading-snug truncate
+                  ${locked ? 'text-slate-400' : 'text-slate-900 group-hover:text-blue-700 transition-colors'}`}>
+                  {exam.title}
+                </h3>
 
-                {/* ── Content ── */}
-                <div className="flex-1 min-w-0">
-
-                  {/* Title row */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className={`font-semibold text-sm leading-snug line-clamp-1
-                        ${locked ? 'text-slate-400' : 'text-slate-900'}`}>
-                        {exam.title}
-                      </span>
-                      {exam.isPremium && (
-                        <span className="flex-shrink-0 inline-flex items-center gap-0.5 text-xs font-semibold
-                          px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700">
-                          <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" />
-                          Pro
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Time / attempt count */}
-                    <div className="flex-shrink-0 text-right">
-                      {exam.attemptCount !== undefined && exam.attemptCount > 0 && (
-                        <span className="flex items-center gap-1 text-xs text-slate-400 justify-end">
-                          <Users className="h-3 w-3" />
-                          {exam.attemptCount}
-                        </span>
-                      )}
-                      {exam.publishedAt && (
-                        <span className="text-xs text-slate-400 block">
-                          {new Date(exam.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Description */}
-                  {exam.description && (
-                    <p className="text-xs text-slate-400 mt-0.5 line-clamp-1 leading-relaxed">
-                      {exam.description.replace(/<[^>]*>/g, '')}
-                    </p>
+                {/* Meta line */}
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  {exam.duration > 0 && (
+                    <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                      <Clock className="h-2.5 w-2.5" />
+                      {formatDuration(exam.duration)}
+                    </span>
                   )}
-
-                  {/* Meta pills */}
-                  <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                    {exam.duration > 0 && <MetaPill icon={Clock} label={formatDuration(exam.duration)} />}
-                    {qCount > 0 && (
-                      <span className="text-xs text-slate-400" style={{ fontFamily: 'DM Mono, monospace' }}>
+                  {qCount > 0 && (
+                    <>
+                      <span className="text-slate-200">·</span>
+                      <span className="text-[11px] text-slate-400" style={{ fontFamily: 'DM Mono, monospace' }}>
                         {qCount}Q
                       </span>
-                    )}
-                    {exam.passingScore && <MetaPill icon={Target} label={`${exam.passingScore}% pass`} />}
-                    {exam.maxAttempts && <MetaPill icon={Repeat} label={`${exam.maxAttempts}×`} />}
-                    <DifficultyPip difficulty={exam.difficulty} />
-                    <MetaPill icon={exam.isPublic ? Globe : Lock} label={exam.isPublic ? 'Public' : 'Private'} />
-                  </div>
-
-                  {/* Completion bar */}
-                  {typeof exam.completionRate === 'number' && exam.completionRate > 0 && (
-                    <div className="flex items-center gap-2 mt-2">
-                      <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-400 rounded-full transition-all duration-500"
-                          style={{ width: `${exam.completionRate}%` }}
-                        />
-                      </div>
-                      <span className="text-xs text-slate-400 flex-shrink-0" style={{ fontFamily: 'DM Mono, monospace' }}>
-                        {exam.completionRate}%
-                      </span>
-                    </div>
+                    </>
                   )}
-
-                  {/* Action buttons — always visible on mobile, visible on hover desktop */}
-                  <div className="flex items-center gap-2 mt-3
-                    sm:opacity-0 sm:group-hover:opacity-100 sm:translate-y-1 sm:group-hover:translate-y-0
-                    transition-all duration-150">
-                    {!locked && (
-                      <button
-                        onClick={e => { e.stopPropagation(); onPreviewExam?.(se.examId); }}
-                        className="action-btn inline-flex items-center gap-1.5 text-xs font-medium
-                          text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        Preview
-                      </button>
-                    )}
-
-                    {canManage && (
-                      <button
-                        onClick={e => { e.stopPropagation(); }}
-                        className="action-btn inline-flex items-center gap-1.5 text-xs font-medium
-                          text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg"
-                      >
-                        <BarChart3 className="h-3.5 w-3.5" />
-                        Analytics
-                      </button>
-                    )}
-
-                    {canManage && (
-                      <button
-                        onClick={e => { e.stopPropagation(); onRemoveExam?.(se.id); }}
-                        className="action-btn inline-flex items-center gap-1.5 text-xs font-medium
-                          text-red-500 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg"
-                      >
-                        Remove
-                      </button>
-                    )}
-
-                    <div className="flex-1" />
-
-                    {locked ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold
-                        text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
-                        <Lock className="h-3.5 w-3.5" />
-                        Subscribe to unlock
+                  {exam.passingScore && (
+                    <>
+                      <span className="text-slate-200">·</span>
+                      <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                        <Target className="h-2.5 w-2.5" />
+                        {exam.passingScore}%
                       </span>
-                    ) : (
-                      <div className="flex items-center gap-1.5">
-                        {/* "Attempts" — goes to the attempts list page (old start behavior) */}
-                        <button
-                          onClick={e => { e.stopPropagation(); onStartExam?.(se.examId); }}
-                          className="action-btn inline-flex items-center gap-1.5 text-xs font-medium
-                            text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg"
-                        >
-                          <BarChart3 className="h-3.5 w-3.5" />
-                          Attempts
-                        </button>
+                    </>
+                  )}
+                  {diff && (
+                    <>
+                      <span className="text-slate-200">·</span>
+                      <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: diff.dot }} />
+                        {diff.label}
+                      </span>
+                    </>
+                  )}
+                </div>
 
-                        {/* "Start" — goes directly to attempt page */}
+                {/* Action row — visible on hover (desktop) or always (mobile) */}
+                <div className="flex items-center gap-1.5 mt-2
+                  sm:opacity-0 sm:group-hover:opacity-100 sm:-translate-y-0.5 sm:group-hover:translate-y-0
+                  transition-all duration-150">
+                  {locked ? (
+                    <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5">
+                      Subscribe to unlock
+                    </span>
+                  ) : (
+                    <>
+                      {!canManage && (
                         <button
-                          onClick={e => { e.stopPropagation(); handleGoToAttempt(se); }}
-                          disabled={startingId === se.id}
-                          className="action-btn inline-flex items-center gap-1.5 text-xs font-semibold
-                            text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60
-                            px-3.5 py-1.5 rounded-lg shadow-sm"
-                        >
-                          {startingId === se.id
-                            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            : <Play className="h-3.5 w-3.5 fill-white" />}
-                          {startingId === se.id ? 'Starting…' : 'Start'}
+                          onClick={e => { e.stopPropagation(); onPreviewExam?.(se.examId); }}
+                          className="flex items-center gap-1 text-[11px] font-medium text-slate-500
+                            bg-slate-100 hover:bg-slate-200 px-2 py-0.5 transition-colors">
+                          <Eye className="h-3 w-3" /> Preview
                         </button>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                      {canManage && (
+                        <>
+                          <button
+                            onClick={e => { e.stopPropagation(); onStartExam?.(se.examId); }}
+                            className="flex items-center gap-1 text-[11px] font-medium text-slate-500
+                              bg-slate-100 hover:bg-slate-200 px-2 py-0.5 transition-colors">
+                            <BarChart3 className="h-3 w-3" /> Attempts
+                          </button>
+                          <button
+                            onClick={e => { e.stopPropagation(); onRemoveExam?.(se.id); }}
+                            className="flex items-center gap-1 text-[11px] font-medium text-red-500
+                              bg-red-50 hover:bg-red-100 px-2 py-0.5 transition-colors">
+                            Remove
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={e => { e.stopPropagation(); handleGoToAttempt(se); }}
+                        disabled={starting}
+                        className="flex items-center gap-1 text-[11px] font-semibold text-white
+                          bg-blue-600 hover:bg-blue-700 disabled:opacity-60 px-2.5 py-0.5 transition-colors">
+                        {starting
+                          ? <Loader2 className="h-3 w-3 animate-spin" />
+                          : <Play className="h-3 w-3 fill-white" />}
+                        {starting ? 'Starting…' : 'Start'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
+
+              {/* RIGHT edge accent — premium=amber, normal=blue */}
+              <div className={`absolute right-0 top-0 bottom-0 w-0.5
+                ${exam.isPremium ? 'bg-amber-400' : 'bg-blue-500'}
+                opacity-0 group-hover:opacity-100 transition-opacity duration-150`}
+              />
             </div>
           );
         })}
       </div>
 
-      {/* ── Footer count ── */}
+      {/* ── Footer ── */}
       {filtered.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/60">
-          <p className="text-xs text-slate-400 text-center">
-            Showing {filtered.length} exam{filtered.length !== 1 ? 's' : ''}
+        <div className="px-4 py-2.5 border-t border-slate-100 bg-white">
+          <p className="text-[11px] text-slate-400 text-center">
+            {filtered.length} exam{filtered.length !== 1 ? 's' : ''}
             {search ? ` matching "${search}"` : ''}
           </p>
         </div>
