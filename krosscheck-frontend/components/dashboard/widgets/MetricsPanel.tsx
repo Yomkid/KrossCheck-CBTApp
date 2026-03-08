@@ -37,7 +37,7 @@ function StatPill({
     href?:  string;
 }) {
     const inner = (
-        <div className="flex flex-col justify-center px-3 py-2.5 rounded-lg h-full bg-white shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+        <div className="flex flex-col justify-center px-3 py-2.5 rounded-lg h-full bg-white shadow-sm hover:shadow-md transition-shadow">
             <div className="flex items-center gap-1.5 mb-0.5">
                 <Icon className="h-3 w-3 flex-shrink-0" style={{ color: accent }} />
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 truncate">

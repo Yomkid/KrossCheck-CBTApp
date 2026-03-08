@@ -19,16 +19,16 @@ import {
     ResolvedIdentity,
 } from '@/lib/services/dashboard.service';
 
-import ElegantHeroBanner    from '@/components/dashboard/widgets/ElegantHeroBanner';
-import { MetricsPanel }       from '@/components/dashboard/widgets/MetricsPanel';
-import { QuickAccess }        from '@/components/dashboard/widgets/QuickAccess';
-import { SectorsGrid }        from '@/components/dashboard/widgets/SectorsGrid';
-import { QuestionOfTheDay }   from '@/components/dashboard/widgets/QuestionOfTheDay';
-import { DidYouKnow }         from '@/components/dashboard/widgets/DidYouKnow';
+import ElegantHeroBanner from '@/components/dashboard/widgets/ElegantHeroBanner';
+import { MetricsPanel } from '@/components/dashboard/widgets/MetricsPanel';
+import { QuickAccess } from '@/components/dashboard/widgets/QuickAccess';
+import { SectorsGrid } from '@/components/dashboard/widgets/SectorsGrid';
+import { QuestionOfTheDay } from '@/components/dashboard/widgets/QuestionOfTheDay';
+import { DidYouKnow } from '@/components/dashboard/widgets/DidYouKnow';
 import { NotificationsPanel } from '@/components/dashboard/widgets/NotificationsPanel';
-import { RecentResultsList }  from '@/components/dashboard/widgets/RecentResultsList';
-import { ActivityFeed }       from '@/components/dashboard/widgets/ActivityFeed';
-import { DashboardSkeleton }  from '@/components/dashboard/widgets/DashboardSkeleton';
+import { RecentResultsList } from '@/components/dashboard/widgets/RecentResultsList';
+import { ActivityFeed } from '@/components/dashboard/widgets/ActivityFeed';
+import { DashboardSkeleton } from '@/components/dashboard/widgets/DashboardSkeleton';
 
 function readLocal(key: string): any {
     try {
@@ -40,11 +40,11 @@ function readLocal(key: string): any {
 export default function DashboardPage() {
     const { user, org, memberships } = useAuth();
 
-    const [data,     setData]     = useState<DashboardPayload | null>(null);
-    const [loading,  setLoading]  = useState(true);
+    const [data, setData] = useState<DashboardPayload | null>(null);
+    const [loading, setLoading] = useState(true);
     const [identity, setIdentity] = useState<ResolvedIdentity>({
         activeRoleName: undefined,
-        isSystemOrg:    false,
+        isSystemOrg: false,
     });
 
     const load = useCallback(async () => {
@@ -53,11 +53,11 @@ export default function DashboardPage() {
         const resolved = dashboardService.resolveIdentity(memberships ?? [], org?.id ?? null);
         setIdentity(resolved);
         const payload = await dashboardService.load({
-            userId:     user.id,
-            orgId:      org?.id ?? null,
-            rawWallet:  (user as any).wallet  ?? readLocal('auth_me_wallet'),
+            userId: user.id,
+            orgId: org?.id ?? null,
+            rawWallet: (user as any).wallet ?? readLocal('auth_me_wallet'),
             rawMetrics: (user as any).metrics ?? readLocal('auth_me_metrics'),
-            identity:   resolved,
+            identity: resolved,
         });
         setData(payload);
         setLoading(false);
@@ -97,8 +97,16 @@ export default function DashboardPage() {
 
                 {/* 4 ── Content explorer + ambient sidebar ─────────────── */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-                    <div className="xl:col-span-2">
+                    <div className="xl:col-span-2 space-y-4">
                         <SectorsGrid sectors={data?.sectors ?? []} />
+                        <RecentResultsList
+                            results={data?.recentResults ?? []}
+                            error={data?.errors?.recentResults}
+                        />
+                        <ActivityFeed
+                            activities={data?.recentActivity ?? []}
+                            error={data?.errors?.recentActivity}
+                        />
                     </div>
 
                     {/* Sidebar stays visible while user scrolls the grid */}
@@ -114,22 +122,6 @@ export default function DashboardPage() {
                             }}
                         />
                     </div>
-                </div>
-
-                {/* 5 & 6 ── History ────────────────────────────────────── */}
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-                    <div className="xl:col-span-2 space-y-4">
-                        <RecentResultsList
-                            results={data?.recentResults ?? []}
-                            error={data?.errors?.recentResults}
-                        />
-                        <ActivityFeed
-                            activities={data?.recentActivity ?? []}
-                            error={data?.errors?.recentActivity}
-                        />
-                    </div>
-                    {/* Placeholder — future widget: leaderboard, study streak, etc. */}
-                    <div className="hidden xl:block" />
                 </div>
 
             </div>
