@@ -1,0 +1,134 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { dashboardService } from '@/lib/services/dashboard.service';
+import { RecommendedExam } from '@/types/dashboard.types';
+import { Flame, ArrowRight, ChevronRight, Users } from 'lucide-react';
+import Link from 'next/link';
+
+const DIFF_CONFIG: Record<string, { accent: string; bg: string; text: string; label: string }> = {
+  easy:   { accent: 'bg-emerald-500', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Easy'   },
+  medium: { accent: 'bg-amber-400',   bg: 'bg-amber-50',   text: 'text-amber-700',   label: 'Medium' },
+  hard:   { accent: 'bg-red-500',     bg: 'bg-red-50',     text: 'text-red-700',     label: 'Hard'   },
+};
+const defaultDiff = { accent: 'bg-slate-300', bg: 'bg-slate-50', text: 'text-slate-500', label: '—' };
+
+function ExamRow({ exam }: { exam: RecommendedExam }) {
+  const diff = DIFF_CONFIG[exam.difficulty?.toLowerCase()] ?? defaultDiff;
+
+  return (
+    <div className="group flex items-center bg-white border border-slate-100
+      hover:border-slate-300 hover:shadow-sm transition-all duration-150 overflow-hidden">
+
+      {/* Accent */}
+      <div className={`flex-shrink-0 w-1 self-stretch ${diff.accent}`} />
+
+      {/* Content */}
+      <div className="flex-1 min-w-0 px-3 py-3">
+        <div className="flex items-center gap-2 mb-0.5">
+          <span className={`text-[10px] font-bold uppercase tracking-wide ${diff.text}`}>
+            {exam.subject}
+          </span>
+          <span className="text-slate-200">·</span>
+          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm ${diff.bg} ${diff.text}`}>
+            {diff.label}
+          </span>
+        </div>
+        <p className="text-[13px] font-semibold text-slate-800 truncate leading-tight">
+          {exam.title}
+        </p>
+        {exam.attempts > 0 && (
+          <div className="flex items-center gap-1 mt-1">
+            <Users className="h-2.5 w-2.5 text-slate-300" />
+            <span className="text-[10px] text-slate-400 font-mono">
+              {exam.attempts.toLocaleString()} attempted
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* CTA */}
+      <Link
+        href={exam.route}
+        className={`flex-shrink-0 mr-3 flex items-center gap-1 px-3 py-1.5
+          ${diff.bg} ${diff.text} text-[11px] font-bold
+          border border-transparent hover:border-current transition-all`}
+      >
+        Start <ArrowRight className="h-3 w-3" />
+      </Link>
+    </div>
+  );
+}
+
+function RowSkeleton() {
+  return (
+    <div className="flex items-center bg-white border border-slate-100 overflow-hidden">
+      <div className="w-1 self-stretch bg-slate-200" />
+      <div className="flex-1 px-3 py-3 space-y-1.5">
+        <div className="h-2.5 w-20 bg-slate-100 animate-pulse rounded" />
+        <div className="h-3.5 w-44 bg-slate-100 animate-pulse rounded" />
+        <div className="h-2 w-28 bg-slate-100 animate-pulse rounded" />
+      </div>
+      <div className="mr-3 h-7 w-14 bg-slate-100 animate-pulse flex-shrink-0" />
+    </div>
+  );
+}
+
+export default function RecommendedExamsSection() {
+  const [exams,   setExams]   = useState<RecommendedExam[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await dashboardService.getRecommendedExams();
+        setExams(data || []);
+      } catch {
+        setExams([
+          { id: '1', title: 'JAMB Mock 2026',          subject: 'General', difficulty: 'Medium', attempts: 2450, route: '/dashboard/exams/jamb-mock'    },
+          { id: '2', title: 'WAEC Physics Challenge',   subject: 'Physics', difficulty: 'Hard',   attempts: 1800, route: '/dashboard/exams/waec-physics'  },
+          { id: '3', title: 'NECO English Language',    subject: 'English', difficulty: 'Easy',   attempts: 3100, route: '/dashboard/exams/neco-english'  },
+          { id: '4', title: 'Post-UTME Maths Drills',  subject: 'Maths',   difficulty: 'Hard',   attempts: 980,  route: '/dashboard/exams/post-utme-maths'},
+        ]);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  if (!loading && !exams.length) return null;
+
+  return (
+    <div
+      className="mb-6"
+      style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}
+    >
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');`}</style>
+
+      {/* Header */}
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-1.5">
+          <Flame className="h-3.5 w-3.5 text-orange-500" />
+          <h2 className="text-[13px] font-bold uppercase tracking-wider text-slate-400">
+            Recommended For You
+          </h2>
+        </div>
+        <Link
+          href="/dashboard/exams"
+          className="flex items-center gap-1 text-[11px] font-semibold text-slate-400
+            hover:text-slate-700 transition-colors"
+        >
+          View all <ChevronRight className="h-3 w-3" />
+        </Link>
+      </div>
+
+      {/* List */}
+      <div className="space-y-1">
+        {loading
+          ? [...Array(3)].map((_, i) => <RowSkeleton key={i} />)
+          : exams.map(exam => <ExamRow key={exam.id} exam={exam} />)
+        }
+      </div>
+    </div>
+  );
+}

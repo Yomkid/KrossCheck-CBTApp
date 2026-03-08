@@ -72,20 +72,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Helper to convert backend User to UserProfile
   const userToUserProfile = (userData: User): UserProfile => {
     return {
-  id: userData.id,
-  email: userData.email,
-  firstName: userData.firstName,
-  lastName: userData.lastName,
-  name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(), // Generate name from first + last
-  role: userData.role,
-  studentId: userData.studentId,
-  image: userData.image,
-  organization: userData.organization,
-  emailVerified: false, // Default value, adjust as needed
-  createdAt: '', // You'll need to get these from your backend
-  updatedAt: '',
-  phone: '',
-}
+      id: userData.id,
+      email: userData.email,
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(), // Generate name from first + last
+      role: userData.role,
+      studentId: userData.studentId,
+      image: userData.image,
+      organization: userData.organization,
+      emailVerified: false, // Default value, adjust as needed
+      createdAt: '', // You'll need to get these from your backend
+      updatedAt: '',
+      phone: '',
+    }
   }
 
   // Helper to normalize user data from backend to UserProfile
@@ -94,25 +94,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (userData.name) {
       return userData
     }
-    
+
     // If it's a User type (from backend), convert it
     return {
-  id: userData.id,
-  email: userData.email,
-  firstName: userData.firstName,
-  lastName: userData.lastName,
-  name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
-  role: userData.role,
-  studentId: userData.studentId,
-  image: userData.image,
-  organization: userData.organization,
-  emailVerified: userData.emailVerified || false,
-  createdAt: userData.createdAt || '',
-  updatedAt: userData.updatedAt || '',
-  roles: userData.roles || [],
-  organizations: userData.organizations || [],
-  phone: '', // Default empty, backend should provide if available
-}
+      id: userData.id,
+      email: userData.email,
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
+      role: userData.role,
+      studentId: userData.studentId,
+      image: userData.image,
+      organization: userData.organization,
+      emailVerified: userData.emailVerified || false,
+      createdAt: userData.createdAt || '',
+      updatedAt: userData.updatedAt || '',
+      roles: userData.roles || [],
+      organizations: userData.organizations || [],
+      phone: '', // Default empty, backend should provide if available
+    }
   }
 
   const applyProfile = (profile: any) => {
@@ -184,6 +184,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Store permissions if available
     if (profile.permissions) {
       localStorage.setItem('user_permissions', JSON.stringify(profile.permissions))
+    }
+
+    if (profile.wallet) {
+      localStorage.setItem('auth_me_wallet', JSON.stringify(profile.wallet));
+    }
+    if (profile.metrics) {
+      localStorage.setItem('auth_me_metrics', JSON.stringify(profile.metrics));
+    }
+    if (profile.sectors) {
+      localStorage.setItem('auth_me_sectors', JSON.stringify(profile.sectors));
     }
 
     localStorage.setItem('user_data', JSON.stringify(normalizedUser))
@@ -296,6 +306,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setMenus([])
       authService.clearAuthData()
     }
+    localStorage.removeItem('auth_me_wallet');
+    localStorage.removeItem('auth_me_metrics');
+    localStorage.removeItem('auth_me_sectors');
   }
 
   const switchOrg = async (orgId: string) => {

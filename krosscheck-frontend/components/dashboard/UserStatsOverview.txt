@@ -1,0 +1,84 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Trophy, Flame, Clock, BookOpenCheck, BarChart3 } from 'lucide-react';
+import { DashboardService } from '@/lib/services/dashboard.service';
+
+interface StatsData {
+  totalExams: number;
+  averageScore: number;
+  bestScore: number;
+  currentStreak: number;
+  coursesChecked: number;
+  totalPracticeHours: number;
+}
+
+export default function UserStatsOverview() {
+  const [stats, setStats] = useState<StatsData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await DashboardService.getUserStats();
+        setStats(data);
+      } catch {
+        setStats({ totalExams: 18, averageScore: 74, bestScore: 96, currentStreak: 5, coursesChecked: 3, totalPracticeHours: 12 });
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const s = stats ?? { totalExams: 0, averageScore: 0, bestScore: 0, currentStreak: 0, coursesChecked: 0, totalPracticeHours: 0 };
+
+  const items = [
+    { icon: BookOpenCheck, label: 'Exams',   value: s.totalExams,               accent: '#3b82f6', bg: '#eff6ff' },
+    { icon: BarChart3,     label: 'Avg Score',value: `${s.averageScore}%`,      accent: '#8b5cf6', bg: '#f5f3ff' },
+    { icon: Trophy,        label: 'Best',     value: `${s.bestScore}%`,          accent: '#f59e0b', bg: '#fffbeb' },
+    { icon: Flame,         label: 'Streak',   value: `${s.currentStreak}d`,      accent: '#f97316', bg: '#fff7ed' },
+    { icon: BookOpenCheck, label: 'Courses',  value: s.coursesChecked,           accent: '#10b981', bg: '#ecfdf5' },
+    { icon: Clock,         label: 'Hours',    value: `${s.totalPracticeHours}h`, accent: '#64748b', bg: '#f8fafc' },
+  ];
+
+  if (loading) return (
+    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mb-4">
+      {[...Array(6)].map((_, i) => (
+        <div key={i} className="h-14 bg-slate-100 animate-pulse rounded" />
+      ))}
+    </div>
+  );
+
+  return (
+    <div
+      className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mb-4"
+      style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}
+    >
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');`}</style>
+
+      {items.map(({ icon: Icon, label, value, accent, bg }, i) => (
+        <div
+          key={label}
+          className="flex flex-col justify-center px-3 py-2.5 rounded"
+          style={{
+            background: bg,
+            animationDelay: `${i * 40}ms`,
+          }}
+        >
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <Icon className="h-3 w-3 flex-shrink-0" style={{ color: accent }} />
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+              {label}
+            </span>
+          </div>
+          <span
+            className="text-[15px] font-bold font-mono leading-none"
+            style={{ color: accent }}
+          >
+            {value}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}

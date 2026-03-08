@@ -9,7 +9,7 @@ import * as path from 'path';
 
 @Injectable()
 export class CertificateService {
-    constructor(private prisma: PrismaService) {}
+    constructor(private prisma: PrismaService) { }
 
     async generateCertificate(simulatorId: string, userId: string): Promise<Buffer> {
         // Get simulator session with results and organization
@@ -85,14 +85,9 @@ export class CertificateService {
         return new Promise(async (resolve, reject) => {
             try {
                 const doc = new PDFDocument({
-                    size: [842, 595], // A4 landscape in points (297mm x 210mm)
+                    size: 'A4',                // ✅ Let PDFKit handle true A4
                     layout: 'landscape',
-                    margins: {
-                        top: 40,
-                        bottom: 40,
-                        left: 50,
-                        right: 50
-                    }
+                    margins: { top: 0, bottom: 0, left: 0, right: 0 } // ✅ We control margins manually
                 });
 
                 const chunks: Buffer[] = [];
@@ -101,18 +96,14 @@ export class CertificateService {
                 doc.on('end', () => resolve(Buffer.concat(chunks)));
                 doc.on('error', reject);
 
-                // Generate QR code
-                const verificationUrl = `${process.env.APP_URL || 'https://krosscheck.com'}/verify-certificate/${session.id}`;
+                const verificationUrl =
+                    `${process.env.APP_URL || 'https://krosscheckapp.com'}/verify-certificate/${session.id}`;
+
                 const qrCodeDataUrl = await QRCode.toDataURL(verificationUrl, {
-                    width: 100,
-                    margin: 1,
-                    color: {
-                        dark: '#2c3e50',
-                        light: '#ffffff'
-                    }
+                    width: 120,
+                    margin: 1
                 });
 
-                // Certificate design
                 await this.designEnhancedCertificate(doc, session, result, metadata, qrCodeDataUrl);
 
                 doc.end();
@@ -129,142 +120,112 @@ export class CertificateService {
         metadata: any,
         qrCodeDataUrl: string
     ) {
-        const pageWidth = 842;   // A4 landscape width
-        const pageHeight = 595;  // A4 landscape height
+        const pageWidth = doc.page.width;     // ✅ Dynamic
+        const pageHeight = doc.page.height;   // ✅ Dynamic
+
+        const SAFE_MARGIN = 60;               // ✅ Printer safe zone
         const centerX = pageWidth / 2;
-        const margin = 50;
 
         // Background watermark
         this.addWatermark(doc, pageWidth, pageHeight);
 
-        // Decorative border
-        this.addDecorativeBorder(doc, pageWidth, pageHeight, margin);
+        // Safe decorative border
+        this.addDecorativeBorder(doc, pageWidth, pageHeight, SAFE_MARGIN);
 
-        // Header with logos
-        await this.addHeader(doc, session, pageWidth, margin);
+        // Header
+        await this.addHeader(doc, session, pageWidth, SAFE_MARGIN);
 
-        // Certificate Title
-        doc.fontSize(36)
-           .font('Helvetica-Bold')
-           .fillColor('#1a1a1a')
-           .text('CERTIFICATE OF ACHIEVEMENT', margin, 120, {
-               width: pageWidth - (margin * 2),
-               align: 'center'
-           });
+        // Title
+        doc.fontSize(34)
+            .font('Helvetica-Bold')
+            .fillColor('#1a1a1a')
+            .text('CERTIFICATE OF ACHIEVEMENT', SAFE_MARGIN, 130, {
+                width: pageWidth - SAFE_MARGIN * 2,
+                align: 'center'
+            });
 
-        // Decorative line under title
-        doc.moveTo(centerX - 120, 165)
-           .lineTo(centerX + 120, 165)
-           .lineWidth(2)
-           .strokeColor('#3498db')
-           .stroke();
-
-        // "This is to certify that"
-        doc.fontSize(12)
-           .font('Helvetica')
-           .fillColor('#666666')
-           .text('This is to certify that', margin, 185, {
-               width: pageWidth - (margin * 2),
-               align: 'center'
-           });
-
-        // Student name
+        // Name
         const userName = this.formatUserName(session.user);
-        doc.fontSize(28)
-           .font('Helvetica-Bold')
-           .fillColor('#000000')
-           .text(userName.toUpperCase(), margin, 210, {
-               width: pageWidth - (margin * 2),
-               align: 'center'
-           });
 
-        // Decorative line under name
-        doc.moveTo(centerX - 180, 248)
-           .lineTo(centerX + 180, 248)
-           .lineWidth(0.5)
-           .strokeColor('#cccccc')
-           .stroke();
+        doc.fontSize(26)
+            .font('Helvetica-Bold')
+            .fillColor('#000')
+            .text(userName.toUpperCase(), SAFE_MARGIN, 210, {
+                width: pageWidth - SAFE_MARGIN * 2,
+                align: 'center'
+            });
 
-        // Achievement text
-        doc.fontSize(11)
-           .font('Helvetica')
-           .fillColor('#333333')
-           .text('has successfully completed the Computer-Based Simulator Examination in', margin, 265, {
-               width: pageWidth - (margin * 2),
-               align: 'center'
-           });
+        // Sector box
+        this.addSectorBox(doc, session.sector.name, pageWidth, SAFE_MARGIN);
 
-        // Sector name in styled box
-        this.addSectorBox(doc, session.sector.name, pageWidth, margin);
+        // Metrics
+        this.addPerformanceMetrics(doc, session, result, metadata, pageWidth, SAFE_MARGIN);
 
-        // Performance metrics
-        this.addPerformanceMetrics(doc, session, result, metadata, pageWidth, margin);
-
-        // QR Code and verification
-        this.addQRCodeSection(doc, qrCodeDataUrl, session, pageWidth, pageHeight, margin);
+        // QR section (fixed position)
+        this.addQRCodeSection(
+            doc,
+            qrCodeDataUrl,
+            session,
+            pageWidth,
+            pageHeight,
+            SAFE_MARGIN
+        );
 
         // Signature section
-        this.addSignatureSection(doc, session, pageWidth, pageHeight, margin);
+        this.addSignatureSection(
+            doc,
+            session,
+            pageWidth,
+            pageHeight,
+            SAFE_MARGIN
+        );
 
-        // Footer
-        this.addFooter(doc, pageWidth, pageHeight, margin);
+        // Footer (safe)
+        this.addFooter(doc, pageWidth, pageHeight, SAFE_MARGIN);
     }
 
     private addWatermark(doc: any, pageWidth: number, pageHeight: number) {
         doc.save();
         doc.opacity(0.02)
-           .fontSize(100)
-           .font('Helvetica-Bold')
-           .fillColor('#3498db')
-           .text('KROSSCHECK', 0, pageHeight / 2 - 50, {
-               width: pageWidth,
-               align: 'center'
-           });
+            .fontSize(100)
+            .font('Helvetica-Bold')
+            .fillColor('#3498db')
+            .text('KROSSCHECK', 0, pageHeight / 2 - 50, {
+                width: pageWidth,
+                align: 'center'
+            });
         doc.restore();
     }
 
-    private addDecorativeBorder(doc: any, pageWidth: number, pageHeight: number, margin: number) {
-        // Outer border
-        doc.lineWidth(3);
-        doc.roundedRect(margin - 30, margin - 30, pageWidth - (margin - 30) * 2, pageHeight - (margin - 30) * 2, 5)
-           .stroke('#2c3e50');
+    private addDecorativeBorder(
+        doc: any,
+        pageWidth: number,
+        pageHeight: number,
+        safe: number
+    ) {
+        doc.lineWidth(2);
+        doc.roundedRect(
+            safe,
+            safe,
+            pageWidth - safe * 2,
+            pageHeight - safe * 2,
+            6
+        ).stroke('#2c3e50');
 
-        // Inner border
         doc.lineWidth(0.5);
-        doc.roundedRect(margin - 25, margin - 25, pageWidth - (margin - 25) * 2, pageHeight - (margin - 25) * 2, 3)
-           .stroke('#95a5a6');
-
-        // Corner accents
-        const cornerSize = 15;
-        const corners = [
-            { x: margin - 20, y: margin - 20 },
-            { x: pageWidth - margin + 5, y: margin - 20 },
-            { x: margin - 20, y: pageHeight - margin + 5 },
-            { x: pageWidth - margin + 5, y: pageHeight - margin + 5 }
-        ];
-
-        corners.forEach(corner => {
-            doc.save();
-            doc.lineWidth(2);
-            
-            // Horizontal line
-            doc.moveTo(corner.x, corner.y)
-               .lineTo(corner.x + cornerSize, corner.y)
-               .stroke('#3498db');
-            
-            // Vertical line
-            doc.moveTo(corner.x, corner.y)
-               .lineTo(corner.x, corner.y + cornerSize)
-               .stroke('#3498db');
-            
-            doc.restore();
-        });
+        doc.roundedRect(
+            safe + 8,
+            safe + 8,
+            pageWidth - (safe + 8) * 2,
+            pageHeight - (safe + 8) * 2,
+            4
+        ).stroke('#95a5a6');
     }
 
     private async addHeader(doc: any, session: any, pageWidth: number, margin: number) {
         const headerY = margin;
         const logoHeight = 35;
-        
+
         // KrossCheck Logo (left)
         const krosscheckLogoPath = path.join(process.cwd(), 'public', 'assets', 'krosscheck-logo.png');
         if (fs.existsSync(krosscheckLogoPath)) {
@@ -274,16 +235,17 @@ export class CertificateService {
             });
         } else {
             doc.fontSize(18)
-               .font('Helvetica-Bold')
-               .fillColor('#3498db')
-               .text('KROSSCHECK', margin, headerY + 8);
+                .font('Helvetica-Bold')
+                .fillColor('#3498db')
+                .text('KROSSCHECK', margin, headerY + 8);
         }
 
         // Powered by text
         doc.fontSize(7)
-           .font('Helvetica')
-           .fillColor('#999999')
-           .text('Computer-Based Testing Platform', margin, headerY + logoHeight + 3);
+            .font('Helvetica')
+            .fillColor('#999999')
+            //    .text('Computer-Based Testing Platform', margin, headerY + logoHeight + 3);
+            .text('Streamline Your Academic Journey', margin, headerY + logoHeight + 3);
 
         // Organization Logo (right) - if exists
         if (session.sector.org?.logo) {
@@ -315,12 +277,12 @@ export class CertificateService {
         // Organization name
         if (session.sector.org?.name) {
             doc.fontSize(7)
-               .font('Helvetica')
-               .fillColor('#999999')
-               .text(session.sector.org.name, pageWidth - margin - 120, headerY + logoHeight + 3, {
-                   width: 120,
-                   align: 'right'
-               });
+                .font('Helvetica')
+                .fillColor('#999999')
+                .text(session.sector.org.name, pageWidth - margin - 120, headerY + logoHeight + 3, {
+                    width: 120,
+                    align: 'right'
+                });
         }
     }
 
@@ -332,26 +294,26 @@ export class CertificateService {
 
         // Box with subtle shadow effect
         doc.save();
-        
+
         // Shadow
         doc.opacity(0.1);
         doc.roundedRect(boxX + 2, boxY + 2, boxWidth, boxHeight, 3)
-           .fill('#000000');
-        
+            .fill('#000000');
+
         doc.restore();
 
         // Main box
         doc.roundedRect(boxX, boxY, boxWidth, boxHeight, 3)
-           .fillAndStroke('#f8f9fa', '#3498db');
+            .fillAndStroke('#f8f9fa', '#3498db');
 
         // Sector name
         doc.fontSize(18)
-           .font('Helvetica-Bold')
-           .fillColor('#2c3e50')
-           .text(sectorName, boxX + 10, boxY + 11, {
-               width: boxWidth - 20,
-               align: 'center'
-           });
+            .font('Helvetica-Bold')
+            .fillColor('#2c3e50')
+            .text(sectorName, boxX + 10, boxY + 11, {
+                width: boxWidth - 20,
+                align: 'center'
+            });
     }
 
     private addPerformanceMetrics(
@@ -435,29 +397,29 @@ export class CertificateService {
     ) {
         // Background
         doc.roundedRect(x, y, width, height, 4)
-           .fill('#ffffff');
+            .fill('#ffffff');
 
         // Top colored bar
         doc.roundedRect(x, y, width, 4, 4)
-           .fill(color);
+            .fill(color);
 
         // Label
         doc.fontSize(9)
-           .font('Helvetica')
-           .fillColor('#7f8c8d')
-           .text(label, x, y + 15, {
-               width: width,
-               align: 'center'
-           });
+            .font('Helvetica')
+            .fillColor('#7f8c8d')
+            .text(label, x, y + 15, {
+                width: width,
+                align: 'center'
+            });
 
         // Value
         doc.fontSize(22)
-           .font('Helvetica-Bold')
-           .fillColor(color)
-           .text(value, x, y + 32, {
-               width: width,
-               align: 'center'
-           });
+            .font('Helvetica-Bold')
+            .fillColor(color)
+            .text(value, x, y + 32, {
+                width: width,
+                align: 'center'
+            });
     }
 
     private addQRCodeSection(
@@ -466,41 +428,27 @@ export class CertificateService {
         session: any,
         pageWidth: number,
         pageHeight: number,
-        margin: number
+        safe: number
     ) {
         const qrSize = 90;
-        const qrX = pageWidth - margin - qrSize - 10;
-        const qrY = pageHeight - margin - qrSize - 50;
 
-        // QR Code background
-        doc.roundedRect(qrX - 5, qrY - 5, qrSize + 10, qrSize + 10, 3)
-           .fill('#ffffff')
-           .stroke('#e0e0e0');
+        const qrX = pageWidth - safe - qrSize;
+        const qrY = pageHeight - safe - qrSize - 40;
 
-        // QR Code image
         const qrImage = Buffer.from(qrCodeDataUrl.split(',')[1], 'base64');
+
         doc.image(qrImage, qrX, qrY, {
             width: qrSize,
             height: qrSize
         });
 
-        // Verification text
-        doc.fontSize(7)
-           .font('Helvetica')
-           .fillColor('#7f8c8d')
-           .text('Scan to verify', qrX - 5, qrY + qrSize + 8, {
-               width: qrSize + 10,
-               align: 'center'
-           });
-
-        // Certificate ID
-        doc.fontSize(7)
-           .font('Helvetica-Bold')
-           .fillColor('#34495e')
-           .text(`ID: ${session.id.substring(0, 12).toUpperCase()}`, qrX - 10, qrY + qrSize + 20, {
-               width: qrSize + 20,
-               align: 'center'
-           });
+        doc.fontSize(8)
+            .font('Helvetica')
+            .fillColor('#555')
+            .text('Scan to verify', qrX, qrY + qrSize + 5, {
+                width: qrSize,
+                align: 'center'
+            });
     }
 
     private addSignatureSection(
@@ -515,22 +463,22 @@ export class CertificateService {
 
         // Date (left side)
         doc.fontSize(9)
-           .font('Helvetica')
-           .fillColor('#666666')
-           .text('Date of Completion', margin + 20, signY - 5);
+            .font('Helvetica')
+            .fillColor('#666666')
+            .text('Date of Completion', margin + 20, signY - 5);
 
         doc.fontSize(11)
-           .font('Helvetica-Bold')
-           .fillColor('#000000')
-           .text(
-               new Date(session.completedAt).toLocaleDateString('en-US', {
-                   year: 'numeric',
-                   month: 'long',
-                   day: 'numeric'
-               }),
-               margin + 20,
-               signY + 10
-           );
+            .font('Helvetica-Bold')
+            .fillColor('#000000')
+            .text(
+                new Date(session.completedAt).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric'
+                }),
+                margin + 20,
+                signY + 10
+            );
 
         // Signature section (center)
         const signX = centerX - 60;
@@ -546,30 +494,30 @@ export class CertificateService {
 
         // Signature line
         doc.moveTo(signX, signY + 15)
-           .lineTo(signX + 100, signY + 15)
-           .lineWidth(1)
-           .stroke('#000000');
+            .lineTo(signX + 100, signY + 15)
+            .lineWidth(1)
+            .stroke('#000000');
 
         doc.fontSize(9)
-           .font('Helvetica-Bold')
-           .fillColor('#000000')
-           .text('Authorized Signature', signX, signY + 20, {
-               width: 100,
-               align: 'center'
-           });
+            .font('Helvetica-Bold')
+            .fillColor('#000000')
+            .text('Authorized Signature', signX, signY + 20, {
+                width: 100,
+                align: 'center'
+            });
 
         doc.fontSize(7)
-           .font('Helvetica')
-           .fillColor('#666666')
-           .text('KrossCheck Platform', signX, signY + 32, {
-               width: 100,
-               align: 'center'
-           });
+            .font('Helvetica')
+            .fillColor('#666666')
+            .text('KrossCheck Platform', signX, signY + 32, {
+                width: 100,
+                align: 'center'
+            });
 
         // Official stamp
         const stampPath = path.join(process.cwd(), 'public', 'assets', 'official-stamp.png');
         const stampX = signX + 120;
-        
+
         if (fs.existsSync(stampPath)) {
             doc.image(stampPath, stampX, signY - 25, {
                 width: 70,
@@ -579,37 +527,42 @@ export class CertificateService {
             // Draw stamp circle
             doc.save();
             doc.circle(stampX + 35, signY + 10, 30)
-               .lineWidth(2)
-               .strokeColor('#e74c3c')
-               .stroke();
-            
+                .lineWidth(2)
+                .strokeColor('#e74c3c')
+                .stroke();
+
             doc.fontSize(7)
-               .font('Helvetica-Bold')
-               .fillColor('#e74c3c')
-               .text('VERIFIED', stampX + 5, signY + 5, {
-                   width: 60,
-                   align: 'center'
-               });
-            
+                .font('Helvetica-Bold')
+                .fillColor('#e74c3c')
+                .text('VERIFIED', stampX + 5, signY + 5, {
+                    width: 60,
+                    align: 'center'
+                });
+
             doc.restore();
         }
     }
 
-    private addFooter(doc: any, pageWidth: number, pageHeight: number, margin: number) {
-        const footerY = pageHeight - margin + 10;
+    private addFooter(
+        doc: any,
+        pageWidth: number,
+        pageHeight: number,
+        safe: number
+    ) {
+        const footerY = pageHeight - safe + 20;
 
-        doc.fontSize(7)
-           .font('Helvetica')
-           .fillColor('#999999')
-           .text(
-               'This certificate validates successful completion of the simulator examination on KrossCheck CBT Platform. Visit www.krosscheck.com to verify.',
-               margin,
-               footerY,
-               {
-                   width: pageWidth - (margin * 2),
-                   align: 'center'
-               }
-           );
+        doc.fontSize(8)
+            .font('Helvetica')
+            .fillColor('#888')
+            .text(
+                'This certificate validates successful completion of the simulator examination on KrossCheck.',
+                safe,
+                footerY,
+                {
+                    width: pageWidth - safe * 2,
+                    align: 'center'
+                }
+            );
     }
 
     private formatUserName(user: any): string {

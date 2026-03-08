@@ -8,6 +8,7 @@ import {
 import { SectorExam } from '@/types/sector-exam';
 import { useRouter } from 'next/navigation';
 import apiClient from '@/lib/api/client';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface ExamsListProps {
   exams: SectorExam[];
@@ -16,6 +17,9 @@ interface ExamsListProps {
   onStartExam?: (examId: string, attemptId?: string) => void;
   onPreviewExam?: (examId: string) => void;
   isSubscribed?: boolean;
+  sectorId?: string;
+  sectorOrgId?: string | null;
+  sectorOwnerId?: string;
 }
 
 function formatDuration(minutes: number) {
@@ -40,23 +44,98 @@ export function ExamsList({
   onStartExam,
   onPreviewExam,
   isSubscribed,
+  sectorId,
+  sectorOrgId,
+  sectorOwnerId,
 }: ExamsListProps) {
-  const [search,     setSearch]     = useState('');
+  const [search, setSearch] = useState('');
   const [startingId, setStartingId] = useState<string | null>(null);
   const router = useRouter();
+  const { user, org, memberships } = useAuth();
+
+  // Check if user is a system user (based on org.isSystem from the response)
+  const isSystemUser = org?.isSystem === true;
+
+  // Check if user is an admin (based on permissions)
+  const hasAdminPermissions = (permissionName: string) => {
+    // This would need the permissions array from context
+    // You might need to add permissions to your AuthContext
+    return false; // Placeholder
+  };
+
+  // Get user's role for the current organization
+  const getUserRoleForOrg = (orgId?: string | null) => {
+    if (!orgId || !memberships?.length) return null;
+    
+    const membership = memberships.find(m => m.org.id === orgId);
+    return membership?.role || null;
+  };
+
+  // Check if user can start exams
+  const canStartExam = (exam: SectorExam['exam']) => {
+    // If no exam data, cannot start
+    if (!exam) return false;
+
+    // 1. System users (based on org.isSystem) have full access
+    if (isSystemUser) {
+      console.log('✅ System user access granted');
+      return true;
+    }
+
+    // 2. Check if user is the sector owner
+    if (sectorOwnerId && user?.id === sectorOwnerId) {
+      console.log('✅ Sector owner access granted');
+      return true;
+    }
+
+    // 3. Check organization-based access
+    if (sectorOrgId) {
+      const userRole = getUserRoleForOrg(sectorOrgId);
+      
+      // If user has a role in this organization, they have access
+      if (userRole) {
+        console.log('✅ Organization member access granted');
+        return true;
+      }
+    }
+
+    // 4. For regular users, check subscription for premium exams
+    if (exam.isPremium) {
+      return isSubscribed === true;
+    }
+
+    // 5. Non-premium exams are accessible to all authenticated users
+    return true;
+  };
 
   const handleGoToAttempt = async (se: SectorExam) => {
     if (!se.exam) return;
+
+    // Check if user can start this exam
+    if (!canStartExam(se.exam)) {
+      // Redirect to subscription page with return URL
+      const returnUrl = encodeURIComponent(`/dashboard/sectors/${sectorId}?tab=exams`);
+      router.push(`/dashboard/subscription?returnUrl=${returnUrl}&sectorId=${sectorId}`);
+      return;
+    }
+
     if (se.attemptId) {
       router.push(`/dashboard/exams/${se.examId}/attempt/${se.attemptId}`);
       return;
     }
+
     setStartingId(se.id);
     try {
       const res = await apiClient.post(`/exams/${se.examId}/attempts`);
       router.push(`/dashboard/exams/${se.examId}/attempt/${res.data.id}`);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to start attempt:', err);
+      
+      // Handle 403/401 errors - likely subscription issue
+      if (err.response?.status === 403 || err.response?.status === 401) {
+        const returnUrl = encodeURIComponent(`/dashboard/sectors/${sectorId}?tab=exams`);
+        router.push(`/dashboard/subscription?returnUrl=${returnUrl}&sectorId=${sectorId}`);
+      }
     } finally {
       setStartingId(null);
     }
@@ -77,7 +156,7 @@ export function ExamsList({
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
       `}</style>
 
-      {/* ── Search bar ── */}
+      {/* Search bar */}
       <div className="px-4 py-3 border-b border-slate-100 bg-white">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
@@ -105,7 +184,7 @@ export function ExamsList({
         )}
       </div>
 
-      {/* ── Empty states ── */}
+      {/* Empty states */}
       {exams.length === 0 && (
         <div className="flex flex-col items-center py-14 text-center">
           <BookOpen className="h-8 w-8 text-slate-200 mb-3" />
@@ -121,16 +200,33 @@ export function ExamsList({
         </div>
       )}
 
-      {/* ── Exam rows — match SectorCard style ── */}
+      {/* Exam rows */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 bg-slate-50/60">
         {filtered.map(se => {
           const exam = se.exam;
           if (!exam) return null;
 
-          const locked   = exam.isPremium && !isSubscribed;
-          const qCount   = exam.questionCount || exam.totalQuestions || 0;
-          const diff     = DIFFICULTY[exam.difficulty?.toLowerCase() || ''];
+          const userCanStart = canStartExam(exam);
+          const locked = exam.isPremium && !userCanStart;
+          const qCount = exam.questionCount || exam.totalQuestions || 0;
+          const diff = DIFFICULTY[exam.difficulty?.toLowerCase() || ''];
           const starting = startingId === se.id;
+
+          // Determine access level for tooltip
+          let accessMessage = '';
+          if (!userCanStart) {
+            if (exam.isPremium) {
+              accessMessage = 'Premium exam - subscription required';
+            } else {
+              accessMessage = 'You do not have access to this exam';
+            }
+          } else if (isSystemUser) {
+            accessMessage = 'System administrator - full access';
+          } else if (sectorOwnerId && user?.id === sectorOwnerId) {
+            accessMessage = 'You own this sector';
+          } else if (sectorOrgId && getUserRoleForOrg(sectorOrgId)) {
+            accessMessage = 'Organization member';
+          }
 
           return (
             <div
@@ -141,6 +237,7 @@ export function ExamsList({
                 transition-all duration-150
                 ${locked ? 'opacity-75' : 'cursor-pointer hover:border-slate-300 hover:shadow-md'}
               `}
+              title={accessMessage || undefined}
             >
               {/* LEFT: accent bar */}
               <div className={`flex-shrink-0 w-1 h-full
@@ -189,7 +286,7 @@ export function ExamsList({
                   )}
                 </div>
 
-                {/* Action row — visible on hover (desktop) or always (mobile) */}
+                {/* Action row */}
                 <div className="flex items-center gap-1.5 mt-2
                   sm:opacity-0 sm:group-hover:opacity-100 sm:-translate-y-0.5 sm:group-hover:translate-y-0
                   transition-all duration-150">
@@ -238,7 +335,7 @@ export function ExamsList({
                 </div>
               </div>
 
-              {/* RIGHT edge accent — premium=amber, normal=blue */}
+              {/* RIGHT edge accent */}
               <div className={`absolute right-0 top-0 bottom-0 w-0.5
                 ${exam.isPremium ? 'bg-amber-400' : 'bg-blue-500'}
                 opacity-0 group-hover:opacity-100 transition-opacity duration-150`}
@@ -248,7 +345,7 @@ export function ExamsList({
         })}
       </div>
 
-      {/* ── Footer ── */}
+      {/* Footer */}
       {filtered.length > 0 && (
         <div className="px-4 py-2.5 border-t border-slate-100 bg-white">
           <p className="text-[11px] text-slate-400 text-center">
