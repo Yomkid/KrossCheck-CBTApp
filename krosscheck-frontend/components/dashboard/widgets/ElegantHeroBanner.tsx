@@ -120,10 +120,11 @@ export default function ElegantHeroBanner({
                                 className="absolute inset-0 transition-opacity duration-200"
                                 style={{ opacity: i === slide && !fading ? 1 : 0 }}
                             >
-                                <p className="text-sm sm:text-base font-bold text-white leading-tight truncate">
+                                {/* <p className="text-xl md:text-xl font-bold text-white leading-tight truncate"> */}
+                                <p className="text-xl md:text-xl font-bold text-white leading-tight">
                                     {s.title}
                                 </p>
-                                <p className="text-[11px] text-gray-400 leading-tight truncate mt-0.5">
+                                <p className="text-sm sm:text-sm text-gray-400 leading-tight mt-0.3">
                                     {s.subtitle}
                                 </p>
                             </div>
