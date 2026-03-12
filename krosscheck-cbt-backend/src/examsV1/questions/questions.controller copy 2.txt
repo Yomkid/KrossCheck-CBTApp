@@ -1,0 +1,326 @@
+import {
+  Controller, Get, Post, Body, Param, Patch, Delete, Req, Query, UseGuards, UploadedFile, UseInterceptors, Res, BadRequestException
+} from '@nestjs/common';
+
+import { QuestionsService } from './questions.service';
+import { CreateQuestionDto } from './dto/create-question.dto';
+import { UpdateQuestionDto } from './dto/update-question.dto';
+import { QueryQuestionsDto } from './dto/query-questions.dto';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { OrgContextGuard } from '../../auth/guards/org-context.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { Permissions } from '../../auth/decorators/permissions.decorator';
+import { ValidationPipe } from '@nestjs/common';
+import { BulkCreateQuestionsDto } from './dto/bulk-create-questions.dto';
+
+
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Response } from 'express';
+import * as xlsx from 'xlsx';
+import * as csv from 'csv-parse/sync';
+import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
+
+
+@UseGuards(JwtAuthGuard, OrgContextGuard)
+@Controller('orgs/:orgId/questions')
+export class QuestionsController {
+  questions: any;
+  constructor(private readonly svc: QuestionsService) { }
+
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_READ')
+  @Get()
+  list(
+    @Param('orgId') orgId: string,
+    @Query(new ValidationPipe({ transform: true })) q: QueryQuestionsDto, // <-- add transform here
+  ) {
+    return this.svc.list(orgId, q);
+  }
+
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_CREATE')
+  @Post()
+  create(@Param('orgId') orgId: string, @Body() dto: CreateQuestionDto, @Req() req: any) {
+    return this.svc.create(orgId, req.user.id, dto, req);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_READ')
+  @Get(':questionId')
+  getOne(@Param('orgId') orgId: string, @Param('questionId') id: string) {
+    return this.svc.getOne(orgId, id);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_UPDATE')
+  @Patch(':questionId')
+  update(@Param('orgId') orgId: string, @Param('questionId') id: string, @Body() dto: UpdateQuestionDto, @Req() req: any) {
+    return this.svc.update(orgId, id, req.user.id, dto, req);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_DELETE')
+  @Delete(':questionId')
+  remove(@Param('orgId') orgId: string, @Param('questionId') id: string, @Req() req: any) {
+    return this.svc.remove(orgId, id, req.user.id, req);
+  }
+
+
+  // 📌 Bulk upload JSON
+  @Post('bulk')
+  async bulkUploadJson(
+    @Param('orgId') orgId: string,
+    @Body() dto: BulkCreateQuestionsDto,
+    @Req() req: any
+  ) {
+    return this.questions.bulkCreate(orgId, req.user.id, dto.questions, req);
+  }
+
+  // questions.controller.ts
+  // @Post('bulk-upload')
+  // @UseInterceptors(FileInterceptor('file'))
+  // async bulkUpload(
+  //   @Param('orgId') orgId: string,
+  //   @CurrentUser() user: any,
+  //   @Body('questions')dto: BulkCreateQuestionsDto,
+  //   @Query('updateDuplicates') updateDuplicates = false,
+  // ) {
+  //   return this.svc.bulkUpload(orgId, user.id, dto.questions, updateDuplicates);
+  // }
+
+
+
+
+
+
+
+  // ======================
+  // 📌 Bulk upload via file
+  // ======================
+  @Post('bulk/file')
+  @UseInterceptors(FileInterceptor('file'))
+  async bulkUploadFile(
+    @Param('orgId') orgId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: any
+  ) {
+    if (!file) throw new BadRequestException('No file uploaded');
+
+    let rows: any[] = [];
+
+    if (file.originalname.endsWith('.csv')) {
+      rows = csv.parse(file.buffer.toString(), { columns: true, skip_empty_lines: true });
+    } else if (file.originalname.endsWith('.xlsx') || file.originalname.endsWith('.xls')) {
+      const workbook = xlsx.read(file.buffer, { type: 'buffer' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      rows = xlsx.utils.sheet_to_json(sheet);
+    } else {
+      throw new BadRequestException('Unsupported file type');
+    }
+
+    // ✅ Normalize into Editor.js-style JSON
+    const questions = rows.map((row) => ({
+      text: row.QuestionText,
+      type: row.Type || 'MULTIPLE_CHOICE',
+
+      options: {
+        A: row.OptionA ? { text: row.OptionA, image: row.OptionAImage ? { url: row.OptionAImage } : null } : undefined,
+        B: row.OptionB ? { text: row.OptionB, image: row.OptionBImage ? { url: row.OptionBImage } : null } : undefined,
+        C: row.OptionC ? { text: row.OptionC, image: row.OptionCImage ? { url: row.OptionCImage } : null } : undefined,
+        D: row.OptionD ? { text: row.OptionD, image: row.OptionDImage ? { url: row.OptionDImage } : null } : undefined,
+      },
+
+      correctAnswer: row.CorrectAnswer,
+      explanation: row.Explanation,
+      difficulty: row.Difficulty,
+      tags: row.Tags ? row.Tags.split(',').map((t: string) => t.trim()) : [],
+
+      image: row.QuestionImage ? { url: row.QuestionImage, caption: null } : null,
+    }));
+
+    return this.questions.bulkCreate(orgId, req.user.id, questions, req);
+  }
+
+  // ======================
+  // 📌 Download CSV template
+  // ======================
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_CREATE')
+  @Get('bulk/template')
+  async downloadTemplate(@Res() res: Response) {
+    const header =
+      'QuestionText,QuestionImage,Type,OptionA,OptionAImage,OptionB,OptionBImage,OptionC,OptionCImage,OptionD,OptionDImage,CorrectAnswer,Explanation,Difficulty,Tags\n' +
+      '"What is 2+2?","/files/q1.png","MULTIPLE_CHOICE","4","/files/optA.png","3","","5","","6","","A","Basic math","EASY","math,arithmetic"\n';
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename=questions-template.csv');
+    res.send(header);
+  }
+
+  // ======================
+  // 📌 Download XLSX template
+  // ======================
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_CREATE')
+  @Get('bulk/template/xlsx')
+  async downloadTemplateXlsx(@Res() res: Response) {
+    const worksheet = xlsx.utils.aoa_to_sheet([
+      [
+        'QuestionText',
+        'QuestionImage',
+        'Type',
+        'OptionA',
+        'OptionAImage',
+        'OptionB',
+        'OptionBImage',
+        'OptionC',
+        'OptionCImage',
+        'OptionD',
+        'OptionDImage',
+        'CorrectAnswer',
+        'Explanation',
+        'Difficulty',
+        'Tags',
+      ],
+      [
+        'What is 2+2?',
+        '/files/q1.png',
+        'MULTIPLE_CHOICE',
+        '4',
+        '/files/optA.png',
+        '3',
+        '',
+        '5',
+        '',
+        '6',
+        '',
+        'A',
+        'Basic math',
+        'EASY',
+        'math,arithmetic',
+      ],
+    ]);
+
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, worksheet, 'Template');
+
+    const buffer = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+    res.setHeader('Content-Disposition', 'attachment; filename=questions-template.xlsx');
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.send(buffer);
+  }
+
+  // ======================
+  // 📌 Export questions as CSV
+  // ======================
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_VIEW')
+  @Get('export/csv')
+  async exportCsv(
+    @Param('orgId') orgId: string,
+    @Query() query: any,
+    @Res() res: Response,
+  ) {
+    const questions = await this.questions.list(orgId, query);
+
+    const header =
+      'QuestionText,QuestionImage,Type,OptionA,OptionAImage,OptionB,OptionBImage,OptionC,OptionCImage,OptionD,OptionDImage,CorrectAnswer,Explanation,Difficulty,Tags\n';
+
+    const rows = questions.items
+      .map((q) => {
+        const opt = q.options || {};
+        return `"${q.text.replace(/"/g, '""')}",` +
+          `"${q.image?.url ?? ''}",` +
+          `"${q.type}",` +
+          `"${opt.A?.text ?? ''}","${opt.A?.image?.url ?? ''}",` +
+          `"${opt.B?.text ?? ''}","${opt.B?.image?.url ?? ''}",` +
+          `"${opt.C?.text ?? ''}","${opt.C?.image?.url ?? ''}",` +
+          `"${opt.D?.text ?? ''}","${opt.D?.image?.url ?? ''}",` +
+          `"${q.correctAnswer}",` +
+          `"${q.explanation ?? ''}",` +
+          `"${q.difficulty ?? ''}",` +
+          `"${(q.tags || []).join(',')}"`;
+      })
+      .join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename=questions-export.csv');
+    res.send(header + rows);
+  }
+
+  // ======================
+  // 📌 Export questions as XLSX
+  // ======================
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_VIEW')
+  @Get('export/xlsx')
+  async exportXlsx(
+    @Param('orgId') orgId: string,
+    @Query() query: any,
+    @Res() res: Response,
+  ) {
+    const questions = await this.questions.list(orgId, query);
+
+    const data = questions.items.map((q) => {
+      const opt = q.options || {};
+      return {
+        QuestionText: q.text,
+        QuestionImage: q.image?.url ?? '',
+        Type: q.type,
+        OptionA: opt.A?.text ?? '',
+        OptionAImage: opt.A?.image?.url ?? '',
+        OptionB: opt.B?.text ?? '',
+        OptionBImage: opt.B?.image?.url ?? '',
+        OptionC: opt.C?.text ?? '',
+        OptionCImage: opt.C?.image?.url ?? '',
+        OptionD: opt.D?.text ?? '',
+        OptionDImage: opt.D?.image?.url ?? '',
+        CorrectAnswer: q.correctAnswer,
+        Explanation: q.explanation ?? '',
+        Difficulty: q.difficulty ?? '',
+        Tags: (q.tags || []).join(','),
+      };
+    });
+
+    const worksheet = xlsx.utils.json_to_sheet(data);
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, worksheet, 'Questions');
+
+    const buffer = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+    res.setHeader('Content-Disposition', 'attachment; filename=questions-export.xlsx');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buffer);
+  }
+
+
+
+  // 📌 Get history of a question
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_READ')
+  @Get(':id/history')
+  async history(@Param('orgId') orgId: string, @Param('id') id: string) {
+    return this.questions.getHistory(orgId, id);
+  }
+
+
+  // 📌 Restore a specific version
+  @UseGuards(PermissionsGuard)
+  @Permissions('QUESTION_UPDATE')
+  @Post(':id/restore/:versionId')
+  async restore(
+    @Param('orgId') orgId: string,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Req() req: any,
+  ) {
+    return this.questions.restoreVersion(orgId, id, versionId, req.user.id);
+  }
+
+}

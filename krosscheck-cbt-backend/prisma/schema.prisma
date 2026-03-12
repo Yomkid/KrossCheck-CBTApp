@@ -1386,6 +1386,7 @@ model Exam {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   isPublic           Boolean             @default(false)
+  questionLimit      Int? // null = show all questions
   courses            Course[]
   courseModules      CourseModule[]
   org                Organization        @relation(fields: [orgId], references: [id])

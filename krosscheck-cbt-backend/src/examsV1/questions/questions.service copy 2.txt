@@ -1,0 +1,342 @@
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CreateQuestionDto, QuestionType } from './dto/create-question.dto';
+import { UpdateQuestionDto } from './dto/update-question.dto';
+import { AuditLogsService } from '../../audit-logs/audit-logs.service';
+import { QueryQuestionsDto } from './dto/query-questions.dto';
+import { UploadsService } from '../../uploads/uploads.service';
+import { normalizeQuestionDto } from './utils/question-normalizers';
+import * as AdmZip from 'adm-zip';
+import * as unzipper from 'unzipper';
+import * as csv from 'csv-parse/sync';
+import * as xlsx from 'xlsx';
+
+
+@Injectable()
+export class QuestionsService {
+    constructor(
+        private readonly uploadsService: UploadsService, // ✅ inject uploads service
+        private prisma: PrismaService,
+        private audit: AuditLogsService,
+    ) { }
+
+
+
+
+
+    async list(orgId: string, query: QueryQuestionsDto) {
+        const { search, tags, difficulty, take = 50, skip = 0 } = query;
+
+        return this.prisma.question.findMany({
+            where: {
+                orgId,
+                ...(difficulty ? { difficulty } : {}),
+                ...(tags?.length ? { tags: { hasSome: tags } } : {}),
+                ...(search ? { text: { contains: search, mode: 'insensitive' } } : {}),
+            },
+            take,
+            skip,
+            orderBy: { createdAt: 'desc' },
+        });
+    }
+
+    async getOne(orgId: string, questionId: string) {
+        const q = await this.prisma.question.findUnique({ where: { id: questionId } });
+        if (!q || (q.orgId && q.orgId !== orgId)) throw new NotFoundException('Question not found in this org');
+        return q;
+    }
+
+    async create(orgId: string, userId: string, dto: CreateQuestionDto, req?: any) {
+        if ((dto.type ?? 'MULTIPLE_CHOICE') === 'MULTIPLE_CHOICE') {
+            if (!dto.options || dto.options.length < 2) {
+                throw new BadRequestException('Multiple choice questions must provide at least 2 options');
+            }
+            if (!dto.answer) throw new BadRequestException('Answer required');
+        }
+
+        const created = await this.prisma.question.create({
+            data: {
+                orgId,
+                text: dto.text,
+                type: dto.type ?? QuestionType.MULTIPLE_CHOICE,
+                options: dto.options as any,
+                correctAnswer: normalizeAnswer(dto.answer),
+                explanation: dto.explanation ?? null,
+                difficulty: dto.difficulty ?? null,
+                tags: dto.tags ?? [],
+                media: normalizeMedia(dto.media),
+                createdBy: userId,
+                updatedBy: userId,
+            },
+        });
+
+        await this.audit.log({
+            orgId,
+            userId,
+            action: 'QUESTION_CREATED',
+            entityType: 'Question',
+            entityId: created.id,
+            entityName: created.text.slice(0, 80),
+            metadata: { tags: created.tags },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return created;
+    }
+
+    async update(orgId: string, questionId: string, userId: string, dto: UpdateQuestionDto, req?: any) {
+        const q = await this.prisma.question.findUnique({ where: { id: questionId } });
+        if (!q || (q.orgId && q.orgId !== orgId)) {
+            throw new NotFoundException('Question not found in this org');
+        }
+
+        const updateData: Prisma.QuestionUpdateInput = {
+            text: dto.text,
+            type: dto.type,
+            options: normalizeOptions(dto.options),
+            correctAnswer: dto.answer ? normalizeAnswer(dto.answer) : undefined,
+            explanation: dto.explanation,
+            difficulty: dto.difficulty,
+            tags: dto.tags,
+            media: normalizeMedia(dto.media),
+            updatedBy: userId,
+        };
+
+        const updated = await this.prisma.question.update({
+            where: { id: questionId },
+            data: updateData,
+        });
+
+        await this.audit.log({
+            orgId,
+            userId,
+            action: 'QUESTION_UPDATED',
+            entityType: 'Question',
+            entityId: updated.id,
+            entityName: updated.text.slice(0, 80),
+            metadata: { changes: dto },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return updated;
+    }
+
+
+
+    async remove(orgId: string, questionId: string, userId: string, req?: any) {
+        const q = await this.prisma.question.findUnique({ where: { id: questionId }, include: { examQuestions: true } });
+        if (!q || (q.orgId && q.orgId !== orgId)) throw new NotFoundException('Question not found in this org');
+        if (q.examQuestions && q.examQuestions.length > 0) throw new BadRequestException('Cannot delete a question that is attached to exams');
+
+        const deleted = await this.prisma.question.delete({ where: { id: questionId } });
+
+        await this.audit.log({
+            orgId,
+            userId,
+            action: 'QUESTION_DELETED',
+            entityType: 'Question',
+            entityId: deleted.id,
+            entityName: deleted.text.slice(0, 80),
+        });
+
+        return { success: true };
+    }
+
+    // 📌 Bulk upload
+    async bulkUpload(
+        orgId: string,
+        userId: string,
+        questions: CreateQuestionDto[], // 👈 accept CreateQuestionDto
+        updateDuplicates = false,
+    ) {
+        if (!questions.length) throw new BadRequestException('No questions provided');
+
+        const results = { created: 0, updated: 0, skipped: 0, errors: 0 };
+
+        for (const q of questions) {
+            try {
+                // Basic validation
+                if (!q.text || !q.type) {
+                    results.errors++;
+                    continue;
+                }
+                if (q.type === 'MULTIPLE_CHOICE' && (!q.options || q.options.length < 2)) {
+                    results.errors++;
+                    continue;
+                }
+
+                // Find duplicate by text (could be extended by hash later)
+                const existing = await this.prisma.question.findFirst({
+                    where: { orgId, text: q.text },
+                });
+
+                if (existing) {
+                    if (updateDuplicates) {
+                        await this.prisma.question.update({
+                            where: { id: existing.id },
+                            data: {
+                                text: q.text,
+                                type: q.type,
+                                options: q.options as any, // stored as JSON
+                                correctAnswer: q.answer as any,
+                                explanation: q.explanation ?? null,
+                                difficulty: q.difficulty ?? null,
+                                tags: q.tags ?? [],
+                                media: q.media as any,
+                                updatedBy: userId,
+                            },
+                        });
+                        results.updated++;
+                    } else {
+                        results.skipped++;
+                    }
+                } else {
+                    await this.prisma.question.create({
+                        data: {
+                            orgId,
+                            text: q.text,
+                            type: q.type,
+                            options: q.options as any,
+                            correctAnswer: q.answer as any,
+                            explanation: q.explanation ?? null,
+                            difficulty: q.difficulty ?? null,
+                            tags: q.tags ?? [],
+                            media: q.media as any,
+                            createdBy: userId,
+                            updatedBy: userId,
+                        },
+                    });
+                    results.created++;
+                }
+            } catch (err) {
+                console.error('Error processing question:', q.text, err);
+                results.errors++;
+            }
+        }
+
+        return results;
+    }
+
+
+
+
+    // -------------------------------
+    // Bulk Upload ZIP with images
+    // -------------------------------
+    // -------------------------------
+    // Bulk Upload ZIP with images
+    // -------------------------------
+    async bulkUploadZip(
+        orgId: string,
+        userId: string,
+        file: Express.Multer.File,
+        updateDuplicates = false,
+    ) {
+        if (!file) throw new BadRequestException('No ZIP file provided');
+
+        const questions: CreateQuestionDto[] = [];
+        const zipDir = await unzipper.Open.buffer(file.buffer);
+
+        // Build map of filename -> buffer
+        const fileMap = new Map<string, Buffer>();
+        for (const entry of zipDir.files) {
+            if (entry.type === 'File') {
+                fileMap.set(entry.path, await entry.buffer());
+            }
+        }
+
+        // Find CSV/XLSX inside ZIP
+        const dataFileEntry = Array.from(fileMap.keys()).find(
+            (f) =>
+                f.toLowerCase().endsWith('.csv') ||
+                f.toLowerCase().endsWith('.xlsx') ||
+                f.toLowerCase().endsWith('.xls'),
+        );
+        if (!dataFileEntry) throw new BadRequestException('No CSV/XLSX file found in ZIP');
+
+        const dataFileBuffer = fileMap.get(dataFileEntry)!;
+        let rows: any[] = [];
+
+        if (dataFileEntry.toLowerCase().endsWith('.csv')) {
+            rows = csv.parse(dataFileBuffer.toString(), {
+                columns: true,
+                skip_empty_lines: true,
+            });
+        } else {
+            const workbook = xlsx.read(dataFileBuffer, { type: 'buffer' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            rows = xlsx.utils.sheet_to_json(sheet);
+        }
+
+        // Process each row
+        for (const row of rows) {
+            // ✅ Upload question media
+            let questionMedia: { type: string; url: string } | undefined = undefined;
+            if (row.QuestionImage && fileMap.has(row.QuestionImage)) {
+                const uploadRes = await this.uploadsService.uploadFile(
+                    orgId,
+                    userId,
+                    {
+                        originalname: row.QuestionImage,
+                        buffer: fileMap.get(row.QuestionImage)!,
+                        mimetype: 'image/png',
+                        size: fileMap.get(row.QuestionImage)!.length,
+                    } as any,
+                );
+                questionMedia = { type: 'image', url: uploadRes.file.url };
+            }
+
+            // ✅ Build options
+            const options: any[] = [];
+            for (const key of ['A', 'B', 'C', 'D']) {
+                if (row[`Option${key}`]) {
+                    let optionMedia: { type: string; url: string } | undefined = undefined;
+                    if (row[`Option${key}Image`] && fileMap.has(row[`Option${key}Image`])) {
+                        const uploadRes = await this.uploadsService.uploadFile(
+                            orgId,
+                            userId,
+                            {
+                                originalname: row[`Option${key}Image`],
+                                buffer: fileMap.get(row[`Option${key}Image`])!,
+                                mimetype: 'image/png',
+                                size: fileMap.get(row[`Option${key}Image`])!.length,
+                            } as any,
+                        );
+                        optionMedia = { type: 'image', url: uploadRes.file.url };
+                    }
+
+                    options.push({
+                        key,
+                        text: row[`Option${key}`],
+                        media: optionMedia,
+                    });
+                }
+            }
+
+            // ✅ Parse answer
+            let answer: string | string[] | undefined = row.CorrectAnswer;
+            if (typeof answer === 'string' && answer.includes(',')) {
+                answer = answer.split(',').map((a: string) => a.trim());
+            }
+
+            // ✅ Push CreateQuestionDto
+            questions.push({
+                text: row.QuestionText,
+                type: (row.Type as QuestionType) || QuestionType.MULTIPLE_CHOICE,
+                options,
+                answer,
+                explanation: row.Explanation || undefined,
+                difficulty: row.Difficulty || undefined,
+                tags: row.Tags ? row.Tags.split(',').map((t: string) => t.trim()) : [],
+                media: questionMedia,
+            });
+        }
+
+        // ✅ Reuse bulkUpload with CreateQuestionDto[]
+        return this.bulkUpload(orgId, userId, questions, updateDuplicates);
+    }
+
+}

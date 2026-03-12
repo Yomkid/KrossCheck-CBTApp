@@ -4,22 +4,22 @@
 import apiClient from '@/lib/api/client';
 
 export interface UserResult {
-    id:          string;
-    examId:      string;
-    examTitle:   string;
-    score:       number;
-    percentage:  number;
-    passed:      boolean;
+    id: string;
+    examId: string;
+    examTitle: string;
+    score: number;
+    percentage: number;
+    passed: boolean;
     completedAt: string;
 }
 
 export interface UserResultsSummary {
-    totalExams:   number;
-    passedExams:  number;
-    failedExams:  number;
+    totalExams: number;
+    passedExams: number;
+    failedExams: number;
     averageScore: number;
-    passRate:     number;
-    exams:        { examId: string; examTitle: string; score: number; passed: boolean; date: string }[];
+    passRate: number;
+    exams: { examId: string; examTitle: string; score: number; passed: boolean; date: string }[];
 }
 
 export const resultsService = {
@@ -57,6 +57,25 @@ export const resultsService = {
     async getMyResult(resultId: string) {
         const { data } = await apiClient.get(`/me/results/${resultId}`);
         return data;
+    },
+
+    /**
+     * POST /exams/:examId/attempts/:attemptId/complete
+     * Complete an exam attempt and get the results
+     */
+    async completeAttempt(examId: string, attemptId: string, orgId?: string): Promise<any> {
+        try {
+            // If orgId is provided, use the org route, otherwise use public route
+            const url = orgId
+                ? `/orgs/${orgId}/exams/${examId}/attempts/${attemptId}/complete`
+                : `/exams/${examId}/attempts/${attemptId}/complete`;
+
+            const { data } = await apiClient.post(url);
+            return data;
+        } catch (error) {
+            console.error('Error completing attempt:', error);
+            throw error;
+        }
     },
 
     /**

@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { EditorContentDisplay } from '@/components/ui/editor-content-display';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { resultsService } from '@/lib/services/results.service';
 import {
   ChevronLeft, ChevronRight, Clock, User, Calendar, CheckCircle,
   XCircle, Award, BarChart3, FileText, Download, Lightbulb,
@@ -175,6 +176,47 @@ export default function AttemptDetailPage() {
       setExporting(false);
     }
   };
+  const downloadPdf = async () => {
+    if (!attempt?.result?.id) {
+      toast({
+        title: "Cannot download PDF",
+        description: "No result data available for this attempt",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setExporting(true);
+    try {
+      const pdfUrl = await resultsService.downloadResultPdf(attempt.result.id);
+
+      // Create a download link
+      const link = document.createElement('a');
+      link.href = pdfUrl;
+      link.download = `result-${attemptId}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      // Clean up the blob URL after download
+      setTimeout(() => {
+        URL.revokeObjectURL(pdfUrl);
+      }, 100);
+
+      toast({
+        title: "PDF downloaded!",
+        description: "Your result PDF has been generated",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Download failed",
+        description: error.message || "Could not generate PDF",
+        variant: "destructive"
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // ─── Loading ───────────────────────────────────────────────────
   if (loading) {
@@ -238,14 +280,34 @@ export default function AttemptDetailPage() {
             </div>
           </div>
 
+          {/* Add this near your header section */}
           <div className="flex items-center gap-2 flex-shrink-0">
             <Badge className={`text-xs font-semibold px-3 py-1 ${passed ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-red-100 text-red-700 border-red-200'} border`}>
               {passed ? '✓ Passed' : '✗ Failed'}
             </Badge>
-            <Button size="sm" variant="outline" onClick={exportToCSV} disabled={exporting} className="hidden sm:flex gap-1.5 text-xs">
-              <Download className="h-3.5 w-3.5" />
-              Export
-            </Button>
+
+            {/* Desktop buttons */}
+            <div className="hidden sm:flex gap-2">
+              <Button size="sm" variant="outline" onClick={downloadPdf} disabled={exporting || !attempt?.result?.id} className="gap-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" />
+                PDF
+              </Button>
+              <Button size="sm" variant="outline" onClick={exportToCSV} disabled={exporting} className="gap-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" />
+                CSV
+              </Button>
+            </div>
+
+            {/* Mobile dropdown */}
+            <div className="sm:hidden">
+              <Button size="sm" variant="outline" onClick={() => {
+                // Simple menu - you could enhance this with a proper dropdown
+                if (confirm('Download as PDF?')) downloadPdf();
+                else if (confirm('Download as CSV?')) exportToCSV();
+              }} disabled={exporting}>
+                <Download className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       </header>
