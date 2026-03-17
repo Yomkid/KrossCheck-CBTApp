@@ -29,4 +29,10 @@ export class UpdateExamDto {
   @IsOptional()
   @IsIn(['DRAFT', 'PUBLISHED', 'ARCHIVED'])
   status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+
+  // ✅ ADD THIS: questionLimit field
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  questionLimit?: number;
 }

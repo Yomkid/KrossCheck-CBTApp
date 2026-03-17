@@ -29,5 +29,10 @@ export class CreateExamDto {
   @IsEnum(['DRAFT', 'PUBLISHED', 'ARCHIVED'])
   status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
 
-  
+  // ✅ ADD THIS: questionLimit field
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  questionLimit?: number // null means use default (50) in the service
+
 }

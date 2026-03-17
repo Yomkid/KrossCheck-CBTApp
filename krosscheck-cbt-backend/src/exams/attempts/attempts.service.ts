@@ -43,13 +43,13 @@ export class AttemptsService {
           include: {
             question: {
               select: {
-                id:         true,
-                text:       true,
-                type:       true,
-                options:    true,
-                media:      true,
+                id: true,
+                text: true,
+                type: true,
+                options: true,
+                media: true,
                 difficulty: true,
-                tags:       true,
+                tags: true,
                 // correctAnswer intentionally excluded — never sent to client
               },
             },
@@ -84,10 +84,37 @@ export class AttemptsService {
     const allExamQuestions = [...exam.questions]; // copy so we can shuffle safely
     shuffle(allExamQuestions);
 
-    const limit = (exam as any).questionLimit as number | null | undefined;
-    const assigned = (limit && limit > 0 && allExamQuestions.length > limit)
-      ? allExamQuestions.slice(0, limit)
-      : allExamQuestions;
+    // Get the questionLimit from the exam (could be null)
+    const examLimit = (exam as any).questionLimit as number | null | undefined;
+
+    // DEFAULT: 50 questions if no limit set
+    const DEFAULT_LIMIT = 50;
+
+    // Determine the effective limit
+    let effectiveLimit: number;
+
+    if (examLimit === null || examLimit === undefined) {
+      // No limit set by exam creator - use default
+      effectiveLimit = DEFAULT_LIMIT;
+      console.log(`🔧 No exam limit set, using default of ${DEFAULT_LIMIT}`);
+    } else {
+      // Exam creator set a specific limit
+      effectiveLimit = examLimit;
+      console.log(`🔧 Using exam limit of ${examLimit}`);
+    }
+
+    // Apply the limit, but if exam has fewer questions than the limit, use all
+    let assigned: typeof allExamQuestions;
+
+    if (allExamQuestions.length <= effectiveLimit) {
+      // Exam has fewer questions than the limit - use all of them
+      assigned = allExamQuestions;
+      console.log(`📊 Exam has only ${allExamQuestions.length} questions, using all`);
+    } else {
+      // Exam has more questions than the limit - take random subset
+      assigned = allExamQuestions.slice(0, effectiveLimit);
+      console.log(`📊 Taking ${effectiveLimit} random questions from ${allExamQuestions.length}`);
+    }
 
     // IDs only — stored in metadata for scoring validation later
     const assignedQuestionIds = assigned.map((eq) => eq.questionId);
@@ -97,74 +124,75 @@ export class AttemptsService {
       data: {
         examId,
         userId,
-        status:    'IN_PROGRESS',
+        status: 'IN_PROGRESS',
         startedAt: new Date(),
         metadata: {
           assignedQuestionIds,           // used by answers + scoring
           totalAssigned: assigned.length,
-          totalInBank:   allExamQuestions.length,
-          questionLimit: limit ?? null,
+          totalInBank: allExamQuestions.length,
+          questionLimit: examLimit,        // ✅ Store the ORIGINAL exam limit (could be null)
+          effectiveLimit: effectiveLimit,  // ✅ Store what was actually used (50 or exam limit)
         },
       },
     });
 
     await this.audit.log({
-      orgId:      exam.isPublic ? undefined : exam.orgId,
+      orgId: exam.isPublic ? undefined : exam.orgId,
       userId,
-      action:     exam.isPublic ? 'ATTEMPT_STARTED_PUBLIC' : 'ATTEMPT_STARTED',
+      action: exam.isPublic ? 'ATTEMPT_STARTED_PUBLIC' : 'ATTEMPT_STARTED',
       entityType: 'ExamAttempt',
-      entityId:   attempt.id,
+      entityId: attempt.id,
       entityName: exam.title,
       metadata: {
         examId,
-        isPublic:       exam.isPublic,
-        totalInBank:    allExamQuestions.length,
-        totalAssigned:  assigned.length,
-        questionLimit:  limit ?? null,
+        isPublic: exam.isPublic,
+        totalInBank: allExamQuestions.length,
+        totalAssigned: assigned.length,
+        questionLimit: examLimit,        // ✅ Store the ORIGINAL exam limit (could be null)
       },
-      ipAddress:  req?.ip,
-      userAgent:  req?.headers?.['user-agent'],
-      notify:     false,
-      mail:       false,
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+      notify: false,
+      mail: false,
     });
 
     // ── Return attempt + assigned questions (no correct answers) ──────────
     return {
       attempt: {
-        id:        attempt.id,
-        examId:    attempt.examId,
-        userId:    attempt.userId,
-        status:    attempt.status,
+        id: attempt.id,
+        examId: attempt.examId,
+        userId: attempt.userId,
+        status: attempt.status,
         startedAt: attempt.startedAt,
-        metadata:  attempt.metadata,
+        metadata: attempt.metadata,
       },
       exam: {
-        id:           exam.id,
-        title:        exam.title,
-        description:  exam.description,
-        duration:     exam.duration,
+        id: exam.id,
+        title: exam.title,
+        description: exam.description,
+        duration: exam.duration,
         passingScore: exam.passingScore,
-        maxAttempts:  exam.maxAttempts,
-        questionLimit: limit ?? null,
+        maxAttempts: exam.maxAttempts,
+        questionLimit: examLimit,        // ✅ Store the ORIGINAL exam limit (could be null)
       },
       // Only the assigned questions, in randomised order, no correct answers
       questions: assigned.map((eq) => ({
-        id:         eq.id,           // ExamQuestion.id (for ordering ref)
-        order:      eq.order,
-        points:     eq.points ?? 1,
+        id: eq.id,           // ExamQuestion.id (for ordering ref)
+        order: eq.order,
+        points: eq.points ?? 1,
         question: {
-          id:         eq.question.id,
-          text:       eq.question.text,
-          type:       eq.question.type,
-          options:    eq.question.options,
-          media:      eq.question.media,
+          id: eq.question.id,
+          text: eq.question.text,
+          type: eq.question.type,
+          options: eq.question.options,
+          media: eq.question.media,
           difficulty: eq.question.difficulty,
-          tags:       eq.question.tags,
+          tags: eq.question.tags,
         },
       })),
       meta: {
         totalAssigned: assigned.length,
-        totalInBank:   allExamQuestions.length,
+        totalInBank: allExamQuestions.length,
         wasRandomised: allExamQuestions.length > assigned.length,
       },
     };
@@ -196,19 +224,19 @@ export class AttemptsService {
     // Load the assigned ExamQuestion rows in the original order
     const examQuestions = await this.prisma.examQuestion.findMany({
       where: {
-        examId:     attempt.examId,
+        examId: attempt.examId,
         questionId: { in: assignedIds },
       },
       include: {
         question: {
           select: {
-            id:         true,
-            text:       true,
-            type:       true,
-            options:    true,
-            media:      true,
+            id: true,
+            text: true,
+            type: true,
+            options: true,
+            media: true,
             difficulty: true,
-            tags:       true,
+            tags: true,
             // correctAnswer excluded
           },
         },
@@ -223,19 +251,19 @@ export class AttemptsService {
 
     return {
       attemptId: attempt.id,
-      examId:    attempt.examId,
+      examId: attempt.examId,
       questions: examQuestions.map((eq) => ({
-        id:      eq.id,
-        order:   eq.order,
-        points:  eq.points ?? 1,
+        id: eq.id,
+        order: eq.order,
+        points: eq.points ?? 1,
         question: {
-          id:         eq.question.id,
-          text:       eq.question.text,
-          type:       eq.question.type,
-          options:    eq.question.options,
-          media:      eq.question.media,
+          id: eq.question.id,
+          text: eq.question.text,
+          type: eq.question.type,
+          options: eq.question.options,
+          media: eq.question.media,
           difficulty: eq.question.difficulty,
-          tags:       eq.question.tags,
+          tags: eq.question.tags,
         },
       })),
       meta: {
@@ -251,7 +279,7 @@ export class AttemptsService {
 
   async getAttempt(attemptId: string, userId: string) {
     const attempt = await this.prisma.examAttempt.findUnique({
-      where:   { id: attemptId },
+      where: { id: attemptId },
       include: { answers: true, exam: true, result: true },
     });
 

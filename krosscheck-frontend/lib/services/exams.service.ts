@@ -16,6 +16,7 @@ export interface Exam {
   createdAt: string
   updatedAt: string
   isPublic?: boolean
+  questionLimit?: number | null // ✅ ADD THIS LINE - null means use default (50)
 }
 
 export const examsService = {

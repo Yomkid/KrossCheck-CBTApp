@@ -21,6 +21,7 @@ interface CreateExamForm {
     passingScore: number
     maxAttempts: number
     status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
+    questionLimit?: number | null // ✅ ADD THIS LINE
 }
 
 export default function CreateExamPage() {
@@ -35,6 +36,7 @@ export default function CreateExamPage() {
         passingScore: 70,
         maxAttempts: 3,
         status: 'DRAFT',
+        questionLimit: 50, // ✅ ADD THIS - default to 50
     })
 
     const [loading, setLoading] = useState(false)
@@ -188,7 +190,7 @@ export default function CreateExamPage() {
                             <p className="text-gray-600">Set up a new examination for your organization</p>
                         </div> */}
 
-                        <Card className="border-0 sm:border shadow-none sm:shadow-sm">
+                        <Card className="shadow-none sm:shadow-sm">
                             <CardHeader className="px-4 sm:px-6 pb-4">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-blue-100 rounded-lg">
@@ -255,7 +257,7 @@ export default function CreateExamPage() {
                                     {/* Settings Grid */}
                                     <div className="space-y-4">
                                         <Label className="text-sm font-medium">Exam Settings</Label>
-                                        
+
                                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                             {/* Duration */}
                                             <div className="space-y-2">
@@ -332,55 +334,86 @@ export default function CreateExamPage() {
                                                 )}
                                                 <p className="text-xs text-gray-500">1-10 attempts</p>
                                             </div>
+
+                                            {/* Question Limit */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <HelpCircle className="h-4 w-4 text-gray-500" />
+                                                    <Label htmlFor="questionLimit" className="text-sm font-medium">
+                                                        Question Limit
+                                                    </Label>
+                                                </div>
+                                                <Input
+                                                    id="questionLimit"
+                                                    name="questionLimit"
+                                                    type="number"
+                                                    value={form.questionLimit ?? ''}
+                                                    onChange={handleChange}
+                                                    min={1}
+                                                    max={500}
+                                                    placeholder="Leave empty for all questions"
+                                                    className={errors.questionLimit ? "border-red-500" : ""}
+                                                />
+                                                {errors.questionLimit && (
+                                                    <p className="text-xs text-red-500">{errors.questionLimit}</p>
+                                                )}
+                                                <p className="text-xs text-gray-500">
+                                                    {form.questionLimit
+                                                        ? `Students will see ${form.questionLimit} random questions`
+                                                        : "Students will see ALL questions (no limit)"}
+                                                </p>
+                                            </div>
+
+                                            {/* Status Selector */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <Globe className="h-4 w-4 text-gray-500" />
+                                                    <Label htmlFor="status" className="text-sm font-medium">
+                                                        Status
+                                                    </Label>
+                                                </div>
+                                                <Select
+                                                    value={form.status}
+                                                    onValueChange={(val) => handleSelectChange('status', val)}
+                                                >
+                                                    <SelectTrigger>
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="DRAFT">
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="h-2 w-2 rounded-full bg-yellow-500"></div>
+                                                                Draft
+                                                            </div>
+                                                        </SelectItem>
+                                                        <SelectItem value="PUBLISHED">
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="h-2 w-2 rounded-full bg-green-500"></div>
+                                                                Published
+                                                            </div>
+                                                        </SelectItem>
+                                                        <SelectItem value="ARCHIVED">
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="h-2 w-2 rounded-full bg-gray-500"></div>
+                                                                Archived
+                                                            </div>
+                                                        </SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                                <div className="text-xs text-gray-600 p-3 bg-gray-50 rounded-md mt-2">
+                                                    {form.status === 'DRAFT' ? (
+                                                        <p>Draft exams are only visible to admins. Candidates cannot access them.</p>
+                                                    ) : form.status === 'PUBLISHED' ? (
+                                                        <p>Published exams are available to candidates and can be taken immediately.</p>
+                                                    ) : (
+                                                        <p>Archived exams are hidden from candidates and cannot be taken.</p>
+                                                    )}
+                                                </div>
+                                            </div>
+
                                         </div>
                                     </div>
 
-                                    {/* Status Selector */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center gap-2">
-                                            <Globe className="h-4 w-4 text-gray-500" />
-                                            <Label htmlFor="status" className="text-sm font-medium">
-                                                Status
-                                            </Label>
-                                        </div>
-                                        <Select
-                                            value={form.status}
-                                            onValueChange={(val) => handleSelectChange('status', val)}
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="DRAFT">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="h-2 w-2 rounded-full bg-yellow-500"></div>
-                                                        Draft
-                                                    </div>
-                                                </SelectItem>
-                                                <SelectItem value="PUBLISHED">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="h-2 w-2 rounded-full bg-green-500"></div>
-                                                        Published
-                                                    </div>
-                                                </SelectItem>
-                                                <SelectItem value="ARCHIVED">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="h-2 w-2 rounded-full bg-gray-500"></div>
-                                                        Archived
-                                                    </div>
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        <div className="text-xs text-gray-600 p-3 bg-gray-50 rounded-md mt-2">
-                                            {form.status === 'DRAFT' ? (
-                                                <p>Draft exams are only visible to admins. Candidates cannot access them.</p>
-                                            ) : form.status === 'PUBLISHED' ? (
-                                                <p>Published exams are available to candidates and can be taken immediately.</p>
-                                            ) : (
-                                                <p>Archived exams are hidden from candidates and cannot be taken.</p>
-                                            )}
-                                        </div>
-                                    </div>
 
                                     {/* Mobile Action Buttons */}
                                     <div className="flex flex-col sm:hidden gap-3 pt-4 border-t">
@@ -420,7 +453,7 @@ export default function CreateExamPage() {
                     {/* Sidebar Column */}
                     <div className="space-y-6">
                         {/* Quick Tips Card */}
-                        <Card className="border-0 sm:border shadow-none sm:shadow-sm">
+                        <Card className="shadow-none sm:shadow-sm">
                             <CardHeader className="px-4 sm:px-6 pb-4">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-blue-100 rounded-lg">
@@ -458,6 +491,12 @@ export default function CreateExamPage() {
                                         <div className="h-2 w-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
                                         <p className="text-sm text-gray-700">
                                             <span className="font-medium">Multiple Attempts:</span> Allow retakes for learning purposes, but limit abuse.
+                                        </p>
+                                    </div>
+                                    <div className="flex items-start gap-3">
+                                        <div className="h-2 w-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
+                                        <p className="text-sm text-gray-700">
+                                            <span className="font-medium">Question Limits:</span> Set reasonable limits on the number of questions per exam.
                                         </p>
                                     </div>
                                 </div>

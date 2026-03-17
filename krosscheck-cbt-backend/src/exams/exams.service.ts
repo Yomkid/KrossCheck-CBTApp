@@ -86,6 +86,7 @@ export class ExamsService {
         passingScore: dto.passingScore,
         maxAttempts: dto.maxAttempts,
         status,
+        questionLimit: dto.questionLimit, // ✅ ADD THIS LINE
         createdBy: userId,
         updatedBy: userId,
         publishedAt: status === 'PUBLISHED' ? new Date() : null,
@@ -162,6 +163,7 @@ export class ExamsService {
         passingScore: dto.passingScore ?? exam.passingScore,
         maxAttempts: dto.maxAttempts ?? exam.maxAttempts,
         status: dto.status ?? exam.status,
+        questionLimit: dto.questionLimit ?? exam.questionLimit, // ✅ ADD THIS LINE
         updatedBy: userId,
         publishedAt:
           (dto.status ?? exam.status) === 'PUBLISHED'
@@ -254,6 +256,7 @@ export class ExamsService {
             passingScore: exam.passingScore ? Number(exam.passingScore) : null,
             maxAttempts: exam.maxAttempts ? Number(exam.maxAttempts) : null,
             status: exam.status?.toUpperCase() ?? 'DRAFT',
+            questionLimit: exam.questionLimit ? Number(exam.questionLimit) : null, // ✅ ADD THIS LINE
             createdBy: userId,
             updatedBy: userId,
             publishedAt: exam.status?.toUpperCase() === 'PUBLISHED' ? new Date() : null,
