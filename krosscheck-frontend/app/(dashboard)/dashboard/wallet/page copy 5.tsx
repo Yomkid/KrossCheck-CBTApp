@@ -32,7 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuth } from '@/contexts/AuthContext'; // Assuming you have auth context
+import { useAuth } from '@/contexts/AuthContext' // Assuming you have auth context
 
 type TransactionFilter = 'today' | 'week' | 'month' | 'all';
 

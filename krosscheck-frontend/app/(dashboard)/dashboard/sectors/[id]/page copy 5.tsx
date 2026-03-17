@@ -16,7 +16,7 @@ import { sectorExamsService } from '@/lib/services/sector-exams.service';
 import { activitiesService } from '@/lib/services/activities.service';
 import { analyticsService } from '@/lib/services/analytics.service';
 import { subscriptionService, type Plan, type AccessCheckResult } from '@/lib/services/subscriptions';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { AddExamModal } from './components/add-exam-modal';
 import { ExamsList } from './components/exam-list';
 import { ActivitiesLog } from './components/activities-log';

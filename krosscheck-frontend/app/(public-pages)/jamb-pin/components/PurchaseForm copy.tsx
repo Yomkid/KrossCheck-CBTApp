@@ -15,7 +15,7 @@ import type {
   GuestPurchaseDto,
 } from '@/lib/types/services';
 import { walletService } from '@/lib/services/wallet.service';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { 
   Loader2, 
   User, 

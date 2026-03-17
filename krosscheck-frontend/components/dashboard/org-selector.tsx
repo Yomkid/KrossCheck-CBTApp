@@ -1,4 +1,3 @@
-// components/dashboard/org-selector.tsx
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
@@ -11,6 +10,33 @@ export function OrgSelector() {
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const { org: activeOrg, memberships, switchOrg, isLoading: authLoading } = useAuth()
+
+  // Helper functions to safely access membership data
+  const getOrgId = (membership: any): string => {
+    return membership.org?.id || membership.orgId || ''
+  }
+
+  const getOrgName = (membership: any): string => {
+    return membership.org?.name || membership.orgName || 'Unknown'
+  }
+
+  const getRoleDisplay = (membership: any): string => {
+    if (!membership) return 'Member'
+    
+    // Handle different role formats
+    if (membership.role?.name) {
+      return membership.role.name // New format: role object with name
+    }
+    if (typeof membership.role === 'string') {
+      return membership.role // Old format: role is string
+    }
+    return 'Member'
+  }
+
+  const getActiveOrgRole = (): string => {
+    const membership = memberships.find(m => getOrgId(m) === activeOrg?.id)
+    return getRoleDisplay(membership)
+  }
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -25,6 +51,7 @@ export function OrgSelector() {
   }, [])
 
   const getInitials = (name: string) => {
+    if (!name) return '?'
     return name
       .split(' ')
       .map(word => word[0])
@@ -44,7 +71,7 @@ export function OrgSelector() {
       'bg-teal-500',
       'bg-amber-500',
     ]
-    const index = memberships.findIndex(m => m.orgId === orgId) % colors.length
+    const index = memberships.findIndex(m => getOrgId(m) === orgId) % colors.length
     return colors[index]
   }
 
@@ -61,10 +88,6 @@ export function OrgSelector() {
 
   return (
     <div className="mb-6" ref={dropdownRef}>
-      {/* <label className="block text-xs font-medium text-slate-500 mb-2 uppercase tracking-wide">
-        Organization
-      </label> */}
-      
       {/* Active Org Button */}
       <Button
         variant="ghost"
@@ -84,7 +107,7 @@ export function OrgSelector() {
               {activeOrg.name}
             </p>
             <p className="text-xs text-slate-500 truncate">
-              {memberships.find(m => m.orgId === activeOrg.id)?.role?.name || 'Member'}
+              {getActiveOrgRole()}
             </p>
           </div>
         </div>
@@ -106,7 +129,7 @@ export function OrgSelector() {
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.2 }}
             className="absolute z-50 mt-1 w-full max-w-xs bg-white/95 backdrop-blur-xl border border-slate-200/60 rounded-xl shadow-lg shadow-black/5 overflow-hidden"
-            style={{ position: 'absolute', width: 'calc(100% - 2rem)' }} // Adjust width to match parent
+            style={{ position: 'absolute', width: 'calc(100% - 2rem)' }}
           >
             <div className="p-2">
               {/* Header */}
@@ -119,11 +142,15 @@ export function OrgSelector() {
               {/* Organization List */}
               <div className="max-h-60 overflow-y-auto">
                 {memberships.map((membership) => {
-                  const isActive = membership.orgId === activeOrg.id
+                  const membershipOrgId = getOrgId(membership)
+                  const membershipOrgName = getOrgName(membership)
+                  const membershipRole = getRoleDisplay(membership)
+                  const isActive = membershipOrgId === activeOrg.id
+                  
                   return (
                     <button
-                      key={membership.orgId}
-                      onClick={() => handleOrgSwitch(membership.orgId)}
+                      key={membershipOrgId}
+                      onClick={() => handleOrgSwitch(membershipOrgId)}
                       disabled={authLoading}
                       className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-all duration-200 ${
                         isActive 
@@ -132,8 +159,8 @@ export function OrgSelector() {
                       } ${authLoading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                     >
                       {/* Org Avatar */}
-                      <div className={`flex-shrink-0 w-8 h-8 rounded-lg ${getOrgColor(membership.orgId)} flex items-center justify-center text-white font-medium text-xs shadow-sm`}>
-                        {getInitials(membership.orgName)}
+                      <div className={`flex-shrink-0 w-8 h-8 rounded-lg ${getOrgColor(membershipOrgId)} flex items-center justify-center text-white font-medium text-xs shadow-sm`}>
+                        {getInitials(membershipOrgName)}
                       </div>
 
                       {/* Org Info */}
@@ -142,14 +169,14 @@ export function OrgSelector() {
                           <p className={`text-sm font-medium truncate ${
                             isActive ? 'text-blue-900' : 'text-slate-900'
                           }`}>
-                            {membership.orgName}
+                            {membershipOrgName}
                           </p>
                           {isActive && (
                             <Check className="h-3 w-3 text-blue-600 flex-shrink-0" />
                           )}
                         </div>
                         <p className="text-xs text-slate-500 truncate capitalize">
-                          {membership.role?.name?.toLowerCase() || 'member'}
+                          {membershipRole.toLowerCase()}
                         </p>
                       </div>
                     </button>

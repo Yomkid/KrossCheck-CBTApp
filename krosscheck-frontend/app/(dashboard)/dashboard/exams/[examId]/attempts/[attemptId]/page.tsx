@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { attemptsServiceFix, type ExamAttempt, type Answer } from '@/lib/services/attempts.service.fix';
 import { questionsService } from '@/lib/services/questions.service';
@@ -534,7 +534,8 @@ export default function AttemptDetailPage() {
                         )}
 
                         {/* Options */}
-                        {currentAnswer.question?.options?.length > 0 ? (
+                        {/* Options */}
+                        {currentAnswer.question?.options && currentAnswer.question.options.length > 0 ? (
                           <div className="space-y-2">
                             {currentAnswer.question.options.map((option: any) => {
                               const isUserAnswer = currentAnswer.response === option.key ||
@@ -550,7 +551,7 @@ export default function AttemptDetailPage() {
                               return (
                                 <div key={option.key} className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all ${style}`}>
                                   <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0
-                                    ${isCorrectOption ? 'bg-emerald-600 text-white' : isUserAnswer ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            ${isCorrectOption ? 'bg-emerald-600 text-white' : isUserAnswer ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                                     {option.key}
                                   </div>
                                   <div className="flex-1 min-w-0">

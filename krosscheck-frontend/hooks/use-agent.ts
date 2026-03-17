@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { agentService, AgentProfile } from '@/lib/services/agent.service';
 
 /**
@@ -66,7 +66,8 @@ export function useAgent() {
     }
 
     // Get current membership for the active org (if exists)
-    const currentMembership = org ? memberships.find(m => m.orgId === org.id) : null;
+    const currentMembership = org ? memberships.find(m => m.org.id === org.id) : null;
+    // const currentMembership = org ? memberships.find(m => m.orgId === org.id) : null;
     
     // Check if user is system admin
     const isSystemAdmin = 

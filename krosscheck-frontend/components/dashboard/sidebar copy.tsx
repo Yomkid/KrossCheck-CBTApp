@@ -22,7 +22,7 @@ import { Icons } from '@/components/icons'
 import { menuService, MenuItem } from '@/lib/services/menu.service'
 import { handleApiError } from '@/lib/utils/error-handler'
 import { useAuth } from '@/contexts/AuthContext'
-import { OrgSelector } from './org-selector'
+import { OrgSelector } from './org-selector.txt1'
 
 // Map API menu icons to Lucide icons
 const iconComponents = {

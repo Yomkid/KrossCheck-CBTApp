@@ -3,7 +3,7 @@
 // app/(dashboard)/page.tsx
 
 import { useEffect, useState, useCallback } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import {
     dashboardService,
     DashboardPayload,

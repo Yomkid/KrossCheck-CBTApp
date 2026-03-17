@@ -11,7 +11,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { servicesService } from '@/lib/services/services.service';
 import { walletService } from '@/lib/services/wallet.service';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import {
   Loader2,
   CreditCard,

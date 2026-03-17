@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AddNovelModal } from './components/add-novel-modal';
 import { ImportNovelsModal } from './components/import-novels-modal';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 
 import {
   DropdownMenu,

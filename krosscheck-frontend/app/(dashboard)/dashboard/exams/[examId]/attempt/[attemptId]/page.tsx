@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { attemptsServiceFix } from '@/lib/services/attempts.service.fix';
 import { examsService } from '@/lib/services/exams.service';
@@ -29,14 +29,28 @@ import apiClient from '@/lib/api/client';
 
 import { useOfflineStatus } from '@/lib/utils/offlineHandler';
 
-
-
-
 export default function ExamAttemptPage() {
     const params = useParams();
     const router = useRouter();
+
+
+    // Log params immediately
+    console.log('🔥 Page mounted with params:', params);
+
+
+
+
+    // ✅ FIX: Properly extract params - they might be under different names
+    // Log to debug what params we actually have
+    console.log('📋 Route params:', params);
+
+    // Try different possible param names
     const examId = params.examId as string;
-    const attemptId = params.attemptId as string;
+    // The param might be named 'attemptId' or 'attempt' depending on folder structure
+    const attemptId = (params.attemptId || params.attempt) as string;
+
+    console.log('🔍 Extracted IDs:', { examId, attemptId });
+
     const { org: activeOrg, user } = useAuth();
     const { toast } = useToast();
 
@@ -57,20 +71,23 @@ export default function ExamAttemptPage() {
     const [touchStart, setTouchStart] = useState<number | null>(null);
     const [touchEnd, setTouchEnd] = useState<number | null>(null);
 
-    // Remove the organization requirement check
-    // if (!activeOrg?.id) {
-    //     throw new Error('Organization not selected');
-    // }
-
-
-
     const isOffline = useOfflineStatus((offline) => {
         if (offline) alert("You’re offline — your answers will sync when back online.");
     });
 
-
-
     useEffect(() => {
+        // Don't load data if IDs are missing
+        if (!examId || !attemptId) {
+            console.error('❌ Missing IDs:', { examId, attemptId });
+            toast({
+                title: "Invalid URL",
+                description: "Exam ID or Attempt ID is missing from the URL.",
+                variant: "destructive"
+            });
+            router.push('/dashboard');
+            return;
+        }
+
         loadExamData();
     }, [examId, attemptId]);
 
@@ -78,35 +95,41 @@ export default function ExamAttemptPage() {
         try {
             setLoading(true);
 
-            // ✅ FIXED: Use safe methods that handle both org and public routes
+            if (!examId || !attemptId) {
+                throw new Error('Missing examId or attemptId');
+            }
+
+            console.log('📥 Loading exam data with:', { examId, attemptId, orgId: activeOrg?.id });
+
             const [attemptData, examData, answersData] = await Promise.all([
-                attemptsServiceFix.getAttempt(attemptId, activeOrg?.id),
+                attemptsServiceFix.getAttempt(attemptId, activeOrg?.id, examId),
                 examsService.safeGetOne(examId, activeOrg?.id),
                 loadAnswersData()
             ]);
+
+            console.log('✅ Loaded attempt data:', attemptData);
+            console.log('✅ Attempt metadata:', attemptData.metadata); // This has assignedQuestionIds
 
             setAttempt(attemptData);
             setExam(examData);
             setAnswers(answersData);
 
-            // Load questions
-            const questionIds = examData.questions.map((eq: any) =>
-                eq.question?.id || eq.questionId
-            ).filter(Boolean);
+            // ✅ FIX: Get question IDs from attempt metadata (randomized order)
+            let questionIds: string[] = [];
 
-            // const questionsWithOptions = await Promise.all(
-            //     questionIds.map(async (questionId: string) => {
-            //         try {
-            //             const questionDetail = await questionsService.getOne(questionId, activeOrg?.id);
-            //             return questionDetail;
-            //         } catch (error) {
-            //             console.error(`Error loading question ${questionId}:`, error);
-            //             return null;
-            //         }
-            //     })
-            // );
+            if (attemptData.metadata?.assignedQuestionIds) {
+                // Use the randomized order stored in attempt metadata
+                questionIds = attemptData.metadata.assignedQuestionIds;
+                console.log('🎲 Using randomized question order from attempt:', questionIds);
+            } else {
+                // Fallback to exam questions order (original order)
+                questionIds = examData.questions.map((eq: any) =>
+                    eq.question?.id || eq.questionId
+                ).filter(Boolean);
+                console.log('⚠️ No randomized order found, using exam order:', questionIds);
+            }
 
-            // In your exam attempt page, update the question loading part:
+            // Load question details while preserving the order
             const questionsWithOptions = await Promise.all(
                 questionIds.map(async (questionId: string) => {
                     try {
@@ -120,6 +143,7 @@ export default function ExamAttemptPage() {
             );
 
             const validQuestions = questionsWithOptions.filter(q => q !== null);
+            console.log('📊 Final questions order:', validQuestions.map(q => q.id));
             setQuestions(validQuestions);
 
             if (attemptData.status === 'COMPLETED') {
@@ -132,10 +156,10 @@ export default function ExamAttemptPage() {
             }
 
         } catch (error: any) {
-            console.error('Error loading exam data:', error);
+            console.error('❌ Error loading exam data:', error);
             toast({
                 title: "Error loading exam",
-                description: error.response?.data?.message || 'Failed to load exam data',
+                description: error.response?.data?.message || error.message || 'Failed to load exam data',
                 variant: "destructive"
             });
             router.push(`/dashboard/exams/${examId}`);
@@ -144,10 +168,11 @@ export default function ExamAttemptPage() {
         }
     };
 
-    // ✅ NEW: Helper function to load answers with fallback logic
-    // Also update the loadAnswersData function to handle the response format correctly:
+    // Update loadAnswersData to use the correct attemptId
     const loadAnswersData = async (): Promise<any[]> => {
         try {
+            if (!examId || !attemptId) return [];
+
             if (activeOrg?.id) {
                 try {
                     const answers = await answersService.listAttemptAnswers(activeOrg.id, examId, attemptId);
@@ -208,14 +233,14 @@ export default function ExamAttemptPage() {
         };
     }, [attempt, exam, showAutoSubmitModal]);
 
-    // ✅ FIXED: Handle auto-submit with safe method
+    // Handle auto-submit with safe method
     const handleAutoSubmit = async () => {
         try {
             setShowAutoSubmitModal(true);
 
             setTimeout(async () => {
                 try {
-                    await attemptsServiceFix.completeAttempt(attemptId, activeOrg?.id);
+                    await attemptsServiceFix.completeAttempt(attemptId, activeOrg?.id, examId);
 
                     toast({
                         title: "Time's up!",
@@ -242,11 +267,11 @@ export default function ExamAttemptPage() {
         }
     };
 
-    // ✅ FIXED: Handle exam submission with safe method
+    // Handle exam submission with safe method
     const handleSubmitExam = async () => {
         try {
             setSubmitting(true);
-            await attemptsServiceFix.completeAttempt(attemptId, activeOrg?.id);
+            await attemptsServiceFix.completeAttempt(attemptId, activeOrg?.id, examId);
 
             toast({
                 title: "Exam submitted successfully!",
@@ -268,36 +293,31 @@ export default function ExamAttemptPage() {
         }
     };
 
-    // ✅ FIXED: Handle answer selection with fallback logic
-    // In your exam attempt page, update the handleAnswerSelect function:
-
+    // Handle answer selection
     const handleAnswerSelect = async (selectedAnswer: string) => {
         try {
             const currentQuestion = questions[currentQuestionIndex];
             if (!currentQuestion) return;
 
-            // Create the DTO in the EXACT format expected by your backend
             const dto = {
                 questionId: currentQuestion.id,
                 response: {
-                    selectedOption: selectedAnswer  // Wrap the answer in an object
+                    selectedOption: selectedAnswer
                 }
             };
 
             console.log('📤 Submitting answer with DTO:', dto);
 
             // Optimistically update UI
-            // In handleAnswerSelect, when creating tempAnswer:
             const tempAnswer = {
                 id: `temp-${Date.now()}`,
                 attemptId: attemptId,
                 questionId: currentQuestion.id,
-                response: { selectedOption: selectedAnswer },  // Keep as object
+                response: { selectedOption: selectedAnswer },
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString()
             };
 
-            // Update local state immediately for better UX
             setAnswers(prev => {
                 const existingIndex = prev.findIndex(a => a.questionId === currentQuestion.id);
                 if (existingIndex >= 0) {
@@ -311,37 +331,31 @@ export default function ExamAttemptPage() {
 
             // Submit to API
             if (activeOrg?.id) {
-                // Use the org-based route
                 answersService.submitAnswer(
                     activeOrg.id,
                     examId,
                     attemptId,
-                    dto  // Now matches the DTO expected by backend
+                    dto
                 ).then((savedAnswer) => {
                     console.log('✅ Answer saved successfully:', savedAnswer);
-                    // Refresh answers to get the saved version
                     loadAnswersData().then(updatedAnswers => {
                         setAnswers(updatedAnswers);
                     });
                 }).catch(async (error) => {
                     console.error('❌ Error saving answer with org route:', error);
 
-                    // If org route fails, try public route
                     if (error.response?.status === 400 || error.response?.status === 404) {
                         try {
-                            // Public route expects the same format
                             const publicResponse = await apiClient.post(
                                 `/exams/${examId}/attempts/${attemptId}/answers`,
-                                dto  // Same DTO format
+                                dto
                             );
                             console.log('✅ Answer saved via public route:', publicResponse.data);
 
-                            // Refresh answers
                             const updatedAnswers = await loadAnswersData();
                             setAnswers(updatedAnswers);
                         } catch (publicError) {
                             console.error('❌ Error saving answer via public route:', publicError);
-                            // Revert optimistic update
                             loadAnswersData().then(updatedAnswers => {
                                 setAnswers(updatedAnswers);
                             });
@@ -353,7 +367,6 @@ export default function ExamAttemptPage() {
                             });
                         }
                     } else {
-                        // Revert optimistic update on other errors
                         loadAnswersData().then(updatedAnswers => {
                             setAnswers(updatedAnswers);
                         });
@@ -366,20 +379,17 @@ export default function ExamAttemptPage() {
                     }
                 });
             } else {
-                // No org, use public route directly
                 try {
                     const publicResponse = await apiClient.post(
                         `/exams/${examId}/attempts/${attemptId}/answers`,
-                        dto  // Same DTO format
+                        dto
                     );
                     console.log('✅ Answer saved via public route:', publicResponse.data);
 
-                    // Refresh answers
                     const updatedAnswers = await loadAnswersData();
                     setAnswers(updatedAnswers);
                 } catch (publicError) {
                     console.error('❌ Error saving answer via public route:', publicError);
-                    // Revert optimistic update
                     loadAnswersData().then(updatedAnswers => {
                         setAnswers(updatedAnswers);
                     });
@@ -397,14 +407,7 @@ export default function ExamAttemptPage() {
         }
     };
 
-
-    // ✅ NEW: Submit answer using public route
-    const submitAnswerViaPublicRoute = async (dto: any) => {
-        const res = await apiClient.post(`/exams/${examId}/attempts/${attemptId}/answers`, dto);
-        return res.data;
-    };
-
-    // Keep all your existing UI helper functions (they remain the same)
+    // Helper functions
     const toggleFlagQuestion = () => {
         if (!currentQuestion) return;
 
@@ -419,11 +422,9 @@ export default function ExamAttemptPage() {
         });
     };
 
-    // Update the getCurrentAnswer function to handle the object format
     const getCurrentAnswer = (questionId: string) => {
         const answer = answers.find(answer => answer.questionId === questionId);
         if (answer) {
-            // Log to see what we're getting
             console.log('🔍 Found answer for question:', questionId, answer);
         }
         return answer;
@@ -441,7 +442,7 @@ export default function ExamAttemptPage() {
         }
     };
 
-    // Keep all your existing touch and keyboard handlers
+    // Touch handlers
     const handleTouchStart = (e: React.TouchEvent) => {
         setTouchStart(e.targetTouches[0].clientX);
     };
@@ -480,7 +481,7 @@ export default function ExamAttemptPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [currentQuestionIndex, questions.length]);
 
-    // Keep all your existing loading and error states
+    // Loading and error states
     if (loading) {
         return (
             <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
@@ -499,7 +500,7 @@ export default function ExamAttemptPage() {
                     <AlertCircle className="h-16 w-16 text-red-500 mx-auto mb-4" />
                     <h1 className="text-2xl font-bold text-gray-900 mb-2">Exam not found</h1>
                     <p className="text-gray-600 mb-4">The exam you're trying to access doesn't exist.</p>
-                    <Button onClick={() => router.push('/dashboard')}>
+                    <Button onClick={() => router.push('/dashboard/sectors')}>
                         Return to Dashboard
                     </Button>
                 </div>

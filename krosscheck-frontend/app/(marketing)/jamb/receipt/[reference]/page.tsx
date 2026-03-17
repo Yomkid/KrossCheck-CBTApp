@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/system/separator';
 import { servicesService } from '@/lib/services/services.service';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import type { VendedPin } from '@/lib/types/services';
 import { 
   CheckCircle, 

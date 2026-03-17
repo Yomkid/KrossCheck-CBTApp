@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { notificationsService, Notification } from "@/lib/services/notifications"
-import { useAuth } from "@/contexts/AuthContext"
+import { useAuth } from '@/contexts/AuthContext';
 
 
 export function useNotifications() {

@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { attemptsService, type ExamAttempt } from '@/lib/services/attempts.service';
 import { Button } from '@/components/ui/button';

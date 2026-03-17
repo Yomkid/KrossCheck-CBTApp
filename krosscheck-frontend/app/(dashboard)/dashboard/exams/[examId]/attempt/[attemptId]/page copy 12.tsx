@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { attemptsServiceFix } from '@/lib/services/attempts.service.fix';
 import { examsService } from '@/lib/services/exams.service';

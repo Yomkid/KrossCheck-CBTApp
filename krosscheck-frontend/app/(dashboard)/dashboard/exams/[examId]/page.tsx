@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { examsService } from '@/lib/services/exams.service';
 import { attemptsServiceFix as attemptsService } from '@/lib/services/attempts.service.fix';
@@ -149,17 +149,31 @@ export default function ExamDetailPage() {
         router.push(`/dashboard/exams/${examId}/attempt/${live.id}`);
       return;
     }
+
     setStarting(true);
     try {
-      const attempt = await attemptsService.startAttempt(examId, activeOrg?.id);
-      router.push(`/dashboard/exams/${examId}/attempt/${attempt.id}`);
+      // This returns StartAttemptResponse
+      const response = await attemptsService.startAttempt(examId, activeOrg?.id);
+
+      // ✅ FIX: Only use response.attempt.id - no fallback needed
+      const attemptId = response.attempt?.id;
+
+      if (!attemptId) {
+        console.error('❌ No attempt ID in response:', response);
+        throw new Error('Could not get attempt ID from response');
+      }
+
+      router.push(`/dashboard/exams/${examId}/attempt/${attemptId}`);
     } catch (error: any) {
-      toast({ title: "Error starting exam", description: error.response?.data?.message || 'Failed to start', variant: "destructive" });
+      toast({
+        title: "Error starting exam",
+        description: error.response?.data?.message || 'Failed to start',
+        variant: "destructive"
+      });
     } finally {
       setStarting(false);
     }
   };
-
   const handleArchive = async () => {
     if (!confirm('Archive this exam?') || !activeOrg?.id) return;
     try {

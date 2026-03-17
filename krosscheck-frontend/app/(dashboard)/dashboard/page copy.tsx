@@ -2,7 +2,7 @@
 
 import React, { act, useEffect, useState } from 'react';
 import { Plus, Building2, Search, Filter, Book, BookOpen, FileText, FolderOpen, Play, BookCheckIcon, } from 'lucide-react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { Sector } from '../../../types/sector';
 import { getSectors, removeSector } from '@/lib/services/sectors';
 import { SectorCard } from './sectors/components/SectorCard';

@@ -31,10 +31,10 @@ function formatDuration(minutes: number) {
 
 // Difficulty color dot
 const DIFFICULTY: Record<string, { dot: string; label: string }> = {
-  beginner:     { dot: '#10b981', label: 'Beginner'     },
+  beginner: { dot: '#10b981', label: 'Beginner' },
   intermediate: { dot: '#3b82f6', label: 'Intermediate' },
-  advanced:     { dot: '#8b5cf6', label: 'Advanced'     },
-  expert:       { dot: '#ef4444', label: 'Expert'       },
+  advanced: { dot: '#8b5cf6', label: 'Advanced' },
+  expert: { dot: '#ef4444', label: 'Expert' },
 };
 
 export function ExamsList({
@@ -66,7 +66,7 @@ export function ExamsList({
   // Get user's role for the current organization
   const getUserRoleForOrg = (orgId?: string | null) => {
     if (!orgId || !memberships?.length) return null;
-    
+
     const membership = memberships.find(m => m.org.id === orgId);
     return membership?.role || null;
   };
@@ -91,7 +91,7 @@ export function ExamsList({
     // 3. Check organization-based access
     if (sectorOrgId) {
       const userRole = getUserRoleForOrg(sectorOrgId);
-      
+
       // If user has a role in this organization, they have access
       if (userRole) {
         console.log('✅ Organization member access granted');
@@ -108,30 +108,90 @@ export function ExamsList({
     return true;
   };
 
+  /**
+   * The function `handleGoToAttempt` in TypeScript React handles navigation to exam attempts, checking
+   * user permissions and handling subscription issues.
+   * @param {SectorExam} se - `se` is an object representing a SectorExam. It contains properties like
+   * `exam`, `attemptId`, `examId`, and `id`. The function `handleGoToAttempt` is an asynchronous
+   * function that handles the logic for navigating to an exam attempt based on the provided
+   * `SectorExam`
+   * @returns The function `handleGoToAttempt` returns either nothing (undefined) or it redirects the
+   * user to different pages based on certain conditions.
+   */
+  // const handleGoToAttempt = async (se: SectorExam) => {
+  //   if (!se.exam) return;
+
+  //   // Check if user can start this exam
+  //   if (!canStartExam(se.exam)) {
+  //     // Redirect to subscription page with return URL
+  //     const returnUrl = encodeURIComponent(`/dashboard/sectors/${sectorId}?tab=exams`);
+  //     router.push(`/dashboard/subscription?returnUrl=${returnUrl}&sectorId=${sectorId}`);
+  //     return;
+  //   }
+
+  //   if (se.attemptId) {
+  //     router.push(`/dashboard/exams/${se.examId}/attempt/${se.attemptId}`);
+  //     return;
+  //   }
+
+  //   setStartingId(se.id);
+  //   try {
+  //     const res = await apiClient.post(`/exams/${se.examId}/attempts`);
+  //     router.push(`/dashboard/exams/${se.examId}/attempt/${res.data.id}`);
+  //   } catch (err: any) {
+  //     console.error('Failed to start attempt:', err);
+
+  //     // Handle 403/401 errors - likely subscription issue
+  //     if (err.response?.status === 403 || err.response?.status === 401) {
+  //       const returnUrl = encodeURIComponent(`/dashboard/sectors/${sectorId}?tab=exams`);
+  //       router.push(`/dashboard/subscription?returnUrl=${returnUrl}&sectorId=${sectorId}`);
+  //     }
+  //   } finally {
+  //     setStartingId(null);
+  //   }
+  // };
+
+
   const handleGoToAttempt = async (se: SectorExam) => {
     if (!se.exam) return;
 
+    console.log('🔍 handleGoToAttempt - se:', se);
+    console.log('🔍 se.attemptId:', se.attemptId);
+    console.log('🔍 se.examId:', se.examId);
+
     // Check if user can start this exam
     if (!canStartExam(se.exam)) {
-      // Redirect to subscription page with return URL
       const returnUrl = encodeURIComponent(`/dashboard/sectors/${sectorId}?tab=exams`);
       router.push(`/dashboard/subscription?returnUrl=${returnUrl}&sectorId=${sectorId}`);
       return;
     }
 
     if (se.attemptId) {
+      console.log('✅ Has attemptId, navigating to:', `/dashboard/exams/${se.examId}/attempt/${se.attemptId}`);
       router.push(`/dashboard/exams/${se.examId}/attempt/${se.attemptId}`);
       return;
     }
 
+    console.log('🆕 No attemptId, starting new attempt');
     setStartingId(se.id);
     try {
       const res = await apiClient.post(`/exams/${se.examId}/attempts`);
-      router.push(`/dashboard/exams/${se.examId}/attempt/${res.data.id}`);
+      console.log('✅ New attempt created - full response:', res.data);
+
+      // ✅ FIX: Extract attempt ID from the new response structure
+      // The response now contains { attempt, exam, questions, meta }
+      const attemptId = res.data.attempt?.id || res.data.id;
+
+      if (!attemptId) {
+        console.error('❌ No attempt ID found in response:', res.data);
+        throw new Error('Could not get attempt ID from response');
+      }
+
+      console.log('🔄 Navigating to new attempt:', `/dashboard/exams/${se.examId}/attempt/${attemptId}`);
+      router.push(`/dashboard/exams/${se.examId}/attempt/${attemptId}`);
     } catch (err: any) {
-      console.error('Failed to start attempt:', err);
-      
-      // Handle 403/401 errors - likely subscription issue
+      console.error('❌ Failed to start attempt:', err);
+
       if (err.response?.status === 403 || err.response?.status === 401) {
         const returnUrl = encodeURIComponent(`/dashboard/sectors/${sectorId}?tab=exams`);
         router.push(`/dashboard/subscription?returnUrl=${returnUrl}&sectorId=${sectorId}`);

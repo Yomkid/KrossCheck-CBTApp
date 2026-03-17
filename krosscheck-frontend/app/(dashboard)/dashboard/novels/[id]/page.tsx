@@ -28,7 +28,7 @@ import {
     GraduationCap,
     Plus
 } from 'lucide-react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { AddChapterModal } from '../components/add-chapter-modal';
 import { AddContentModal } from '../components/add-content-modal';
 import { LinkContentModal } from '../components/link-content-modal';

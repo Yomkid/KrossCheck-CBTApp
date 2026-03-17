@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { examQuestionsService, type ExamQuestion } from '@/lib/services/exam-questions.service';
 import { ExamQuestionsHeader } from './components/ExamQuestionsHeader';

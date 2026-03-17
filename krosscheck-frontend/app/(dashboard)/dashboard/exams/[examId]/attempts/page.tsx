@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -190,19 +190,52 @@ export default function ExamAttemptsPage() {
     }
   };
 
+  // const handleStartAttempt = async () => {
+  //   try {
+  //     setStartingAttempt(true);
+  //     let newAttempt;
+  //     try {
+  //       const res = await apiClient.post(`/exams/${examId}/attempts`);
+  //       newAttempt = res.data;
+  //     } catch {
+  //       const res = await apiClient.post(`/orgs/${orgId}/exams/${examId}/attempts`);
+  //       newAttempt = res.data;
+  //     }
+  //     toast({ title: "Attempt started", description: "Good luck!" });
+  //     window.location.href = `/dashboard/exams/${examId}/attempt/${newAttempt.id}`;
+  //   } catch (error: any) {
+  //     toast({
+  //       title: "Failed to start",
+  //       description: error.response?.data?.message || 'Please try again',
+  //       variant: "destructive"
+  //     });
+  //   } finally {
+  //     setStartingAttempt(false);
+  //   }
+  // };
+
   const handleStartAttempt = async () => {
     try {
       setStartingAttempt(true);
-      let newAttempt;
+      let response;
       try {
         const res = await apiClient.post(`/exams/${examId}/attempts`);
-        newAttempt = res.data;
+        response = res.data;
       } catch {
         const res = await apiClient.post(`/orgs/${orgId}/exams/${examId}/attempts`);
-        newAttempt = res.data;
+        response = res.data;
       }
+
+      // The response contains { attempt, exam, questions, meta }
+      const attemptId = response.attempt?.id || response.id; // Fallback for backward compatibility
+
+      if (!attemptId) {
+        console.error('❌ No attempt ID in response:', response);
+        throw new Error('Failed to get attempt ID from response');
+      }
+
       toast({ title: "Attempt started", description: "Good luck!" });
-      window.location.href = `/dashboard/exams/${examId}/attempt/${newAttempt.id}`;
+      window.location.href = `/dashboard/exams/${examId}/attempt/${attemptId}`;
     } catch (error: any) {
       toast({
         title: "Failed to start",

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from "react"
-import { useAuth } from "@/contexts/AuthContext" // ✅ get activeOrg from context
+import { useAuth } from '@/contexts/AuthContext'; // ✅ get activeOrg from context
 import { useInvites } from "@/hooks/useInvites"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"

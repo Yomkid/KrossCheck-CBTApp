@@ -12,7 +12,7 @@
 // 6. ActivityFeed       full activity log                    detail
 
 import { useEffect, useState, useCallback } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import {
     dashboardService,
     DashboardPayload,

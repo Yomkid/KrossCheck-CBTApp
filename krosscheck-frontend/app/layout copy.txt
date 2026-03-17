@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
-import { AuthProvider } from '@/contexts/AuthContext'
+import { AuthProvider } from '//@/contexts/AuthContext
+@/contexts/AuthContext'
 import { Toaster } from '@/components/ui/toaster'
 import InstallPWAButton from '@/components/installPWAButton'
 

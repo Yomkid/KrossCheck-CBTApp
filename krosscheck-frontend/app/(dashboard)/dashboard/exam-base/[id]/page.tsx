@@ -42,7 +42,7 @@ import {
   type Plan,
   type AccessCheckResult
 } from '@/lib/services/subscriptions';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { AddExamModal } from './components/add-exam-modal';
 import { ExamsList } from './components/exam-list';
 import { ActivitiesLog } from './components/activities-log';

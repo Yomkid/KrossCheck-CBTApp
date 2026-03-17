@@ -1,6 +1,6 @@
 // src/lib/services/transactions.service.ts
 import apiClient from '@/lib/api/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 
 export interface Transaction {
   id: string;

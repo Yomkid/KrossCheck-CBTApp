@@ -5,7 +5,7 @@ import { resultsService, OrgResultsSummary } from '@/lib/services/results.servic
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Loader2, BarChart3, Users, Target, Award, TrendingUp, Clock, BookOpen } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 

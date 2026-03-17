@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { questionsService } from "@/lib/services/questions.service"
-import { useAuth } from "@/contexts/AuthContext"
+import { useAuth } from '@/contexts/AuthContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"

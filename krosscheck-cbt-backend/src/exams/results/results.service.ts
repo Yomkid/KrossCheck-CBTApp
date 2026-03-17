@@ -50,39 +50,82 @@ export class ResultsService {
         return this._scoreAndSave(attempt, userId, attempt.exam.orgId, 'ATTEMPT_COMPLETED_PUBLIC', req);
     }
 
-    /** Shared scoring logic — used by both org and public attempts */
+    /**
+     * Shared scoring logic — used by both org and public attempts.
+     *
+     * Randomisation-aware: if attempt.metadata.assignedQuestionIds is set
+     * (written by AttemptsService.startAttempt), scoring is calculated only
+     * against those questions' points — not the entire exam question bank.
+     *
+     * Legacy attempts (no metadata) fall back to the original behaviour:
+     * totalPoints = sum of points for every question the user actually answered.
+     */
     private async _scoreAndSave(attempt: any, userId: string, orgId: string, action: string, req?: any) {
-        const exam = attempt.exam;
-        const examQuestions = exam.questions;
-        const answers = attempt.answers;
+        const exam        = attempt.exam;
+        const allExamQs   = exam.questions as any[];   // full ExamQuestion join rows
+        const answers     = attempt.answers as any[];
 
+        // ── Determine the scoring pool ────────────────────────────────────────
+        //
+        // If the attempt has assignedQuestionIds in metadata, score ONLY against
+        // those questions.  This is the pool that was shown to the user.
+        //
+        // Legacy attempts (before randomisation) have no metadata →
+        // fall back to all exam questions (no regression).
+        //
+        const meta: any       = attempt.metadata ?? {};
+        const assignedIds: string[] | undefined = meta?.assignedQuestionIds;
+
+        const scoringPool: any[] = (assignedIds && assignedIds.length > 0)
+            ? allExamQs.filter((eq) => assignedIds.includes(eq.questionId))
+            : allExamQs;
+
+        // ── Build points map for the scoring pool only ────────────────────────
         const pointsMap: Record<string, number> = {};
-        examQuestions.forEach((eq: any) => { pointsMap[eq.questionId] = eq.points ?? 1; });
+        scoringPool.forEach((eq) => { pointsMap[eq.questionId] = eq.points ?? 1; });
 
-        let totalPoints = 0;
+        // ── Total possible points = sum of scoring pool ───────────────────────
+        const totalPoints = scoringPool.reduce(
+            (sum, eq) => sum + (eq.points ?? 1), 0
+        ) || 1;  // guard against empty pool
+
+        // ── Earned points = correct answers within the scoring pool ───────────
         let earnedPoints = 0;
-
         for (const answer of answers) {
-            const points = pointsMap[answer.questionId] || 1;
-            totalPoints += points;
-            if (answer.isCorrect) earnedPoints += points;
+            // Ignore answers for questions outside the assigned pool
+            if (pointsMap[answer.questionId] === undefined) continue;
+            if (answer.isCorrect) earnedPoints += pointsMap[answer.questionId];
         }
-
-        if (totalPoints === 0 && examQuestions.length > 0) {
-            totalPoints = examQuestions.reduce((sum: number, eq: any) => sum + (eq.points ?? 1), 0);
-        }
-        if (totalPoints === 0) totalPoints = 1;
 
         const percentage = (earnedPoints / totalPoints) * 100;
-        const passed = typeof exam.passingScore === 'number' ? percentage >= exam.passingScore : false;
+        const passed     = typeof exam.passingScore === 'number'
+            ? percentage >= exam.passingScore
+            : false;
+
+        const scoringMeta = {
+            earnedPoints,
+            totalPoints,
+            totalAssigned:  scoringPool.length,
+            totalInBank:    allExamQs.length,
+            wasRandomised:  allExamQs.length > scoringPool.length,
+            questionLimit:  meta?.questionLimit ?? null,
+        };
 
         const result = await this.prisma.$transaction(async (tx) => {
             const created = await tx.examResult.create({
-                data: { attemptId: attempt.id, examId: exam.id, score: earnedPoints, percentage, passed },
+                data: {
+                    attemptId:  attempt.id,
+                    examId:     exam.id,
+                    score:      earnedPoints,
+                    percentage,
+                    passed,
+                    // Store scoring context in result.metadata so it's self-explanatory
+                    metadata:   scoringMeta,
+                },
             });
             await tx.examAttempt.update({
                 where: { id: attempt.id },
-                data: { status: 'COMPLETED', completedAt: new Date() },
+                data:  { status: 'COMPLETED', completedAt: new Date() },
             });
             return created;
         });
@@ -91,10 +134,12 @@ export class ResultsService {
             orgId, userId, action,
             entityType: 'ExamResult', entityId: result.id, entityName: exam.title,
             metadata: {
-                score: result.score, percentage: result.percentage, passed: result.passed,
-                earnedPoints, totalPoints,
+                score:          result.score,
+                percentage:     result.percentage,
+                passed:         result.passed,
                 correctAnswers: answers.filter((a: any) => a.isCorrect).length,
-                totalAnswers: answers.length,
+                totalAnswers:   answers.length,
+                ...scoringMeta,
             },
             ipAddress: req?.ip, userAgent: req?.headers?.['user-agent'],
             notify: false, mail: false,

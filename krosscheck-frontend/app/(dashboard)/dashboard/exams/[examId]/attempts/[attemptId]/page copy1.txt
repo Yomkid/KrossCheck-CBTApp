@@ -3,7 +3,7 @@
 import { useState, useEffect, Key } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/components/ui/use-toast';
 import { attemptsServiceFix, type ExamAttempt, type Answer } from '@/lib/services/attempts.service.fix'; // ✅ Use the fixed service
 import { questionsService } from '@/lib/services/questions.service';

@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import { Eye, EyeOff, WalletIcon, Zap, RefreshCw } from 'lucide-react';
 import { walletService } from '@/lib/services/wallet.service';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';

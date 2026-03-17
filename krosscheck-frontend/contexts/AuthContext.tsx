@@ -18,17 +18,51 @@ interface UpdatePasswordData {
   newPassword: string
 }
 
+// ✅ Updated Membership interface to match backend
 interface Membership {
-  orgId: string
-  orgName: string
-  role: Role
-  isDefault: boolean
+  org: {
+    id: string
+    name: string
+    slug: string
+    isSystem: boolean
+  }
+  role: {
+    id: string
+    name: string
+    isSystem: boolean
+  }
   status: string
+  isDefault?: boolean
 }
+
+
+// interface AuthContextType {
+//   user: UserProfile | null
+//   org: { id: string; name: string } | null
+//   role: Role | null
+//   memberships: Membership[]
+//   menus: MenuItem[]
+//   isLoading: boolean
+//   login: (email: string, password: string) => Promise<void>
+//   signup: (userData: any) => Promise<void>
+//   logout: () => Promise<void>
+//   switchOrg: (orgId: string) => Promise<void>
+//   refreshProfile: () => Promise<void>
+//   refreshMenus: () => Promise<void>
+//   updateProfile: (data: UpdateProfileData) => Promise<{ message: string }>
+//   updatePassword: (data: UpdatePasswordData) => Promise<{ message: string }>
+//   uploadAvatar: (file: File) => Promise<{ message: string }>
+// }
+
 
 interface AuthContextType {
   user: UserProfile | null
-  org: { id: string; name: string } | null
+  org: {
+    id: string
+    name: string
+    slug: string
+    isSystem: boolean
+  } | null
   role: Role | null
   memberships: Membership[]
   menus: MenuItem[]
@@ -48,7 +82,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
-  const [org, setOrg] = useState<{ id: string; name: string } | null>(null)
+  // ✅ Updated org state to match AuthContextType
+  const [org, setOrg] = useState<{
+    id: string
+    name: string
+    slug: string
+    isSystem: boolean
+  } | null>(null)
   const [role, setRole] = useState<Role | null>(null)
   const [memberships, setMemberships] = useState<Membership[]>([])
   const [menus, setMenus] = useState<MenuItem[]>([])
@@ -64,11 +104,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Helper to check if org object is valid
-  const isValidOrg = (orgObj: any): orgObj is { id: string; name: string } => {
+  // ✅ Updated org validator
+  const isValidOrg = (orgObj: any): orgObj is { id: string; name: string; slug: string; isSystem: boolean } => {
     return orgObj && typeof orgObj === 'object' && orgObj.id && orgObj.name
   }
 
+
+  // Helper to convert backend User to UserProfile
   // Helper to convert backend User to UserProfile
   const userToUserProfile = (userData: User): UserProfile => {
     return {
@@ -76,19 +118,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: userData.email,
       firstName: userData.firstName,
       lastName: userData.lastName,
-      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(), // Generate name from first + last
-      role: userData.role,
-      studentId: userData.studentId,
-      image: userData.image,
-      organization: userData.organization,
-      emailVerified: false, // Default value, adjust as needed
-      createdAt: '', // You'll need to get these from your backend
+      name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
+      // ✅ Remove 'role' - use 'roles' array instead
+      // studentId: userData.studentId,
+      // image: userData.image,
+      // organization: userData.organization,
+      emailVerified: false,
+      createdAt: '',
       updatedAt: '',
       phone: '',
+      roles: [], // Will be populated from memberships
+      organizations: [], // Will be populated from memberships
     }
   }
 
   // Helper to normalize user data from backend to UserProfile
+   // Helper to normalize user data from backend to UserProfile
   const normalizeUser = (userData: any): UserProfile => {
     // If it's already a UserProfile, return it
     if (userData.name) {
@@ -102,16 +147,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       firstName: userData.firstName,
       lastName: userData.lastName,
       name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim(),
-      role: userData.role,
-      studentId: userData.studentId,
-      image: userData.image,
-      organization: userData.organization,
+      // ✅ Remove 'role' field
+      // studentId: userData.studentId,
+      // image: userData.image,
+      // organization: userData.organization,
       emailVerified: userData.emailVerified || false,
       createdAt: userData.createdAt || '',
       updatedAt: userData.updatedAt || '',
       roles: userData.roles || [],
       organizations: userData.organizations || [],
-      phone: '', // Default empty, backend should provide if available
+      phone: userData.phone || '',
     }
   }
 
@@ -122,14 +167,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const normalizedUser = normalizeUser(profile.user)
     setUser(normalizedUser)
 
-    // Set org
+    // ✅ Set org with all fields from backend
     if (profile.org && profile.org.id && profile.org.name) {
-      const validOrg = { id: profile.org.id, name: profile.org.name }
+      const validOrg = { 
+        id: profile.org.id, 
+        name: profile.org.name,
+        slug: profile.org.slug || '',
+        isSystem: profile.org.isSystem || false
+      }
       setOrg(validOrg)
       localStorage.setItem('org_data', JSON.stringify(validOrg))
     }
 
-    // FIX: Handle the role data correctly
+    // Handle the role data correctly
     let userRole = null
 
     console.log('🔍 [AUTH] Profile role type:', typeof profile.role, 'value:', profile.role)
@@ -142,7 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (profile.memberships && profile.memberships.length > 0) {
         // Find membership that matches current org
         const currentMembership = profile.memberships.find((m: any) =>
-          m.org.id === profile.org?.id
+          m.org && m.org.id === profile.org?.id
         )
         userRole = currentMembership?.role || profile.memberships[0]?.role
         console.log('🔍 [AUTH] Extracted role from memberships:', userRole)
@@ -162,23 +212,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.log('🔍 [AUTH] User permissions:', profile.permissions)
       const permissionNames = profile.permissions.map((p: any) => p.name)
       console.log('🔍 [AUTH] Permission names:', permissionNames)
-      console.log('🔍 [AUTH] Has TRANSACTION_STATS_VIEW:', permissionNames.includes('TRANSACTION_STATS_VIEW'))
-      console.log('🔍 [AUTH] Has TRANSACTION_READ:', permissionNames.includes('TRANSACTION_READ'))
     }
 
-    // Set memberships
+    // ✅ Set memberships - keep the full structure from backend
     if (profile.memberships) {
-      const validMemberships = profile.memberships
-        .filter((m: any) => m.org && m.org.id && m.org.name)
-        .map((m: any) => ({
-          orgId: m.org.id,
-          orgName: m.org.name,
-          role: m.role,
-          isDefault: m.isDefault || false,
-          status: m.status || 'ACTIVE',
-        }))
-      setMemberships(validMemberships)
-      localStorage.setItem('memberships', JSON.stringify(validMemberships))
+      setMemberships(profile.memberships)
+      localStorage.setItem('memberships', JSON.stringify(profile.memberships))
     }
 
     // Store permissions if available
@@ -200,6 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   // fetch fresh profile
+   // fetch fresh profile
   const refreshProfile = async () => {
     try {
       const profile = await authService.getProfile()
@@ -243,7 +283,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return
     }
 
-    // FIX: Safely restore cached data with proper null checks
+    // Safely restore cached data with proper null checks
     const cachedUser = safeParse('user_data', null)
     const cachedOrg = safeParse('org_data', null)
     const cachedRole = safeParse('role_data', null)
@@ -316,11 +356,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshProfile()
   }
 
-  // NEW: Update user profile - simplified to avoid type conflicts
   const updateProfile = async (data: UpdateProfileData): Promise<{ message: string }> => {
     try {
       const response = await authService.updateProfile(data)
-      // Refresh the entire profile to get updated data
       await refreshProfile()
       return { message: response.message }
     } catch (error: any) {
@@ -329,7 +367,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // NEW: Update user password
   const updatePassword = async (data: UpdatePasswordData): Promise<{ message: string }> => {
     try {
       const response = await authService.updatePassword(data)
@@ -340,11 +377,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // NEW: Upload avatar
   const uploadAvatar = async (file: File): Promise<{ message: string }> => {
     try {
       const response = await authService.uploadAvatar(file)
-      // Refresh the entire profile to get updated user data
       await refreshProfile()
       return { message: response.message }
     } catch (error: any) {

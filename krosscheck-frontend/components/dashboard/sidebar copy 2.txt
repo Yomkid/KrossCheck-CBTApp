@@ -23,7 +23,7 @@ import { menuService, MenuItem } from '@/lib/services/menu.service'
 import { handleApiError } from '@/lib/utils/error-handler'
 import { authService } from '@/lib/services/auth.service'
 import { Organization } from '@/types/org'
-import { useAuth } from "@/contexts/AuthContext"
+import { useAuth } from '@/contexts/AuthContext';
 
 // Extended icon mapping for dynamic icons from API
 const iconComponents = {

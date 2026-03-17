@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import { inviteService } from '@/lib/services/inviteService'; // or '@/lib/services/invitations.service'
 import { useToast } from '@/components/ui/use-toast';
 import { Button } from '@/components/ui/button';

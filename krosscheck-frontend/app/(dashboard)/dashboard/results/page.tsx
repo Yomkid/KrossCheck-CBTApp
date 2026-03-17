@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext'
 import StudentResults from './components/StudentResults';
 import OrgResults from './components/OrgResults';
 
