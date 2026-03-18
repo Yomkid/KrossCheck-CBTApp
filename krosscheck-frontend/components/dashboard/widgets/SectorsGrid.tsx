@@ -32,8 +32,8 @@ const TABS = [
         id:         'exams'      as const,
         label:      'Exam Categories',
         icon:       BookOpen,
-        browseHref: '/dashboard/exams',
-        itemHref:   (id: string) => `/dashboard/exams/${id}`,
+        browseHref: '/dashboard/sectors',
+        itemHref:   (id: string) => `/dashboard/sectors/${id}`,
     },
     {
         id:         'courses'    as const,

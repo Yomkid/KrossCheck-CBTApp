@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   // Helper to normalize user data from backend to UserProfile
-   // Helper to normalize user data from backend to UserProfile
+  // Helper to normalize user data from backend to UserProfile
   const normalizeUser = (userData: any): UserProfile => {
     // If it's already a UserProfile, return it
     if (userData.name) {
@@ -169,8 +169,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // ✅ Set org with all fields from backend
     if (profile.org && profile.org.id && profile.org.name) {
-      const validOrg = { 
-        id: profile.org.id, 
+      const validOrg = {
+        id: profile.org.id,
         name: profile.org.name,
         slug: profile.org.slug || '',
         isSystem: profile.org.isSystem || false
@@ -239,7 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   // fetch fresh profile
-   // fetch fresh profile
+  // fetch fresh profile
   const refreshProfile = async () => {
     try {
       const profile = await authService.getProfile()
@@ -350,6 +350,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('auth_me_metrics');
     localStorage.removeItem('auth_me_sectors');
   }
+
+  // In your AuthContext.tsx
+  // In AuthContext.tsx
+  // const switchOrg = async (orgId: string) => {
+  //   console.log('🔄 switchOrg called with orgId:', orgId);
+  //   console.log('📊 Current org before switch:', org);
+
+  //   setIsLoading(true);
+  //   try {
+  //     console.log('📡 Calling authService.switchOrganization...');
+  //     await authService.switchOrganization(orgId);
+  //     console.log('✅ switchOrganization API call successful');
+
+  //     console.log('🔄 Calling refreshProfile...');
+  //     await refreshProfile();
+  //     console.log('✅ refreshProfile completed');
+
+  //     console.log('📊 New org after switch:', org);
+  //   } catch (error: any) {
+  //     console.error('❌ switchOrg error:', error);
+  //     throw error; // Re-throw so components can catch it
+  //   } finally {
+  //     setIsLoading(false);
+  //   }
+  // };
 
   const switchOrg = async (orgId: string) => {
     await authService.switchOrganization(orgId)

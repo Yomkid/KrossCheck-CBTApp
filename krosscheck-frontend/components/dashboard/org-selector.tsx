@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { ChevronDown, Check, Building2 } from 'lucide-react'
+import { ChevronDown, Check, Building2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
 
 export function OrgSelector() {
   const [isOpen, setIsOpen] = useState(false)
+  const [switchingOrgId, setSwitchingOrgId] = useState<string | null>(null) // Track which org is being switched to
   const dropdownRef = useRef<HTMLDivElement>(null)
   const { org: activeOrg, memberships, switchOrg, isLoading: authLoading } = useAuth()
 
@@ -23,12 +24,11 @@ export function OrgSelector() {
   const getRoleDisplay = (membership: any): string => {
     if (!membership) return 'Member'
     
-    // Handle different role formats
     if (membership.role?.name) {
-      return membership.role.name // New format: role object with name
+      return membership.role.name
     }
     if (typeof membership.role === 'string') {
-      return membership.role // Old format: role is string
+      return membership.role
     }
     return 'Member'
   }
@@ -76,11 +76,21 @@ export function OrgSelector() {
   }
 
   const handleOrgSwitch = async (orgId: string) => {
+    // Don't do anything if already switching or if it's the current org
+    if (switchingOrgId || orgId === activeOrg?.id) {
+      setIsOpen(false)
+      return
+    }
+
+    setSwitchingOrgId(orgId)
     try {
       await switchOrg(orgId)
+      // Close dropdown after successful switch
       setIsOpen(false)
     } catch (error) {
       console.error('Failed to switch organization:', error)
+    } finally {
+      setSwitchingOrgId(null)
     }
   }
 
@@ -92,13 +102,17 @@ export function OrgSelector() {
       <Button
         variant="ghost"
         onClick={() => setIsOpen(!isOpen)}
-        disabled={authLoading}
+        disabled={authLoading || switchingOrgId !== null}
         className="w-full justify-between p-3 h-auto hover:bg-slate-50/80 border border-slate-200/60 rounded-xl transition-all duration-200 group bg-white/50 backdrop-blur-sm"
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
           {/* Org Avatar */}
           <div className={`flex-shrink-0 w-10 h-10 rounded-xl ${getOrgColor(activeOrg.id)} flex items-center justify-center text-white font-semibold text-sm shadow-sm`}>
-            {getInitials(activeOrg.name)}
+            {switchingOrgId ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              getInitials(activeOrg.name)
+            )}
           </div>
           
           {/* Org Info */}
@@ -146,21 +160,26 @@ export function OrgSelector() {
                   const membershipOrgName = getOrgName(membership)
                   const membershipRole = getRoleDisplay(membership)
                   const isActive = membershipOrgId === activeOrg.id
+                  const isSwitching = switchingOrgId === membershipOrgId
                   
                   return (
                     <button
                       key={membershipOrgId}
                       onClick={() => handleOrgSwitch(membershipOrgId)}
-                      disabled={authLoading}
+                      disabled={authLoading || switchingOrgId !== null}
                       className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-all duration-200 ${
                         isActive 
                           ? 'bg-blue-50/80 border border-blue-200/60' 
                           : 'hover:bg-slate-50/80 border border-transparent'
-                      } ${authLoading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                      } ${(authLoading || switchingOrgId !== null) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                     >
                       {/* Org Avatar */}
                       <div className={`flex-shrink-0 w-8 h-8 rounded-lg ${getOrgColor(membershipOrgId)} flex items-center justify-center text-white font-medium text-xs shadow-sm`}>
-                        {getInitials(membershipOrgName)}
+                        {isSwitching ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          getInitials(membershipOrgName)
+                        )}
                       </div>
 
                       {/* Org Info */}
@@ -171,8 +190,11 @@ export function OrgSelector() {
                           }`}>
                             {membershipOrgName}
                           </p>
-                          {isActive && (
+                          {isActive && !isSwitching && (
                             <Check className="h-3 w-3 text-blue-600 flex-shrink-0" />
+                          )}
+                          {isSwitching && (
+                            <span className="text-xs text-blue-600">Switching...</span>
                           )}
                         </div>
                         <p className="text-xs text-slate-500 truncate capitalize">

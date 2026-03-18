@@ -1,4 +1,4 @@
-// Enhanced version with breadcrumbs and quick actions
+// components/dashboard/header.tsx
 'use client'
 
 import { Bell, Search, Menu, X, Home, BookOpen, BarChart3 } from 'lucide-react'
@@ -6,22 +6,50 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { UserMenu } from '@/components/dashboard/user-menu'
-import { User } from '@/types/auth'
 import NotificationBell from '@/components/dashboard/NotificationBell'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { usePathname } from 'next/navigation'
 import { Icons } from '@/components/icons'
 
+// Define the user shape that DashboardHeader needs
 interface DashboardHeaderProps {
   onMenuClick: () => void
-  user: User | null
+  user: {
+    id: string
+    email: string
+    firstName: string | null
+    lastName: string | null
+    avatar?: string | null
+  } | null
 }
 
 export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const pathname = usePathname()
+
+  // Helper function to get display name safely
+  const getDisplayName = () => {
+    if (!user) return 'Guest'
+    
+    const firstName = user.firstName || ''
+    const lastName = user.lastName || ''
+    const fullName = [firstName, lastName].filter(Boolean).join(' ')
+    
+    return fullName || user.email || 'User'
+  }
+
+  // Helper function to get initials safely
+  const getInitials = () => {
+    if (!user) return '?'
+    
+    const first = user.firstName?.[0] || ''
+    const last = user.lastName?.[0] || ''
+    const initials = (first + last).toUpperCase()
+    
+    return initials || user.email?.[0]?.toUpperCase() || '?'
+  }
 
   // Get current page title for breadcrumb
   const getPageTitle = () => {
@@ -58,10 +86,9 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
           <Menu className="h-6 w-6" />
         </Button>
     
-          <Link href="/dashboard" className="-m-2.5 p-2.5 lg:hidden transition-all duration-200">
-            <Icons.logoIcon />
-          </Link>
-     
+        <Link href="/dashboard" className="-m-2.5 p-2.5 lg:hidden transition-all duration-200">
+          <Icons.logoIcon />
+        </Link>
 
         {/* Breadcrumbs for Desktop */}
         <div className="hidden lg:flex items-center gap-x-2 text-sm">
@@ -166,9 +193,6 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
           <UserMenu user={user} />
         </div>
       </div>
-
-      {/* Progress Bar (optional) */}
-      {/* <div className="h-1 bg-gradient-to-r from-blue-500/20 via-indigo-500/20 to-purple-500/20"></div> */}
     </header>
   )
 }
