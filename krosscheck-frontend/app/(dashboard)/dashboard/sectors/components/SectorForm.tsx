@@ -1,8 +1,10 @@
+// components/sectors/SectorForm.tsx (updated version)
 'use client';
 
 import React, { useState, useEffect } from 'react';
 import { CreateSectorDto, UpdateSectorDto, Sector, SectorType } from '@/types/sector';
 import { createSector, updateSector } from '@/lib/services/sectors';
+import { planService } from '@/lib/services/plan.service';
 import { uploadService } from '@/lib/services/uploadService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,8 +12,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/system/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Image, Upload, X, Loader2, AlertCircle, Info } from 'lucide-react';
-import { useAuth } from '@/contexts/AuthContext'
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Image, Upload, X, Loader2, AlertCircle, Info, Shield, Crown, Zap } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import type { Plan } from '@/types/plans';
 
 interface Props {
   onCreated?: () => void;
@@ -29,6 +33,7 @@ interface SectorFormData {
   isRestricted: boolean;
   imageId: string;
   imageUrl: string;
+  requiredPlanId?: string; // Optional: Link to a specific plan
 }
 
 export const SectorForm: React.FC<Props> = ({
@@ -46,12 +51,36 @@ export const SectorForm: React.FC<Props> = ({
     isRestricted: false,
     imageId: '',
     imageUrl: '',
+    requiredPlanId: undefined,
   });
+  
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState<string>('');
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [validationError, setValidationError] = useState<string>('');
+  
   const { org: activeOrg } = useAuth();
   const [orgError, setOrgError] = useState<string>('');
+
+  // Fetch plans on mount
+  useEffect(() => {
+    fetchPlans();
+  }, []);
+
+  const fetchPlans = async () => {
+    setPlansLoading(true);
+    try {
+      const data = await planService.getAllPlans();
+      setPlans(data);
+      console.log('📊 Available plans:', data);
+    } catch (error) {
+      console.error('Failed to fetch plans:', error);
+    } finally {
+      setPlansLoading(false);
+    }
+  };
 
   // Debug: Check what's in activeOrg
   useEffect(() => {
@@ -70,6 +99,7 @@ export const SectorForm: React.FC<Props> = ({
         isRestricted: editingSector.isRestricted || false,
         imageId: editingSector.imageId || '',
         imageUrl: editingSector.imageUrl || '',
+        requiredPlanId: editingSector.requiredPlanId, // If your sector model has this
       });
       if (editingSector.imageUrl) {
         setImagePreview(editingSector.imageUrl);
@@ -103,23 +133,21 @@ export const SectorForm: React.FC<Props> = ({
     }
 
     setUploadingImage(true);
-    setOrgError(''); // Clear any previous org errors
+    setOrgError('');
+    
     try {
-      const orgId = activeOrg!.id; // We know it's not null due to canUploadImages check
+      const orgId = activeOrg!.id;
       console.log('Uploading image with orgId:', orgId);
 
-      // Use uploadFile to get the full response including ID
       const uploadResponse = await uploadService.uploadFile(file, orgId);
       console.log('Upload response:', uploadResponse);
 
-      // Store both the upload ID and URL
       setFormData(prev => ({ 
         ...prev, 
         imageId: uploadResponse.id,
         imageUrl: uploadResponse.file.url 
       }));
 
-      // Create preview
       const reader = new FileReader();
       reader.onload = (e) => {
         setImagePreview(e.target?.result as string);
@@ -159,15 +187,50 @@ export const SectorForm: React.FC<Props> = ({
       imageUrl: '' 
     }));
     setImagePreview('');
-    setOrgError(''); // Clear org error when removing image
+    setOrgError('');
+  };
+
+  const validateForm = (): boolean => {
+    // Clear previous validation error
+    setValidationError('');
+
+    // Basic validation
+    if (!formData.name.trim() || !formData.code.trim()) {
+      setValidationError('Please fill in all required fields');
+      return false;
+    }
+
+    // Check if premium sector has available plans
+    if (formData.isPremium || formData.type === SectorType.PREMIUM) {
+      const hasPremiumPlans = plans.some(p => 
+        p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
+      );
+      
+      if (!hasPremiumPlans) {
+        setValidationError(
+          'Cannot create premium sector because no premium plans exist. ' +
+          'Please create a PREMIUM or PRO plan first.'
+        );
+        return false;
+      }
+
+      // Optional: If you want to require selecting a specific plan
+      if (!formData.requiredPlanId) {
+        // You can either auto-assign or require selection
+        const recommendedPlan = planService.getRecommendedPlanForSector(true, plans);
+        if (recommendedPlan) {
+          setFormData(prev => ({ ...prev, requiredPlanId: recommendedPlan.id }));
+        }
+      }
+    }
+
+    return true;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Basic validation
-    if (!formData.name.trim() || !formData.code.trim()) {
-      alert('Please fill in all required fields');
+    if (!validateForm()) {
       return;
     }
 
@@ -176,36 +239,44 @@ export const SectorForm: React.FC<Props> = ({
     try {
       console.log('📤 Submitting sector data:', formData);
 
+      // Check for premium plan requirements
+      if (formData.isPremium || formData.type === SectorType.PREMIUM) {
+        const premiumPlansExist = plans.some(p => 
+          p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
+        );
+        
+        if (!premiumPlansExist) {
+          throw new Error('Premium sectors require PREMIUM or PRO plans. Please create these plans first.');
+        }
+      }
+
+      const sectorData: any = {
+        name: formData.name,
+        code: formData.code,
+        description: formData.description,
+        type: formData.type,
+        isPremium: formData.isPremium || formData.type === SectorType.PREMIUM,
+        isRestricted: formData.isRestricted,
+        imageId: formData.imageId || undefined,
+      };
+
+      // Add requiredPlanId if you have it in your schema
+      if (formData.requiredPlanId) {
+        sectorData.requiredPlanId = formData.requiredPlanId;
+      }
+
       if (editingSector) {
-        const updateDto: UpdateSectorDto = {
-          name: formData.name,
-          code: formData.code,
-          description: formData.description,
-          type: formData.type,
-          isPremium: formData.isPremium,
-          isRestricted: formData.isRestricted,
-          imageId: formData.imageId || undefined,
-        };
-        console.log('🚀 Update DTO:', updateDto);
-        await updateSector(editingSector.id, updateDto);
+        console.log('🚀 Update DTO:', sectorData);
+        await updateSector(editingSector.id, sectorData);
         onUpdated?.();
       } else {
-        const createDto: CreateSectorDto = {
-          name: formData.name,
-          code: formData.code,
-          description: formData.description,
-          type: formData.type,
-          isPremium: formData.isPremium,
-          isRestricted: formData.isRestricted,
-          imageId: formData.imageId || undefined,
-        };
-        console.log('🚀 Create DTO:', createDto);
-        await createSector(createDto);
+        console.log('🚀 Create DTO:', sectorData);
+        await createSector(sectorData);
         onCreated?.();
       }
     } catch (error) {
       console.error('Failed to save sector:', error);
-      alert(`Error ${editingSector ? 'updating' : 'creating'} sector`);
+      setValidationError(error instanceof Error ? error.message : `Error ${editingSector ? 'updating' : 'creating'} sector`);
     } finally {
       setLoading(false);
     }
@@ -216,21 +287,83 @@ export const SectorForm: React.FC<Props> = ({
       ...prev,
       [field]: value
     }));
+    
+    // Clear validation error when user makes changes
+    setValidationError('');
   };
 
   const handleTypeChange = (value: SectorType) => {
+    const isPremium = value === SectorType.PREMIUM;
+    
     setFormData(prev => ({
       ...prev,
       type: value,
-      isPremium: value === SectorType.PREMIUM
+      isPremium: isPremium,
+      // Auto-select a plan if premium
+      requiredPlanId: isPremium ? planService.getRecommendedPlanForSector(true, plans)?.id : undefined
     }));
+
+    // Validate premium plan availability
+    if (isPremium) {
+      const hasPremiumPlans = plans.some(p => 
+        p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
+      );
+      
+      if (!hasPremiumPlans) {
+        setValidationError(
+          'Warning: No premium plans exist. Users will not be able to subscribe to this sector.'
+        );
+      }
+    }
   };
 
   const hasOrgAccess = canUploadImages();
   const orgName = activeOrg?.name || 'No organization selected';
 
+  // Get plan icon based on plan code
+  const getPlanIcon = (plan: Plan) => {
+    if (plan.code === 'PREMIUM') return <Crown className="h-4 w-4 text-yellow-500" />;
+    if (plan.code === 'PRO') return <Shield className="h-4 w-4 text-purple-500" />;
+    if (plan.code === 'FREE') return <Zap className="h-4 w-4 text-green-500" />;
+    return null;
+  };
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {/* Plans Info Alert */}
+      {plansLoading ? (
+        <div className="flex items-center gap-2 text-sm text-gray-500">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading plans...
+        </div>
+      ) : (
+        <Alert className="bg-blue-50 border-blue-200">
+          <Info className="h-4 w-4 text-blue-600" />
+          <AlertDescription className="text-blue-700">
+            <div className="flex flex-col gap-1">
+              <span className="font-medium">Available Plans:</span>
+              <div className="flex flex-wrap gap-2">
+                {plans.map(plan => (
+                  <span key={plan.id} className="flex items-center gap-1 text-xs bg-white px-2 py-1 rounded border">
+                    {getPlanIcon(plan)}
+                    {plan.name} ({plan.code})
+                    {Number(plan.price) === 0 ? ' - Free' : ` - ₦${plan.price}`}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Validation Error Alert */}
+      {validationError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{validationError}</AlertDescription>
+        </Alert>
+      )}
+
       {/* Organization Info Alert */}
       {!hasOrgAccess && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
@@ -361,12 +494,6 @@ export const SectorForm: React.FC<Props> = ({
             <p className="text-xs text-gray-500 mt-1">
               {hasOrgAccess ? `Organization: ${orgName}` : 'No organization selected'}
             </p>
-            
-            {!hasOrgAccess && formData.imageUrl && (
-              <p className="text-xs text-amber-600 mt-1">
-                Note: Existing image will be kept, but you cannot upload new images without an organization.
-              </p>
-            )}
           </div>
         </div>
       </div>
@@ -427,13 +554,43 @@ export const SectorForm: React.FC<Props> = ({
           </Select>
           <p className="text-sm text-gray-500">
             {formData.type === SectorType.PREMIUM && 
-              "Premium sectors require subscription for access"}
+              "Premium sectors require subscription for access. Users must have PREMIUM or PRO plan."}
             {formData.type === SectorType.ORGANIZATION && 
               "Organization sectors are specific to your organization"}
             {formData.type === SectorType.GENERAL && 
               "General sectors are available to all users"}
           </p>
         </div>
+
+        {/* Optional: Plan Selection for Premium Sectors */}
+        {formData.isPremium && plans.length > 0 && (
+          <div className="space-y-2">
+            <Label htmlFor="requiredPlan">Required Plan (Optional)</Label>
+            <Select 
+              value={formData.requiredPlanId} 
+              onValueChange={(value) => handleChange('requiredPlanId', value)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select required plan (optional)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any Premium Plan</SelectItem>
+                {plans.filter(p => p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0)
+                  .map(plan => (
+                    <SelectItem key={plan.id} value={plan.id}>
+                      <span className="flex items-center gap-2">
+                        {getPlanIcon(plan)}
+                        {plan.name} ({plan.code}) - ₦{plan.price}
+                      </span>
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-gray-500">
+              Specify which plan is required to access this sector. If not specified, any premium plan will work.
+            </p>
+          </div>
+        )}
 
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -486,6 +643,18 @@ export const SectorForm: React.FC<Props> = ({
           Cancel
         </Button>
       </div>
+
+      {/* Premium Plan Warning */}
+      {(formData.isPremium || formData.type === SectorType.PREMIUM) && (
+        <Alert className="bg-yellow-50 border-yellow-200">
+          <AlertCircle className="h-4 w-4 text-yellow-600" />
+          <AlertDescription className="text-yellow-700">
+            <strong>Note:</strong> This is a premium sector. Users will need an active{' '}
+            <strong>PREMIUM or PRO</strong> subscription to access it. 
+            Make sure these plans exist in your system.
+          </AlertDescription>
+        </Alert>
+      )}
     </form>
   );
 };

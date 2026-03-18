@@ -12,7 +12,7 @@ class PlanService {
   }): Promise<Plan[]> {
     try {
       const params = new URLSearchParams();
-      
+
       if (filters?.isActive !== undefined) {
         params.append('isActive', filters.isActive.toString());
       }
@@ -22,7 +22,7 @@ class PlanService {
 
       const queryString = params.toString();
       const url = queryString ? `/plans?${queryString}` : '/plans';
-      
+
       const response = await apiClient.get(url);
       return response.data;
     } catch (error) {
@@ -126,11 +126,11 @@ class PlanService {
    */
   formatPrice(plan: Plan): string {
     const price = typeof plan.price === 'number' ? plan.price : parseFloat(plan.price as any);
-    
+
     if (plan.billingCycle === 'ONE_TIME' || plan.billingCycle === 'LIFETIME') {
       return `₦${price.toLocaleString()}`;
     }
-    
+
     // Convert billing cycle to lowercase for display
     const cycle = plan.billingCycle.toLowerCase();
     return `₦${price.toLocaleString()}/${cycle}`;
@@ -205,6 +205,23 @@ class PlanService {
       isValid: errors.length === 0,
       errors
     };
+  }
+
+  getRecommendedPlanForSector(sectorIsPremium: boolean, plans: Plan[]): Plan | null {
+    if (sectorIsPremium) {
+      // For premium sectors, recommend PREMIUM or PRO
+      const premiumPlan = plans.find(p => p.code === 'PREMIUM');
+      if (premiumPlan) return premiumPlan;
+
+      const proPlan = plans.find(p => p.code === 'PRO');
+      if (proPlan) return proPlan;
+
+      // Fallback to any paid plan
+      return plans.find(p => Number(p.price) > 0) || null;
+    } else {
+      // For free sectors, recommend FREE plan
+      return plans.find(p => p.code === 'FREE' || Number(p.price) === 0) || null;
+    }
   }
 }
 

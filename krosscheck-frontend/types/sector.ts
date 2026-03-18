@@ -18,6 +18,7 @@ export interface Sector {
   examCount?: number;
   imageId?: string; // Upload ID
   imageUrl?: string; // Derived from upload relation
+  requiredPlanId?: string; // 👈 Add this if not present
   createdAt?: string;
   updatedAt?: string;
   orgId?: string | null;
