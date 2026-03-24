@@ -12,7 +12,7 @@ import { MailService } from '../mail/mail.service';
 import slugify from 'slugify';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { DEFAULT_ORG_ROLES } from '../config/organization';
-import { Role, Organization } from '@prisma/client';
+import { Role, Organization, OrgStatus } from '@prisma/client';
 
 @Injectable()
 export class OrganizationsService implements OnModuleInit {
@@ -255,42 +255,28 @@ export class OrganizationsService implements OnModuleInit {
     }));
   }
 
-  async switchActiveOrganization(userId: string, orgId: string) {
-    // ✅ 1. Check if user is member of that org
-    const membership = await this.prisma.membership.findUnique({
-      where: { userId_orgId: { userId, orgId } }, // thanks to @@unique([userId, orgId])
+  async getSystemOrg() {
+    return this.prisma.organization.findFirst({
+      where: { isSystem: true },
+      select: { id: true, name: true, slug: true, isSystem: true },
     });
+  }
 
-    if (!membership) {
-      throw new NotFoundException('You are not a member of this organization');
-    }
-
-    // ✅ 2. Set all other org memberships for user to isDefault = false
-    await this.prisma.membership.updateMany({
-      where: { userId },
-      data: { isDefault: false },
-    });
-
-    // ✅ 3. Mark this one as default
-    const updatedMembership = await this.prisma.membership.update({
-      where: { id: membership.id },
-      data: { isDefault: true },
-      include: {
-        org: true,
-        role: true,
+  async getAllOrganizations() {
+    return this.prisma.organization.findMany({
+      where: {
+        isSystem: false,       // exclude the system org itself
+        status: OrgStatus.ACTIVE,
+        deletedAt: null,
       },
-    });
-
-    return {
-      message: `Switched to organization ${updatedMembership.org.name}`,
-      org: {
-        id: updatedMembership.org.id,
-        name: updatedMembership.org.name,
-        slug: updatedMembership.org.slug,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        status: true,
       },
-      role: updatedMembership.role.name,
-      isDefault: updatedMembership.isDefault,
-    };
+      orderBy: { name: 'asc' },
+    });
   }
 
   async getDashboardStats(orgId: string) {
@@ -304,8 +290,8 @@ export class OrganizationsService implements OnModuleInit {
 
     // Corrected: Filter memberships by role name through the relation
     const activeStudents = await this.prisma.membership.count({
-      where: { 
-        orgId, 
+      where: {
+        orgId,
         status: 'ACTIVE',
         role: {
           name: 'STUDENT' // Filter by role name through the role relation

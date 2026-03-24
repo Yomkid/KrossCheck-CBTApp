@@ -1,4 +1,4 @@
-// services/menuService.ts
+// lib/services/menu.service.ts
 import apiClient from '@/lib/api/client';
 
 export interface MenuItem {
@@ -11,50 +11,57 @@ export interface MenuItem {
   parentId: string | null;
   order: number;
   isVisible: boolean;
+  isDefault: boolean;          // true = org-default menu shown to all orgs
   createdAt: string;
   updatedAt: string;
   children: MenuItem[];
+  org?: { id: string; name: string; isSystem: boolean } | null;
+  permission?: { id: string; name: string } | null;
 }
 
-export const menuService = {
-  /**
-   * Fetch menus available for the logged-in user.
-   * Includes global menus + org-specific menus
-   * filtered by user’s role & permissions.
-   */
-  async getUserMenus(orgId?: string): Promise<MenuItem[]> {
-    try {
-      const response = await apiClient.get('/menus/my', {
-        params: orgId ? { orgId } : {},
-      })
+export interface MenusResponse {
+  globalMenus: MenuItem[];
+  orgMenus: MenuItem[];
+  systemMenus: MenuItem[];
+  allMenus: MenuItem[];
+}
 
-      const data = response.data
+export const EMPTY_MENUS: MenusResponse = {
+  globalMenus: [],
+  orgMenus: [],
+  systemMenus: [],
+  allMenus: [],
+};
+
+export const menuService = {
+  async getMenusStructured(): Promise<MenusResponse> {
+    try {
+      const { data } = await apiClient.get('/menus/my');
+
+      if (data?.globalMenus !== undefined) {
+        return {
+          globalMenus: Array.isArray(data.globalMenus) ? data.globalMenus : [],
+          orgMenus:    Array.isArray(data.orgMenus)    ? data.orgMenus    : [],
+          systemMenus: Array.isArray(data.systemMenus) ? data.systemMenus : [],
+          allMenus:    Array.isArray(data.allMenus)    ? data.allMenus    : [],
+        };
+      }
 
       if (Array.isArray(data)) {
-        return data
+        console.warn('⚠️ /menus/my returned a flat array — expected structured response');
+        return { globalMenus: data, orgMenus: [], systemMenus: [], allMenus: data };
       }
 
-      // Handle backend grouped response
-      if (data?.allMenus && Array.isArray(data.allMenus)) {
-        return data.allMenus
-      }
-
-      if (data?.menus && Array.isArray(data.menus)) {
-        return data.menus
-      }
-
-      if (data?.items && Array.isArray(data.items)) {
-        return data.items
-      }
-
-      console.warn("⚠️ Unexpected menu response:", data)
-      return []
+      console.warn('⚠️ Unexpected /menus/my response shape:', data);
+      return EMPTY_MENUS;
     } catch (error) {
-      console.error('❌ Failed to fetch menus:', error)
-      return []
+      console.error('❌ Failed to fetch menus:', error);
+      return EMPTY_MENUS;
     }
   },
 
-
-
+  async getUserMenus(): Promise<MenuItem[]> {
+    const result = await this.getMenusStructured();
+    return result.allMenus;
+  },
 };

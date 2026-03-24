@@ -10,6 +10,8 @@ export interface StartAttemptResponse {
 }
 
 export interface ExamWithDetails extends Exam {
+    title: string;
+    subject: string;
     questions: ExamQuestion[];
     duration: number;
     totalQuestions: number;

@@ -437,11 +437,11 @@ export function AgentMenuItems({ onClose }: AgentMenuItemsProps = {}) {
   }
 
   return (
-    <div className="mt-7">
-      <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+    <div className="mt-0">
+      {/* <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
         Agent Portal
-      </h4>
-      <ul className="space-y-1 w-full">
+      </h4> */}
+      <ul className="w-full">
         {visibleItems.map((item) => (
           <AgentMenuItemComponent
             key={item.href}

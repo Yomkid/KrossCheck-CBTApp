@@ -1,5 +1,12 @@
-// create-menu.dto.ts
-import { IsString, IsOptional, IsBoolean, IsNumber, IsArray, ValidateNested } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateChildMenuDto {
@@ -15,11 +22,11 @@ export class CreateChildMenuDto {
   icon?: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   permissionId?: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   order?: number;
 
   @IsOptional()
@@ -40,24 +47,30 @@ export class CreateMenuDto {
   icon?: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   orgId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   permissionId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   parentId?: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   order?: number;
 
   @IsOptional()
   @IsBoolean()
   isVisible?: boolean;
+
+  // true  → orgId must be null → shown in orgMenus for EVERY org (existing + future)
+  // false → normal global or org-specific menu
+  @IsOptional()
+  @IsBoolean()
+  isDefault?: boolean;
 
   @IsOptional()
   @IsArray()

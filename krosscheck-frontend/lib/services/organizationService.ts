@@ -28,10 +28,10 @@ export const organizationService = {
     return data
   },
 
-  async switchOrg(orgId: string) {
-    const { data } = await apiClient.patch(`/orgs/${orgId}/switch`)
-    return data
-  },
+  // async switchOrg(orgId: string) {
+  //   const { data } = await apiClient.patch(`/orgs/${orgId}/switch`)
+  //   return data
+  // },
 
   async getMyOrg() {
     const { data } = await apiClient.get("/orgs/me")

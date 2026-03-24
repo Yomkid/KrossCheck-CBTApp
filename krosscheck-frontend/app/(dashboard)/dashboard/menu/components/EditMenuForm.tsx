@@ -1,380 +1,274 @@
-// src/app/dashboard/menus/components/EditMenuForm.tsx
-import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/system/switch';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { NavigationMenu, UpdateNavigationMenuDto, navigationMenuService } from '@/lib/services/navigation-menu.service';
-import { Permission, permissionService } from '@/lib/services/permissions.service';
-import { Globe, Building, Shield, Loader2, AlertCircle } from 'lucide-react';
+'use client'
 
-interface EditMenuFormProps {
-  menu: NavigationMenu;
-  onSubmit: (data: UpdateNavigationMenuDto) => void;
-  onCancel: () => void;
-  user: any;
-  activeOrg: any;
+import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/system/switch'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  NavigationMenu,
+  UpdateNavigationMenuDto,
+  navigationMenuService,
+} from '@/lib/services/navigation-menu.service'
+import { Permission, permissionService } from '@/lib/services/permissions.service'
+import { Globe, Building, Shield, Loader2, AlertCircle } from 'lucide-react'
+
+interface Props {
+  menu: NavigationMenu
+  onSubmit: (data: UpdateNavigationMenuDto) => Promise<void>
+  onCancel: () => void
 }
 
-export function EditMenuForm({ menu, onSubmit, onCancel, user, activeOrg }: EditMenuFormProps) {
+export function EditMenuForm({ menu, onSubmit, onCancel }: Props) {
   const [formData, setFormData] = useState<UpdateNavigationMenuDto>({
-    title: menu.title,
-    path: menu.path,
-    icon: menu.icon || '',
-    parentId: menu.parentId || null,
-    order: menu.order,
-    isVisible: menu.isVisible,
+    title:        menu.title,
+    path:         menu.path,
+    icon:         menu.icon || '',
+    parentId:     menu.parentId || null,
+    order:        menu.order,
+    isVisible:    menu.isVisible,
     permissionId: menu.permissionId || null,
-  });
+  })
 
-  const [loading, setLoading] = useState(false);
-  const [parentMenus, setParentMenus] = useState<NavigationMenu[]>([]);
-  const [permissions, setPermissions] = useState<{
-    system: Permission[];
-    org: Permission[];
-    all: Permission[];
-  }>({ system: [], org: [], all: [] });
-  const [fetchLoading, setFetchLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string>('');
-  const [systemOrg, setSystemOrg] = useState<{ id: string; name: string; isSystem: boolean } | null>(null);
+  const [loading, setLoading]           = useState(false)
+  const [fetchLoading, setFetchLoading] = useState(true)
+  const [fetchError, setFetchError]     = useState('')
+  const [parentMenus, setParentMenus]   = useState<NavigationMenu[]>([])
+  const [permissions, setPermissions]   = useState<Permission[]>([])
 
-  const getCurrentScope = (): 'global' | 'org' | 'system' => {
-    if (menu.orgId === null) return 'global';
-    if (menu.org?.isSystem) return 'system';
-    return 'org';
-  };
+  // Derive scope from the menu record — read-only, cannot change on edit
+  const menuScope: 'global' | 'system' | 'org' =
+    menu.orgId === null    ? 'global'
+    : menu.org?.isSystem   ? 'system'
+    : 'org'
 
-  const [menuScope] = useState<'global' | 'org' | 'system'>(getCurrentScope());
-
-  useEffect(() => {
-    loadDropdownData();
-  }, [activeOrg?.id]);
-
-  const loadDropdownData = async () => {
-    if (!activeOrg?.id) {
-      setFetchError('No active organization selected');
-      setFetchLoading(false);
-      return;
-    }
-
-    try {
-      setFetchLoading(true);
-      setFetchError('');
-
-      const [parents, permissionsResponse, systemOrgData] = await Promise.all([
-        navigationMenuService.getAvailableParents(activeOrg.id),
-        permissionService.list(activeOrg.id),
-        navigationMenuService.getSystemOrganization()
-      ]);
-
-      setParentMenus(parents);
-      setPermissions({
-        system: permissionsResponse.system || [],
-        org: permissionsResponse.org || [],
-        all: [...(permissionsResponse.system || []), ...(permissionsResponse.org || [])]
-      });
-      setSystemOrg(systemOrgData);
-    } catch (error: any) {
-      console.error('Error loading dropdown data:', error);
-      setFetchError(error.response?.data?.message || 'Failed to load permissions and menus');
-    } finally {
-      setFetchLoading(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await onSubmit(formData);
-    } catch (error: any) {
-      setFetchError(error.message || 'Failed to update menu');
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleChange = (field: keyof UpdateNavigationMenuDto, value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  };
-
-  const getFilteredParentMenus = () => {
-    return parentMenus.filter(menuItem => {
-      if (menuItem.id === menu.id) return false;
-      if (menuScope === 'global') return menuItem.orgId === null;
-      if (menuScope === 'system') return menuItem.org?.isSystem || menuItem.orgId === systemOrg?.id;
-      return menuItem.orgId === activeOrg?.id;
-    });
-  };
-
-  const getAvailablePermissions = () => {
-    if (menuScope === 'global' || menuScope === 'system') {
-      return permissions.system;
-    }
-    return permissions.all;
-  };
-
-  const filteredParentMenus = getFilteredParentMenus();
-  const availablePermissions = getAvailablePermissions();
-
-  if (!activeOrg?.id) {
-    return (
-      <div className="space-y-4">
-        <div className="p-4 border border-amber-200 rounded-lg bg-amber-50">
-          <h3 className="font-medium text-amber-800">No Active Organization</h3>
-          <p className="text-sm text-amber-700 mt-1">
-            Please select an organization before editing menus.
-          </p>
-        </div>
-        <div className="flex justify-end space-x-2">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-    );
+  const scopeConfig = {
+    global: { label: 'Global',        Icon: Globe,     color: 'text-blue-600',    desc: 'Visible to all users' },
+    system: { label: 'System',        Icon: Shield,    color: 'text-purple-600',  desc: 'Platform admins only' },
+    org:    { label: 'Organisation',  Icon: Building,  color: 'text-emerald-600', desc: "This org's members only" },
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Active Organization Info */}
-      <div className="p-4 border rounded-lg bg-blue-50">
-        <div className="flex items-center gap-2">
-          <Building className="h-5 w-5 text-blue-500" />
-          <div>
-            <p className="font-medium text-blue-800">Active Organization</p>
-            <p className="text-sm text-blue-600">
-              {activeOrg.name} ({activeOrg.id})
-            </p>
-          </div>
-        </div>
-      </div>
+  const { label, Icon: ScopeIcon, color, desc } = scopeConfig[menuScope]
 
-      {/* Current Scope Display */}
-      <div className="space-y-4 p-4 border rounded-lg bg-gray-50">
-        <Label className="text-base font-semibold">Menu Scope</Label>
-        <div className="flex items-center gap-2 p-3 bg-white rounded border">
-          {menuScope === 'global' && <Globe className="h-5 w-5 text-blue-500" />}
-          {menuScope === 'org' && <Building className="h-5 w-5 text-green-500" />}
-          {menuScope === 'system' && <Shield className="h-5 w-5 text-purple-500" />}
-          <span className="font-medium capitalize">{menuScope}</span>
-          <span className="text-sm text-gray-500 ml-2">
-            {menuScope === 'global' && 'Available to all organizations'}
-            {menuScope === 'org' && `Available only to your organization`}
-            {menuScope === 'system' && 'Available only to system administrators'}
-          </span>
+  useEffect(() => { loadDropdownData() }, [])
+
+  const loadDropdownData = async () => {
+    setFetchLoading(true)
+    setFetchError('')
+    try {
+      // Load system org first so we can call permissions with a real orgId.
+      // permissionService.list('') would hit /orgs//permissions — invalid URL.
+      const sysOrg = await navigationMenuService.getSystemOrganization()
+
+      const [parents, permsResponse] = await Promise.all([
+        navigationMenuService.getAvailableParents(
+          menuScope === 'org' ? (menu.orgId ?? undefined) : undefined
+        ),
+        sysOrg?.id
+          ? permissionService.list(sysOrg.id)
+          : Promise.resolve({ system: [], all: [] }),
+      ])
+
+      // Filter parents to same scope so you can't accidentally reparent across scopes
+      const filtered = parents.filter(m => {
+        if (m.id === menu.id) return false   // can't be its own parent
+        if (menuScope === 'global') return m.orgId === null
+        if (menuScope === 'system') return m.org?.isSystem === true
+        return m.orgId === menu.orgId        // same org
+      })
+
+      setParentMenus(filtered)
+      setPermissions(permsResponse.system ?? permsResponse.all ?? [])
+    } catch (err: any) {
+      setFetchError(err.response?.data?.message || 'Failed to load form options')
+    } finally {
+      setFetchLoading(false)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoading(true)
+    setFetchError('')
+    try {
+      // orgId intentionally excluded from formData — scope cannot change on edit
+      await onSubmit(formData)
+    } catch (err: any) {
+      setFetchError(err.message || 'Failed to update menu')
+      throw err
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const set = (field: keyof UpdateNavigationMenuDto, value: any) =>
+    setFormData(prev => ({ ...prev, [field]: value }))
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6 pt-2">
+
+      {/* Scope — read-only indicator */}
+      <div className="p-4 border rounded-xl bg-gray-50">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Menu scope</p>
+        <div className="flex items-center gap-2 p-3 bg-white rounded-lg border">
+          <ScopeIcon className={`h-4 w-4 ${color}`} />
+          <span className="text-sm font-medium text-gray-800">{label}</span>
+          <span className="text-sm text-gray-400">— {desc}</span>
         </div>
-        <p className="text-xs text-gray-500">
-          Scope cannot be changed when editing a menu. Create a new menu to change scope.
+        <p className="text-xs text-gray-400 mt-2">
+          Scope is fixed after creation. Create a new menu to change scope.
         </p>
       </div>
 
-      {/* Basic Menu Information */}
+      {/* Title + Path */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="title">Title *</Label>
+          <Label htmlFor="title">Title <span className="text-red-500">*</span></Label>
           <Input
             id="title"
             value={formData.title}
-            onChange={(e) => handleChange('title', e.target.value)}
+            onChange={e => set('title', e.target.value)}
             required
-            placeholder="Menu Title"
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="path">Path *</Label>
+          <Label htmlFor="path">Path <span className="text-red-500">*</span></Label>
           <Input
             id="path"
             value={formData.path}
-            onChange={(e) => handleChange('path', e.target.value)}
+            onChange={e => set('path', e.target.value)}
             required
-            placeholder="/path"
           />
         </div>
       </div>
 
+      {/* Icon + Order */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="icon">Icon (optional)</Label>
+          <Label htmlFor="icon">Icon name (optional)</Label>
           <Input
             id="icon"
             value={formData.icon || ''}
-            onChange={(e) => handleChange('icon', e.target.value)}
-            placeholder="home, settings, user, etc."
+            onChange={e => set('icon', e.target.value)}
+            placeholder="LayoutDashboard, Settings…"
           />
-          <p className="text-xs text-gray-500">
-            Use icon names from your icon library
-          </p>
+          <p className="text-xs text-gray-400">Must match a Lucide icon name exactly</p>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="order">Display Order</Label>
+          <Label htmlFor="order">Display order</Label>
           <Input
             id="order"
             type="number"
-            value={formData.order}
-            onChange={(e) => handleChange('order', parseInt(e.target.value) || 0)}
-            placeholder="0"
             min="0"
+            value={formData.order}
+            onChange={e => set('order', parseInt(e.target.value) || 0)}
           />
-          <p className="text-xs text-gray-500">
-            Lower numbers appear first
-          </p>
+          <p className="text-xs text-gray-400">Lower numbers appear first</p>
         </div>
       </div>
 
-      {/* Parent Menu Selection */}
+      {/* Parent menu */}
       <div className="space-y-2">
-        <Label htmlFor="parentId">Parent Menu (optional)</Label>
+        <Label>Parent menu (optional)</Label>
         <Select
           value={formData.parentId || ''}
-          onValueChange={(value) => handleChange('parentId', value || null)}
+          onValueChange={v => set('parentId', v || null)}
         >
           <SelectTrigger disabled={fetchLoading}>
-            <SelectValue
-              placeholder={
-                fetchLoading
-                  ? "Loading parent menus..."
-                  : "Select a parent menu"
-              }
-            />
+            <SelectValue placeholder="Root level (no parent)" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">No parent (Root level)</SelectItem>
-            {filteredParentMenus.map((menuItem) => (
-              <SelectItem key={menuItem.id} value={menuItem.id}>
-                {menuItem.title} ({menuItem.path})
-                {menuItem.orgId === null && ' 🌍'}
-                {menuItem.org?.isSystem && ' ⚡'}
+            <SelectItem value="">Root level (no parent)</SelectItem>
+            {parentMenus.map(m => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.title} — {m.path}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-
-        <p className="text-xs text-gray-500">
-          Select a parent menu to create a submenu. Only menus from the same scope are shown.
-        </p>
-        {filteredParentMenus.length === 0 && !fetchLoading && (
+        {parentMenus.length === 0 && !fetchLoading && (
           <p className="text-xs text-amber-600">
-            No parent menus available for the selected scope.
+            No other root menus in this scope to nest under.
           </p>
         )}
       </div>
 
-      {/* Permission Selection */}
+      {/* Permission gate */}
       <div className="space-y-2">
-        <Label htmlFor="permissionId">Required Permission (optional)</Label>
+        <Label>Required permission (optional)</Label>
         <Select
           value={formData.permissionId || ''}
-          onValueChange={(value) => handleChange('permissionId', value || null)}
+          onValueChange={v => set('permissionId', v || null)}
         >
           <SelectTrigger disabled={fetchLoading}>
-            <SelectValue
-              placeholder={
-                fetchLoading
-                  ? "Loading permissions..."
-                  : "No permission required"
-              }
-            />
+            <SelectValue placeholder="No permission required" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">No permission required (Public)</SelectItem>
-            {availablePermissions.map((permission) => (
-              <SelectItem key={permission.id} value={permission.id}>
-                <div className="flex flex-col">
-                  <span className="font-medium">{permission.name}</span>
-                  {permission.description && (
-                    <span className="text-xs text-gray-500">
-                      {permission.description}
-                    </span>
-                  )}
-                  <div className="flex gap-2 text-xs text-gray-400">
-                    {permission.orgId === null && <span>System</span>}
-                    {permission.orgId && permission.orgId !== 'system' && (
-                      <span>Organization</span>
-                    )}
-                  </div>
-                </div>
+            <SelectItem value="">No permission required</SelectItem>
+            {permissions.map(p => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}{p.description ? ` — ${p.description}` : ''}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-
-        <p className="text-xs text-gray-500">
-          Users need this permission to see the menu. Only permissions available for the selected scope are shown.
+        <p className="text-xs text-gray-400">
+          If set, the user's role must have this permission for the menu to appear.
         </p>
-        {availablePermissions.length === 0 && !fetchLoading && (
-          <p className="text-xs text-amber-600">
-            No permissions available for the selected scope.
-          </p>
-        )}
       </div>
 
-      {/* Visibility Toggle */}
-      <div className="flex items-center space-x-2 p-4 border rounded-lg">
+      {/* Visibility */}
+      <div className="flex items-center gap-3 p-4 border rounded-xl">
         <Switch
           id="isVisible"
           checked={formData.isVisible}
-          onCheckedChange={(checked) => handleChange('isVisible', checked)}
+          onCheckedChange={checked => set('isVisible', checked)}
         />
-        <div className="space-y-1">
-          <Label htmlFor="isVisible" className="text-base">
-            Visible to users
-          </Label>
-          <p className="text-sm text-gray-500">
-            {formData.isVisible
-              ? 'Menu will be visible to users with appropriate permissions'
-              : 'Menu will be hidden from all users'
-            }
+        <div>
+          <Label htmlFor="isVisible" className="text-sm font-medium">Visible to users</Label>
+          <p className="text-xs text-gray-400 mt-0.5">
+            {formData.isVisible ? 'Shown in the sidebar' : 'Hidden from all users'}
           </p>
         </div>
       </div>
 
-      {/* Error Display */}
+      {/* Error */}
       {fetchError && (
-        <div className="p-4 border border-red-200 rounded-lg bg-red-50">
-          <p className="text-sm text-red-600">{fetchError}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadDropdownData}
-            className="mt-2"
-          >
-            Retry
-          </Button>
+        <div className="flex items-start gap-2 p-3 border border-red-200 rounded-lg bg-red-50">
+          <AlertCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm text-red-700">{fetchError}</p>
+            <button
+              type="button"
+              onClick={loadDropdownData}
+              className="text-xs text-red-600 underline mt-1"
+            >
+              Retry
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Form Actions */}
-      <div className="flex justify-end space-x-2 pt-4 border-t">
+      {/* Actions */}
+      <div className="flex justify-end gap-2 pt-2 border-t">
         <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          disabled={loading || fetchLoading || !!fetchError}
-        >
-          {loading ? 'Updating...' : 'Update Menu'}
+        <Button type="submit" disabled={loading || fetchLoading}>
+          {loading
+            ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Updating…</>
+            : 'Update menu'}
         </Button>
       </div>
 
       {fetchLoading && (
-        <div className="text-center py-4 border rounded-lg bg-gray-50">
-          <Loader2 className="h-4 w-4 animate-spin inline mr-2" />
-          Loading permissions and menu options...
-        </div>
+        <p className="text-center text-xs text-gray-400">
+          <Loader2 className="h-3 w-3 animate-spin inline mr-1" />Loading options…
+        </p>
       )}
     </form>
-  );
+  )
 }

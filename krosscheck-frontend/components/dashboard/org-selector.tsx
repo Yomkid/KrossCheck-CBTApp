@@ -97,7 +97,7 @@ export function OrgSelector() {
   if (!activeOrg || memberships.length === 0) return null
 
   return (
-    <div className="mb-6" ref={dropdownRef}>
+    <div className="mb-0" ref={dropdownRef}>
       {/* Active Org Button */}
       <Button
         variant="ghost"

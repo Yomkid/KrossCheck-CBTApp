@@ -439,7 +439,7 @@ export class AuthService {
       access_token: accessToken,
       message: `Switched to organization ${membership.org?.name}`,
       user,
-      org: { id: membership.org.id, name: membership.org.name, slug: membership.org.slug },
+      org: { id: membership.org.id, name: membership.org.name, slug: membership.org.slug, isSystem: membership.org.isSystem },
       role: membership.role ? { id: membership.role.id, name: membership.role.name } : null,
       memberships: memberships.map(m => ({
         membershipId: m.id,
@@ -460,75 +460,13 @@ export class AuthService {
 
 
   // src/auth/auth.service.ts
-  // --------------------------------------------------
-  // Replace existing getProfile with this
-  // --------------------------------------------------
-  // async getProfile(userId: string) {
-  //   if (!userId) {
-  //     throw new Error("User ID is required to fetch profile");
-  //   }
-
-  //   const user = await this.prisma.user.findUnique({
-  //     where: { id: userId },
-  //     select: {
-  //       id: true,
-  //       email: true,
-  //       firstName: true,
-  //       lastName: true,
-  //       memberships: {
-  //         include: {
-  //           org: true,
-  //           role: true,
-  //         },
-  //         orderBy: { isDefault: 'desc' }, // default first
-  //       },
-  //     },
-  //   });
-
-  //   if (!user) {
-  //     throw new Error("User not found");
-  //   }
-
-  //   // Build memberships array for frontend consumption
-  //   const memberships = (user.memberships || []).map(m => ({
-  //     membershipId: m.id,
-  //     org: {
-  //       id: m.org.id,
-  //       name: m.org.name,
-  //       slug: m.org.slug,
-  //       logo: (m.org as any).logo ?? null,
-  //       description: (m.org as any).description ?? null,
-  //       status: (m.org as any).status ?? null,
-  //     },
-  //     role: m.role ? { id: m.role.id, name: m.role.name } : null,
-  //     isDefault: !!m.isDefault,
-  //     status: m.status,
-  //   }));
-
-  //   // Find active membership (isDefault) if present
-  //   const activeMembership = memberships.find(m => m.isDefault) || memberships[0] || null;
-
-  //   return {
-  //     user: {
-  //       id: user.id,
-  //       email: user.email,
-  //       firstName: user.firstName,
-  //       lastName: user.lastName,
-  //     },
-  //     org: activeMembership ? activeMembership.org : null,
-  //     role: activeMembership ? activeMembership.role : null,
-  //     memberships,
-  //   };
-  // }
-
-
-  // src/auth/auth.service.ts
   async getProfile(userId: string) {
     // 1️⃣ Fetch the user with memberships and roles
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
         memberships: {
+          orderBy: { isDefault: 'desc' }, // ← default membership first
           include: {
             org: true,
             role: { include: { rolePermissions: { include: { permission: true } } } },
@@ -536,6 +474,7 @@ export class AuthService {
         },
       },
     });
+
     if (!user) return null;
 
     // 2️⃣ Helper types
@@ -659,23 +598,26 @@ export class AuthService {
     })
 
 
-    // 8️⃣ Determine active organization - FIX THE TYPE
+    // 8️⃣ Determine active organization
     let activeOrg: {
       id: string;
       name: string;
       slug: string;
       isSystem: boolean;
-    } | null = null; // ✅ Properly type it as object or null
+    } | null = null;
 
     if (user.memberships.length > 0) {
-      // Use the first membership's org as active org
-      const firstMembership = user.memberships[0];
-      activeOrg = {
-        id: firstMembership.org.id,
-        name: firstMembership.org.name,
-        slug: firstMembership.org.slug,
-        isSystem: firstMembership.org.isSystem,
-      };
+      const defaultMembership = user.memberships.find(m => m.isDefault)
+        ?? user.memberships[0]
+        ?? null;
+
+      // ✅ No `const` — assigns to the outer `activeOrg`
+      activeOrg = defaultMembership ? {
+        id: defaultMembership.org.id,
+        name: defaultMembership.org.name,
+        slug: defaultMembership.org.slug,
+        isSystem: defaultMembership.org.isSystem,
+      } : null;
     }
 
     // 7️⃣ Response
@@ -703,6 +645,7 @@ export class AuthService {
           isSystem: m.role.isSystem,
         },
         status: m.status,
+        isDefault: m.isDefault,
       })),
       sectors: accessibleSectors,
       subscriptions,

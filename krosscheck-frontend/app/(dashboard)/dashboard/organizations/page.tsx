@@ -1,38 +1,13 @@
 "use client"
 
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useEffect, useState, useMemo } from "react"
 import { organizationService, UserOrg } from "@/lib/services/organizationService"
-import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { 
-  Loader2, 
-  Plus, 
-  Building2, 
-  CheckCircle2, 
-  AlertCircle,
-  Users,
-  Calendar,
-  Shield,
-  Star,
-  RefreshCw
-} from "lucide-react"
+import { useAuth } from '@/contexts/AuthContext'
+import { Loader2, Plus, AlertCircle, Calendar, Star, RefreshCw, Building2, ArrowRight, Check, Sparkles } from "lucide-react"
 import { formatDistanceToNow } from 'date-fns'
 
-// Debounce function with proper typing
-function debounce<T extends (...args: any[]) => any>(func: T, wait: number) {
-  let timeout: NodeJS.Timeout | null = null;
-  return (...args: Parameters<T>) => {
-    if (timeout) clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), wait);
-  };
-}
-
 export default function OrganizationsPage() {
-  const { org: activeOrg, switchOrg, user } = useAuth()
+  const { org: activeOrg, switchOrg } = useAuth()
   const [orgs, setOrgs] = useState<UserOrg[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,65 +15,47 @@ export default function OrganizationsPage() {
   const [newOrgName, setNewOrgName] = useState("")
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
-  const [clickCount, setClickCount] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const [showCreateForm, setShowCreateForm] = useState(false)
 
-  // Load organizations with error handling
+  useEffect(() => { loadOrgs() }, [])
+
   async function loadOrgs(showRefreshing = false) {
-    if (showRefreshing) {
-      setRefreshing(true)
-    } else {
-      setLoading(true)
-    }
+    if (showRefreshing) setRefreshing(true)
+    else setLoading(true)
     setError(null)
-    
     try {
       const data = await organizationService.listUserOrgs()
       setOrgs(data)
     } catch (err: any) {
       setError(err.message || "Failed to load organizations")
-      console.error("Error loading orgs:", err)
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
   }
 
-  // Initial load
-  useEffect(() => {
-    loadOrgs()
-  }, [])
-
-  // Create organization with validation
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
     if (!newOrgName.trim()) return
-    
     setCreating(true)
     setCreateError(null)
-    
     try {
-      const created = await organizationService.createOrg({ 
+      const created = await organizationService.createOrg({
         name: newOrgName.trim(),
         slug: newOrgName.trim().toLowerCase().replace(/\s+/g, '-')
       })
-      
-      // Add new org to the list
-      setOrgs((prev) => [...prev, { 
-        org: created, 
-        role: { id: "owner", name: "Owner" }, 
-        membershipId: `temp-${Date.now()}`, 
-        isDefault: prev.length === 0, // Make default if first org
-        status: "ACTIVE", 
-        joinedAt: new Date().toISOString() 
+      setOrgs(prev => [...prev, {
+        org: created,
+        role: { id: "owner", name: "Owner" },
+        membershipId: `temp-${Date.now()}`,
+        isDefault: prev.length === 0,
+        status: "ACTIVE",
+        joinedAt: new Date().toISOString()
       }])
-      
       setNewOrgName("")
-      
-      // If this is the first org, automatically switch to it
-      if (orgs.length === 0) {
-        await handleSwitch(created.id)
-      }
+      setShowCreateForm(false)
+      if (orgs.length === 0) await handleSwitch(created.id)
     } catch (err: any) {
       setCreateError(err.message || "Failed to create organization")
     } finally {
@@ -106,34 +63,21 @@ export default function OrganizationsPage() {
     }
   }
 
-  // Debounced switch function
-  const debouncedSwitch = useCallback(
-    debounce(async (orgId: string) => {
-      setSwitchingOrgId(orgId)
-      setError(null)
-      
-      try {
-        await switchOrg(orgId)
-        await loadOrgs(true) // Refresh the list after switching
-      } catch (err: any) {
-        setError(err.message || "Failed to switch organization")
-        console.error("Failed to switch organization:", err)
-      } finally {
-        setSwitchingOrgId(null)
-        setClickCount(0)
-      }
-    }, 300),
-    [switchOrg]
-  )
-
-  const handleSwitch = (orgId: string) => {
+  const handleSwitch = async (orgId: string) => {
     if (switchingOrgId || orgId === activeOrg?.id) return
-    
-    setClickCount(prev => prev + 1)
-    debouncedSwitch(orgId)
+    setSwitchingOrgId(orgId)
+    setError(null)
+    try {
+      await switchOrg(orgId)
+      const data = await organizationService.listUserOrgs()
+      setOrgs(data)
+    } catch (err: any) {
+      setError(err.message || 'Failed to switch organization')
+    } finally {
+      setSwitchingOrgId(null)
+    }
   }
 
-  // Sort organizations: active first, then by name
   const sortedOrgs = useMemo(() => {
     return [...orgs].sort((a, b) => {
       if (a.org.id === activeOrg?.id) return -1
@@ -142,290 +86,270 @@ export default function OrganizationsPage() {
     })
   }, [orgs, activeOrg?.id])
 
-  // Get role badge variant
-  const getRoleVariant = (roleName: string) => {
-    switch (roleName.toLowerCase()) {
-      case 'owner':
-        return 'destructive'
-      case 'admin':
-        return 'default'
-      case 'member':
-        return 'secondary'
-      default:
-        return 'outline'
+  const getInitials = (name: string) =>
+    name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
+
+  // Each org gets a deterministic color palette based on its ID
+  const avatarStyles = [
+    { bg: 'bg-amber-950',   text: 'text-amber-400'   },
+    { bg: 'bg-blue-950',    text: 'text-blue-400'    },
+    { bg: 'bg-violet-950',  text: 'text-violet-400'  },
+    { bg: 'bg-emerald-950', text: 'text-emerald-400' },
+    { bg: 'bg-rose-950',    text: 'text-rose-400'    },
+    { bg: 'bg-cyan-950',    text: 'text-cyan-400'    },
+    { bg: 'bg-fuchsia-950', text: 'text-fuchsia-400' },
+    { bg: 'bg-lime-950',    text: 'text-lime-400'    },
+  ]
+
+  const bandColors = [
+    'bg-amber-400', 'bg-blue-400',  'bg-violet-400',
+    'bg-emerald-400','bg-rose-400', 'bg-cyan-400',
+    'bg-fuchsia-400','bg-lime-400',
+  ]
+
+  const getAvatar  = (id: string) => avatarStyles[id.charCodeAt(0) % avatarStyles.length]
+  const getBand    = (id: string) => bandColors[id.charCodeAt(0) % bandColors.length]
+
+  const roleCls = (role: string) => {
+    switch (role.toLowerCase()) {
+      case 'owner': return 'bg-amber-100 text-amber-800'
+      case 'admin': return 'bg-blue-100 text-blue-800'
+      default:      return 'bg-muted text-muted-foreground'
     }
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 p-6">
-      {/* Header Section */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Organizations</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage and switch between your organizations
-          </p>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+
+      {/* ── Hero ── */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <span className="h-px w-6 bg-amber-500 rounded" />
+          <span className="text-[10px] font-bold tracking-[0.14em] uppercase text-amber-600">
+            Workspace management
+          </span>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => loadOrgs(true)}
-          disabled={refreshing}
-          className="gap-2"
-        >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+
+        <h1 className="text-4xl sm:text-5xl font-light tracking-tight leading-none mb-3">
+          Your{' '}
+          <em className="not-italic font-normal text-amber-500">Organizations</em>
+        </h1>
+
+        <p className="text-sm text-muted-foreground leading-relaxed max-w-sm mb-6">
+          Switch between workspaces, spin up new ones, and manage where your team calls home.
+        </p>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setShowCreateForm(!showCreateForm)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors active:scale-95"
+          >
+            <Plus size={13} />
+            New organization
+          </button>
+          <button
+            onClick={() => loadOrgs(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-secondary hover:bg-secondary/70 text-muted-foreground hover:text-foreground transition-colors active:scale-95 disabled:opacity-40"
+          >
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
-      {/* Error Alert */}
+      {/* ── Error ── */}
       {error && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Create Organization Card */}
-      <Card className="border-2 border-dashed">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <Plus className="h-5 w-5 text-primary" />
-            </div>
-            Create New Organization
-          </CardTitle>
-          <CardDescription>
-            Start a new organization to collaborate with your team
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="flex-1">
-                <Input
-                  placeholder="Enter organization name"
-                  value={newOrgName}
-                  onChange={(e) => {
-                    setNewOrgName(e.target.value)
-                    setCreateError(null)
-                  }}
-                  disabled={creating}
-                  className="w-full"
-                  autoComplete="off"
-                />
-                {createError && (
-                  <p className="text-sm text-destructive mt-2">{createError}</p>
-                )}
-              </div>
-              <Button 
-                type="submit" 
-                disabled={!newOrgName.trim() || creating}
-                className="min-w-[100px]"
-              >
-                {creating ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Creating...
-                  </>
-                ) : (
-                  'Create'
-                )}
-              </Button>
-            </div>
-            
-            {/* Character count and hint */}
-            {newOrgName && (
-              <p className="text-xs text-muted-foreground">
-                {newOrgName.length}/50 characters
-                {newOrgName.length < 3 && ' · Minimum 3 characters'}
-              </p>
-            )}
-          </form>
-        </CardContent>
-      </Card>
-
-      {/* Organizations List Card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Building2 className="h-5 w-5" />
-                Your Organizations
-              </CardTitle>
-              <CardDescription>
-                You have access to {orgs.length} organization{orgs.length !== 1 ? 's' : ''}
-              </CardDescription>
-            </div>
-            
-            {/* Multiple clicks warning */}
-            {clickCount > 1 && (
-              <Badge variant="outline" className="text-amber-600 border-amber-100 bg-amber-50">
-                <AlertCircle className="h-3 w-3 mr-1" />
-                Processing...
-              </Badge>
-            )}
-          </div>
-        </CardHeader>
-        
-        <CardContent>
-          {loading ? (
-            <div className="flex flex-col items-center justify-center py-12">
-              <Loader2 className="h-10 w-10 animate-spin text-muted-foreground mb-4" />
-              <p className="text-sm text-muted-foreground">Loading your organizations...</p>
-            </div>
-          ) : orgs.length === 0 ? (
-            <div className="text-center py-12 px-4">
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
-                <Building2 className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <h3 className="text-lg font-semibold mb-2">No organizations yet</h3>
-              <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-                Create your first organization to start managing your team and projects
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {sortedOrgs.map((membership) => {
-                const isActive = activeOrg?.id === membership.org.id
-                const isSwitching = switchingOrgId === membership.org.id
-                const joinedDate = new Date(membership.joinedAt)
-                const timeAgo = formatDistanceToNow(joinedDate, { addSuffix: true })
-                
-                return (
-                  <div
-                    key={membership.org.id}
-                    className={`
-                      group relative rounded-lg p-5 transition-all
-                      ${isActive 
-                        ? 'border-primary bg-primary/5 shadow-sm' 
-                        : 'hover:border-muted-foreground/25 hover:bg-accent/50'
-                      }
-                      ${isSwitching ? 'opacity-70 pointer-events-none' : ''}
-                    `}
-                  >
-                    {/* Active Indicator */}
-                    {isActive && (
-                      <div className="absolute -top-[1px] -right-[1px]">
-                        <Badge className="rounded-tl-none rounded-br-none bg-primary">
-                          <CheckCircle2 className="h-3 w-3 mr-1" />
-                          Active
-                        </Badge>
-                      </div>
-                    )}
-
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      {/* Organization Info */}
-                      <div className="space-y-2 flex-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-semibold text-lg">
-                            {membership.org.name}
-                          </h3>
-                          {membership.isDefault && (
-                            <Badge variant="outline" className="gap-1">
-                              <Star className="h-3 w-3 fill-yellow-500 text-yellow-500" />
-                              Default
-                            </Badge>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3 text-sm">
-                          {/* Role Badge */}
-                          <Badge variant={getRoleVariant(membership.role.name)} className="gap-1">
-                            <Shield className="h-3 w-3" />
-                            {membership.role.name}
-                          </Badge>
-
-                          {/* Joined Date */}
-                          <span className="text-muted-foreground flex items-center gap-1">
-                            <Calendar className="h-3.5 w-3.5" />
-                            Joined {timeAgo}
-                          </span>
-
-                          {/* Status */}
-                          <span className={`
-                            flex items-center gap-1
-                            ${membership.status === 'ACTIVE' ? 'text-green-600' : 'text-amber-600'}
-                          `}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${
-                              membership.status === 'ACTIVE' ? 'bg-green-600' : 'bg-amber-600'
-                            }`} />
-                            {membership.status}
-                          </span>
-                        </div>
-
-                        {/* Organization Slug */}
-                        <p className="text-xs text-muted-foreground">
-                          {membership.org.slug}
-                        </p>
-                      </div>
-
-                      {/* Action Button */}
-                      <Button
-                        variant={isActive ? "outline" : "default"}
-                        size="lg"
-                        onClick={() => handleSwitch(membership.org.id)}
-                        disabled={isSwitching || switchingOrgId !== null}
-                        className={`
-                          min-w-[100px] transition-all
-                          ${isActive ? 'border-primary text-primary hover:bg-primary/10' : ''}
-                        `}
-                      >
-                        {isSwitching ? (
-                          <>
-                            <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                            Switching...
-                          </>
-                        ) : isActive ? (
-                          'Current'
-                        ) : (
-                          'Switch'
-                        )}
-                      </Button>
-                    </div>
-
-                    {/* Switching Overlay */}
-                    {isSwitching && (
-                      <div className="absolute inset-0 bg-background/50 rounded-lg flex items-center justify-center">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Stats Footer */}
-      {orgs.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-2xl font-bold">{orgs.length}</div>
-              <p className="text-xs text-muted-foreground">Total Organizations</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-2xl font-bold">
-                {orgs.filter(o => o.role.name === 'Owner').length}
-              </div>
-              <p className="text-xs text-muted-foreground">Owner Role</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="text-2xl font-bold">
-                {orgs.filter(o => o.status === 'ACTIVE').length}
-              </div>
-              <p className="text-xs text-muted-foreground">Active Organizations</p>
-            </CardContent>
-          </Card>
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-semibold">
+          <AlertCircle size={14} className="shrink-0" />
+          {error}
         </div>
       )}
+
+      {/* ── Create form ── */}
+      {showCreateForm && (
+        <div className="rounded-2xl bg-secondary/60 overflow-hidden">
+          {/* animated amber top bar */}
+          <div className="h-0.5 bg-gradient-to-r from-amber-600 via-amber-400 to-amber-600 bg-[length:200%_100%] animate-pulse" />
+          <div className="p-6">
+            <p className="text-lg font-light italic text-foreground mb-4">
+              Name your new workspace
+            </p>
+            <form onSubmit={handleCreate} className="space-y-2">
+              <div className="flex gap-2.5 items-start flex-wrap sm:flex-nowrap">
+                <input
+                  className="flex-1 min-w-0 px-4 py-2.5 text-sm font-medium bg-background rounded-xl border border-input focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none transition-all placeholder:text-muted-foreground/50"
+                  placeholder="e.g. Acme Corp, Design Studio…"
+                  value={newOrgName}
+                  onChange={e => { setNewOrgName(e.target.value); setCreateError(null) }}
+                  disabled={creating}
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  disabled={!newOrgName.trim() || newOrgName.length < 3 || creating}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
+                >
+                  {creating
+                    ? <Loader2 size={13} className="animate-spin" />
+                    : <><Sparkles size={12} /> Create</>
+                  }
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowCreateForm(false); setNewOrgName(''); setCreateError(null) }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-secondary hover:bg-secondary/70 text-muted-foreground transition-colors active:scale-95"
+                >
+                  Cancel
+                </button>
+              </div>
+              {createError && <p className="text-xs font-semibold text-red-600">{createError}</p>}
+              {newOrgName && newOrgName.length < 3 && (
+                <p className="text-xs text-muted-foreground">Minimum 3 characters</p>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Section header ── */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-light tracking-tight">All workspaces</h2>
+        <span className="text-[10px] font-bold tracking-widest uppercase text-muted-foreground bg-secondary px-3 py-1 rounded-full">
+          {orgs.length} total
+        </span>
+      </div>
+
+      {/* ── States ── */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-24 gap-3 text-muted-foreground">
+          <div className="w-9 h-9 rounded-full border-2 border-border border-t-amber-500 animate-spin" />
+          <span className="text-sm">Loading your workspaces…</span>
+        </div>
+
+      ) : orgs.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mb-4 text-muted-foreground">
+            <Building2 size={24} />
+          </div>
+          <h3 className="text-xl font-light tracking-tight mb-2">No workspaces yet</h3>
+          <p className="text-sm text-muted-foreground mb-6">
+            Create your first organization to get started.
+          </p>
+          <button
+            onClick={() => setShowCreateForm(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors"
+          >
+            <Plus size={13} /> Create one now
+          </button>
+        </div>
+
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {sortedOrgs.map((membership, i) => {
+            const isActive    = activeOrg?.id === membership.org.id
+            const isSwitching = switchingOrgId === membership.org.id
+            const timeAgo     = formatDistanceToNow(new Date(membership.joinedAt), { addSuffix: true })
+            const av          = getAvatar(membership.org.id)
+            const band        = getBand(membership.org.id)
+            const role        = membership.role.name.toLowerCase()
+
+            return (
+              <div
+                key={membership.org.id}
+                className={[
+                  'rounded-2xl bg-secondary/50 overflow-hidden transition-transform duration-200 hover:-translate-y-0.5',
+                  isActive    ? 'ring-2 ring-amber-500'           : '',
+                  isSwitching ? 'opacity-40 pointer-events-none' : '',
+                ].join(' ')}
+              >
+                {/* coloured accent band */}
+                <div className={`h-1 w-full ${band} opacity-75`} />
+
+                {/* body */}
+                <div className="p-5 pb-3">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-base font-extrabold tracking-tight shrink-0 ${av.bg} ${av.text}`}>
+                      {getInitials(membership.org.name)}
+                    </div>
+                    {isActive && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Active
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-[1.075rem] font-semibold tracking-tight leading-snug truncate mb-0.5">
+                    {membership.org.name}
+                  </p>
+                  <p className="text-xs text-muted-foreground font-medium mb-3.5">
+                    /{membership.org.slug}
+                  </p>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${roleCls(role)}`}>
+                      {membership.role.name}
+                    </span>
+                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
+                      <Calendar size={10} />
+                      {timeAgo}
+                    </span>
+                    {membership.isDefault && (
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 ml-auto">
+                        <Star size={10} fill="currentColor" /> Default
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* footer */}
+                <div className="flex items-center justify-between px-5 py-3 mt-1 border-t border-border/40">
+                  <span className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider ${membership.status === 'ACTIVE' ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${membership.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-muted-foreground'}`} />
+                    {membership.status}
+                  </span>
+
+                  {isActive ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground px-2 py-1">
+                      <Check size={11} /> Current
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => handleSwitch(membership.org.id)}
+                      disabled={!!switchingOrgId}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-bold bg-foreground text-background hover:opacity-80 transition-opacity active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {isSwitching
+                        ? <><Loader2 size={11} className="animate-spin" /> Switching</>
+                        : <>Switch <ArrowRight size={11} /></>
+                      }
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* ── Stats ── */}
+      {orgs.length > 0 && (
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { n: orgs.length,                                                    l: 'Total orgs', bar: 'bg-amber-500'   },
+            { n: orgs.filter(o => o.role.name.toLowerCase() === 'owner').length, l: 'Owner of',   bar: 'bg-blue-500'   },
+            { n: orgs.filter(o => o.status === 'ACTIVE').length,                 l: 'Active',     bar: 'bg-emerald-500'},
+          ].map(({ n, l, bar }) => (
+            <div key={l} className="relative rounded-2xl bg-secondary/50 px-5 py-4 overflow-hidden">
+              <div className={`absolute bottom-0 left-4 right-4 h-0.5 ${bar} rounded-t`} />
+              <p className="text-3xl font-light tracking-tighter mb-1">{n}</p>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{l}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
     </div>
   )
 }

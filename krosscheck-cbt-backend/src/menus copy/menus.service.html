@@ -1,0 +1,199 @@
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { CreateMenuDto, UpdateMenuDto } from './dto/menus.dto';
+
+
+@Injectable()
+export class MenusService {
+  private readonly logger = new Logger(MenusService.name); // Add this line
+  constructor(
+    private prisma: PrismaService,
+    private auditLogs: AuditLogsService,
+  ) { }
+
+  // menus.service.ts
+  private filterMenusWithCascade(menus: any[], userPermissions: string[]) {
+    return menus
+      .map((menu) => {
+        // Filter children recursively
+        const filteredChildren = this.filterMenusWithCascade(
+          menu.children || [],
+          userPermissions,
+        );
+
+        // Check if this menu itself is allowed
+        const allowed =
+          !menu.permission || userPermissions.includes(menu.permission.key);
+
+        // Keep menu if:
+        // - user is allowed, OR
+        // - it has at least one allowed child
+        if (allowed || filteredChildren.length > 0) {
+          return {
+            ...menu,
+            children: filteredChildren,
+          };
+        }
+
+        return null; // block this menu
+      })
+      .filter((m) => m !== null);
+  }
+
+  // In your MenusService class, add this method:
+  private async getUserPermissions(userId: string, orgId?: string): Promise<string[]> {
+    if (!orgId) {
+      return [];
+    }
+
+    try {
+      const userRoles = await this.prisma.role.findMany({
+        where: {
+          memberships: {
+            some: {
+              userId,
+              orgId,
+              status: 'ACTIVE'
+            }
+          }
+        },
+        include: {
+          rolePermissions: {
+            include: {
+              permission: true
+            }
+          }
+        }
+      });
+
+      const permissions = new Set<string>();
+      userRoles.forEach(role => {
+        role.rolePermissions.forEach(rp => {
+          if (rp.permission.name) {
+            permissions.add(rp.permission.name);
+          }
+        });
+      });
+
+      return Array.from(permissions);
+    } catch (error) {
+      this.logger.error(`Error getting user permissions: ${error.message}`);
+      return [];
+    }
+  }
+
+
+  async getMenus(userId: string, orgId?: string) {
+    const userPermissions = await this.getUserPermissions(userId, orgId);
+
+    // 🌍 Global Menus
+    const globalMenus = await this.prisma.menu.findMany({
+      where: { orgId: null, isVisible: true },
+      orderBy: { order: 'asc' },
+      include: { permission: true, children: { include: { permission: true, children: true } } },
+    });
+
+    const mappedGlobal = this.filterMenusWithCascade(globalMenus, userPermissions)
+      .map((m) => ({ ...m, type: 'global' as const }));
+
+    // 🏢 Org Menus
+    let mappedOrg = [];
+    if (orgId) {
+      const orgMenus = await this.prisma.menu.findMany({
+        where: { orgId, isVisible: true },
+        orderBy: { order: 'asc' },
+        include: { permission: true, children: { include: { permission: true, children: true } } },
+      });
+
+      mappedOrg = this.filterMenusWithCascade(orgMenus, userPermissions)
+        .map((m) => ({ ...m, type: 'org' as const }));
+    }
+
+    return [...mappedGlobal, ...mappedOrg];
+  }
+
+
+  async create(dto: CreateMenuDto, userId: string) {
+    const menu = await this.prisma.menu.create({ data: dto });
+
+    await this.auditLogs.log({
+      orgId: dto.orgId ?? undefined,
+      userId,
+      action: 'MENU_CREATED',
+      entityType: 'Menu',
+      entityId: menu.id,
+      entityName: menu.title,
+      metadata: dto,
+    });
+
+    return menu;
+  }
+
+  async update(id: string, dto: UpdateMenuDto, userId: string) {
+    const menu = await this.prisma.menu.update({
+      where: { id },
+      data: dto,
+    });
+
+    await this.auditLogs.log({
+      orgId: menu.orgId ?? undefined,
+      userId,
+      action: 'MENU_UPDATED',
+      entityType: 'Menu',
+      entityId: menu.id,
+      entityName: menu.title,
+      metadata: dto,
+    });
+
+    return menu;
+  }
+
+  async delete(id: string, userId: string) {
+    const menu = await this.prisma.menu.delete({ where: { id } });
+
+    await this.auditLogs.log({
+      orgId: menu.orgId ?? undefined,
+      userId,
+      action: 'MENU_DELETED',
+      entityType: 'Menu',
+      entityId: menu.id,
+      entityName: menu.title,
+    });
+
+    return { message: 'Menu deleted successfully' };
+  }
+
+  async findAll(orgId?: string) {
+    const menus = await this.prisma.menu.findMany({
+      where: { orgId: orgId ?? null },
+      orderBy: { order: 'asc' },
+    });
+
+    return this.buildTree(menus);
+  }
+
+  async findOne(id: string) {
+    const menu = await this.prisma.menu.findUnique({ where: { id } });
+    if (!menu) throw new NotFoundException('Menu not found');
+    return menu;
+  }
+
+  private buildTree(menus: any[]) {
+    const map = new Map<string, any>();
+    const roots: any[] = [];
+
+    menus.forEach((m) => map.set(m.id, { ...m, children: [] }));
+
+    menus.forEach((m) => {
+      if (m.parentId) {
+        const parent = map.get(m.parentId);
+        if (parent) parent.children.push(map.get(m.id));
+      } else {
+        roots.push(map.get(m.id));
+      }
+    });
+
+    return roots;
+  }
+}

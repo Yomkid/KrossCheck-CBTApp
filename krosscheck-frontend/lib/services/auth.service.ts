@@ -108,31 +108,39 @@ export const authService = {
     }
   },
 
-  // 🔹 Switch org
+
+
   async switchOrganization(orgId: string): Promise<void> {
-    await apiClient.post(`/auth/switch-org/${orgId}`)
+    const res = await apiClient.post(`/auth/switch-org/${orgId}`);
+    console.log('🔄 Switch response:', res.data); // debug - see what backend returns
+
+    if (res.data?.access_token) {
+      localStorage.setItem('auth_token', res.data.access_token);
+      console.log('✅ New token saved');
+    } else {
+      console.error('❌ No access_token in switch response:', res.data);
+    }
   },
+
 
   // 🔹 Get user profile
   async getProfile(): Promise<{
-    user: User
-    org?: Organization
-    role?: any
-    memberships: any[]
-    permissions?: any[]
+    user: User;
+    org?: {
+      id: string;
+      name: string;
+      slug: string;
+      isSystem: boolean;  // add this
+    };
+    role?: any;
+    memberships: any[];
+    permissions?: any[];
   }> {
-    const res = await apiClient.get<{
-      user: User
-      org?: Organization
-      role?: any
-      memberships?: any[]
-      permissions?: any[]
-    }>('/auth/me')
-
+    const res = await apiClient.get('/auth/me');
     return {
       ...res.data,
       memberships: res.data.memberships ?? [],
-    }
+    };
   },
 
   // 🔹 NEW: Update user profile
@@ -151,13 +159,13 @@ export const authService = {
   async uploadAvatar(file: File): Promise<{ avatarUrl: string; message: string }> {
     const formData = new FormData()
     formData.append('avatar', file)
-    
+
     const res = await apiClient.post<{ avatarUrl: string; message: string }>(
-      '/auth/avatar', 
-      formData, 
+      '/auth/avatar',
+      formData,
       {
-        headers: { 
-          'Content-Type': 'multipart/form-data' 
+        headers: {
+          'Content-Type': 'multipart/form-data'
         }
       }
     )

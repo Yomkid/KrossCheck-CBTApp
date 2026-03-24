@@ -135,6 +135,9 @@ model Organization {
   coupons              Coupon[]
   certificateTemplates CertificateTemplate[]
   achievements         Achievement[]
+  roleMenus            RoleMenu[]
+  orgMenuPermission    OrgMenuPermission?
+  menuOverrides        MenuOverride[]
 }
 
 model Membership {
@@ -181,6 +184,7 @@ model Role {
   memberships     Membership[]
   org             Organization?    @relation(fields: [orgId], references: [id])
   rolePermissions RolePermission[]
+  roleMenus       RoleMenu[]
 
   @@index([orgId, name])
 }
@@ -210,21 +214,72 @@ model RolePermission {
 }
 
 model Menu {
-  id           String        @id @default(uuid())
-  title        String
-  path         String?
-  icon         String?
-  orgId        String?
-  permissionId String?
-  parentId     String?
-  order        Int           @default(0)
-  isVisible    Boolean       @default(true)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  org          Organization? @relation(fields: [orgId], references: [id])
-  parent       Menu?         @relation("MenuChildren", fields: [parentId], references: [id])
-  children     Menu[]        @relation("MenuChildren")
-  permission   Permission?   @relation(fields: [permissionId], references: [id])
+  id            String         @id @default(uuid())
+  title         String
+  path          String?
+  icon          String?
+  orgId         String?
+  permissionId  String?
+  parentId      String?
+  order         Int            @default(0)
+  isVisible     Boolean        @default(true)
+  isDefault     Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  org           Organization?  @relation(fields: [orgId], references: [id])
+  parent        Menu?          @relation("MenuChildren", fields: [parentId], references: [id])
+  children      Menu[]         @relation("MenuChildren")
+  permission    Permission?    @relation(fields: [permissionId], references: [id])
+  roleMenus     RoleMenu[]
+  menuOverrides MenuOverride[]
+}
+
+model RoleMenu {
+  id         String   @id @default(uuid())
+  orgId      String
+  roleId     String
+  menuId     String
+  isActive   Boolean  @default(true)
+  assignedBy String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  role Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  menu Menu         @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, roleId, menuId])
+  @@index([orgId, roleId])
+}
+
+model OrgMenuPermission {
+  id            String    @id @default(uuid())
+  orgId         String    @unique
+  canCreateMenu Boolean   @default(false)
+  grantedBy     String?
+  grantedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+model MenuOverride {
+  id        String   @id @default(uuid())
+  menuId    String
+  orgId     String? // null = platform-wide override
+  isVisible Boolean  @default(false)
+  reason    String? // optional note explaining why it was disabled
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  menu Menu          @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  org  Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([menuId, orgId])
+  @@index([menuId])
+  @@index([orgId])
 }
 
 model ContentCategory {

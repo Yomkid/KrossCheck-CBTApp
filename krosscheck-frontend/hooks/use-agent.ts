@@ -19,7 +19,7 @@ export function useAgent() {
   // Fetch agent profile on mount
   useEffect(() => {
     const fetchProfile = async () => {
-      if (!user) {
+      if (!user?.id) {  // check user.id not just user
         setIsLoading(false);
         return;
       }
@@ -30,7 +30,6 @@ export function useAgent() {
         setAgentProfile(profile);
         console.log('🎯 [AGENT] Profile loaded:', profile);
       } catch (error: any) {
-        // 404 is normal - user hasn't applied yet
         if (error.response?.status !== 404) {
           console.error('Failed to fetch agent profile:', error);
         }
@@ -41,7 +40,7 @@ export function useAgent() {
     };
 
     fetchProfile();
-  }, [user]);
+  }, [user?.id]);  // only re-run when the actual user ID changes
 
   // Calculate permissions and status
   const permissions = useMemo(() => {
@@ -68,9 +67,9 @@ export function useAgent() {
     // Get current membership for the active org (if exists)
     const currentMembership = org ? memberships.find(m => m.org.id === org.id) : null;
     // const currentMembership = org ? memberships.find(m => m.orgId === org.id) : null;
-    
+
     // Check if user is system admin
-    const isSystemAdmin = 
+    const isSystemAdmin =
       role?.name === 'System Administrator' ||
       currentMembership?.role?.name === 'System Administrator';
 
@@ -79,7 +78,7 @@ export function useAgent() {
     // Check agent profile status
     const hasAgentProfile = !!agentProfile;
     const agentStatus = agentProfile?.status;
-    
+
     const isPending = hasAgentProfile && agentStatus === 'PENDING';
     const isApproved = hasAgentProfile && agentStatus === 'APPROVED';
     const isRejected = hasAgentProfile && agentStatus === 'REJECTED';
@@ -124,31 +123,11 @@ export function useAgent() {
     // Can perform agent operations ONLY if:
     // 1. Agent profile is APPROVED
     // 2. Has active membership with Agent role
-    const canPerformOperations = 
-      isApproved && 
+    const canPerformOperations =
+      isApproved &&
       !isInactive &&
       currentMembership?.status === 'ACTIVE' &&
       role?.name === 'Agent';
-
-    console.log('🔍 [AGENT] Calculated permissions:', {
-      hasUser: !!user,
-      hasRole: !!role,
-      hasOrg: !!org,
-      hasMembership: !!currentMembership,
-      isSystemAdmin,
-      canManageAgents,
-      isAgent,
-      isPending,
-      isApproved,
-      isRejected,
-      isSuspended,
-      isInactive,
-      canApplyAsAgent,
-      canReapply,
-      canPerformOperations,
-      agentStatus,
-      membershipStatus: currentMembership?.status,
-    });
 
     return {
       canManageAgents,
