@@ -6,13 +6,11 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { UserMenu } from '@/components/dashboard/user-menu'
-import NotificationBell from '@/components/dashboard/NotificationBell'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { usePathname } from 'next/navigation'
 import { Icons } from '@/components/icons'
 
-// Define the user shape that DashboardHeader needs
 interface DashboardHeaderProps {
   onMenuClick: () => void
   user: {
@@ -29,29 +27,6 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const pathname = usePathname()
 
-  // Helper function to get display name safely
-  const getDisplayName = () => {
-    if (!user) return 'Guest'
-    
-    const firstName = user.firstName || ''
-    const lastName = user.lastName || ''
-    const fullName = [firstName, lastName].filter(Boolean).join(' ')
-    
-    return fullName || user.email || 'User'
-  }
-
-  // Helper function to get initials safely
-  const getInitials = () => {
-    if (!user) return '?'
-    
-    const first = user.firstName?.[0] || ''
-    const last = user.lastName?.[0] || ''
-    const initials = (first + last).toUpperCase()
-    
-    return initials || user.email?.[0]?.toUpperCase() || '?'
-  }
-
-  // Get current page title for breadcrumb
   const getPageTitle = () => {
     const path = pathname.split('/').pop()
     if (path === 'dashboard') return 'Home'
@@ -68,16 +43,13 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
         setSearchQuery('')
       }
     }
-
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
   }, [isSearchOpen])
 
   return (
     <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-white/20 shadow-sm shadow-black/5">
-      {/* Top Bar */}
       <div className="flex h-16 items-center gap-x-4 px-4 sm:px-6 lg:px-8">
-        {/* Mobile menu button */}
         <Button
           variant="ghost"
           className="-m-2.5 p-2.5 lg:hidden hover:bg-white/20 rounded-xl transition-all duration-200"
@@ -85,12 +57,12 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
         >
           <Menu className="h-6 w-6" />
         </Button>
-    
+
         <Link href="/dashboard" className="-m-2.5 p-2.5 lg:hidden transition-all duration-200">
           <Icons.logoIcon />
         </Link>
 
-        {/* Breadcrumbs for Desktop */}
+        {/* Breadcrumbs - Desktop */}
         <div className="hidden lg:flex items-center gap-x-2 text-sm">
           <Home className="h-4 w-4 text-slate-400" />
           <span className="text-slate-400">/</span>
@@ -118,7 +90,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
           </div>
         </div>
 
-        {/* Search - Mobile Overlay */}
+        {/* Mobile Search Overlay */}
         <AnimatePresence>
           {isSearchOpen && (
             <motion.div
@@ -148,10 +120,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => {
-                      setIsSearchOpen(false)
-                      setSearchQuery('')
-                    }}
+                    onClick={() => { setIsSearchOpen(false); setSearchQuery('') }}
                     className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 p-0 hover:bg-white/20 rounded-lg"
                   >
                     <X className="h-4 w-4" />
@@ -184,12 +153,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
             <Search className="h-5 w-5 text-slate-600" />
           </Button>
 
-          {/* Notifications */}
-          <div className="relative">
-            <NotificationBell />
-          </div>
-
-          {/* User Menu */}
+          {/* User Menu — notifications now live inside */}
           <UserMenu user={user} />
         </div>
       </div>

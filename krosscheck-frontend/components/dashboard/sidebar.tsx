@@ -15,7 +15,7 @@ import {
   Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
   CheckCircle, ClipboardCheck, ClipboardSignature, Laptop, Tablet, Smartphone,
-  Watch, Cpu, Server, Cloud, Database,
+  Watch, Cpu, Server, Cloud, Database, Check,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
@@ -37,7 +37,7 @@ const iconComponents = {
   Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
   CheckCircle, ClipboardCheck, ClipboardSignature, Laptop, Tablet, Smartphone,
-  Watch, Cpu, Server, Cloud, Database,
+  Watch, Cpu, Server, Cloud, Database, Check,
 }
 
 interface MenuState { [key: string]: boolean }
@@ -132,7 +132,7 @@ export function DashboardSidebar() {
             )}
           >
             <Icon className={cn('h-5 w-5 shrink-0', active || childActive ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600', level > 0 && 'h-4 w-4')} />
-            <span className="flex-1 truncate">{item.title}</span>
+            <span className="flex-1 truncate">{item.title} </span>
             {hasChildren && (
               <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform duration-200', isExpanded ? 'rotate-0' : '-rotate-90', active || childActive ? 'text-blue-600' : 'text-slate-400')} />
             )}

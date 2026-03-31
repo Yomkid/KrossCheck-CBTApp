@@ -63,6 +63,85 @@ export class MailService {
     }
   }
 
+  // Add to mail.service.ts — after sendOrgInvite
+
+  async sendInvite(
+    to: string,
+    token: string,
+    context: { firstName: string; lastName?: string },
+  ) {
+    const setPasswordUrl = `${this.config.get('FRONTEND_URL') ?? 'http://localhost:3000'
+      }/set-password?token=${token}`;
+
+    try {
+      await this.mailer.sendMail({
+        to,
+        subject: 'You\'ve been added — set your password',
+        template: 'member-invite',   // create this template, or it falls through to the HTML below
+        context: { setPasswordUrl, ...context },
+      });
+    } catch {
+      // fallback inline HTML if template doesn't exist yet
+      const name = [context.firstName, context.lastName].filter(Boolean).join(' ');
+      await this.mailer.sendMail({
+        to,
+        subject: "You've been added — set your password",
+        html: `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+           background: #f4f4f4; margin: 0; padding: 0; color: #333; }
+    .wrap { max-width: 560px; margin: 32px auto; background: #fff;
+            border-radius: 8px; overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    .bar  { height: 4px;
+            background: linear-gradient(90deg, #3b82f6, #6366f1); }
+    .body { padding: 36px 40px; }
+    h2   { margin: 0 0 8px; font-size: 22px; color: #1e293b; }
+    p    { line-height: 1.65; color: #475569; margin: 0 0 20px; }
+    .btn { display: inline-block; padding: 13px 32px;
+           background: linear-gradient(135deg, #3b82f6, #6366f1);
+           color: #fff !important; text-decoration: none;
+           border-radius: 7px; font-weight: 600; font-size: 15px; }
+    .note { font-size: 13px; color: #94a3b8; margin-top: 24px; }
+    .foot { background: #f8fafc; padding: 20px 40px;
+            text-align: center; font-size: 13px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar"></div>
+    <div class="body">
+      <h2>Welcome, ${name || 'there'}!</h2>
+      <p>
+        An administrator has added you to their organization.
+        Click the button below to set your password and activate your account.
+        This link expires in <strong>7 days</strong>.
+      </p>
+      <a href="${setPasswordUrl}" class="btn">Set My Password</a>
+      <p class="note">
+        If the button doesn't work, copy and paste this URL into your browser:<br>
+        <a href="${setPasswordUrl}" style="color:#3b82f6;word-break:break-all;">${setPasswordUrl}</a>
+      </p>
+      <p class="note">
+        If you weren't expecting this email, you can safely ignore it.
+      </p>
+    </div>
+    <div class="foot">
+      © ${new Date().getFullYear()} KrossCheck · All rights reserved
+    </div>
+  </div>
+</body>
+</html>`,
+      });
+    }
+
+    this.logger.log(`📧 Member invite sent to ${to}`);
+  }
+
   /**
    * Send PIN notification email to user/guest after successful purchase
    * Supports both single and multiple PINs
