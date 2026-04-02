@@ -1,5 +1,5 @@
 // src/auth/auth.module.ts
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtModule } from '@nestjs/jwt';
@@ -15,7 +15,7 @@ import { ConfigModule } from '@nestjs/config';
     ConfigModule, // ✅ Make sure this is here
     MailModule,
     PrismaModule,
-    UsersModule,
+    forwardRef(() => UsersModule), // Add this
     AuditLogsModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'supersecret',

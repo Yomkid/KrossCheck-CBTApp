@@ -17,7 +17,6 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
 import { MailService } from '../mail/mail.service';
-import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -25,7 +24,6 @@ export class UsersService {
   constructor(
     private prisma: PrismaService,
     private mail: MailService,
-    private jwt: JwtService,
   ) {}
 
   // ── list / getOne / update / remove stay the same ──────────────────────────
@@ -51,19 +49,15 @@ export class UsersService {
     });
     if (!defaultRole) throw new BadRequestException('Default role not found');
 
-    // 4. Create user
-    const hashedPassword = await bcrypt.hash(dto.password, 12);
-
+    // 4. Create user (without password for invited users)
     const user = await this.prisma.user.create({
       data: {
         email,
-        password: hashedPassword,
+        password: null, // No password initially - user will set via invitation
         firstName: dto.firstName,
         lastName: dto.lastName,
         phone: dto.phone,
-        // Admin-created users bypass the email verification gate.
-        // They are trusted because an org admin explicitly added them.
-        emailVerified: true,
+        emailVerified: false, // Will be verified when they accept invitation
         memberships: {
           create: { orgId, roleId: defaultRole.id, status: 'ACTIVE' },
         },
@@ -71,19 +65,8 @@ export class UsersService {
       include: { memberships: { include: { role: true } } },
     });
 
-    // 5. Optionally send invite email
-    if (dto.sendInvite && hasRealEmail) {
-      const inviteToken = this.jwt.sign(
-        { sub: user.id, email, purpose: 'set_password' },
-        { expiresIn: '7d' },
-      );
-      // You'll need a matching mail template / method
-      await this.mail.sendInvite(email, inviteToken, {
-        firstName: dto.firstName ?? '',
-        lastName: dto.lastName ?? '',
-      });
-    }
-
+    // 5. Return user data without sending invitation
+    // The invitation will be sent by the controller calling AuthService
     const { password, ...result } = user as any;
     return result;
   }

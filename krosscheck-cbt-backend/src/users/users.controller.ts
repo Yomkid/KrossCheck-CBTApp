@@ -18,11 +18,14 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrgContextGuard } from '../auth/guards/org-context.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permissions } from '../auth/decorators/permissions.decorator';
+import { AuthService } from 'src/auth/auth.service';
 
 @UseGuards(JwtAuthGuard, OrgContextGuard)
 @Controller('orgs/:orgId/users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(private readonly usersService: UsersService,
+    private readonly authService: AuthService, // Add AuthService
+  ) { }
 
   @UseGuards(PermissionsGuard)
   @Permissions('MEMBER_MANAGE')
@@ -35,7 +38,24 @@ export class UsersController {
   @Permissions('MEMBER_INVITE')
   @Post()
   async create(@Param('orgId') orgId: string, @Body() dto: CreateUserDto, @Req() req: any) {
-    return this.usersService.create(orgId, dto, req);
+    // Create the user
+    const user = await this.usersService.create(orgId, dto, req);
+
+    // Send invitation email if requested
+    if (dto.sendInvite && dto.email) {
+      await this.authService.sendUserInvitation(
+        user.id,
+        dto.email,
+        {
+          firstName: dto.firstName || '', // Provide default empty string
+          lastName: dto.lastName || ''    // Provide default empty string
+        },
+        orgId,
+        req
+      );
+    }
+
+    return user;
   }
 
   @UseGuards(PermissionsGuard)

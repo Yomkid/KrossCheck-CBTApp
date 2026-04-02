@@ -360,6 +360,96 @@ export class AuthService {
     };
   }
 
+
+  // Add this new method
+  async sendUserInvitation(userId: string, email: string, userData: { firstName: string; lastName: string }, orgId: string, req?: any) {
+    const inviteToken = this.signToken(userId, email, { 
+      expiresIn: '7d', 
+      purpose: 'set_password' 
+    });
+    
+    await this.mail.sendInvite(email, inviteToken, {
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+    });
+    
+    await this.auditLogsService.log({
+      userId,
+      orgId,
+      action: 'INVITATION_SENT',
+      entityType: 'User',
+      entityId: userId,
+      metadata: { destination: email },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: false,
+      mail: false,
+    });
+    
+    return { message: 'Invitation sent successfully' };
+  }
+
+  // Add method to accept invitation (set password)
+  async acceptInvitation(token: string, newPassword: string, req: Request) {
+    if (!token) throw new BadRequestException('Token is required');
+    
+    let payload: any;
+    try {
+      payload = this.jwt.verify(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired invitation token');
+    }
+    
+    if (payload.purpose !== 'set_password') {
+      throw new UnauthorizedException('Invalid token purpose');
+    }
+    
+    const user = await this.prisma.user.findUnique({ 
+      where: { id: payload.sub } 
+    });
+    
+    if (!user) throw new NotFoundException('User not found');
+    
+    // Check if user already has a password set
+    if (user.password) {
+      throw new BadRequestException('User already has a password set');
+    }
+    
+    // Set the password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { 
+        password: hashedPassword,
+        emailVerified: true, // Auto-verify when setting password
+      },
+    });
+    
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'INVITATION_ACCEPTED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: true,
+      mail: false,
+    });
+    
+    // Generate access token for immediate login
+    const accessToken = this.signToken(user.id, user.email, { 
+      expiresIn: '7d', 
+      purpose: 'access' 
+    });
+    
+    return { 
+      message: 'Password set successfully',
+      access_token: accessToken,
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName }
+    };
+  }
+
+
   /** helper to sign tokens */
   private signToken(userId: string, email: string, opts?: { expiresIn?: string; purpose?: string }): string {
     const payload: any = { sub: userId, email };
@@ -657,6 +747,8 @@ export class AuthService {
   }
 
 
+
+  
 
 
 }

@@ -72,4 +72,33 @@ export class AuthController {
     return this.auth.getProfile(req.user.id)  // ✅ req.user.id comes from JWT
   }
 
+
+  @UseGuards(JwtAuthGuard)
+  @Post('invitations/send/:userId')
+  async sendInvitation(
+    @Param('userId') userId: string,
+    @Body('email') email: string,
+    @Body('firstName') firstName: string,
+    @Body('lastName') lastName: string,
+    @Body('orgId') orgId: string,
+    @Req() req: any,
+  ) {
+    return this.auth.sendUserInvitation(
+      userId, 
+      email, 
+      { firstName, lastName }, 
+      orgId, 
+      req
+    );
+  }
+
+  @Post('invitations/accept')
+  async acceptInvitation(
+    @Body('token') token: string,
+    @Body('password') password: string,
+    @Req() req: any,
+  ) {
+    return this.auth.acceptInvitation(token, password, req);
+  }
+
 }
