@@ -31,22 +31,22 @@ import {
 
 @ApiTags('discussions')
 @ApiBearerAuth()
-@Controller('discussions')
-@UseGuards(JwtAuthGuard, OrgContextGuard)
+@UseGuards(JwtAuthGuard, OrgContextGuard)  // PermissionsGuard at method level
+@Controller('orgs/:orgId/discussions')  // ← Changed to match pattern
 export class DiscussionController {
   constructor(private readonly discussionService: DiscussionService) {}
 
   // Forum endpoints
   @Post('forums')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Create a discussion forum' })
   @ApiResponse({ status: 201, type: DiscussionForumResponseDto })
-  @UseGuards(PermissionsGuard)
   @Permissions('discussion:create_forum', 'course:edit')
   async createForum(
+    @Param('orgId') orgId: string,  // ← Added
     @Body() data: CreateDiscussionForumDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.discussionService.createForum(data, orgId);
   }
 
@@ -54,11 +54,11 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Get all discussion forums' })
   @ApiResponse({ status: 200, type: [DiscussionForumResponseDto] })
   async getForums(
+    @Param('orgId') orgId: string,  // ← Added
     @Query() filter: DiscussionFilterDto,
     @Req() req: any,
   ) {
     const userId = req.user.id;
-    const orgId = req.orgId;
     return this.discussionService.getForums(filter, userId, orgId);
   }
 
@@ -66,6 +66,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Get forum by ID' })
   @ApiResponse({ status: 200, type: DiscussionForumResponseDto })
   async getForum(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
@@ -78,6 +79,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Create a discussion thread' })
   @ApiResponse({ status: 201, type: DiscussionThreadResponseDto })
   async createThread(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('forumId') forumId: string,
     @Body() data: CreateDiscussionThreadDto,
     @Req() req: any,
@@ -90,11 +92,11 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Get all discussion threads' })
   @ApiResponse({ status: 200, type: [DiscussionThreadResponseDto] })
   async getThreads(
+    @Param('orgId') orgId: string,  // ← Added
     @Query() filter: DiscussionFilterDto,
     @Req() req: any,
   ) {
     const userId = req.user.id;
-    const orgId = req.orgId;
     return this.discussionService.getThreads(filter, userId, orgId);
   }
 
@@ -102,6 +104,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Get thread by ID' })
   @ApiResponse({ status: 200, type: DiscussionThreadResponseDto })
   async getThread(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
@@ -113,6 +116,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Update a discussion thread' })
   @ApiResponse({ status: 200, type: DiscussionThreadResponseDto })
   async updateThread(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Body() data: UpdateDiscussionThreadDto,
     @Req() req: any,
@@ -125,6 +129,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Delete a discussion thread' })
   @ApiResponse({ status: 200 })
   async deleteThread(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
@@ -136,6 +141,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Create a reply to a thread' })
   @ApiResponse({ status: 201, type: DiscussionReplyResponseDto })
   async createReply(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('threadId') threadId: string,
     @Body() data: CreateDiscussionReplyDto,
     @Req() req: any,
@@ -148,6 +154,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Get all replies for a thread' })
   @ApiResponse({ status: 200, type: [DiscussionReplyResponseDto] })
   async getThreadReplies(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('threadId') threadId: string,
     @Req() req: any,
   ) {
@@ -159,6 +166,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Update a reply' })
   @ApiResponse({ status: 200, type: DiscussionReplyResponseDto })
   async updateReply(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Body() data: UpdateDiscussionReplyDto,
     @Req() req: any,
@@ -171,6 +179,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Delete a reply' })
   @ApiResponse({ status: 200 })
   async deleteReply(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
@@ -183,6 +192,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Vote on a thread' })
   @ApiResponse({ status: 200 })
   async voteThread(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') threadId: string,
     @Body() data: VoteDto,
     @Req() req: any,
@@ -195,6 +205,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Vote on a reply' })
   @ApiResponse({ status: 200 })
   async voteReply(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') replyId: string,
     @Body() data: VoteDto,
     @Req() req: any,
@@ -207,6 +218,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Remove vote from thread' })
   @ApiResponse({ status: 200 })
   async removeThreadVote(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') threadId: string,
     @Req() req: any,
   ) {
@@ -218,6 +230,7 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Remove vote from reply' })
   @ApiResponse({ status: 200 })
   async removeReplyVote(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') replyId: string,
     @Req() req: any,
   ) {
@@ -230,11 +243,11 @@ export class DiscussionController {
   @ApiOperation({ summary: 'Search discussions' })
   @ApiResponse({ status: 200 })
   async searchDiscussions(
+    @Param('orgId') orgId: string,  // ← Added
     @Query('q') query: string,
     @Req() req: any,
   ) {
     const userId = req.user.id;
-    const orgId = req.orgId;
     return this.discussionService.searchDiscussions(query, userId, orgId);
   }
 
@@ -242,7 +255,10 @@ export class DiscussionController {
   @Get('my/threads')
   @ApiOperation({ summary: 'Get current user threads' })
   @ApiResponse({ status: 200, type: [DiscussionThreadResponseDto] })
-  async getMyThreads(@Req() req: any) {
+  async getMyThreads(
+    @Param('orgId') orgId: string,  // ← Added
+    @Req() req: any,
+  ) {
     const userId = req.user.id;
     return this.discussionService.getUserThreads(userId);
   }
@@ -250,7 +266,10 @@ export class DiscussionController {
   @Get('my/replies')
   @ApiOperation({ summary: 'Get current user replies' })
   @ApiResponse({ status: 200, type: [DiscussionReplyResponseDto] })
-  async getMyReplies(@Req() req: any) {
+  async getMyReplies(
+    @Param('orgId') orgId: string,  // ← Added
+    @Req() req: any,
+  ) {
     const userId = req.user.id;
     return this.discussionService.getUserReplies(userId);
   }

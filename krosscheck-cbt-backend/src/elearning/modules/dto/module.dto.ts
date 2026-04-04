@@ -14,10 +14,10 @@ export enum ModuleType {
 }
 
 export class CreateModuleDto {
-    @ApiProperty()
-    @IsString()
-    @IsNotEmpty()
-    id: string;
+    // @ApiProperty()
+    // @IsString()
+    // @IsNotEmpty()
+    // id: string;
 
 
     @ApiProperty()

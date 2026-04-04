@@ -32,98 +32,109 @@ import {
 
 @ApiTags('certificates')
 @ApiBearerAuth()
-@Controller('certificates')
-@UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, OrgContextGuard)  // PermissionsGuard at method level
+@Controller('orgs/:orgId/certificates')  // ← Changed to match pattern
 export class CertificateController {
   constructor(private readonly certificateService: CertificateService) {}
 
   @Post('templates')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Create a new certificate template' })
   @ApiResponse({ status: 201, type: CertificateTemplateDto })
   @Permissions('certificate:create', 'course:edit')
   async createCertificateTemplate(
+    @Param('orgId') orgId: string,  // ← Added
     @Body() data: CreateCertificateDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.createCertificateTemplate(data, orgId);
   }
 
   @Get('templates')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get all certificate templates' })
   @ApiResponse({ status: 200, type: [CertificateTemplateDto] })
   @Permissions('certificate:read', 'course:view')
-  async getCertificateTemplates(@Req() req: any) {
-    const orgId = req.orgId;
+  async getCertificateTemplates(
+    @Param('orgId') orgId: string,  // ← Added
+    @Req() req: any,
+  ) {
     return this.certificateService.getCertificateTemplates(orgId);
   }
 
   @Get('templates/:id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get certificate template by ID' })
   @ApiResponse({ status: 200, type: CertificateTemplateDto })
   @Permissions('certificate:read', 'course:view')
   async getCertificateTemplate(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.getCertificateTemplate(id, orgId);
   }
 
   @Put('templates/:id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Update certificate template' })
   @ApiResponse({ status: 200, type: CertificateTemplateDto })
   @Permissions('certificate:update', 'course:edit')
   async updateCertificateTemplate(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Body() data: UpdateCertificateDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.updateCertificateTemplate(id, data, orgId);
   }
 
   @Delete('templates/:id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Delete certificate template' })
   @ApiResponse({ status: 200 })
   @Permissions('certificate:delete', 'course:edit')
   async deleteCertificateTemplate(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.deleteCertificateTemplate(id, orgId);
   }
 
   @Post('issue')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Issue a certificate to a student' })
   @ApiResponse({ status: 201, type: IssuedCertificateResponseDto })
   @Permissions('certificate:issue', 'course:instructor')
   async issueCertificate(
+    @Param('orgId') orgId: string,  // ← Added
     @Body() data: IssueCertificateDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.issueCertificate(data, orgId);
   }
 
   @Get('issued')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get all issued certificates' })
   @ApiResponse({ status: 200, type: [IssuedCertificateResponseDto] })
   @Permissions('certificate:read', 'course:view')
   async getIssuedCertificates(
+    @Param('orgId') orgId: string,  // ← Added
     @Query() filter: CertificateFilterDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.getIssuedCertificates(filter, orgId);
   }
 
   @Get('issued/:id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get issued certificate by ID' })
   @ApiResponse({ status: 200, type: IssuedCertificateResponseDto })
   @Permissions('certificate:read', 'course:view')
   async getIssuedCertificate(
+    @Param('orgId') orgId: string,  // ← Added (though not used, kept for consistency)
     @Param('id') id: string,
     @Req() req: any,
   ) {
@@ -132,22 +143,26 @@ export class CertificateController {
   }
 
   @Put('issued/:id/revoke')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Revoke an issued certificate' })
   @ApiResponse({ status: 200, type: IssuedCertificateResponseDto })
   @Permissions('certificate:revoke', 'course:admin')
   async revokeCertificate(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Body() data: RevokeCertificateDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.certificateService.revokeCertificate(id, data, orgId);
   }
 
   @Get('student/my-certificates')
   @ApiOperation({ summary: 'Get current student certificates' })
   @ApiResponse({ status: 200, type: [IssuedCertificateResponseDto] })
-  async getMyCertificates(@Req() req: any) {
+  async getMyCertificates(
+    @Param('orgId') orgId: string,  // ← Added
+    @Req() req: any,
+  ) {
     const userId = req.user.id;
     return this.certificateService.getUserCertificates(userId);
   }
@@ -157,6 +172,7 @@ export class CertificateController {
   @ApiOperation({ summary: 'Verify a certificate by code' })
   @ApiResponse({ status: 200 })
   async verifyCertificate(
+    @Param('orgId') orgId: string,  // ← Added (optional for public route)
     @Param('code') code: string,
     @Res() res: Response,
   ) {
@@ -201,10 +217,10 @@ export class CertificateController {
   @Public()
   @ApiOperation({ summary: 'Download certificate PDF' })
   async downloadCertificate(
+    @Param('orgId') orgId: string,  // ← Added (optional for public route)
     @Param('code') code: string,
     @Res() res: Response,
   ) {
-    // Note: generateCertificatePdf method needs to be implemented
     try {
       const pdfBuffer = await this.certificateService.generateCertificatePdf(code);
       
@@ -223,6 +239,7 @@ export class CertificateController {
   @Get('request/:courseId')
   @ApiOperation({ summary: 'Request certificate for a course' })
   async requestCertificate(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('courseId') courseId: string,
     @Req() req: any,
   ) {
@@ -233,7 +250,10 @@ export class CertificateController {
   @Post('payment/webhook')
   @Public()
   @ApiOperation({ summary: 'Process certificate payment webhook' })
-  async processPaymentWebhook(@Body() paymentData: any) {
+  async processPaymentWebhook(
+    @Param('orgId') orgId: string,  // ← Added (optional, may not be used)
+    @Body() paymentData: any,
+  ) {
     return this.certificateService.processCertificatePayment(paymentData);
   }
 }

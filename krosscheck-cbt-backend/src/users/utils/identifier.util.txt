@@ -1,0 +1,116 @@
+// src/users/utils/identifier.util.ts
+//
+// Generates and resolves usernames, userIds, and wallet handles.
+//
+// Username storage :  "jane.doe"      (no @ sign ever stored in DB)
+// Username display :  "@jane.doe"     (@ added at display/UI layer only)
+// Wallet handle    :  "@jane.doe"     (same username, used for P2P transfers)
+//
+// UserId format    :  KC2025001042
+//   KC   = KrossCheck brand prefix
+//   2025 = year
+//   0010 = 4-digit zero-padded serial
+//   42   = 2-digit random suffix (collision guard)
+
+import { PrismaService } from '../../prisma/prisma.service';
+
+export class IdentifierUtil {
+  constructor(private prisma: PrismaService) {}
+
+  // ── userId ──────────────────────────────────────────────────────────────────
+  async generateUserId(): Promise<string> {
+    const year   = new Date().getFullYear();
+    const prefix = `KC${year}`;
+
+    const count = await this.prisma.user.count({
+      where: { userId: { startsWith: prefix } },
+    });
+
+    const serial    = String(count + 1).padStart(4, '0');
+    const rand      = String(Math.floor(Math.random() * 90) + 10);
+    const candidate = `${prefix}${serial}${rand}`;
+
+    // collision guard (extremely rare but safe)
+    const exists = await this.prisma.user.findUnique({ where: { userId: candidate } });
+    if (exists) return this.generateUserId();
+
+    return candidate;
+  }
+
+  // ── username ─────────────────────────────────────────────────────────────────
+  // Stored WITHOUT @. Display layer prepends @ when showing to users.
+  async generateUsername(firstName?: string, lastName?: string): Promise<string> {
+    const slug = (s: string) =>
+      s.toLowerCase()
+       .normalize('NFD')
+       .replace(/[\u0300-\u036f]/g, '')   // strip accents
+       .replace(/[^a-z0-9_.]/g, '');      // keep letters, numbers, dot, underscore
+
+    const first = slug(firstName ?? 'user') || 'user';
+    const last  = slug(lastName  ?? '');
+    const base  = last ? `${first}.${last}` : first;
+
+    // find the first available variant
+    let candidate = base;
+    let suffix    = 2;
+    while (true) {
+      const taken = await this.prisma.user.findUnique({ where: { username: candidate } });
+      if (!taken) return candidate;
+      candidate = `${base}${suffix}`;
+      suffix++;
+    }
+  }
+
+  // ── default password ──────────────────────────────────────────────────────────
+  // Pattern:  Capitalise(lastName or firstName) + "@" + year  →  "Doe@2025"
+  static defaultPassword(firstName?: string, lastName?: string): string {
+    const year = new Date().getFullYear();
+    const base = (lastName ?? firstName ?? 'Welcome').trim().replace(/\s+/g, '');
+    const cap  = base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
+    return `${cap}@${year}`;
+  }
+
+  // ── @handle helpers ───────────────────────────────────────────────────────────
+  /** "jane.doe"  →  "@jane.doe"  (safe to call multiple times) */
+  static toHandle(username: string): string {
+    return `@${username.replace(/^@/, '')}`;
+  }
+
+  /** "@jane.doe"  →  "jane.doe"  (for DB lookups) */
+  static fromHandle(handle: string): string {
+    return handle.replace(/^@/, '').toLowerCase().trim();
+  }
+
+  // ── lazy backfill (called during login for pre-existing users) ───────────────
+  async backfillIdentifiers(userId: string): Promise<{
+    username:   string;
+    userIdCode: string;
+    wasUpdated: boolean;
+  }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new Error('User not found');
+
+    const updates: Record<string, string> = {};
+
+    if (!user.username) {
+      updates.username = await this.generateUsername(
+        user.firstName ?? undefined,
+        user.lastName  ?? undefined,
+      );
+    }
+
+    if (!user.userId) {
+      updates.userId = await this.generateUserId();
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await this.prisma.user.update({ where: { id: userId }, data: updates });
+    }
+
+    return {
+      username:   updates.username  ?? user.username!,
+      userIdCode: updates.userId    ?? user.userId!,
+      wasUpdated: Object.keys(updates).length > 0,
+    };
+  }
+}

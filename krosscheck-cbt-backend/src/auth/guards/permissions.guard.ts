@@ -19,26 +19,30 @@ export class PermissionsGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const request = ctx.switchToHttp().getRequest();
 
-    // route-level metadata
     const required: string[] = this.reflector.getAllAndOverride<string[]>(
       PERMISSIONS_KEY,
       [ctx.getHandler(), ctx.getClass()],
     );
 
     if (!required || required.length === 0) {
-      // no specific permission required
       return true;
     }
 
-    const user = request.user;          // from JwtAuthGuard
-    const role = request.activeRole;    // from OrgContextGuard
-    const org  = request.activeOrg;     // from OrgContextGuard
+    const user = request.user;
+    const role = request.activeRole;
+    const org = request.activeOrg;
 
     if (!user || !role || !org) {
       throw new ForbiddenException('Missing org/role context');
     }
 
-    // fetch permissions granted to this role
+    // ✅ Use the isSystem flag from the role model
+    // System roles (like System Administrator) bypass all permission checks
+    if (role.isSystem === true) {
+      return true;
+    }
+
+    // For non-system roles, check permissions
     const rolePerms = await this.prisma.rolePermission.findMany({
       where: { roleId: role.id },
       include: { permission: true },
@@ -46,7 +50,6 @@ export class PermissionsGuard implements CanActivate {
 
     const names = new Set(rolePerms.map(rp => rp.permission.name));
 
-    // AND logic: must have all requested permissions
     const ok = required.every(p => names.has(p));
     if (!ok) {
       throw new ForbiddenException('Insufficient permissions');

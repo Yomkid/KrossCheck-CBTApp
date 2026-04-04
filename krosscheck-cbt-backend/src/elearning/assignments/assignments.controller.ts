@@ -38,75 +38,81 @@ import { v4 as uuidv4 } from 'uuid';
 
 @ApiTags('assignments')
 @ApiBearerAuth()
-@Controller('assignments')
-@UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, OrgContextGuard)  // PermissionsGuard at method level
+@Controller('orgs/:orgId/assignments')  // ← Changed to match pattern
 export class AssignmentController {
   constructor(private readonly assignmentService: AssignmentService) {}
 
   @Post()
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Create a new assignment' })
   @ApiResponse({ status: 201, type: AssignmentResponseDto })
   @Permissions('assignment:create', 'course:edit')
   async createAssignment(
+    @Param('orgId') orgId: string,  // ← Added
     @Body() data: CreateAssignmentDto,
     @Req() req: any,
   ) {
     const userId = req.user.id;
-    const orgId = req.orgId;
     return this.assignmentService.createAssignment(data, userId, orgId);
   }
 
   @Get()
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get all assignments' })
   @ApiResponse({ status: 200, type: [AssignmentResponseDto] })
   @Permissions('assignment:read', 'course:view')
   async getAssignments(
+    @Param('orgId') orgId: string,  // ← Added
     @Query() filter: AssignmentFilterDto,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.assignmentService.getAssignments(filter, orgId);
   }
 
   @Get(':id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get assignment by ID' })
   @ApiResponse({ status: 200, type: AssignmentResponseDto })
   @Permissions('assignment:read', 'course:view')
   async getAssignment(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.assignmentService.getAssignment(id, orgId);
   }
 
   @Put(':id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Update an assignment' })
   @ApiResponse({ status: 200, type: AssignmentResponseDto })
   @Permissions('assignment:update', 'course:edit')
   async updateAssignment(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Body() data: UpdateAssignmentDto,
     @Req() req: any,
   ) {
     const userId = req.user.id;
-    const orgId = req.orgId;
     return this.assignmentService.updateAssignment(id, data, userId, orgId);
   }
 
   @Delete(':id')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Delete an assignment' })
   @ApiResponse({ status: 200, description: 'Assignment deleted successfully' })
   @Permissions('assignment:delete', 'course:edit')
   async deleteAssignment(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') id: string,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.assignmentService.deleteAssignment(id, orgId);
   }
 
   @Post(':id/submit')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Submit assignment' })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -131,6 +137,7 @@ export class AssignmentController {
   @ApiResponse({ status: 201, type: AssignmentSubmissionResponseDto })
   @Permissions('assignment:submit', 'course:enroll')
   async submitAssignment(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') assignmentId: string,
     @Body() data: SubmitAssignmentDto,
     @UploadedFiles() files: { files?: Express.Multer.File[] },
@@ -152,22 +159,25 @@ export class AssignmentController {
   }
 
   @Get(':id/submissions')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get all submissions for an assignment' })
   @ApiResponse({ status: 200, type: [AssignmentSubmissionResponseDto] })
   @Permissions('assignment:grade', 'course:instructor')
   async getAssignmentSubmissions(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') assignmentId: string,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.assignmentService.getAssignmentSubmissions(assignmentId, orgId);
   }
 
   @Get('submissions/:submissionId')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get submission by ID' })
   @ApiResponse({ status: 200, type: AssignmentSubmissionResponseDto })
   @Permissions('assignment:read', 'course:view')
   async getSubmission(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('submissionId') submissionId: string,
     @Req() req: any,
   ) {
@@ -176,10 +186,12 @@ export class AssignmentController {
   }
 
   @Put('submissions/:submissionId/grade')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Grade an assignment submission' })
   @ApiResponse({ status: 200, type: AssignmentSubmissionResponseDto })
   @Permissions('assignment:grade', 'course:instructor')
   async gradeSubmission(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('submissionId') submissionId: string,
     @Body() data: GradeAssignmentDto,
     @Req() req: any,
@@ -189,15 +201,16 @@ export class AssignmentController {
   }
 
   @Get('module/:moduleId')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get assignments for a module' })
   @ApiResponse({ status: 200, type: [AssignmentResponseDto] })
   @Permissions('assignment:read', 'course:view')
   async getModuleAssignments(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('moduleId') moduleId: string,
     @Req() req: any,
   ) {
     const userId = req.user.id;
-    const orgId = req.orgId;
     return this.assignmentService.getModuleAssignments(moduleId, userId, orgId);
   }
 
@@ -205,6 +218,7 @@ export class AssignmentController {
   @ApiOperation({ summary: 'Get student submissions' })
   @ApiResponse({ status: 200, type: [AssignmentSubmissionResponseDto] })
   async getStudentSubmissions(
+    @Param('orgId') orgId: string,  // ← Added
     @Req() req: any,
     @Query('courseId') courseId?: string,
   ) {
@@ -213,14 +227,15 @@ export class AssignmentController {
   }
 
   @Get(':id/statistics')
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Get assignment statistics' })
   @ApiResponse({ status: 200, type: AssignmentStatisticsDto })
   @Permissions('assignment:read', 'course:instructor')
   async getAssignmentStatistics(
+    @Param('orgId') orgId: string,  // ← Added
     @Param('id') assignmentId: string,
     @Req() req: any,
   ) {
-    const orgId = req.orgId;
     return this.assignmentService.getAssignmentStatistics(assignmentId, orgId);
   }
 
@@ -228,6 +243,7 @@ export class AssignmentController {
   @ApiOperation({ summary: 'Get student performance' })
   @ApiResponse({ status: 200, type: [StudentPerformanceDto] })
   async getStudentPerformance(
+    @Param('orgId') orgId: string,  // ← Added
     @Req() req: any,
     @Query('courseId') courseId?: string,
   ) {

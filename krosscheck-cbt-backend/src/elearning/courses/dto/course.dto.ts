@@ -1,8 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { 
-  IsString, IsOptional, IsNotEmpty, IsBoolean, 
+import {
+  IsString, IsOptional, IsNotEmpty, IsBoolean,
   IsNumber, Min, Max, IsEnum, IsArray, IsDecimal,
-  IsDateString, ValidateNested 
+  IsDateString, ValidateNested
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -46,9 +46,11 @@ export class CreateCourseDto {
   @Min(0)
   duration?: number;
 
-  @ApiPropertyOptional()
+  // ✅ Replace with this:
   @IsOptional()
-  @IsDecimal()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Type(() => Number)
   price?: number;
 
   @ApiPropertyOptional({ enum: CourseStatus, default: CourseStatus.DRAFT })
@@ -131,9 +133,11 @@ export class UpdateCourseDto {
   @Min(0)
   duration?: number;
 
-  @ApiPropertyOptional()
+  // ✅ Replace with this:
   @IsOptional()
-  @IsDecimal()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Type(() => Number)
   price?: number;
 
   @ApiPropertyOptional({ enum: CourseStatus })

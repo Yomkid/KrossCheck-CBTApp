@@ -14,42 +14,43 @@ export class OrgContextGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-
-    const user = request.user; // from JwtAuthGuard
-    // inside canActivate after const user = request.user
+    const user = request.user;
 
     if (!user) {
       throw new UnauthorizedException('Invalid user context');
     }
 
-    // let orgId =
-    //   request.params.orgId ||
-    //   request.query.orgId ||
-    //   request.headers['x-org-id'];
-
-    let orgId = request.params.orgId || request.query.orgId || request.headers['x-org-id'] || user?.activeOrgId;
-
+    // Get orgId from URL params, query, headers, or user's active org
+    let orgId = request.params.orgId ||
+      request.query.orgId ||
+      request.headers['x-org-id'] ||
+      user?.activeOrgId;
 
     let membership;
 
     if (orgId) {
-      // ✅ validate membership in the requested org
+      // Validate membership in the requested org
       membership = await this.prisma.membership.findFirst({
         where: { userId: user.id, orgId },
-        include: { org: true, role: true },
+        include: {
+          org: true,
+          role: true  // This already includes isSystem from your schema
+        },
       });
+
+
 
       if (!membership) {
         throw new BadRequestException('Organization not found or not a member');
       }
     } else {
-      // ✅ fallback: look for default org
+      // Fallback: look for default org
       membership = await this.prisma.membership.findFirst({
         where: { userId: user.id, isDefault: true },
         include: { org: true, role: true },
       });
 
-      // 🚨 If no default org, auto-assign the first one
+      // If no default org, auto-assign the first one
       if (!membership) {
         const firstMembership = await this.prisma.membership.findFirst({
           where: { userId: user.id },
@@ -62,7 +63,7 @@ export class OrgContextGuard implements CanActivate {
           );
         }
 
-        // 👇 Mark it as default
+        // Mark it as default
         await this.prisma.membership.update({
           where: { id: firstMembership.id },
           data: { isDefault: true },
@@ -72,7 +73,10 @@ export class OrgContextGuard implements CanActivate {
       }
     }
 
-    // ✅ Attach context
+    // ✅ CRITICAL FIX: Set request.orgId for other guards/middleware
+    request.orgId = membership.org.id;
+
+    // Attach other context
     request.activeOrg = membership.org;
     request.activeRole = membership.role;
     request.membership = membership;

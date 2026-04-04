@@ -60,6 +60,16 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'AGENT_APPROVE',          description: 'Approve agent applications' },
   { name: 'AGENT_VIEW',             description: 'View agent details' },
   { name: 'MANAGE_SUBJECTS',        description: 'Manage subjects in Crosscheck' },
+  { name: 'SYSTEM_ADMIN',           description: 'Full access to all system features and settings (reserved for System Administrator role)' },
+  { name: 'OWNER',                  description: 'Full access to all features and settings within their organization (reserved for Owner role)' },
+  { name: 'COURSE_CREATE',         description: 'Create courses' },
+  { name: 'COURSE_READ',           description: 'Read courses' },
+  { name: 'COURSE_UPDATE',         description: 'Update courses' },
+  { name: 'COURSE_DELETE',         description: 'Delete courses' },
+  { name: 'COURSE_PUBLISH',        description: 'Publish courses' },
+  { name: 'COURSE_UNPUBLISH',      description: 'Unpublish courses' },
+  { name: 'COURSE_MANAGE_INSTRUCTORS', description: 'Manage course instructors' },
+  { name: 'COURSE_VIEW_STATISTICS',  description: 'View course statistics' },
 ];
 
 /**
@@ -109,6 +119,8 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
     'FEEDBACK_READ', 'FEEDBACK_MANAGE', 'FEEDBACK_EXPORT',
     'AGENT_MANAGE', 'AGENT_APPROVE', 'AGENT_VIEW',
     'MANAGE_SUBJECTS',
+    'COURSE_CREATE', 'COURSE_READ', 'COURSE_UPDATE', 'COURSE_DELETE',
+    'COURSE_PUBLISH', 'COURSE_UNPUBLISH', 'COURSE_MANAGE_INSTRUCTORS', 'COURSE_VIEW_STATISTICS',
   ],
 
   Member: [
@@ -116,5 +128,6 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
     'EXAM_READ', 'EXAM_START', 'EXAM_SUBMIT', 'EXAM_VIEW',
     'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE',
     'RESULT_READ',
+    'COURSE_READ', 'COURSE_VIEW_STATISTICS',
   ],
 };

@@ -22,6 +22,77 @@ export class PermissionsService implements OnModuleInit {
         private auditLogs: AuditLogsService,
     ) { }
 
+    // async onModuleInit() {
+    //     try {
+    //         this.logger.log('Starting permission initialization...');
+
+    //         // 1) Ensure system permissions exist (orgId = null)
+    //         for (const p of SYSTEM_PERMISSIONS) {
+    //             await this.upsertSystemPermission(p);
+    //         }
+    //         this.logger.log(`Seeded ${SYSTEM_PERMISSIONS.length} system permissions.`);
+
+    //         // 2) Grant defaults to Owner/Admin in every org
+    //         const orgs = await this.prisma.organization.findMany({
+    //             select: { id: true, name: true }
+    //         });
+    //         const allSystemPerms = await this.prisma.permission.findMany({
+    //             where: { orgId: null },
+    //         });
+
+    //         this.logger.log(`Processing ${orgs.length} organizations...`);
+
+    //         for (const org of orgs) {
+    //             const roles = await this.prisma.role.findMany({
+    //                 where: {
+    //                     orgId: org.id,
+    //                     name: { in: Object.keys(DEFAULT_ROLE_PERMISSION_GRANTS) }
+    //                 },
+    //             });
+
+    //             this.logger.log(`Processing ${roles.length} roles for org ${org.name}...`);
+
+    //             for (const role of roles) {
+    //                 const grants = DEFAULT_ROLE_PERMISSION_GRANTS[role.name];
+    //                 let permsToGrant = allSystemPerms;
+
+    //                 // Handle the grants logic properly
+    //                 if (grants === '*') {
+    //                     // Grant all permissions
+    //                     this.logger.log(`Granting ALL permissions to role ${role.name}`);
+    //                 } else if (Array.isArray(grants)) {
+    //                     // Grant specific permissions
+    //                     permsToGrant = allSystemPerms.filter(p => grants.includes(p.name));
+    //                     this.logger.log(`Granting ${permsToGrant.length} specific permissions to role ${role.name}`);
+    //                 }
+
+    //                 for (const perm of permsToGrant) {
+    //                     // create if missing
+    //                     await this.prisma.rolePermission.upsert({
+    //                         where: {
+    //                             roleId_permissionId: {
+    //                                 roleId: role.id,
+    //                                 permissionId: perm.id
+    //                             }
+    //                         },
+    //                         update: {},
+    //                         create: {
+    //                             roleId: role.id,
+    //                             permissionId: perm.id
+    //                         },
+    //                     });
+    //                 }
+    //             }
+    //         }
+
+    //         this.logger.log('Default role permission grants ensured for all orgs.');
+    //     } catch (error) {
+    //         this.logger.error('Failed to initialize permissions:', error);
+    //         throw error;
+    //     }
+    // }
+
+    // Also update the onModuleInit to ensure System Admin has ALL existing permissions
     async onModuleInit() {
         try {
             this.logger.log('Starting permission initialization...');
@@ -32,7 +103,10 @@ export class PermissionsService implements OnModuleInit {
             }
             this.logger.log(`Seeded ${SYSTEM_PERMISSIONS.length} system permissions.`);
 
-            // 2) Grant defaults to Owner/Admin in every org
+            // 2) Grant ALL permissions to System Administrator role
+            await this.grantAllPermissionsToSystemAdmin();
+
+            // 3) Grant defaults to Owner/Admin in every org
             const orgs = await this.prisma.organization.findMany({
                 select: { id: true, name: true }
             });
@@ -56,7 +130,6 @@ export class PermissionsService implements OnModuleInit {
                     const grants = DEFAULT_ROLE_PERMISSION_GRANTS[role.name];
                     let permsToGrant = allSystemPerms;
 
-                    // Handle the grants logic properly
                     if (grants === '*') {
                         // Grant all permissions
                         this.logger.log(`Granting ALL permissions to role ${role.name}`);
@@ -67,7 +140,6 @@ export class PermissionsService implements OnModuleInit {
                     }
 
                     for (const perm of permsToGrant) {
-                        // create if missing
                         await this.prisma.rolePermission.upsert({
                             where: {
                                 roleId_permissionId: {
@@ -141,13 +213,45 @@ export class PermissionsService implements OnModuleInit {
         });
     }
 
+    // src/permissions/permissions.service.ts
+    // Add this method to automatically grant new permissions to System Admin
+
+    async assignPermissionToSystemAdmin(permissionId: string, req?: any) {
+        // Find the System Administrator role
+        const systemAdminRole = await this.prisma.role.findFirst({
+            where: {
+                name: 'System Administrator',
+            },
+        });
+
+        if (!systemAdminRole) {
+            this.logger.warn('System Administrator role not found, skipping auto-assignment');
+            return;
+        }
+
+        // Assign the permission to System Admin
+        await this.prisma.rolePermission.upsert({
+            where: {
+                roleId_permissionId: {
+                    roleId: systemAdminRole.id,
+                    permissionId: permissionId,
+                },
+            },
+            update: {},
+            create: {
+                roleId: systemAdminRole.id,
+                permissionId: permissionId,
+            },
+        });
+
+        this.logger.log(`Auto-assigned permission ${permissionId} to System Administrator role`);
+    }
+
+    // Update the createOrgPermission method to auto-assign to System Admin
     async createOrgPermission(orgId: string, userId: string, dto: CreatePermissionDto, req?: any) {
         try {
-            // Debug: check what we're actually receiving
             this.logger.debug(`Creating permission with data: ${JSON.stringify(dto)}`);
-            this.logger.debug(`dto.name type: ${typeof dto.name}, value: ${dto.name}`);
 
-            // Check if dto.name is actually the String constructor
             if (typeof dto.name === 'function' && dto.name === String) {
                 throw new BadRequestException('Invalid permission name format. Name must contain only uppercase letters, numbers, and underscores.');
             }
@@ -174,6 +278,9 @@ export class PermissionsService implements OnModuleInit {
                 },
             });
 
+            // ✅ Auto-assign this permission to System Administrator
+            await this.assignPermissionToSystemAdmin(created.id, req);
+
             await this.auditLogs.log({
                 orgId,
                 userId,
@@ -181,7 +288,7 @@ export class PermissionsService implements OnModuleInit {
                 entityType: 'Permission',
                 entityId: created.id,
                 entityName: created.name,
-                metadata: { description: created.description },
+                metadata: { description: created.description, autoAssignedToSystemAdmin: true },
                 ipAddress: req?.ip ?? undefined,
                 userAgent: req?.headers?.['user-agent'] ?? undefined,
                 notify: false,
@@ -197,6 +304,104 @@ export class PermissionsService implements OnModuleInit {
             throw new BadRequestException('Failed to create permission');
         }
     }
+
+
+
+    // Add this new method to grant all permissions to System Admin
+    private async grantAllPermissionsToSystemAdmin() {
+        // Find the System Administrator role
+        const systemAdminRole = await this.prisma.role.findFirst({
+            where: {
+                name: 'System Administrator',
+            },
+        });
+
+        if (!systemAdminRole) {
+            this.logger.warn('System Administrator role not found, skipping full permission grant');
+            return;
+        }
+
+        // Get all permissions (both system and org-specific)
+        const allPermissions = await this.prisma.permission.findMany();
+
+        this.logger.log(`Granting ${allPermissions.length} permissions to System Administrator role...`);
+
+        // Grant all permissions to System Admin
+        for (const perm of allPermissions) {
+            await this.prisma.rolePermission.upsert({
+                where: {
+                    roleId_permissionId: {
+                        roleId: systemAdminRole.id,
+                        permissionId: perm.id,
+                    },
+                },
+                update: {},
+                create: {
+                    roleId: systemAdminRole.id,
+                    permissionId: perm.id,
+                },
+            });
+        }
+
+        this.logger.log(`✅ Granted ${allPermissions.length} permissions to System Administrator role`);
+    }
+
+    // async createOrgPermission(orgId: string, userId: string, dto: CreatePermissionDto, req?: any) {
+    //     try {
+    //         // Debug: check what we're actually receiving
+    //         this.logger.debug(`Creating permission with data: ${JSON.stringify(dto)}`);
+    //         this.logger.debug(`dto.name type: ${typeof dto.name}, value: ${dto.name}`);
+
+    //         // Check if dto.name is actually the String constructor
+    //         if (typeof dto.name === 'function' && dto.name === String) {
+    //             throw new BadRequestException('Invalid permission name format. Name must contain only uppercase letters, numbers, and underscores.');
+    //         }
+
+    //         // prevent duplicate name within org
+    //         const exists = await this.prisma.permission.findUnique({
+    //             where: {
+    //                 orgId_name: {
+    //                     orgId: orgId,
+    //                     name: dto.name
+    //                 }
+    //             },
+    //         });
+
+    //         if (exists) {
+    //             throw new BadRequestException('Permission with that name already exists in this org');
+    //         }
+
+    //         const created = await this.prisma.permission.create({
+    //             data: {
+    //                 orgId,
+    //                 name: dto.name,
+    //                 description: dto.description ?? '',
+    //             },
+    //         });
+
+    //         await this.auditLogs.log({
+    //             orgId,
+    //             userId,
+    //             action: 'PERMISSION_CREATED',
+    //             entityType: 'Permission',
+    //             entityId: created.id,
+    //             entityName: created.name,
+    //             metadata: { description: created.description },
+    //             ipAddress: req?.ip ?? undefined,
+    //             userAgent: req?.headers?.['user-agent'] ?? undefined,
+    //             notify: false,
+    //             mail: false,
+    //         });
+
+    //         return created;
+    //     } catch (error) {
+    //         if (error instanceof BadRequestException) {
+    //             throw error;
+    //         }
+    //         this.logger.error(`Error creating permission: ${error.message}`, error.stack);
+    //         throw new BadRequestException('Failed to create permission');
+    //     }
+    // }
 
     async updateOrgPermission(orgId: string, permissionId: string, userId: string, dto: UpdatePermissionDto, req?: any) {
         const perm = await this.prisma.permission.findUnique({ where: { id: permissionId } });
