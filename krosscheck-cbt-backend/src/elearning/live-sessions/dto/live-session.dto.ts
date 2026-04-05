@@ -28,9 +28,9 @@ export enum AttendanceStatus {
 }
 
 export class CreateLiveSessionDto {
-    @ApiProperty()
-    @IsString()
-    id: string;
+    // @ApiProperty()
+    // @IsString()
+    // id: string;
 
     @ApiProperty()
     @IsString()

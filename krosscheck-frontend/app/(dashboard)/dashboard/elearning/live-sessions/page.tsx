@@ -7,9 +7,9 @@ import {
   AttendanceStatus, SessionAttendee, CreateLiveSessionDto,
   UpdateLiveSessionDto, LiveSessionFilterDto,
 } from '@/lib/services/live-sessions.service'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/system/input'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/system/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/select'
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/system/dialog'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
@@ -36,7 +36,7 @@ import { useToast } from '@/components/ui/use-toast'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/system/dropdown-menu'
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

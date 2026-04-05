@@ -12,7 +12,7 @@ import {
 
 @Injectable()
 export class DiscussionService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async createForum(data: CreateDiscussionForumDto, orgId: string) {
     // Validate course/module/lesson belongs to org
@@ -76,6 +76,7 @@ export class DiscussionService {
   async getForums(filter: DiscussionFilterDto, userId: string, orgId: string) {
     const where: any = {
       OR: [
+        { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
         { course: { orgId } },
         { module: { course: { orgId } } },
         { lesson: { module: { course: { orgId } } } },
@@ -247,6 +248,7 @@ export class DiscussionService {
     const where: any = {
       forum: {
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },

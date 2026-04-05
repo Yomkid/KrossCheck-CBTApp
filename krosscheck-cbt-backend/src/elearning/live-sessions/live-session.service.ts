@@ -14,7 +14,7 @@ import {
 
 @Injectable()
 export class LiveSessionService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async createLiveSession(data: CreateLiveSessionDto, userId: string, orgId: string) {
     // Validate course/module/lesson belongs to org
@@ -119,6 +119,7 @@ export class LiveSessionService {
   async getLiveSessions(filter: LiveSessionFilterDto, userId: string, orgId: string) {
     const where: any = {
       OR: [
+        { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
         { course: { orgId } },
         { module: { course: { orgId } } },
         { lesson: { module: { course: { orgId } } } },
@@ -161,14 +162,14 @@ export class LiveSessionService {
 
     if (filter.upcoming !== undefined) {
       const now = new Date();
-      where.scheduledAt = filter.upcoming 
+      where.scheduledAt = filter.upcoming
         ? { gte: now }
         : { lt: now };
     }
 
     if (filter.past !== undefined) {
       const now = new Date();
-      where.scheduledAt = filter.past 
+      where.scheduledAt = filter.past
         ? { lt: now }
         : { gte: now };
     }
@@ -233,6 +234,7 @@ export class LiveSessionService {
       where: {
         id,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -290,6 +292,7 @@ export class LiveSessionService {
       where: {
         id,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -363,6 +366,7 @@ export class LiveSessionService {
       where: {
         id,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -589,6 +593,7 @@ export class LiveSessionService {
       where: {
         id: sessionId,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -633,6 +638,7 @@ export class LiveSessionService {
         id: attendeeId,
         session: {
           OR: [
+            { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
             { course: { orgId } },
             { module: { course: { orgId } } },
             { lesson: { module: { course: { orgId } } } },
@@ -678,6 +684,7 @@ export class LiveSessionService {
       where: {
         id: sessionId,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -705,8 +712,8 @@ export class LiveSessionService {
     // Calculate average attendance duration
     const attendeesWithDuration = session.attendees.filter(a => a.durationMins);
     const totalDuration = attendeesWithDuration.reduce((sum, a) => sum + (a.durationMins || 0), 0);
-    const averageDuration = attendeesWithDuration.length > 0 
-      ? totalDuration / attendeesWithDuration.length 
+    const averageDuration = attendeesWithDuration.length > 0
+      ? totalDuration / attendeesWithDuration.length
       : 0;
 
     // Calculate attendance rate (if registration was required)
@@ -725,8 +732,8 @@ export class LiveSessionService {
       averageDuration: Math.round(averageDuration * 100) / 100,
       attendanceRate: Math.round(attendanceRate * 100) / 100,
       maxParticipants: session.maxParticipants,
-      utilizationRate: session.maxParticipants 
-        ? Math.round((totalAttendees / session.maxParticipants) * 100 * 100) / 100 
+      utilizationRate: session.maxParticipants
+        ? Math.round((totalAttendees / session.maxParticipants) * 100 * 100) / 100
         : null,
       attendees: session.attendees.map(attendee => ({
         id: attendee.id,
@@ -740,11 +747,12 @@ export class LiveSessionService {
   }
 
   async bulkUpdate(data: BulkSessionUpdateDto, orgId: string) {
-    const updates = data.sessions.map(session => 
+    const updates = data.sessions.map(session =>
       this.prisma.liveSession.updateMany({
         where: {
           id: session.id,
           OR: [
+            { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
             { course: { orgId } },
             { module: { course: { orgId } } },
             { lesson: { module: { course: { orgId } } } },
@@ -760,13 +768,13 @@ export class LiveSessionService {
     );
 
     await Promise.all(updates);
-    
+
     return { message: 'Live sessions updated successfully' };
   }
 
   async getUpcomingSessions(userId: string, orgId: string) {
     const now = new Date();
-    
+
     return this.getLiveSessions({
       upcoming: true,
     }, userId, orgId);
@@ -785,6 +793,7 @@ export class LiveSessionService {
         userId,
         session: {
           OR: [
+            { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
             { course: { orgId } },
             { module: { course: { orgId } } },
             { lesson: { module: { course: { orgId } } } },
@@ -818,7 +827,7 @@ export class LiveSessionService {
       },
     });
 
-    return attendeeSessions.map(attendee => 
+    return attendeeSessions.map(attendee =>
       this.enrichSessionWithStats(attendee.session, userId)
     );
   }
@@ -833,12 +842,12 @@ export class LiveSessionService {
     const sessions = await this.getLiveSessions(filter, "", orgId);
 
     const totalSessions = sessions.length;
-    const upcomingSessions = sessions.filter(s => 
-      s.status === SessionStatus.SCHEDULED && 
+    const upcomingSessions = sessions.filter(s =>
+      s.status === SessionStatus.SCHEDULED &&
       new Date(s.scheduledAt) > new Date()
     ).length;
-    
-    const completedSessions = sessions.filter(s => 
+
+    const completedSessions = sessions.filter(s =>
       s.status === SessionStatus.COMPLETED
     ).length;
 
@@ -870,6 +879,7 @@ export class LiveSessionService {
       where: {
         id: sessionId,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -927,6 +937,7 @@ export class LiveSessionService {
       where: {
         id: sessionId,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -975,6 +986,7 @@ export class LiveSessionService {
       where: {
         id: sessionId,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -1034,6 +1046,7 @@ export class LiveSessionService {
       where: {
         id: sessionId,
         OR: [
+          { courseId: null, moduleId: null, lessonId: null }, // ← Add this line
           { course: { orgId } },
           { module: { course: { orgId } } },
           { lesson: { module: { course: { orgId } } } },
@@ -1089,12 +1102,12 @@ export class LiveSessionService {
     if (session.attendees && session.attendees.length > 0) {
       stats.isRegistered = true;
       stats.attendanceStatus = session.attendees[0].status;
-      
+
       // Count different statuses
-      const attendees = session._count?.attendees 
+      const attendees = session._count?.attendees
         ? [] // We don't have full attendee data here
         : session.attendees;
-      
+
       if (attendees.length > 0) {
         stats.registeredCount = attendees.filter(a => a.status === AttendanceStatus.REGISTERED).length;
         stats.attendedCount = attendees.filter(a => a.status === AttendanceStatus.ATTENDED).length;
