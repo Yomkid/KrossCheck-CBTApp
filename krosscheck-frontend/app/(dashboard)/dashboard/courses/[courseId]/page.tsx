@@ -1,20 +1,21 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
-import { coursesService, Course, CourseStatus, CourseLevel } from '@/lib/services/courses.service'
+import { coursesService, Course, CourseStatus, CourseLevel, CourseInstructor } from '@/lib/services/courses.service'
 import { modulesService, CourseModule } from '@/lib/services/modules.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   ArrowLeft, Edit, BookOpen, Users, Star, Clock,
   MoreVertical, Plus, Trash, RefreshCw, Eye, EyeOff,
   BarChart2, Copy, Lock, Unlock, GripVertical,
-  CheckCircle, Circle, FileText, Video, Link as LinkIcon,
-  ClipboardList, Layers,
+  FileText, Layers, Shield, UserCog, GraduationCap,
+  MessageSquare,
 } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
 import Link from 'next/link'
@@ -25,14 +26,15 @@ import {
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@/components/ui/tabs'
+import { CourseReviews } from '@/components/elearning/CourseReviews'
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function getStatusBadge(status: CourseStatus) {
   const map: Record<string, { label: string; className: string }> = {
-    DRAFT:     { label: 'Draft',     className: 'bg-yellow-50 text-yellow-700 border-yellow-200' },
+    DRAFT: { label: 'Draft', className: 'bg-yellow-50 text-yellow-700 border-yellow-200' },
     PUBLISHED: { label: 'Published', className: 'bg-green-50 text-green-700 border-green-200' },
-    ARCHIVED:  { label: 'Archived',  className: 'bg-gray-50 text-gray-700 border-gray-200' },
+    ARCHIVED: { label: 'Archived', className: 'bg-gray-50 text-gray-700 border-gray-200' },
   }
   const s = map[status] ?? { label: status, className: '' }
   return <Badge variant="outline" className={`text-xs ${s.className}`}>{s.label}</Badge>
@@ -41,10 +43,10 @@ function getStatusBadge(status: CourseStatus) {
 function getLevelBadge(level?: CourseLevel) {
   if (!level) return null
   const map: Record<string, string> = {
-    BEGINNER:     'bg-blue-50 text-blue-700 border-blue-200',
+    BEGINNER: 'bg-blue-50 text-blue-700 border-blue-200',
     INTERMEDIATE: 'bg-purple-50 text-purple-700 border-purple-200',
-    ADVANCED:     'bg-orange-50 text-orange-700 border-orange-200',
-    EXPERT:       'bg-red-50 text-red-700 border-red-200',
+    ADVANCED: 'bg-orange-50 text-orange-700 border-orange-200',
+    EXPERT: 'bg-red-50 text-red-700 border-red-200',
   }
   return (
     <Badge variant="outline" className={`text-xs ${map[level] ?? ''}`}>
@@ -69,17 +71,32 @@ function formatPrice(price?: number) {
 function getModuleTypeBadge(type?: string) {
   if (!type) return null
   const map: Record<string, string> = {
-    CONTENT:    'bg-blue-50 text-blue-700',
-    EXAM:       'bg-red-50 text-red-700',
+    CONTENT: 'bg-blue-50 text-blue-700',
+    EXAM: 'bg-red-50 text-red-700',
     ASSIGNMENT: 'bg-orange-50 text-orange-700',
-    PRACTICE:   'bg-green-50 text-green-700',
-    PROJECT:    'bg-purple-50 text-purple-700',
+    PRACTICE: 'bg-green-50 text-green-700',
+    PROJECT: 'bg-purple-50 text-purple-700',
   }
   return (
     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${map[type] ?? 'bg-gray-100 text-gray-600'}`}>
       {type.charAt(0) + type.slice(1).toLowerCase()}
     </span>
   )
+}
+
+function getRoleIcon(roleName: string) {
+  switch (roleName) {
+    case 'CREATOR':
+      return <Shield className="h-4 w-4 text-purple-600" />
+    case 'INSTRUCTOR':
+      return <GraduationCap className="h-4 w-4 text-blue-600" />
+    case 'TEACHING_ASSISTANT':
+      return <MessageSquare className="h-4 w-4 text-green-600" />
+    case 'REVIEWER':
+      return <Eye className="h-4 w-4 text-orange-600" />
+    default:
+      return <UserCog className="h-4 w-4 text-gray-600" />
+  }
 }
 
 // ── Stat Card ──────────────────────────────────────────────────────────────
@@ -150,12 +167,7 @@ function ModuleRow({
           </span>
           {(module.assignmentCount ?? 0) > 0 && (
             <span className="flex items-center gap-1">
-              <ClipboardList className="h-3 w-3" />{module.assignmentCount} assignments
-            </span>
-          )}
-          {(module.quizCount ?? 0) > 0 && (
-            <span className="flex items-center gap-1">
-              <FileText className="h-3 w-3" />{module.quizCount} quizzes
+              <FileText className="h-3 w-3" />{module.assignmentCount} assignments
             </span>
           )}
           {module.duration && (
@@ -237,8 +249,10 @@ export default function CourseDetailPage() {
 
   const [course, setCourse] = useState<Course | null>(null)
   const [modules, setModules] = useState<CourseModule[]>([])
+  const [instructors, setInstructors] = useState<CourseInstructor[]>([])
   const [loading, setLoading] = useState(true)
   const [modulesLoading, setModulesLoading] = useState(true)
+  const [instructorsLoading, setInstructorsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [deletingModuleId, setDeletingModuleId] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
@@ -272,10 +286,24 @@ export default function CourseDetailPage() {
     }
   }
 
+  const fetchInstructors = useCallback(async () => {
+    if (!activeOrg?.id || !courseId) return
+    setInstructorsLoading(true)
+    try {
+      const data = await coursesService.getCourseInstructors(courseId, activeOrg.id)
+      setInstructors(data)
+    } catch (err: any) {
+      console.error('Failed to load instructors:', err)
+    } finally {
+      setInstructorsLoading(false)
+    }
+  }, [activeOrg?.id, courseId])
+
   useEffect(() => {
     fetchCourse()
     fetchModules()
-  }, [activeOrg?.id, courseId])
+    fetchInstructors()
+  }, [activeOrg?.id, courseId, fetchInstructors])
 
   // ── Handlers ─────────────────────────────────────────────────────────────
 
@@ -357,6 +385,10 @@ export default function CourseDetailPage() {
     }
   }
 
+  const getInitials = (firstName: string, lastName: string) => {
+    return `${firstName?.charAt(0) || ''}${lastName?.charAt(0) || ''}`.toUpperCase()
+  }
+
   // ── Loading ───────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -392,8 +424,8 @@ export default function CourseDetailPage() {
     )
   }
 
-  const publishedModules  = modules.filter(m => m.isPublished).length
-  const totalLessons      = modules.reduce((sum, m) => sum + (m.lessonCount ?? 0), 0)
+  const publishedModules = modules.filter(m => m.isPublished).length
+  const totalLessons = modules.reduce((sum, m) => sum + (m.lessonCount ?? 0), 0)
 
   return (
     <div className="p-3 sm:p-4 md:p-6 max-w-7xl mx-auto space-y-6">
@@ -523,6 +555,10 @@ export default function CourseDetailPage() {
           <TabsTrigger value="modules" className="text-sm">Modules</TabsTrigger>
           <TabsTrigger value="details" className="text-sm">Details</TabsTrigger>
           <TabsTrigger value="instructors" className="text-sm">Instructors</TabsTrigger>
+          {/* // Add to TabsList */}
+          <TabsTrigger value="reviews" className="text-sm">
+            <Star className="h-4 w-4 mr-1" /> Reviews ({course.totalReviews ?? 0})
+          </TabsTrigger>
         </TabsList>
 
         {/* ── Modules Tab ─────────────────────────────────────────────── */}
@@ -585,12 +621,12 @@ export default function CourseDetailPage() {
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {[
-                  { label: 'Price',      value: formatPrice(course.price) },
-                  { label: 'Duration',   value: formatDuration(course.duration) },
-                  { label: 'Level',      value: course.level ?? '—' },
-                  { label: 'Access',     value: course.accessDuration ? `${course.accessDuration} days` : 'Unlimited' },
-                  { label: 'Published',  value: course.publishedAt ? new Date(course.publishedAt).toLocaleDateString() : '—' },
-                  { label: 'Created',    value: new Date(course.createdAt).toLocaleDateString() },
+                  { label: 'Price', value: formatPrice(course.price) },
+                  { label: 'Duration', value: formatDuration(course.duration) },
+                  { label: 'Level', value: course.level ?? '—' },
+                  { label: 'Access', value: course.accessDuration ? `${course.accessDuration} days` : 'Unlimited' },
+                  { label: 'Published', value: course.publishedAt ? new Date(course.publishedAt).toLocaleDateString() : '—' },
+                  { label: 'Created', value: new Date(course.createdAt).toLocaleDateString() },
                 ].map(({ label, value }) => (
                   <div key={label} className="flex justify-between border-b border-gray-50 pb-2 last:border-0 last:pb-0">
                     <span className="text-gray-500">{label}</span>
@@ -639,35 +675,49 @@ export default function CourseDetailPage() {
           <Card className="border-0 shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-sm font-semibold">Instructors</CardTitle>
-                <CardDescription className="text-xs">{course.instructors?.length ?? 0} instructor{(course.instructors?.length ?? 0) !== 1 ? 's' : ''}</CardDescription>
+                <CardTitle className="text-sm font-semibold">Course Team</CardTitle>
+                <CardDescription className="text-xs">
+                  {instructors.length} instructor{instructors.length !== 1 ? 's' : ''} assigned
+                </CardDescription>
               </div>
               <Link href={`/dashboard/courses/${course.id}/instructors`}>
                 <Button size="sm" variant="outline">
-                  <Plus className="h-4 w-4 mr-1" /> Manage
+                  <Users className="h-4 w-4 mr-1" /> Manage Team
                 </Button>
               </Link>
             </CardHeader>
             <CardContent>
-              {(course.instructors?.length ?? 0) === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-4">No instructors assigned</p>
+              {instructorsLoading ? (
+                <div className="space-y-3">
+                  {[1, 2].map((i) => (
+                    <Skeleton key={i} className="h-16 rounded-lg" />
+                  ))}
+                </div>
+              ) : instructors.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  <Users className="h-10 w-10 text-gray-300 mx-auto mb-2" />
+                  <p className="text-sm">No instructors assigned</p>
+                  <p className="text-xs mt-1">Add instructors to help manage this course</p>
+                </div>
               ) : (
                 <div className="space-y-3">
-                  {course.instructors.map((instructor) => (
-                    <div key={instructor.id} className="flex items-center gap-3 p-3 rounded-lg border">
-                      <div className="h-9 w-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                        <span className="text-sm font-semibold text-blue-700">
-                          {instructor.user?.firstName?.[0] ?? '?'}
-                        </span>
-                      </div>
+                  {instructors.map((instructor) => (
+                    <div key={instructor.id} className="flex items-center gap-3 p-3 rounded-lg border hover:bg-gray-50 transition-colors">
+                      <Avatar className="h-10 w-10">
+                        <AvatarImage src={instructor.user?.avatar} />
+                        <AvatarFallback>
+                          {getInitials(instructor.user?.firstName || '', instructor.user?.lastName || '')}
+                        </AvatarFallback>
+                      </Avatar>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-900">
                           {instructor.user?.firstName} {instructor.user?.lastName}
                         </p>
-                        <p className="text-xs text-gray-500">{instructor.user?.email}</p>
+                        <p className="text-xs text-gray-500 truncate">{instructor.user?.email}</p>
                       </div>
-                      <Badge variant="outline" className="text-xs shrink-0">
-                        {instructor.role ?? 'Instructor'}
+                      <Badge variant="outline" className="text-xs shrink-0 flex items-center gap-1">
+                        {getRoleIcon(instructor.roleName)}
+                        {instructor.roleName}
                       </Badge>
                     </div>
                   ))}
@@ -676,6 +726,17 @@ export default function CourseDetailPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* // Add to your tabs */}
+        <TabsContent value="reviews" className="mt-4">
+          <CourseReviews
+            courseId={course.id}
+            orgId={activeOrg!.id}
+            isEnrolled={course.currentEnrollments > 0}
+          />
+        </TabsContent>
+
+
       </Tabs>
     </div>
   )

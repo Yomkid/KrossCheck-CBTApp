@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CourseService } from './courses.service';
+import { CourseReviewsService } from './reviews.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { Permissions } from '../../auth/decorators/permissions.decorator';
@@ -23,6 +24,13 @@ import {
   CourseStatisticsDto,
   AddInstructorDto,
 } from './dto/course.dto';
+import {
+  CreateReviewDto,
+  UpdateReviewDto,
+  ReviewFilterDto,
+  ReviewResponseDto,
+  ReviewStatisticsDto,
+} from './dto/review.dto';
 import { OrgContextGuard } from '../../auth/guards/org-context.guard';
 
 @ApiTags('courses')
@@ -30,7 +38,10 @@ import { OrgContextGuard } from '../../auth/guards/org-context.guard';
 @UseGuards(JwtAuthGuard, OrgContextGuard)
 @Controller('orgs/:orgId/courses')  // Remove class-level guards
 export class CourseController {
-  constructor(private readonly courseService: CourseService) {}
+  constructor(
+    private readonly courseService: CourseService,
+    private readonly reviewsService: CourseReviewsService,
+  ) { }
 
   @Post()
   @ApiOperation({ summary: 'Create a new course' })
@@ -116,7 +127,7 @@ export class CourseController {
   }
 
   @Post(':id/instructors')
-  @UseGuards(PermissionsGuard)  // ← Move here
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Add instructor to course' })
   @ApiResponse({ status: 200 })
   @Permissions('COURSE_MANAGE_INSTRUCTORS')
@@ -126,12 +137,12 @@ export class CourseController {
     @Body() data: AddInstructorDto,
     @Req() req: any,
   ) {
-    const userId = req.user.id;
-    return this.courseService.addInstructor(courseId, data, userId, orgId);
+    // Remove the userId parameter - service doesn't need it
+    return this.courseService.addInstructor(courseId, data, orgId);
   }
 
   @Delete(':id/instructors/:instructorId')
-  @UseGuards(PermissionsGuard)  // ← Move here
+  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Remove instructor from course' })
   @ApiResponse({ status: 200 })
   @Permissions('COURSE_MANAGE_INSTRUCTORS')
@@ -182,5 +193,76 @@ export class CourseController {
   ) {
     const userId = req.user.id;
     return this.courseService.duplicateCourse(id, userId, orgId);
+  }
+
+  // ============================================
+  // REVIEW ENDPOINTS
+  // ============================================
+
+  @Get(':id/reviews')
+  @ApiOperation({ summary: 'Get course reviews' })
+  @ApiResponse({ status: 200 })
+  async getCourseReviews(
+    @Param('orgId') orgId: string,
+    @Param('id') courseId: string,
+    @Query() filter: ReviewFilterDto,
+  ) {
+    return this.reviewsService.getCourseReviews(courseId, orgId, filter);
+  }
+
+  @Get(':id/reviews/statistics')
+  @ApiOperation({ summary: 'Get course review statistics' })
+  @ApiResponse({ status: 200, type: ReviewStatisticsDto })
+  async getReviewStatistics(
+    @Param('orgId') orgId: string,
+    @Param('id') courseId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.reviewsService.getReviewStatistics(courseId, orgId, userId);
+  }
+
+  @Post(':id/reviews')
+  @UseGuards(PermissionsGuard)
+  @ApiOperation({ summary: 'Create a course review' })
+  @ApiResponse({ status: 201, type: ReviewResponseDto })
+  @Permissions('COURSE_REVIEW_CREATE')
+  async createReview(
+    @Param('orgId') orgId: string,
+    @Param('id') courseId: string,
+    @Body() data: CreateReviewDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.reviewsService.createReview(courseId, userId, orgId, data);
+  }
+
+  @Put(':id/reviews')
+  @UseGuards(PermissionsGuard)
+  @ApiOperation({ summary: 'Update your course review' })
+  @ApiResponse({ status: 200, type: ReviewResponseDto })
+  @Permissions('COURSE_REVIEW_UPDATE')
+  async updateReview(
+    @Param('orgId') orgId: string,
+    @Param('id') courseId: string,
+    @Body() data: UpdateReviewDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.reviewsService.updateReview(courseId, userId, orgId, data);
+  }
+
+  @Delete(':id/reviews')
+  @UseGuards(PermissionsGuard)
+  @ApiOperation({ summary: 'Delete your course review' })
+  @ApiResponse({ status: 200 })
+  @Permissions('COURSE_REVIEW_DELETE')
+  async deleteReview(
+    @Param('orgId') orgId: string,
+    @Param('id') courseId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.reviewsService.deleteReview(courseId, userId, orgId);
   }
 }

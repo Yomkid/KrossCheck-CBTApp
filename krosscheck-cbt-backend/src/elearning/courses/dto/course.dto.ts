@@ -1,25 +1,31 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString, IsOptional, IsNotEmpty, IsBoolean,
-  IsNumber, Min, Max, IsEnum, IsArray, IsDecimal,
-  IsDateString, ValidateNested
+  IsNumber, Min, Max, IsEnum, IsArray,
+  IsDateString, IsUrl,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
+// ── Enums ──────────────────────────────────────────────────────────────────
+
 export enum CourseStatus {
-  DRAFT = 'DRAFT',
+  DRAFT     = 'DRAFT',
   PUBLISHED = 'PUBLISHED',
-  ARCHIVED = 'ARCHIVED'
+  ARCHIVED  = 'ARCHIVED',
 }
 
 export enum CourseLevel {
-  BEGINNER = 'BEGINNER',
+  BEGINNER     = 'BEGINNER',
   INTERMEDIATE = 'INTERMEDIATE',
-  ADVANCED = 'ADVANCED',
-  EXPERT = 'EXPERT'
+  ADVANCED     = 'ADVANCED',
+  EXPERT       = 'EXPERT',
 }
 
+// ── Create ─────────────────────────────────────────────────────────────────
+
 export class CreateCourseDto {
+  // ── Core (unchanged) ────────────────────────────────────────────────────
+
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
@@ -44,9 +50,10 @@ export class CreateCourseDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Type(() => Number)
   duration?: number;
 
-  // ✅ Replace with this:
+  @ApiPropertyOptional()
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -81,32 +88,104 @@ export class CreateCourseDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
-  @Min(0)
+  @Min(1)
+  @Type(() => Number)
   enrollmentLimit?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
-  @Min(0)
+  @Min(1)
+  @Type(() => Number)
   accessDuration?: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   categoryIds?: string[];
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   tagIds?: string[];
 
-  // Updated: Removed fields that don't exist in Prisma schema
-  // skillLevel, hasDownloadables, language, etc.
+  // ── NEW: Metadata ────────────────────────────────────────────────────────
+
+  @ApiPropertyOptional({ default: 'en' })
+  @IsOptional()
+  @IsString()
+  language?: string;
+
+  @ApiPropertyOptional({ description: 'Short tagline shown under the title' })
+  @IsOptional()
+  @IsString()
+  subtitle?: string;
+
+  @ApiPropertyOptional({
+    description: 'What students will learn — stored as JSON string[]',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  learningObjectives?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Prerequisites / requirements — stored as JSON string[]',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  requirements?: string[];
+
+  @ApiPropertyOptional({ description: 'Who this course is intended for' })
+  @IsOptional()
+  @IsString()
+  targetAudience?: string;
+
+  @ApiPropertyOptional({ description: 'URL of the course preview / trailer video' })
+  @IsOptional()
+  @IsString()
+  videoPreviewUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Estimated total hours to complete the course' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0)
+  @Type(() => Number)
+  estimatedHours?: number;
+
+  // ── NEW: Feature flags ───────────────────────────────────────────────────
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  hasDiscussions?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  hasQA?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  hasCertificate?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  hasDownloadables?: boolean;
 }
 
+// ── Update ─────────────────────────────────────────────────────────────────
+
 export class UpdateCourseDto {
+  // ── Core (unchanged fields, all optional) ───────────────────────────────
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -131,9 +210,10 @@ export class UpdateCourseDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Type(() => Number)
   duration?: number;
 
-  // ✅ Replace with this:
+  @ApiPropertyOptional()
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -157,25 +237,100 @@ export class UpdateCourseDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @IsBoolean()
+  isPrivate?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Type(() => Number)
+  enrollmentLimit?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Type(() => Number)
+  accessDuration?: number;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   categoryIds?: string[];
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   tagIds?: string[];
 
-  // Updated: Removed fields that don't exist in Prisma schema
-}
+  // ── NEW: Metadata (all optional for partial update) ──────────────────────
 
-export class PublishCourseDto {
   @ApiPropertyOptional()
   @IsOptional()
-  @IsDateString()
-  publishedAt?: string;
+  @IsString()
+  language?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  subtitle?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  learningObjectives?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  requirements?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  targetAudience?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  videoPreviewUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0)
+  @Type(() => Number)
+  estimatedHours?: number;
+
+  // ── NEW: Feature flags ───────────────────────────────────────────────────
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  hasDiscussions?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  hasQA?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  hasCertificate?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  hasDownloadables?: boolean;
 }
+
+// ── Filter ─────────────────────────────────────────────────────────────────
 
 export class CourseFilterDto {
   @ApiPropertyOptional()
@@ -234,6 +389,18 @@ export class CourseFilterDto {
   @IsString()
   search?: string;
 
+  // NEW: filter by feature flags
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  @Type(() => Boolean)
+  hasCertificate?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  language?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
@@ -248,112 +415,18 @@ export class CourseFilterDto {
   @Max(100)
   @Type(() => Number)
   limit?: number = 10;
-
-  // Updated: Removed language and rating filters
 }
 
-export class CourseResponseDto {
-  @ApiProperty()
-  id: string;
+// ── Publish ────────────────────────────────────────────────────────────────
 
-  @ApiProperty()
-  title: string;
-
+export class PublishCourseDto {
   @ApiPropertyOptional()
-  description?: string;
-
-  @ApiPropertyOptional()
-  thumbnail?: string;
-
-  @ApiPropertyOptional({ enum: CourseLevel })
-  level?: CourseLevel;
-
-  @ApiProperty()
-  duration?: number;
-
-  @ApiProperty()
-  price?: number;
-
-  @ApiProperty({ enum: CourseStatus })
-  status: CourseStatus;
-
-  @ApiProperty()
-  isFeatured: boolean;
-
-  @ApiProperty()
-  isPrivate: boolean;
-
-  @ApiProperty()
-  enrollmentLimit?: number;
-
-  @ApiProperty()
-  currentEnrollments: number;
-
-  @ApiProperty()
-  totalLessons: number;
-
-  @ApiProperty()
-  totalDuration: number;
-
-  @ApiProperty()
-  averageRating?: number;
-
-  @ApiProperty()
-  totalReviews: number;
-
-  @ApiProperty()
-  createdAt: Date;
-
-  @ApiProperty()
-  updatedAt: Date;
-
-  @ApiProperty()
-  orgId: string;
-
-  @ApiProperty()
-  categories: any[];
-
-  @ApiProperty()
-  tags: any[];
-
-  @ApiProperty()
-  instructors: any[];
+  @IsOptional()
+  @IsDateString()
+  publishedAt?: string;
 }
 
-export class CourseStatisticsDto {
-  @ApiProperty()
-  courseId: string;
-
-  @ApiProperty()
-  title: string;
-
-  @ApiProperty()
-  totalEnrollments: number;
-
-  @ApiProperty()
-  activeEnrollments: number;
-
-  @ApiProperty()
-  completedEnrollments: number;
-
-  @ApiProperty()
-  completionRate: number;
-
-  @ApiProperty()
-  averageProgress: number;
-
-  @ApiProperty()
-  averageRating: number;
-
-  @ApiProperty()
-  totalRevenue: number;
-
-  @ApiProperty()
-  refundAmount: number;
-
-  @ApiProperty()
-  netRevenue: number;
-}
+// ── Add Instructor ─────────────────────────────────────────────────────────
 
 export class AddInstructorDto {
   @ApiProperty()
@@ -361,8 +434,61 @@ export class AddInstructorDto {
   @IsNotEmpty()
   userId: string;
 
-  @ApiPropertyOptional()
-  @IsOptional()
+  @ApiProperty({ description: 'Role ID from the Role table' })
   @IsString()
-  role?: string;
+  @IsNotEmpty()
+  roleId: string;
+}
+
+// ── Response DTOs ──────────────────────────────────────────────────────────
+
+export class CourseResponseDto {
+  @ApiProperty() id: string;
+  @ApiProperty() title: string;
+  @ApiPropertyOptional() subtitle?: string;
+  @ApiPropertyOptional() description?: string;
+  @ApiPropertyOptional() thumbnail?: string;
+  @ApiPropertyOptional() videoPreviewUrl?: string;
+  @ApiPropertyOptional({ enum: CourseLevel }) level?: CourseLevel;
+  @ApiProperty() duration?: number;
+  @ApiPropertyOptional() estimatedHours?: number;
+  @ApiProperty() price?: number;
+  @ApiProperty({ enum: CourseStatus }) status: CourseStatus;
+  @ApiProperty() isFeatured: boolean;
+  @ApiProperty() isPrivate: boolean;
+  @ApiProperty() language: string;
+  @ApiPropertyOptional() targetAudience?: string;
+  @ApiPropertyOptional() learningObjectives?: string[];
+  @ApiPropertyOptional() requirements?: string[];
+  @ApiProperty() hasDiscussions: boolean;
+  @ApiProperty() hasQA: boolean;
+  @ApiProperty() hasCertificate: boolean;
+  @ApiProperty() hasDownloadables: boolean;
+  @ApiProperty() enrollmentLimit?: number;
+  @ApiProperty() currentEnrollments: number;
+  @ApiProperty() totalLessons: number;
+  @ApiProperty() totalDuration: number;
+  @ApiProperty() averageRating?: number;
+  @ApiProperty() totalReviews: number;
+  @ApiProperty() createdAt: Date;
+  @ApiProperty() updatedAt: Date;
+  @ApiProperty() publishedAt?: Date;
+  @ApiProperty() orgId: string;
+  @ApiProperty() categories: any[];
+  @ApiProperty() tags: any[];
+  @ApiProperty() instructors: any[];
+}
+
+export class CourseStatisticsDto {
+  @ApiProperty() courseId: string;
+  @ApiProperty() title: string;
+  @ApiProperty() totalEnrollments: number;
+  @ApiProperty() activeEnrollments: number;
+  @ApiProperty() completedEnrollments: number;
+  @ApiProperty() completionRate: number;
+  @ApiProperty() averageProgress: number;
+  @ApiProperty() averageRating: number;
+  @ApiProperty() totalRevenue: number;
+  @ApiProperty() refundAmount: number;
+  @ApiProperty() netRevenue: number;
 }

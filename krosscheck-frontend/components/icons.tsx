@@ -55,6 +55,25 @@ export const Icons = {
     </div>
     </div>
   ),
+  eLearningLogo: () => (
+    <div className="relative inline-block">
+      <div className="flex items-center space-x-2 mb-4">
+        <Image
+          src="/assets/logos/logo.png"
+          alt="KrossCheck Logo"
+          width={20}
+          height={20}
+          className="h-8 w-auto"
+          priority
+          unoptimized
+        />
+      </div>
+      {/* Beta badge positioned at bottom right of logo */}
+      <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
+      E-Learning | BETA
+    </div>
+    </div>
+  ),
   logoIcon: () => (
     <div className="flex items-center space-x-2">
       <Image

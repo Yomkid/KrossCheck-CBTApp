@@ -174,17 +174,18 @@ model OrganizationInvitation {
 }
 
 model Role {
-  id              String           @id @default(uuid())
-  orgId           String?
-  name            String
-  description     String?
-  isSystem        Boolean          @default(false)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  memberships     Membership[]
-  org             Organization?    @relation(fields: [orgId], references: [id])
-  rolePermissions RolePermission[]
-  roleMenus       RoleMenu[]
+  id                String             @id @default(uuid())
+  orgId             String?
+  name              String
+  description       String?
+  isSystem          Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  memberships       Membership[]
+  org               Organization?      @relation(fields: [orgId], references: [id])
+  rolePermissions   RolePermission[]
+  roleMenus         RoleMenu[]
+  courseInstructors CourseInstructor[]
 
   @@index([orgId, name])
 }
@@ -638,13 +639,15 @@ model CourseInstructor {
   id         String   @id @default(uuid())
   courseId   String
   userId     String
-  role       String?
+  roleId     String // Changed from role String? to roleId String
   assignedAt DateTime @default(now())
   course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id])
+  role       Role     @relation(fields: [roleId], references: [id]) // FK to Role table
 
   @@unique([courseId, userId])
   @@index([userId])
+  @@index([roleId])
 }
 
 // ============================================

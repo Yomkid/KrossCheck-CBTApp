@@ -1,0 +1,783 @@
+'use client'
+
+import { useState, useEffect, useRef } from 'react'
+import { useParams, useRouter } from 'next/navigation'
+import { useAuth } from '@/contexts/AuthContext'
+import { coursesService, Course, CourseLevel } from '@/lib/services/courses.service'
+import { enrollmentsService, Enrollment, EnrollmentStatus, EnrollmentSource } from '@/lib/services/enrollments.service'
+import { modulesService, CourseModule } from '@/lib/services/modules.service'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  ArrowLeft, BookOpen, Clock, Users, Star, CheckCircle,
+  Lock, Play, RefreshCw, AlertCircle, ChevronDown,
+  ChevronUp, Award, Loader2, Shield, Infinity,
+} from 'lucide-react'
+import { useToast } from '@/components/ui/use-toast'
+import Link from 'next/link'
+
+// ── Design tokens ──────────────────────────────────────────────────────────
+// Primary: blue-700 = #1d4ed8
+// Hero bg: #0a0a0a (near-black)
+// Accent text on dark: #93c5fd (blue-300)
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function formatDuration(minutes?: number) {
+  if (!minutes) return null
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return `${m}m`
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
+function formatPrice(price?: number) {
+  if (!price || price === 0) return 'Free'
+  return `₦${Number(price).toLocaleString()}`
+}
+
+function getLevelColor(level?: CourseLevel) {
+  const map: Record<string, string> = {
+    BEGINNER:     'bg-blue-50 text-blue-700 border-blue-200',
+    INTERMEDIATE: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    ADVANCED:     'bg-amber-50 text-amber-700 border-amber-200',
+    EXPERT:       'bg-red-50 text-red-700 border-red-200',
+  }
+  return map[level ?? ''] ?? 'bg-gray-100 text-gray-600 border-gray-200'
+}
+
+// ── Star Rating ────────────────────────────────────────────────────────────
+
+function StarRating({ rating, size = 14 }: { rating: number; size?: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map(i => {
+        const filled = i <= Math.floor(rating)
+        const partial = !filled && i === Math.ceil(rating)
+        return (
+          <span key={i} style={{ position: 'relative', width: size, height: size, display: 'inline-block' }}>
+            <svg viewBox="0 0 20 20" width={size} height={size} fill="#374151">
+              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+            </svg>
+            {(filled || partial) && (
+              <svg
+                viewBox="0 0 20 20" width={size} height={size} fill="#f59e0b"
+                style={{ position: 'absolute', inset: 0, clipPath: partial ? `inset(0 ${(1 - (rating % 1)) * 100}% 0 0)` : 'none' }}
+              >
+                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+              </svg>
+            )}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+// ── Module Accordion ───────────────────────────────────────────────────────
+
+function ModuleAccordion({ module, isEnrolled }: { module: CourseModule; isEnrolled: boolean }) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <div className="border border-gray-200 rounded-lg overflow-hidden transition-all">
+      <button
+        className="w-full flex items-center justify-between p-4 text-left bg-white hover:bg-gray-50 transition-colors"
+        onClick={() => setOpen(!open)}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="h-7 w-7 rounded-md bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 text-xs font-bold text-blue-700">
+            {module.order}
+          </span>
+          <div className="min-w-0">
+            <p className="font-semibold text-sm text-gray-900 truncate">{module.title}</p>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {module.lessonCount ?? 0} lesson{(module.lessonCount ?? 0) !== 1 ? 's' : ''}
+              {module.duration ? ` · ${formatDuration(module.duration)}` : ''}
+            </p>
+          </div>
+        </div>
+        {open
+          ? <ChevronUp className="h-4 w-4 text-gray-400 shrink-0" />
+          : <ChevronDown className="h-4 w-4 text-gray-400 shrink-0" />}
+      </button>
+
+      {open && (
+        <div className="px-4 pb-4 pt-3 bg-gray-50 border-t border-gray-100">
+          {module.description && (
+            <p className="text-sm text-gray-600 mb-3">{module.description}</p>
+          )}
+          {isEnrolled ? (
+            <p className="text-xs text-blue-600 flex items-center gap-1.5">
+              <CheckCircle className="h-3.5 w-3.5" /> Accessible in your learning dashboard
+            </p>
+          ) : (
+            <p className="text-xs text-gray-400 flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5" /> Enroll to access lesson content
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Enrollment Card (shared between hero and sidebar) ─────────────────────
+
+function EnrollCard({
+  course,
+  myEnrollment,
+  isEnrolled,
+  isCancelled,
+  enrolling,
+  totalLessons,
+  totalDuration,
+  onEnrollFree,
+  onOpenConfirm,
+}: {
+  course: Course
+  myEnrollment: Enrollment | null
+  isEnrolled: boolean
+  isCancelled: boolean
+  enrolling: boolean
+  totalLessons: number
+  totalDuration: number
+  onEnrollFree: () => void
+  onOpenConfirm: () => void
+}) {
+  const isFree = !course.price || course.price === 0
+  const isFull = !!(course.enrollmentLimit && course.currentEnrollments >= course.enrollmentLimit)
+  const enrollmentStatus = myEnrollment?.status
+
+  return (
+    <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden">
+      {/* Preview banner */}
+      <div
+        className="relative h-44 flex items-center justify-center cursor-pointer overflow-hidden"
+        style={{ background: 'linear-gradient(135deg, #0a0a0a 0%, #1e3a8a 100%)' }}
+      >
+        {course.thumbnail ? (
+          <img src={course.thumbnail} alt={course.title} className="absolute inset-0 w-full h-full object-cover opacity-60" />
+        ) : (
+          <BookOpen className="h-14 w-14 text-blue-300 opacity-40" />
+        )}
+        <div className="relative z-10 h-14 w-14 rounded-full bg-white/20 backdrop-blur-sm border-2 border-white/40 flex items-center justify-center">
+          <Play className="h-6 w-6 text-white fill-white ml-0.5" />
+        </div>
+        <p className="absolute bottom-3 inset-x-0 text-center text-white/70 text-xs font-medium tracking-wide">
+          Preview this course
+        </p>
+      </div>
+
+      <div className="p-5 space-y-4">
+        {/* Price */}
+        <div className="flex items-baseline gap-3">
+          <span className={`text-3xl font-black tracking-tight ${isFree ? 'text-blue-700' : 'text-gray-900'}`}
+            style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+            {formatPrice(course.price)}
+          </span>
+          {!isFree && (
+            <span className="text-base text-gray-400 line-through">{formatPrice(Math.round((course.price ?? 0) * 1.5))}</span>
+          )}
+          {!isFree && (
+            <span className="text-sm font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded">33% off</span>
+          )}
+        </div>
+
+        {!isFree && (
+          <p className="text-xs text-red-600 font-semibold flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5" /> <strong>2 days</strong> left at this price!
+          </p>
+        )}
+
+        {/* CTA */}
+        {isEnrolled ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-center gap-2 p-3 bg-blue-50 rounded-xl border border-blue-100">
+              <CheckCircle className="h-5 w-5 text-blue-700" />
+              <span className="text-sm font-bold text-blue-700">
+                {enrollmentStatus === EnrollmentStatus.COMPLETED ? 'Course Completed!' : 'Currently Enrolled'}
+              </span>
+            </div>
+            {myEnrollment && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs text-gray-500">
+                  <span>Progress</span>
+                  <span className="font-semibold text-blue-700">{Math.round(myEnrollment.progress ?? 0)}%</span>
+                </div>
+                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-700 rounded-full transition-all duration-700"
+                    style={{ width: `${Math.min(100, myEnrollment.progress ?? 0)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            <Link href="/dashboard/my-learning">
+              <button className="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2">
+                <Play className="h-4 w-4 fill-white" />
+                {(myEnrollment?.progress ?? 0) > 0 ? 'Continue Learning' : 'Start Learning'}
+              </button>
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {isCancelled && (
+              <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg p-2 text-center">
+                Your previous enrollment was cancelled. Re-enroll below.
+              </p>
+            )}
+            {isFull ? (
+              <button disabled className="w-full py-3 rounded-xl bg-gray-200 text-gray-400 text-sm font-bold cursor-not-allowed">
+                Course Full
+              </button>
+            ) : (
+              <button
+                onClick={isFree ? onEnrollFree : onOpenConfirm}
+                disabled={enrolling || course.status !== 'PUBLISHED'}
+                className="w-full py-3.5 rounded-xl text-white text-sm font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                style={{
+                  background: enrolling ? '#93c5fd' : 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
+                  boxShadow: enrolling ? 'none' : '0 4px 24px rgba(29,78,216,0.35)',
+                }}
+              >
+                {enrolling ? (
+                  <><Loader2 className="h-4 w-4 animate-spin" /> Enrolling…</>
+                ) : isFree ? (
+                  'Enroll for Free'
+                ) : (
+                  `Enroll · ${formatPrice(course.price)}`
+                )}
+              </button>
+            )}
+            {!isFree && (
+              <p className="text-xs text-gray-400 text-center flex items-center justify-center gap-1">
+                <Shield className="h-3 w-3" /> 30-Day Money-Back Guarantee
+              </p>
+            )}
+            {course.status !== 'PUBLISHED' && (
+              <p className="text-xs text-gray-400 text-center">This course is not yet published</p>
+            )}
+          </div>
+        )}
+
+        {/* Includes */}
+        <div className="pt-3 border-t border-gray-100 space-y-2">
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">This course includes</p>
+          <div className="space-y-2">
+            {totalLessons > 0 && (
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <BookOpen className="h-4 w-4 text-blue-700 shrink-0" />
+                {totalLessons} on-demand lessons
+              </div>
+            )}
+            {totalDuration > 0 && (
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <Clock className="h-4 w-4 text-blue-700 shrink-0" />
+                {formatDuration(totalDuration)} of content
+              </div>
+            )}
+            {course.accessDuration ? (
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <Lock className="h-4 w-4 text-blue-700 shrink-0" />
+                {course.accessDuration}-day access window
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <Infinity className="h-4 w-4 text-blue-700 shrink-0" />
+                Full lifetime access
+              </div>
+            )}
+            {course.certificateId && (
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <Award className="h-4 w-4 text-amber-500 shrink-0" />
+                Certificate of completion
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Seat progress */}
+        {course.enrollmentLimit && (
+          <div className="pt-3 border-t border-gray-100 space-y-1.5">
+            <div className="flex justify-between text-xs text-gray-500">
+              <span>Seats available</span>
+              <span className="font-semibold text-gray-700">
+                {course.currentEnrollments} / {course.enrollmentLimit}
+              </span>
+            </div>
+            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, (course.currentEnrollments / course.enrollmentLimit) * 100)}%`,
+                  background: (course.currentEnrollments / course.enrollmentLimit) > 0.8 ? '#ef4444' : '#1d4ed8',
+                }}
+              />
+            </div>
+            {isFull && <p className="text-xs text-red-600 font-medium text-center">All seats taken</p>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Section divider ────────────────────────────────────────────────────────
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="text-xl font-black text-gray-900 mb-5 tracking-tight"
+      style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+      {children}
+    </h2>
+  )
+}
+
+// ── Page ───────────────────────────────────────────────────────────────────
+
+export default function PublicCourseDetailPage() {
+  const { courseId } = useParams<{ courseId: string }>()
+  const { org: activeOrg } = useAuth()
+  const { toast } = useToast()
+
+  const [course, setCourse]             = useState<Course | null>(null)
+  const [modules, setModules]           = useState<CourseModule[]>([])
+  const [myEnrollment, setMyEnrollment] = useState<Enrollment | null>(null)
+  const [loading, setLoading]           = useState(true)
+  const [error, setError]               = useState<string | null>(null)
+  const [enrolling, setEnrolling]       = useState(false)
+  const [confirmOpen, setConfirmOpen]   = useState(false)
+  const [retryCount, setRetryCount]     = useState(0)
+  const [stickyVisible, setStickyVisible] = useState(false)
+  const heroCardRef = useRef<HTMLDivElement>(null)
+
+  // Show sticky enroll btn in nav when hero card scrolls out
+  useEffect(() => {
+    const el = heroCardRef.current
+    if (!el) return
+    const obs = new IntersectionObserver(([e]) => setStickyVisible(!e.isIntersecting), { threshold: 0 })
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [loading])
+
+  const fetchData = async () => {
+    if (!activeOrg?.id || !courseId) return
+    setLoading(true)
+    setError(null)
+    try {
+      const [courseData, modulesData, myEnrollments] = await Promise.all([
+        coursesService.getOne(courseId, activeOrg.id),
+        modulesService.getCourseModules(courseId, activeOrg.id),
+        enrollmentsService.getMyEnrollments(activeOrg.id),
+      ])
+      setCourse(courseData)
+      setModules(Array.isArray(modulesData) ? modulesData : [])
+      const existing = (Array.isArray(myEnrollments) ? myEnrollments : [])
+        .find((e: Enrollment) => e.courseId === courseId)
+      setMyEnrollment(existing ?? null)
+    } catch (err: any) {
+      setError(err.response?.data?.message || err.message || 'Failed to load course')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { fetchData() }, [activeOrg?.id, courseId, retryCount])
+
+  const handleEnroll = async () => {
+    if (!activeOrg?.id || !course) return
+    setEnrolling(true)
+    try {
+      const enrollment = await enrollmentsService.enroll(activeOrg.id, {
+        courseId: course.id,
+        source: EnrollmentSource.DIRECT,
+      })
+      setMyEnrollment(enrollment)
+      setConfirmOpen(false)
+      toast({ title: '🎉 Enrolled successfully!', description: `You're now enrolled in "${course.title}".` })
+      fetchData()
+    } catch (err: any) {
+      toast({ title: 'Enrollment failed', description: err.response?.data?.message || err.message, variant: 'destructive' })
+    } finally {
+      setEnrolling(false)
+    }
+  }
+
+  // ── Derived state ──────────────────────────────────────────────────────
+
+  const enrollmentStatus = myEnrollment?.status
+  const isEnrolled = enrollmentStatus === EnrollmentStatus.ACTIVE || enrollmentStatus === EnrollmentStatus.COMPLETED
+  const isCancelled = enrollmentStatus === EnrollmentStatus.CANCELLED
+  const isFree = !course?.price || course.price === 0
+
+  const totalLessons  = modules.reduce((s, m) => s + (m.lessonCount ?? 0), 0)
+  const totalDuration = modules.reduce((s, m) => s + (m.duration ?? 0), 0)
+
+  // ── Loading ────────────────────────────────────────────────────────────
+
+  if (loading) {
+    return (
+      <div className="max-w-6xl mx-auto">
+        {/* Dark hero skeleton */}
+        <div className="bg-black px-6 py-12">
+          <Skeleton className="h-4 w-48 mb-6 bg-gray-700" />
+          <Skeleton className="h-9 w-3/4 mb-3 bg-gray-700" />
+          <Skeleton className="h-5 w-full max-w-xl mb-2 bg-gray-700" />
+          <Skeleton className="h-5 w-2/3 max-w-xl mb-6 bg-gray-700" />
+          <div className="flex gap-4">
+            <Skeleton className="h-4 w-32 bg-gray-700" />
+            <Skeleton className="h-4 w-24 bg-gray-700" />
+            <Skeleton className="h-4 w-28 bg-gray-700" />
+          </div>
+        </div>
+        <div className="px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-5">
+            <Skeleton className="h-48 rounded-2xl" />
+            <Skeleton className="h-32 rounded-2xl" />
+            <Skeleton className="h-64 rounded-2xl" />
+          </div>
+          <Skeleton className="h-96 rounded-2xl" />
+        </div>
+      </div>
+    )
+  }
+
+  if (error || !course) {
+    return (
+      <div className="p-6 max-w-5xl mx-auto">
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-10 text-center">
+          <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
+          <p className="text-red-700 font-semibold text-lg mb-5">{error ?? 'Course not found'}</p>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={() => setRetryCount(c => c + 1)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300 text-red-700 text-sm font-semibold hover:bg-red-50 transition-colors"
+            >
+              <RefreshCw className="h-4 w-4" /> Try Again
+            </button>
+            <Link href="/dashboard/e-learning/courses">
+              <button className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-gray-600 text-sm font-semibold hover:bg-gray-50 transition-colors">
+                <ArrowLeft className="h-4 w-4" /> Back to Catalogue
+              </button>
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const sharedCardProps = { course, myEnrollment, isEnrolled, isCancelled, enrolling, totalLessons, totalDuration, onEnrollFree: handleEnroll, onOpenConfirm: () => setConfirmOpen(true) }
+
+  return (
+    <>
+      {/* Font import */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=DM+Sans:wght@400;500;600&display=swap');
+        .course-detail * { box-sizing: border-box; }
+      `}</style>
+
+      <div className="course-detail min-h-screen bg-gray-50" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+
+        {/* ── Sticky Tab Bar ──────────────────────────────────────────── */}
+        <div className="sticky top-0 z-40 bg-white border-b border-gray-200 shadow-sm">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between h-14">
+            <Link href="/dashboard/e-learning/courses">
+              <button className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 font-medium transition-colors">
+                <ArrowLeft className="h-4 w-4" /> Course Catalogue
+              </button>
+            </Link>
+
+            {/* Sticky enroll CTA */}
+            {stickyVisible && (
+              <div className="flex items-center gap-4">
+                <span className="hidden sm:block text-sm font-semibold text-gray-800 truncate max-w-xs"
+                  style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                  {course.title}
+                </span>
+                {isEnrolled ? (
+                  <Link href="/dashboard/my-learning">
+                    <button className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition-colors">
+                      Go to Course →
+                    </button>
+                  </Link>
+                ) : (
+                  <button
+                    onClick={isFree ? handleEnroll : () => setConfirmOpen(true)}
+                    disabled={enrolling}
+                    className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition-colors disabled:opacity-60"
+                  >
+                    {enrolling ? <Loader2 className="h-4 w-4 animate-spin" /> : isFree ? 'Enroll Free' : `${formatPrice(course.price)} · Enroll`}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Hero (dark) ──────────────────────────────────────────────── */}
+        <div className="bg-black">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14">
+            {/* Hero only holds the left text — card lives in the body grid below */}
+            <div className="lg:max-w-[calc(66.666%-20px)]">
+                {/* Breadcrumb */}
+                <div className="flex items-center gap-2 text-xs text-blue-400 mb-5">
+                  <span>E-Learning</span>
+                  <span className="text-gray-600">›</span>
+                  <span>Courses</span>
+                  {course.categories?.[0] && (
+                    <>
+                      <span className="text-gray-600">›</span>
+                      <span>{course.categories[0].name}</span>
+                    </>
+                  )}
+                </div>
+
+                {/* Featured badge */}
+                {course.isFeatured && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-400 text-black px-3 py-1 rounded mb-4">
+                    ⭐ Bestseller
+                  </span>
+                )}
+
+                {/* Title */}
+                <h1
+                  className="text-2xl sm:text-3xl lg:text-4xl font-black text-white leading-tight mb-4 tracking-tight"
+                  style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+                >
+                  {course.title}
+                </h1>
+
+                {/* Description */}
+                {course.description && (
+                  <p className="text-gray-300 text-base leading-relaxed mb-6 max-w-2xl">
+                    {course.description}
+                  </p>
+                )}
+
+                {/* Level + tags */}
+                <div className="flex items-center gap-2 flex-wrap mb-5">
+                  {course.level && (
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${getLevelColor(course.level)}`}>
+                      {course.level.charAt(0) + course.level.slice(1).toLowerCase()}
+                    </span>
+                  )}
+                  {course.categories?.map(c => (
+                    <span key={c.id} className="text-xs px-2.5 py-1 rounded-full border border-gray-700 text-gray-400">
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Stats row */}
+                <div className="flex items-center gap-5 text-sm flex-wrap">
+                  {course.averageRating && (
+                    <span className="flex items-center gap-2">
+                      <span className="text-amber-400 font-bold">{course.averageRating.toFixed(1)}</span>
+                      <StarRating rating={course.averageRating} size={15} />
+                      <span className="text-blue-400 text-xs">({(course.totalReviews ?? 0).toLocaleString()} ratings)</span>
+                    </span>
+                  )}
+                  <span className="flex items-center gap-1.5 text-gray-400">
+                    <Users className="h-4 w-4" />
+                    {(course.currentEnrollments ?? 0).toLocaleString()} students
+                  </span>
+                  {totalLessons > 0 && (
+                    <span className="flex items-center gap-1.5 text-gray-400">
+                      <BookOpen className="h-4 w-4" />
+                      {totalLessons} lessons
+                    </span>
+                  )}
+                  {totalDuration > 0 && (
+                    <span className="flex items-center gap-1.5 text-gray-400">
+                      <Clock className="h-4 w-4" />
+                      {formatDuration(totalDuration)}
+                    </span>
+                  )}
+                </div>
+
+                {/* Instructor */}
+                {(course.instructors?.length ?? 0) > 0 && (
+                  <div className="mt-5 flex items-center gap-3">
+                    {course.instructors.map(inst => (
+                      <div key={inst.id} className="flex items-center gap-2">
+                        <div className="h-8 w-8 rounded-full bg-blue-700 flex items-center justify-center text-white text-xs font-bold shrink-0">
+                          {inst.user?.firstName?.[0] ?? '?'}
+                        </div>
+                        <span className="text-sm text-gray-300">
+                          {inst.user?.firstName ? `${inst.user.firstName} ${inst.user.lastName ?? ''}` : inst.user?.email}
+                          <span className="text-gray-500 ml-1">· {inst.role ?? 'Instructor'}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+          </div>
+        </div>
+
+        {/* ── Body ──────────────────────────────────────────────────────── */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 lg:py-10">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+
+            {/* Main content */}
+            <div className="lg:col-span-2 space-y-8">
+
+              {/* Mobile-only enroll card (sidebar is hidden on mobile) */}
+              <div className="lg:hidden">
+                <EnrollCard {...sharedCardProps} />
+              </div>
+
+              {/* About */}
+              {course.description && (
+                <section>
+                  <SectionTitle>About this course</SectionTitle>
+                  <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                    <p className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {course.description}
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              {/* Curriculum */}
+              <section>
+                <SectionTitle>Course Curriculum</SectionTitle>
+                <div className="flex items-center gap-4 text-sm text-gray-500 mb-4">
+                  <span>{modules.length} sections</span>
+                  <span>·</span>
+                  <span>{totalLessons} lessons</span>
+                  {totalDuration > 0 && (
+                    <>
+                      <span>·</span>
+                      <span>{formatDuration(totalDuration)} total</span>
+                    </>
+                  )}
+                </div>
+                {modules.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-400">
+                    No modules have been added yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {modules.map(module => (
+                      <ModuleAccordion key={module.id} module={module} isEnrolled={isEnrolled} />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Instructors full section */}
+              {(course.instructors?.length ?? 0) > 0 && (
+                <section>
+                  <SectionTitle>Instructor{course.instructors.length > 1 ? 's' : ''}</SectionTitle>
+                  <div className="space-y-4">
+                    {course.instructors.map(inst => {
+                      const initials = `${inst.user?.firstName?.[0] ?? ''}${inst.user?.lastName?.[0] ?? ''}` || '?'
+                      const name = inst.user?.firstName
+                        ? `${inst.user.firstName} ${inst.user.lastName ?? ''}`
+                        : inst.user?.email ?? 'Unknown'
+                      return (
+                        <div key={inst.id} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm flex items-start gap-4">
+                          <div className="h-14 w-14 rounded-full bg-blue-700 flex items-center justify-center text-white font-black text-lg shrink-0"
+                            style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                            {initials}
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{name}</p>
+                            <p className="text-sm text-blue-700 font-medium mb-1">{inst.role ?? 'Instructor'}</p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Tags */}
+              {(course.tags?.length ?? 0) > 0 && (
+                <section>
+                  <SectionTitle>Tags</SectionTitle>
+                  <div className="flex flex-wrap gap-2">
+                    {course.tags.map(tag => (
+                      <span key={tag.id} className="text-xs px-3 py-1.5 rounded-full border border-gray-200 bg-white text-gray-600 font-medium">
+                        #{tag.name}
+                      </span>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+
+            {/* Sidebar: ONE card, pulls up with negative margin to overlap the hero */}
+            <div ref={heroCardRef} className="hidden lg:block lg:-mt-[340px]">
+              <div className="sticky top-20">
+                <EnrollCard {...sharedCardProps} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Paid Confirm Dialog ──────────────────────────────────────────── */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+              Confirm Enrollment
+            </DialogTitle>
+            <DialogDescription>Review the details below before enrolling.</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <div className="bg-gray-50 rounded-xl p-4 space-y-3 border border-gray-100">
+              <div className="flex justify-between items-start gap-4">
+                <span className="text-sm text-gray-500">Course</span>
+                <span className="text-sm font-semibold text-gray-900 text-right">{course.title}</span>
+              </div>
+              <div className="flex justify-between items-center border-t border-gray-200 pt-3">
+                <span className="text-sm text-gray-500">Amount</span>
+                <span className="text-2xl font-black text-blue-700" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                  {formatPrice(course.price)}
+                </span>
+              </div>
+              {course.accessDuration && (
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-gray-500">Access</span>
+                  <span className="text-sm font-medium text-gray-800">{course.accessDuration} days</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-start gap-2.5 p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-700">
+              <CheckCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              Payment is handled externally. Clicking confirm records your enrollment immediately.
+            </div>
+
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                onClick={() => setConfirmOpen(false)}
+                disabled={enrolling}
+                className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleEnroll}
+                disabled={enrolling}
+                className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition-colors flex items-center gap-2 disabled:opacity-60"
+              >
+                {enrolling
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Enrolling…</>
+                  : 'Confirm Enrollment'}
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

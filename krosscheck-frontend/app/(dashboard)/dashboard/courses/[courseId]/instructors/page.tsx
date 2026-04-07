@@ -1,274 +1,446 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useState, useEffect, useCallback } from 'react'
+import { useParams, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
-import { coursesService, Course, CourseInstructor } from '@/lib/services/courses.service'
-import { Input } from '@/components/ui/input'
+import { coursesService, CourseInstructor, AvailableRole, OrgMember } from '@/lib/services/courses.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
 } from '@/components/ui/select'
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
 } from '@/components/ui/dialog'
 import {
-  ArrowLeft, Plus, Trash, Loader2, AlertCircle,
-  ChevronRight, RefreshCw, Users, Shield,
-} from 'lucide-react'
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
+import {
+    ArrowLeft,
+    UserPlus,
+    MoreVertical,
+    Trash2,
+    RefreshCw,
+    Search,
+    Users,
+    Shield,
+    UserCog,
+    GraduationCap,
+    MessageSquare,
+    Eye,
+    Loader2,
+} from 'lucide-react'
 import Link from 'next/link'
 
-const INSTRUCTOR_ROLES = ['INSTRUCTOR', 'TEACHING_ASSISTANT', 'REVIEWER', 'CREATOR']
+// Role icon mapping
+const getRoleIcon = (roleName: string) => {
+    switch (roleName) {
+        case 'CREATOR':
+            return <Shield className="h-4 w-4 text-purple-600" />
+        case 'INSTRUCTOR':
+            return <GraduationCap className="h-4 w-4 text-blue-600" />
+        case 'TEACHING_ASSISTANT':
+            return <MessageSquare className="h-4 w-4 text-green-600" />
+        case 'REVIEWER':
+            return <Eye className="h-4 w-4 text-orange-600" />
+        default:
+            return <UserCog className="h-4 w-4 text-gray-600" />
+    }
+}
+
+const getRoleBadgeVariant = (roleName: string) => {
+    switch (roleName) {
+        case 'CREATOR':
+            return 'default'
+        case 'INSTRUCTOR':
+            return 'secondary'
+        case 'TEACHING_ASSISTANT':
+            return 'outline'
+        case 'REVIEWER':
+            return 'destructive'
+        default:
+            return 'default'
+    }
+}
 
 export default function CourseInstructorsPage() {
-  const { courseId } = useParams<{ courseId: string }>()
-  const { org: activeOrg } = useAuth()
-  const { toast } = useToast()
+    const { courseId } = useParams<{ courseId: string }>()
+    const { org: activeOrg } = useAuth()
+    const { toast } = useToast()
+    const router = useRouter()
 
-  const [course, setCourse]         = useState<Course | null>(null)
-  const [loading, setLoading]       = useState(true)
-  const [error, setError]           = useState<string | null>(null)
-  const [retryCount, setRetryCount] = useState(0)
-  const [addOpen, setAddOpen]       = useState(false)
-  const [saving, setSaving]         = useState(false)
-  const [removingId, setRemovingId] = useState<string | null>(null)
+    const [instructors, setInstructors] = useState<CourseInstructor[]>([])
+    const [availableRoles, setAvailableRoles] = useState<AvailableRole[]>([])
+    const [loading, setLoading] = useState(true)
+    const [searchDialogOpen, setSearchDialogOpen] = useState(false)
+    const [searchTerm, setSearchTerm] = useState('')
+    const [searchResults, setSearchResults] = useState<OrgMember[]>([])
+    const [searching, setSearching] = useState(false)
+    const [selectedMember, setSelectedMember] = useState<OrgMember | null>(null)
+    const [selectedRoleId, setSelectedRoleId] = useState('')
+    const [addingInstructor, setAddingInstructor] = useState(false)
+    const [updatingRole, setUpdatingRole] = useState<string | null>(null)
 
-  // Add form
-  const [userId, setUserId]     = useState('')
-  const [role, setRole]         = useState('INSTRUCTOR')
-  const [formError, setFormError] = useState('')
+    const loadInstructors = useCallback(async () => {
+        if (!activeOrg?.id || !courseId) return
+        setLoading(true)
+        try {
+            // In page.tsx, when loading instructors
+            const [instructorsData, rolesData] = await Promise.all([
+                coursesService.getCourseInstructors(courseId, activeOrg.id),
+                coursesService.getAvailableRoles(courseId, activeOrg.id), // Pass courseId here
+            ])
+            setInstructors(instructorsData)
+            setAvailableRoles(rolesData)
+        } catch (error: any) {
+            toast({
+                title: 'Error loading instructors',
+                description: error.response?.data?.message || error.message,
+                variant: 'destructive',
+            })
+        } finally {
+            setLoading(false)
+        }
+    }, [activeOrg?.id, courseId, toast])
 
-  const fetchCourse = async () => {
-    if (!activeOrg?.id || !courseId) return
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await coursesService.getOne(courseId, activeOrg.id)
-      setCourse(data)
-    } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Failed to load course')
-    } finally {
-      setLoading(false)
+    useEffect(() => {
+        loadInstructors()
+    }, [loadInstructors])
+
+    const searchMembers = async () => {
+        if (!activeOrg?.id || !searchTerm.trim()) return
+        setSearching(true)
+        try {
+            const result = await coursesService.searchMembers(activeOrg.id, searchTerm)
+            setSearchResults(result.data)
+        } catch (error: any) {
+            toast({
+                title: 'Search failed',
+                description: error.response?.data?.message || error.message,
+                variant: 'destructive',
+            })
+        } finally {
+            setSearching(false)
+        }
     }
-  }
 
-  useEffect(() => { fetchCourse() }, [activeOrg?.id, courseId, retryCount])
-
-  const handleAdd = async () => {
-    if (!userId.trim()) { setFormError('User ID is required'); return }
-    if (!activeOrg?.id) return
-    setFormError('')
-    setSaving(true)
-    try {
-      await coursesService.addInstructor(courseId, activeOrg.id, {
-        userId: userId.trim(),
-        role,
-      })
-      toast({ title: 'Instructor added' })
-      setAddOpen(false)
-      setUserId('')
-      setRole('INSTRUCTOR')
-      fetchCourse()
-    } catch (err: any) {
-      toast({
-        title: 'Failed to add instructor',
-        description: err.response?.data?.message || err.message,
-        variant: 'destructive',
-      })
-    } finally {
-      setSaving(false)
+    const handleAddInstructor = async () => {
+        if (!activeOrg?.id || !courseId || !selectedMember || !selectedRoleId) return
+        setAddingInstructor(true)
+        try {
+            await coursesService.addCourseInstructor(courseId, activeOrg.id, selectedMember.userId, selectedRoleId)
+            toast({
+                title: 'Instructor added',
+                description: `${selectedMember.firstName} ${selectedMember.lastName} has been added as an instructor.`,
+            })
+            setSearchDialogOpen(false)
+            setSelectedMember(null)
+            setSelectedRoleId('')
+            setSearchTerm('')
+            setSearchResults([])
+            loadInstructors()
+        } catch (error: any) {
+            toast({
+                title: 'Failed to add instructor',
+                description: error.response?.data?.message || error.message,
+                variant: 'destructive',
+            })
+        } finally {
+            setAddingInstructor(false)
+        }
     }
-  }
 
-  const handleRemove = async (instructorUserId: string) => {
-    if (!activeOrg?.id) return
-    if (!confirm('Remove this instructor from the course?')) return
-    setRemovingId(instructorUserId)
-    try {
-      await coursesService.removeInstructor(courseId, activeOrg.id, instructorUserId)
-      toast({ title: 'Instructor removed' })
-      fetchCourse()
-    } catch (err: any) {
-      toast({
-        title: 'Failed',
-        description: err.response?.data?.message || err.message,
-        variant: 'destructive',
-      })
-    } finally {
-      setRemovingId(null)
+    const handleUpdateRole = async (userId: string, roleId: string) => {
+        if (!activeOrg?.id || !courseId) return
+        setUpdatingRole(userId)
+        try {
+            await coursesService.updateCourseInstructorRole(courseId, activeOrg.id, userId, roleId)
+            toast({ title: 'Role updated successfully' })
+            loadInstructors()
+        } catch (error: any) {
+            toast({
+                title: 'Failed to update role',
+                description: error.response?.data?.message || error.message,
+                variant: 'destructive',
+            })
+        } finally {
+            setUpdatingRole(null)
+        }
     }
-  }
 
-  if (loading) {
-    return (
-      <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-4">
-        <Skeleton className="h-8 w-48" />
-        {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
-      </div>
-    )
-  }
+    const handleRemoveInstructor = async (userId: string, name: string) => {
+        if (!activeOrg?.id || !courseId) return
+        if (!confirm(`Are you sure you want to remove ${name} from this course?`)) return
+        try {
+            await coursesService.removeCourseInstructor(courseId, activeOrg.id, userId)
+            toast({ title: 'Instructor removed successfully' })
+            loadInstructors()
+        } catch (error: any) {
+            toast({
+                title: 'Failed to remove instructor',
+                description: error.response?.data?.message || error.message,
+                variant: 'destructive',
+            })
+        }
+    }
 
-  if (error || !course) {
-    return (
-      <div className="p-6 max-w-2xl mx-auto">
-        <div className="bg-red-50 border border-red-200 rounded-xl p-8 text-center">
-          <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-          <p className="text-red-700 font-medium mb-4">{error ?? 'Course not found'}</p>
-          <Button onClick={() => setRetryCount(c => c + 1)} variant="outline" className="border-red-300 text-red-700">
-            <RefreshCw className="h-4 w-4 mr-2" /> Retry
-          </Button>
-        </div>
-      </div>
-    )
-  }
+    const getInitials = (firstName: string, lastName: string) => {
+        return `${firstName?.charAt(0) || ''}${lastName?.charAt(0) || ''}`.toUpperCase()
+    }
 
-  return (
-    <div className="p-3 sm:p-4 md:p-6 max-w-2xl mx-auto space-y-6">
-
-      {/* Breadcrumb + Header */}
-      <div className="space-y-1">
-        <div className="flex items-center gap-1 text-xs text-gray-400">
-          <Link href="/dashboard/courses" className="hover:text-gray-600">Courses</Link>
-          <ChevronRight className="h-3 w-3" />
-          <Link href={`/dashboard/courses/${courseId}`} className="hover:text-gray-600 truncate max-w-[140px]">
-            {course.title}
-          </Link>
-          <ChevronRight className="h-3 w-3" />
-          <span className="text-gray-600">Instructors</span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link href={`/dashboard/courses/${courseId}`}>
-            <Button variant="ghost" size="sm" className="gap-2">
-              <ArrowLeft className="h-4 w-4" /> Back
-            </Button>
-          </Link>
-          <div className="flex-1">
-            <h1 className="text-xl font-bold text-gray-900">Instructors</h1>
-            <p className="text-sm text-gray-500">{course.instructors?.length ?? 0} instructor{(course.instructors?.length ?? 0) !== 1 ? 's' : ''}</p>
-          </div>
-          <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Add Instructor
-          </Button>
-        </div>
-      </div>
-
-      {/* Instructor List */}
-      {(course.instructors?.length ?? 0) === 0 ? (
-        <div className="border-2 border-dashed border-gray-200 rounded-xl p-10 text-center">
-          <Users className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-          <p className="font-medium text-gray-600">No instructors yet</p>
-          <p className="text-sm text-gray-400 mt-1 mb-4">Add instructors to help manage and teach this course</p>
-          <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Add First Instructor
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {course.instructors.map(instructor => (
-            <Card key={instructor.id} className="border-0 shadow-sm">
-              <CardContent className="p-4">
+    if (loading) {
+        return (
+            <div className="p-6 max-w-7xl mx-auto space-y-6">
                 <div className="flex items-center gap-4">
-                  <div className="h-11 w-11 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                    <span className="text-sm font-bold text-blue-700">
-                      {instructor.user?.firstName?.[0] ?? instructor.user?.email?.[0]?.toUpperCase() ?? '?'}
-                    </span>
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-gray-900 text-sm">
-                      {instructor.user?.firstName
-                        ? `${instructor.user.firstName} ${instructor.user.lastName ?? ''}`
-                        : instructor.user?.email ?? 'Unknown user'}
-                    </p>
-                    <p className="text-xs text-gray-500">{instructor.user?.email}</p>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <Badge
-                      variant="outline"
-                      className={`text-xs ${
-                        instructor.role === 'CREATOR'
-                          ? 'bg-purple-50 text-purple-700 border-purple-200'
-                          : 'bg-blue-50 text-blue-700 border-blue-200'
-                      }`}
-                    >
-                      <Shield className="h-3 w-3 mr-1" />
-                      {instructor.role ?? 'Instructor'}
-                    </Badge>
-
-                    {instructor.role !== 'CREATOR' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 text-gray-400 hover:text-red-600 hover:bg-red-50"
-                        onClick={() => handleRemove(instructor.userId)}
-                        disabled={removingId === instructor.userId}
-                      >
-                        {removingId === instructor.userId
-                          ? <Loader2 className="h-4 w-4 animate-spin" />
-                          : <Trash className="h-4 w-4" />}
-                      </Button>
-                    )}
-                  </div>
+                    <Skeleton className="h-9 w-20" />
+                    <Skeleton className="h-8 w-48" />
                 </div>
-              </CardContent>
+                <div className="space-y-4">
+                    {[1, 2, 3].map((i) => (
+                        <Skeleton key={i} className="h-24 rounded-lg" />
+                    ))}
+                </div>
+            </div>
+        )
+    }
+
+    return (
+        <div className="p-6 max-w-7xl mx-auto space-y-6">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="flex items-center gap-4">
+                    <Link href={`/dashboard/courses/${courseId}`}>
+                        <Button variant="ghost" size="sm" className="gap-2">
+                            <ArrowLeft className="h-4 w-4" /> Back to Course
+                        </Button>
+                    </Link>
+                    <div>
+                        <h1 className="text-2xl font-bold text-gray-900">Course Instructors</h1>
+                        <p className="text-sm text-gray-500 mt-0.5">
+                            Manage who can teach, assist, and review this course
+                        </p>
+                    </div>
+                </div>
+                <Dialog open={searchDialogOpen} onOpenChange={setSearchDialogOpen}>
+                    <DialogTrigger asChild>
+                        <Button className="bg-blue-600 hover:bg-blue-700">
+                            <UserPlus className="h-4 w-4 mr-2" />
+                            Add Instructor
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Add Instructor</DialogTitle>
+                            <DialogDescription>
+                                Search for organization members to add as instructors.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                            <div className="flex gap-2">
+                                <Input
+                                    placeholder="Search by name or email..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    onKeyPress={(e) => e.key === 'Enter' && searchMembers()}
+                                    className="flex-1"
+                                />
+                                <Button onClick={searchMembers} disabled={searching}>
+                                    {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                                </Button>
+                            </div>
+
+                            {searchResults.length > 0 && (
+                                <div className="space-y-2 max-h-64 overflow-y-auto">
+                                    {searchResults.map((member) => (
+                                        <div
+                                            key={member.userId}
+                                            className={`p-3 rounded-lg border cursor-pointer transition-colors ${selectedMember?.userId === member.userId
+                                                    ? 'border-blue-500 bg-blue-50'
+                                                    : 'hover:border-gray-300 hover:bg-gray-50'
+                                                }`}
+                                            onClick={() => setSelectedMember(member)}
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <Avatar className="h-10 w-10">
+                                                    <AvatarImage src={member.avatar} />
+                                                    <AvatarFallback>{getInitials(member.firstName, member.lastName)}</AvatarFallback>
+                                                </Avatar>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="font-medium text-gray-900">
+                                                        {member.firstName} {member.lastName}
+                                                    </p>
+                                                    <p className="text-sm text-gray-500 truncate">{member.email}</p>
+                                                </div>
+                                                <Badge variant="outline">{member.orgRole}</Badge>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {selectedMember && (
+                                <div className="space-y-2">
+                                    <Label>Role</Label>
+                                    <Select value={selectedRoleId} onValueChange={setSelectedRoleId}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select a role" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {availableRoles.map((role) => (
+                                                <SelectItem key={role.id} value={role.id}>
+                                                    <div className="flex items-center gap-2">
+                                                        {getRoleIcon(role.name)}
+                                                        <span>{role.name}</span>
+                                                        <span className="text-xs text-gray-500">- {role.description}</span>
+                                                    </div>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setSearchDialogOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button
+                                onClick={handleAddInstructor}
+                                disabled={!selectedMember || !selectedRoleId || addingInstructor}
+                                className="bg-blue-600 hover:bg-blue-700"
+                            >
+                                {addingInstructor ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <UserPlus className="h-4 w-4 mr-2" />}
+                                Add Instructor
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            </div>
+
+            {/* Instructors List */}
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Users className="h-5 w-5" />
+                        Course Team ({instructors.length})
+                    </CardTitle>
+                    <CardDescription>
+                        Instructors and staff who have access to manage this course
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {instructors.length === 0 ? (
+                        <div className="text-center py-12 text-gray-500">
+                            <Users className="h-12 w-12 mx-auto mb-3 text-gray-300" />
+                            <p className="font-medium">No instructors assigned yet</p>
+                            <p className="text-sm mt-1">Add instructors to help manage this course</p>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {instructors.map((instructor) => (
+                                <div
+                                    key={instructor.userId}
+                                    className="flex items-center justify-between p-4 rounded-lg border hover:bg-gray-50 transition-colors"
+                                >
+                                    <div className="flex items-center gap-4">
+                                        <Avatar className="h-12 w-12">
+                                            <AvatarImage src={instructor.user.avatar} />
+                                            <AvatarFallback>
+                                                {getInitials(instructor.user.firstName, instructor.user.lastName)}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                        <div>
+                                            <p className="font-medium text-gray-900">
+                                                {instructor.user.firstName} {instructor.user.lastName}
+                                            </p>
+                                            <p className="text-sm text-gray-500">{instructor.user.email}</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-3">
+                                        <Badge variant={getRoleBadgeVariant(instructor.roleName) as any}>
+                                            <span className="flex items-center gap-1">
+                                                {getRoleIcon(instructor.roleName)}
+                                                {instructor.roleName}
+                                            </span>
+                                        </Badge>
+
+                                        {instructor.roleName !== 'CREATOR' && (
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                                        <MoreVertical className="h-4 w-4" />
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuItem
+                                                        className="cursor-pointer"
+                                                        onClick={() => {
+                                                            const role = availableRoles.find(r => r.id !== instructor.roleId)
+                                                            if (role) handleUpdateRole(instructor.userId, role.id)
+                                                        }}
+                                                    >
+                                                        <UserCog className="h-4 w-4 mr-2" />
+                                                        Change Role
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        className="text-red-600 cursor-pointer"
+                                                        onClick={() => handleRemoveInstructor(instructor.userId, instructor.user.firstName)}
+                                                    >
+                                                        <Trash2 className="h-4 w-4 mr-2" />
+                                                        Remove
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        )}
+
+                                        {updatingRole === instructor.userId && (
+                                            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </CardContent>
             </Card>
-          ))}
+
+            {/* Info Card */}
+            <Card className="bg-blue-50 border-blue-200">
+                <CardContent className="p-4">
+                    <div className="flex items-start gap-3">
+                        <Shield className="h-5 w-5 text-blue-600 mt-0.5" />
+                        <div>
+                            <p className="text-sm font-medium text-blue-900">Role Permissions</p>
+                            <p className="text-sm text-blue-700 mt-1">
+                                <strong>CREATOR:</strong> Full control over the course • Can add/remove instructors<br />
+                                <strong>INSTRUCTOR:</strong> Can manage content, grade assignments, and answer questions<br />
+                                <strong>TEACHING ASSISTANT:</strong> Can answer questions and grade, but not edit core content<br />
+                                <strong>REVIEWER:</strong> Can review course content and provide feedback only
+                            </p>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
         </div>
-      )}
-
-      {/* ── Add Instructor Dialog ──────────────────────────────────────── */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add Instructor</DialogTitle>
-            <DialogDescription>
-              Add a user as an instructor for <span className="font-medium">{course.title}</span>
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label className="text-sm font-medium">User ID <span className="text-red-500">*</span></Label>
-              <Input
-                placeholder="Paste the user's ID"
-                value={userId}
-                onChange={e => { setUserId(e.target.value); setFormError('') }}
-                className={formError ? 'border-red-400' : ''}
-              />
-              {formError && <p className="text-xs text-red-500">{formError}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Role</Label>
-              <Select value={role} onValueChange={setRole}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {INSTRUCTOR_ROLES.filter(r => r !== 'CREATOR').map(r => (
-                    <SelectItem key={r} value={r}>{r.replace(/_/g, ' ')}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setAddOpen(false)} disabled={saving}>Cancel</Button>
-              <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={handleAdd} disabled={saving}>
-                {saving
-                  ? <><Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> Adding…</>
-                  : 'Add Instructor'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
-  )
+    )
 }

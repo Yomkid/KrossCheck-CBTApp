@@ -9,6 +9,7 @@ import { LessonsModule } from './lessons/lessons.module';
 import { CourseModulesModule } from './modules/module.module';
 import { QuizzesModule } from './quizzes/quiz.module';
 import { LiveSessionsModule } from './live-sessions/live-session.module';
+import { InstructorsModule } from './instructors/instructors.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { LiveSessionsModule } from './live-sessions/live-session.module';
     CourseModulesModule,
     QuizzesModule,
     LiveSessionsModule,
+    InstructorsModule,
   ],
   exports: [
     AnalyticsModule,
@@ -34,6 +36,7 @@ import { LiveSessionsModule } from './live-sessions/live-session.module';
     CourseModulesModule,
     QuizzesModule,
     LiveSessionsModule,
+    InstructorsModule,
   ],
 })
 export class ElearningModule {}
