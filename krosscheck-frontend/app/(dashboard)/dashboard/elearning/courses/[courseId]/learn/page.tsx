@@ -123,20 +123,75 @@ function VideoPlayer({ lesson }: { lesson: Lesson }) {
 
 // ── Text Content ───────────────────────────────────────────────────────────
 
-function TextContent({ lesson }: { lesson: Lesson }) {
+// ── Text Content ───────────────────────────────────────────────────────────
+
+function TextContent({ lesson, orgId }: { lesson: Lesson; orgId: string }) {
+    const [content, setContent] = useState<any>(null)
+    const [loading, setLoading] = useState(true)
+    const { RichContentRenderer } = require('@/components/ui/rich-content-renderer')
+    const { contentService } = require('@/lib/services/content.service')
+
+    useEffect(() => {
+        const fetchContent = async () => {
+            if (!lesson.contentId) {
+                setLoading(false)
+                return
+            }
+
+            try {
+                const fetchedContent = await contentService.getById(orgId, lesson.contentId)
+                setContent(fetchedContent)
+            } catch (error) {
+                console.error('Failed to fetch content:', error)
+            } finally {
+                setLoading(false)
+            }
+        }
+
+        fetchContent()
+    }, [lesson.contentId, orgId])
+
+    if (loading) {
+        return (
+            <div className="space-y-4">
+                <Skeleton className="h-8 w-3/4" />
+                <Skeleton className="h-32 w-full" />
+                <Skeleton className="h-48 w-full" />
+            </div>
+        )
+    }
+
+    // If no contentId, fall back to description
+    if (!lesson.contentId || !content) {
+        return (
+            <div className="prose prose-sm sm:prose max-w-none">
+                {lesson.description ? (
+                    <div
+                        className="text-gray-700 leading-relaxed"
+                        dangerouslySetInnerHTML={{ __html: lesson.description }}
+                    />
+                ) : (
+                    <div className="text-center py-12 text-gray-400">
+                        <FileText className="h-10 w-10 mx-auto mb-2 opacity-40" />
+                        <p>No text content available for this lesson.</p>
+                    </div>
+                )}
+            </div>
+        )
+    }
+
+    // Render rich content from Content module
     return (
-        <div className="prose prose-sm sm:prose max-w-none">
-            {lesson.description ? (
-                <div
-                    className="text-gray-700 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: lesson.description }}
-                />
-            ) : (
-                <div className="text-center py-12 text-gray-400">
-                    <FileText className="h-10 w-10 mx-auto mb-2 opacity-40" />
-                    <p>No text content yet.</p>
+        <div className="space-y-6">
+            {content.title && (
+                <div className="pb-4 border-b">
+                    <h2 className="text-xl font-semibold text-gray-900">{content.title}</h2>
+                    {content.description && (
+                        <p className="text-sm text-gray-500 mt-1">{content.description}</p>
+                    )}
                 </div>
             )}
+            <RichContentRenderer content={content.body} />
         </div>
     )
 }
@@ -565,6 +620,8 @@ function AssignmentContent({
 
 // ── Lesson Content Router ──────────────────────────────────────────────────
 
+// ── Lesson Content Router ──────────────────────────────────────────────────
+
 function LessonContent({
     lesson,
     orgId,
@@ -586,7 +643,7 @@ function LessonContent({
                 </div>
             )
         case LessonType.TEXT:
-            return <TextContent lesson={lesson} />
+            return <TextContent lesson={lesson} orgId={orgId} />  // ✅ Pass orgId
         case LessonType.QUIZ:
             return <QuizPlayer lesson={lesson} orgId={orgId} />
         case LessonType.EXAM:

@@ -125,24 +125,78 @@ function VideoPlayer({ lesson }: { lesson: Lesson }) {
 
 // ── Text Content ───────────────────────────────────────────────────────────
 
-function TextContent({ lesson }: { lesson: Lesson }) {
+// ── Text Content ───────────────────────────────────────────────────────────
+
+function TextContent({ lesson, orgId }: { lesson: Lesson; orgId: string }) {
+    const [content, setContent] = useState<any>(null)
+    const [loading, setLoading] = useState(true)
+    const { RichContentRenderer } = require('@/components/ui/rich-content-renderer')
+    const { contentService } = require('@/lib/services/content.service')
+
+    useEffect(() => {
+        const fetchContent = async () => {
+            if (!lesson.contentId) {
+                setLoading(false)
+                return
+            }
+
+            try {
+                const fetchedContent = await contentService.getById(orgId, lesson.contentId)
+                setContent(fetchedContent)
+            } catch (error) {
+                console.error('Failed to fetch content:', error)
+            } finally {
+                setLoading(false)
+            }
+        }
+
+        fetchContent()
+    }, [lesson.contentId, orgId])
+
+    if (loading) {
+        return (
+            <div className="space-y-4">
+                <Skeleton className="h-8 w-3/4" />
+                <Skeleton className="h-32 w-full" />
+                <Skeleton className="h-48 w-full" />
+            </div>
+        )
+    }
+
+    // If no contentId, fall back to description
+    if (!lesson.contentId || !content) {
+        return (
+            <div className="prose prose-sm sm:prose max-w-none">
+                {lesson.description ? (
+                    <div
+                        className="text-gray-700 leading-relaxed"
+                        dangerouslySetInnerHTML={{ __html: lesson.description }}
+                    />
+                ) : (
+                    <div className="text-center py-12 text-gray-400">
+                        <FileText className="h-10 w-10 mx-auto mb-2 opacity-40" />
+                        <p>No text content available for this lesson.</p>
+                    </div>
+                )}
+            </div>
+        )
+    }
+
+    // Render rich content from Content module
     return (
-        <div className="prose prose-sm sm:prose max-w-none">
-            {lesson.description ? (
-                <div
-                    className="text-gray-700 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: lesson.description }}
-                />
-            ) : (
-                <div className="text-center py-12 text-gray-400">
-                    <FileText className="h-10 w-10 mx-auto mb-2 opacity-40" />
-                    <p>No text content yet.</p>
+        <div className="space-y-6">
+            {content.title && (
+                <div className="pb-4 border-b">
+                    <h2 className="text-xl font-semibold text-gray-900">{content.title}</h2>
+                    {content.description && (
+                        <p className="text-sm text-gray-500 mt-1">{content.description}</p>
+                    )}
                 </div>
             )}
+            <RichContentRenderer content={content.body} />
         </div>
     )
 }
-
 // ── Link Content ───────────────────────────────────────────────────────────
 
 function LinkContent({ lesson }: { lesson: Lesson }) {
@@ -565,6 +619,7 @@ function AssignmentContent({
     )
 }
 
+
 // ── Lesson Content Router ──────────────────────────────────────────────────
 
 function LessonContent({
@@ -581,14 +636,14 @@ function LessonContent({
                     <VideoPlayer lesson={lesson} />
                     {lesson.description && (
                         <div className="prose prose-sm max-w-none">
-                            {/* <h4 className="text-base font-semibold text-gray-900 mb-2">About this lesson</h4> */}
+                            <h4 className="text-base font-semibold text-gray-900 mb-2">About this lesson</h4>
                             <p className="text-gray-600 leading-relaxed">{lesson.description}</p>
                         </div>
                     )}
                 </div>
             )
         case LessonType.TEXT:
-            return <TextContent lesson={lesson} />
+            return <TextContent lesson={lesson} orgId={orgId} />  // ✅ Pass orgId
         case LessonType.QUIZ:
             return <QuizPlayer lesson={lesson} orgId={orgId} />
         case LessonType.EXAM:
@@ -669,7 +724,7 @@ function CourseSidebar({
             <aside className={`
         fixed top-0 left-0 h-full z-50 w-80 bg-white border-r border-gray-200
         flex flex-col transition-transform duration-300
-        lg:static lg:z-auto lg:translate-x-0 lg:h-screen lg:sticky lg:top-0
+        lg:static lg:z-auto lg:translate-x-0 lg:h-screen lg:top-0
         ${open ? 'translate-x-0' : '-translate-x-full'}
       `}>
 

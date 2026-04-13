@@ -1,9 +1,13 @@
+// src/content/attachments/attachments.module.ts
 import { Module } from '@nestjs/common';
-import { AttachmentsController } from './attachments.controller';
-import { AttachmentsService } from './attachments.service';
+import { ContentAttachmentsController } from './attachments.controller';
+import { ContentAttachmentsService } from './attachments.service';
+import { UploadsModule } from '../../uploads/uploads.module'; // Import UploadsModule
 
 @Module({
-  controllers: [AttachmentsController],
-  providers: [AttachmentsService]
+  imports: [UploadsModule], // Import to use UploadsService
+  controllers: [ContentAttachmentsController],
+  providers: [ContentAttachmentsService],
+  exports: [ContentAttachmentsService],
 })
-export class AttachmentsModule {}
+export class ContentAttachmentsModule {}

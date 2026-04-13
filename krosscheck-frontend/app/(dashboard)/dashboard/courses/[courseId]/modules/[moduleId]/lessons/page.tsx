@@ -36,6 +36,12 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ContentSelector } from '@/components/content/content-selector'
+import { EditorContentDisplay } from '@/components/ui/editor-content-display'
+import { contentService } from '@/lib/services/content.service'
+
+
+
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -126,30 +132,57 @@ interface LessonFormProps {
 }
 
 function LessonForm({ moduleId, initial, onSave, onCancel, saving }: LessonFormProps) {
+  const { org: activeOrg } = useAuth()
   const isEdit = !!initial?.id
 
-  const [title, setTitle]                         = useState(initial?.title ?? '')
-  const [type, setType]                           = useState<LessonType>(initial?.type ?? LessonType.VIDEO)
-  const [description, setDescription]             = useState(initial?.description ?? '')
-  const [videoUrl, setVideoUrl]                   = useState(initial?.videoUrl ?? '')
-  const [videoProvider, setVideoProvider]         = useState<VideoProvider | ''>(initial?.videoProvider ?? '')
-  const [videoDuration, setVideoDuration]         = useState(initial?.videoDuration?.toString() ?? '')
-  const [linkUrl, setLinkUrl]                     = useState(initial?.linkUrl ?? '')
-  const [examId, setExamId]                       = useState(initial?.examId ?? '')
-  const [duration, setDuration]                   = useState(initial?.duration?.toString() ?? '')
-  const [isOptional, setIsOptional]               = useState(initial?.isOptional ?? false)
-  const [allowDownload, setAllowDownload]         = useState(initial?.allowDownload ?? false)
-  const [allowPreview, setAllowPreview]           = useState(initial?.allowPreview ?? false)
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [type, setType] = useState<LessonType>(initial?.type ?? LessonType.VIDEO)
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [videoUrl, setVideoUrl] = useState(initial?.videoUrl ?? '')
+  const [videoProvider, setVideoProvider] = useState<VideoProvider | ''>(initial?.videoProvider ?? '')
+  const [videoDuration, setVideoDuration] = useState(initial?.videoDuration?.toString() ?? '')
+  const [linkUrl, setLinkUrl] = useState(initial?.linkUrl ?? '')
+  const [examId, setExamId] = useState(initial?.examId ?? '')
+  const [duration, setDuration] = useState(initial?.duration?.toString() ?? '')
+  const [isOptional, setIsOptional] = useState(initial?.isOptional ?? false)
+  const [allowDownload, setAllowDownload] = useState(initial?.allowDownload ?? false)
+  const [allowPreview, setAllowPreview] = useState(initial?.allowPreview ?? false)
   const [completionCriteria, setCompletionCriteria] = useState<CompletionCriteria | ''>(initial?.completionCriteria ?? '')
   const [minWatchPercentage, setMinWatchPercentage] = useState(initial?.minWatchPercentage?.toString() ?? '80')
-  const [passingScore, setPassingScore]           = useState(initial?.passingScore?.toString() ?? '')
-  const [isPublished, setIsPublished]             = useState(initial?.isPublished ?? false)
-  const [errors, setErrors]                       = useState<Record<string, string>>({})
+  const [passingScore, setPassingScore] = useState(initial?.passingScore?.toString() ?? '')
+  const [isPublished, setIsPublished] = useState(initial?.isPublished ?? false)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [contentId, setContentId] = useState(initial?.contentId ?? '')
+  const [selectedContent, setSelectedContent] = useState<any>(null)
 
+
+  useEffect(() => {
+    const fetchSelectedContent = async () => {
+      if (contentId && activeOrg?.id) {
+        try {
+          const content = await contentService.getById(activeOrg.id, contentId)
+          setSelectedContent(content)
+        } catch (error) {
+          console.error('Failed to fetch content:', error)
+        }
+      } else {
+        setSelectedContent(null)
+      }
+    }
+    fetchSelectedContent()
+  }, [contentId, activeOrg?.id])
+
+  // In the validate function, add validation for TEXT type
   const validate = () => {
     const e: Record<string, string> = {}
     if (!title.trim()) e.title = 'Title is required'
     if (title.trim().length < 3) e.title = 'At least 3 characters'
+
+    // ✅ Add validation for TEXT lessons
+    if (type === LessonType.TEXT && !contentId) {
+      e.contentId = 'Content is required for text lessons'
+    }
+
     if (type === LessonType.VIDEO && videoUrl && !videoUrl.startsWith('http'))
       e.videoUrl = 'Must be a valid URL'
     if (type === LessonType.LINK && linkUrl && !linkUrl.startsWith('http'))
@@ -176,6 +209,10 @@ function LessonForm({ moduleId, initial, onSave, onCancel, saving }: LessonFormP
       completionCriteria: completionCriteria || undefined,
       passingScore: passingScore ? Number(passingScore) : undefined,
     }
+    // ✅ Add contentId for TEXT lessons
+    if (type === LessonType.TEXT) {
+      base.contentId = contentId
+    }
 
     if (type === LessonType.VIDEO) {
       base.videoUrl = videoUrl.trim() || undefined
@@ -201,11 +238,11 @@ function LessonForm({ moduleId, initial, onSave, onCancel, saving }: LessonFormP
 
   // ── Which extra fields to show based on type ─────────────────────────
 
-  const showVideoFields      = type === LessonType.VIDEO
-  const showLinkField        = type === LessonType.LINK
-  const showExamField        = type === LessonType.EXAM || type === LessonType.QUIZ
-  const showWatchPercentage  = type === LessonType.VIDEO && completionCriteria === CompletionCriteria.VIDEO_COMPLETE
-  const showPassingScore     = type === LessonType.QUIZ || type === LessonType.EXAM
+  const showVideoFields = type === LessonType.VIDEO
+  const showLinkField = type === LessonType.LINK
+  const showExamField = type === LessonType.EXAM || type === LessonType.QUIZ
+  const showWatchPercentage = type === LessonType.VIDEO && completionCriteria === CompletionCriteria.VIDEO_COMPLETE
+  const showPassingScore = type === LessonType.QUIZ || type === LessonType.EXAM
 
   return (
     <div className="space-y-5">
@@ -233,11 +270,10 @@ function LessonForm({ moduleId, initial, onSave, onCancel, saving }: LessonFormP
               key={value}
               type="button"
               onClick={() => setType(value as LessonType)}
-              className={`p-2.5 rounded-xl border text-xs font-medium flex flex-col items-center gap-1.5 transition-all ${
-                type === value
-                  ? `${config.bgColor} ${config.color} border-current ring-1 ring-current/30`
-                  : 'border-gray-200 text-gray-500 hover:border-gray-300 hover:bg-gray-50'
-              }`}
+              className={`p-2.5 rounded-xl border text-xs font-medium flex flex-col items-center gap-1.5 transition-all ${type === value
+                ? `${config.bgColor} ${config.color} border-current ring-1 ring-current/30`
+                : 'border-gray-200 text-gray-500 hover:border-gray-300 hover:bg-gray-50'
+                }`}
             >
               <span className={type === value ? config.color : 'text-gray-400'}>{config.icon}</span>
               {config.label}
@@ -257,6 +293,58 @@ function LessonForm({ moduleId, initial, onSave, onCancel, saving }: LessonFormP
           className="resize-none text-sm"
         />
       </div>
+
+      {/* ✅ ADD THIS SECTION FOR TEXT LESSONS - Right after description */}
+      {type === LessonType.TEXT && (
+        <div className="space-y-3 p-4 rounded-xl bg-green-50/50 border border-green-100">
+          <p className="text-sm font-semibold text-green-700">Content Selection</p>
+          <p className="text-xs text-green-600 mb-2">
+            Select or create rich text content for this lesson. Content can be reused across multiple lessons.
+          </p>
+
+          <ContentSelector
+            value={contentId}
+            onChange={async (id, content) => {
+              setContentId(id)
+              if (errors.contentId) {
+                setErrors(prev => ({ ...prev, contentId: '' }))
+              }
+              // Optionally auto-fill title from content
+              if (content && !title && !isEdit) {
+                setTitle(content.title)
+              }
+            }}
+            placeholder="Select or create content for this lesson"
+          />
+
+          {errors.contentId && (
+            <p className="text-xs text-red-500">{errors.contentId}</p>
+          )}
+
+          {/* Preview selected content */}
+          {selectedContent && selectedContent.body && (
+            <div className="mt-3 p-3 bg-white rounded-lg border">
+              <p className="text-xs font-medium text-gray-500 mb-2 flex items-center gap-1">
+                <FileText className="h-3 w-3" />
+                Content Preview:
+              </p>
+              <div className="max-h-32 overflow-y-auto">
+                <EditorContentDisplay
+                  content={selectedContent.body}
+                  format="editorjs"
+                  maxLength={200}
+                  className="text-sm"
+                  allowBasicFormatting={true}
+                />
+              </div>
+              <div className="mt-2 pt-2 border-t text-xs text-gray-400">
+                Status: {selectedContent.status === 'PUBLISHED' ? 'Published' : 'Draft'}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
 
       {/* ── Type-specific fields ─────────────────────────────────────── */}
 
@@ -483,16 +571,16 @@ export default function ModuleLessonsPage() {
   const { org: activeOrg } = useAuth()
   const { toast } = useToast()
 
-  const [course, setCourse]         = useState<Course | null>(null)
-  const [module, setModule]         = useState<CourseModule | null>(null)
-  const [lessons, setLessons]       = useState<Lesson[]>([])
-  const [loading, setLoading]       = useState(true)
-  const [error, setError]           = useState<string | null>(null)
+  const [course, setCourse] = useState<Course | null>(null)
+  const [module, setModule] = useState<CourseModule | null>(null)
+  const [lessons, setLessons] = useState<Lesson[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editLesson, setEditLesson] = useState<Lesson | null>(null)
-  const [saving, setSaving]         = useState(false)
+  const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   // ── Fetch ──────────────────────────────────────────────────────────────
@@ -518,6 +606,8 @@ export default function ModuleLessonsPage() {
   }
 
   useEffect(() => { fetchData() }, [activeOrg?.id, courseId, moduleId, retryCount])
+
+
 
   // ── Handlers ───────────────────────────────────────────────────────────
 

@@ -296,31 +296,34 @@ model ContentCategory {
 }
 
 model Content {
-  id          String           @id @default(uuid())
-  orgId       String
-  categoryId  String?
-  title       String
-  slug        String
-  body        String?
-  contentType String
-  status      String           @default("DRAFT")
-  createdBy   String
-  updatedBy   String?
-  publishedAt DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  attachments Attachment[]
-  category    ContentCategory? @relation(fields: [categoryId], references: [id])
-  org         Organization     @relation(fields: [orgId], references: [id])
-  versions    ContentVersion[]
-  lessons     Lesson[]
+  id            String           @id @default(uuid())
+  orgId         String
+  categoryId    String?
+  title         String
+  slug          String
+  description   String?
+  body          Json? // Changed from String? to Json? for EditorJS data
+  contentType   String // 'rich_text', 'markdown', 'html'
+  status        String           @default("DRAFT")
+  createdBy     String
+  updatedBy     String?
+  publishedAt   DateTime?
+  featuredImage String? // ✅ Add for featured image
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  attachments   Attachment[]
+  category      ContentCategory? @relation(fields: [categoryId], references: [id])
+  org           Organization     @relation(fields: [orgId], references: [id])
+  versions      ContentVersion[]
+  lessons       Lesson[]
 }
 
 model ContentVersion {
   id        String   @id @default(uuid())
   contentId String
   version   Int
-  data      Json
+  data      Json // Changed from Json to store EditorJS data
+  changes   String? // Optional: describe what changed
   createdBy String
   createdAt DateTime @default(now())
   content   Content  @relation(fields: [contentId], references: [id])

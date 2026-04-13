@@ -36,13 +36,13 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 // import { WalletWebhookModule } from './wallet/webhook/wallet-webhook.module';
 import { WebhookModule } from './webhook/webhook.module';
-import { ServiceProductsModule } from './service-products/service-products.module'
+import { ServiceProductsModule } from './service-products/service-products.module';
 import { SimulatorModule } from './simulator/simulator.module';
 import { AgentModule } from './agent/agent.module';
 import { ElearningModule } from './elearning/elearning.module';
 
-import { ActivitiesModule } from './activities/activities.module'
-import { AnalyticsModule } from './analytics/analytics.module'
+import { ActivitiesModule } from './activities/activities.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 
 @Module({
