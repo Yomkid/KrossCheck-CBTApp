@@ -8,7 +8,7 @@ import {
 } from '@/lib/services/discussions.service'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/system/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -110,7 +110,7 @@ function ReplyItem({
   const maxDepth = 3
 
   return (
-    <div className={`${depth > 0 ? 'ml-6 border-l-2 border-gray-100 pl-4' : ''}`}>
+    <div className={`${depth > 0 ? 'ml-6 pl-4' : ''}`}>
       <div className={`py-3 ${reply.isAccepted ? 'bg-green-50/50 rounded-lg px-3' : ''}`}>
         <div className="flex items-start gap-3">
           <UserAvatar user={reply.user} size="sm" />
@@ -136,17 +136,15 @@ function ReplyItem({
             <div className="flex items-center gap-3 mt-2">
               <button
                 onClick={() => onVote(reply.id, reply.userVote === VoteType.UPVOTE ? null : VoteType.UPVOTE)}
-                className={`flex items-center gap-1 text-xs transition-colors ${
-                  reply.userVote === VoteType.UPVOTE ? 'text-blue-600 font-medium' : 'text-gray-400 hover:text-gray-600'
-                }`}
+                className={`flex items-center gap-1 text-xs transition-colors ${reply.userVote === VoteType.UPVOTE ? 'text-blue-600 font-medium' : 'text-gray-400 hover:text-gray-600'
+                  }`}
               >
                 <ThumbsUp className="h-3.5 w-3.5" /> {reply.upvoteCount}
               </button>
               <button
                 onClick={() => onVote(reply.id, reply.userVote === VoteType.DOWNVOTE ? null : VoteType.DOWNVOTE)}
-                className={`flex items-center gap-1 text-xs transition-colors ${
-                  reply.userVote === VoteType.DOWNVOTE ? 'text-red-600 font-medium' : 'text-gray-400 hover:text-gray-600'
-                }`}
+                className={`flex items-center gap-1 text-xs transition-colors ${reply.userVote === VoteType.DOWNVOTE ? 'text-red-600 font-medium' : 'text-gray-400 hover:text-gray-600'
+                  }`}
               >
                 <ThumbsDown className="h-3.5 w-3.5" /> {reply.downvoteCount}
               </button>
@@ -252,8 +250,8 @@ function ThreadView({
   onRefresh: () => void
 }) {
   const { toast } = useToast()
-  const [replies, setReplies]       = useState<DiscussionReply[]>([])
-  const [loading, setLoading]       = useState(true)
+  const [replies, setReplies] = useState<DiscussionReply[]>([])
+  const [loading, setLoading] = useState(true)
   const [replyContent, setReplyContent] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [localThread, setLocalThread] = useState(thread)
@@ -359,10 +357,12 @@ function ThreadView({
     <div className="space-y-4">
 
       {/* Thread header */}
+      <Button variant="ghost" size="sm" onClick={onBack} className="shrink-0 mt-1">
+        <ArrowLeft className="h-4" /> Back
+      </Button>
+      
       <div className="flex items-start gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack} className="shrink-0 mt-1">
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
+
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
             <h2 className="text-lg font-bold text-gray-900">{localThread.title}</h2>
@@ -400,7 +400,8 @@ function ThreadView({
       </div>
 
       {/* Thread body */}
-      <Card className="border-0 shadow-sm">
+      {/* <Card className="border-0 shadow-sm"> */}
+      <Card className="border-0">
         <CardContent className="p-5">
           <div className="flex items-start gap-3">
             <UserAvatar user={localThread.user} size="md" />
@@ -419,17 +420,15 @@ function ThreadView({
               <div className="flex items-center gap-4 mt-3">
                 <button
                   onClick={() => handleVoteThread(localThread.userVote === VoteType.UPVOTE ? null : VoteType.UPVOTE)}
-                  className={`flex items-center gap-1 text-xs transition-colors ${
-                    localThread.userVote === VoteType.UPVOTE ? 'text-blue-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
-                  }`}
+                  className={`flex items-center gap-1 text-xs transition-colors ${localThread.userVote === VoteType.UPVOTE ? 'text-blue-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
+                    }`}
                 >
                   <ThumbsUp className="h-4 w-4" /> {localThread.upvoteCount}
                 </button>
                 <button
                   onClick={() => handleVoteThread(localThread.userVote === VoteType.DOWNVOTE ? null : VoteType.DOWNVOTE)}
-                  className={`flex items-center gap-1 text-xs transition-colors ${
-                    localThread.userVote === VoteType.DOWNVOTE ? 'text-red-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
-                  }`}
+                  className={`flex items-center gap-1 text-xs transition-colors ${localThread.userVote === VoteType.DOWNVOTE ? 'text-red-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
+                    }`}
                 >
                   <ThumbsDown className="h-4 w-4" /> {localThread.downvoteCount}
                 </button>
@@ -474,7 +473,7 @@ function ThreadView({
 
       {/* Reply composer */}
       {!localThread.isLocked && (
-        <Card className="border-0 shadow-sm">
+        <Card className="border-0">
           <CardContent className="p-4 space-y-3">
             <Label className="text-sm font-medium">Post a Reply</Label>
             <Textarea
@@ -517,33 +516,33 @@ export default function DiscussionsPage() {
   const { toast } = useToast()
 
   // Forums
-  const [forums, setForums]             = useState<DiscussionForum[]>([])
+  const [forums, setForums] = useState<DiscussionForum[]>([])
   const [selectedForum, setSelectedForum] = useState<DiscussionForum | null>(null)
 
   // Threads
-  const [threads, setThreads]           = useState<DiscussionThread[]>([])
+  const [threads, setThreads] = useState<DiscussionThread[]>([])
   const [selectedThread, setSelectedThread] = useState<DiscussionThread | null>(null)
 
   // UI state
-  const [loading, setLoading]           = useState(true)
+  const [loading, setLoading] = useState(true)
   const [threadsLoading, setThreadsLoading] = useState(false)
-  const [error, setError]               = useState<string | null>(null)
-  const [search, setSearch]             = useState('')
-  const [retryCount, setRetryCount]     = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
 
   // Dialogs
   const [createForumOpen, setCreateForumOpen] = useState(false)
   const [createThreadOpen, setCreateThreadOpen] = useState(false)
-  const [saving, setSaving]             = useState(false)
+  const [saving, setSaving] = useState(false)
 
   // Forum form
-  const [forumName, setForumName]       = useState('')
-  const [forumDesc, setForumDesc]       = useState('')
+  const [forumName, setForumName] = useState('')
+  const [forumDesc, setForumDesc] = useState('')
   const [forumCourseId, setForumCourseId] = useState('')
-  const [forumLocked, setForumLocked]   = useState(false)
+  const [forumLocked, setForumLocked] = useState(false)
 
   // Thread form
-  const [threadTitle, setThreadTitle]   = useState('')
+  const [threadTitle, setThreadTitle] = useState('')
   const [threadContent, setThreadContent] = useState('')
   const [threadErrors, setThreadErrors] = useState<Record<string, string>>({})
 
@@ -687,8 +686,8 @@ export default function DiscussionsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Discussions</h1>
-          <p className="text-sm text-gray-500 mt-1">Course forums and community threads</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Dis<span className="text-blue-600">k</span>ussions<span className="bg-blue-600 text-white text-sm p-1 ml-2 align-top">Experimental</span></h1>
+          <p className="text-sm text-gray-500 mt-1">Forums and community threads</p>
         </div>
         <Button size="sm" className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto" onClick={() => setCreateForumOpen(true)}>
           <Plus className="h-4 w-4 mr-1" /> New Forum
@@ -717,11 +716,10 @@ export default function DiscussionsPage() {
                   setSelectedForum(forum)
                   setSelectedThread(null)
                 }}
-                className={`w-full text-left p-3 rounded-xl border transition-all ${
-                  selectedForum?.id === forum.id
+                className={`w-full text-left p-3 rounded-xl border transition-all ${selectedForum?.id === forum.id
                     ? 'bg-blue-50 border-blue-200 ring-1 ring-blue-300'
                     : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1">
                   <MessageSquare className={`h-4 w-4 shrink-0 ${selectedForum?.id === forum.id ? 'text-blue-600' : 'text-gray-400'}`} />
@@ -808,7 +806,8 @@ export default function DiscussionsPage() {
                   {threads.map(thread => (
                     <Card
                       key={thread.id}
-                      className="border shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
+                      // className="border shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
+                      className="cursor-pointer group"
                       onClick={() => setSelectedThread(thread)}
                     >
                       <CardContent className="p-4">
