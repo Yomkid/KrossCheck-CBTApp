@@ -46,7 +46,7 @@ export function CourseEnrollCard({
   const previewImage = hasVideoPreview ? getYouTubeThumbnail(course.videoPreviewUrl!) : course.thumbnail
 
   return (
-    <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden transition-all hover:shadow-2xl">
+    <div className="bg-white shadow-sm border border-gray-100 overflow-hidden">
 
       {/* Preview Image with Play Button - only if there's something to show */}
       <div 

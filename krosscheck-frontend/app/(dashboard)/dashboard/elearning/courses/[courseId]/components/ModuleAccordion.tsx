@@ -15,13 +15,13 @@ export function ModuleAccordion({ module, isEnrolled }: ModuleAccordionProps) {
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="border border-gray-200 rounded-lg overflow-hidden">
+    <div className="border border-gray-200 overflow-hidden">
       <button
         className="w-full flex items-center justify-between p-4 text-left bg-white hover:bg-gray-50 transition-colors"
         onClick={() => setOpen(prev => !prev)}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <span className="h-7 w-7 rounded-md bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 text-xs font-bold text-blue-700">
+          <span className="h-7 w-7 bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0 text-xs font-bold text-blue-700">
             {module.order}
           </span>
           <div className="min-w-0">

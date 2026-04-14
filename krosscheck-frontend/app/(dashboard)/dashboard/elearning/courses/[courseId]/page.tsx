@@ -4,9 +4,10 @@
  * Modern Course Detail Page - Udemy Style
  * Features:
  * - Video preview modal
- * - Sticky sidebar with preview thumbnail
- * - Modern gradient design
- * - Responsive layout
+ * - Sticky sidebar with negative margin-top (overlaps hero)
+ * - Mobile sticky enroll button at bottom
+ * - Shows "Free" when price is zero
+ * - Responsive layout with sidebar image first on mobile
  */
 
 import { useState, useEffect, useRef } from 'react'
@@ -20,7 +21,6 @@ import { AlertCircle, RefreshCw, ArrowLeft, Play, ChevronRight, Star, Users, Clo
 import Link from 'next/link'
 import { useToast } from '@/components/ui/use-toast'
 import { CourseNavBar } from './components/CourseNavBar'
-import { CourseHero } from './components/CourseHero'
 import { CourseEnrollCard } from './components/CourseEnrollCard'
 import { CourseBody } from './components/CourseBody'
 import { CourseEnrollConfirmDialog } from './components/CourseEnrollConfirmDialog'
@@ -48,7 +48,7 @@ export default function PublicCourseDetailPage() {
     if (!el) return
     const obs = new IntersectionObserver(
       ([entry]) => setStickyCtaVisible(!entry.isIntersecting),
-      { threshold: 0 }
+      { threshold: 0, rootMargin: '0px 0px 80px 0px' }
     )
     obs.observe(el)
     return () => obs.disconnect()
@@ -108,6 +108,7 @@ export default function PublicCourseDetailPage() {
   const isEnrolled = enrollmentStatus === EnrollmentStatus.ACTIVE || enrollmentStatus === EnrollmentStatus.COMPLETED
   const isCancelled = enrollmentStatus === EnrollmentStatus.CANCELLED
   const isFree = !course?.price || course.price === 0
+  const displayPrice = isFree ? 'Free' : `₦${course?.price?.toLocaleString()}`
 
   const totalLessons = modules.reduce((s, m) => s + (m.lessonCount ?? 0), 0)
   const totalDuration = modules.reduce((s, m) => s + (m.duration ?? 0), 0)
@@ -153,16 +154,130 @@ export default function PublicCourseDetailPage() {
           onOpenConfirm={() => setConfirmOpen(true)}
         />
 
-        <CourseHero
-          course={course}
-          totalLessons={totalLessons}
-          totalDuration={totalDuration}
-        />
+        {/* Mobile Sticky Enroll Button */}
+        {!isEnrolled && !isCancelled && (
+          <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4 shadow-lg z-50 animate-in slide-in-from-bottom-full duration-300">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-2xl font-bold text-gray-900">{displayPrice}</div>
+                {!isFree && (
+                  <div className="text-xs text-gray-500 line-through">
+                    ₦{(course.price * 1.5)?.toLocaleString()}
+                  </div>
+                )}
+              </div>
+              <button
+                onClick={isFree ? handleEnroll : () => setConfirmOpen(true)}
+                disabled={enrolling}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-all transform active:scale-95 shadow-lg"
+              >
+                {enrolling ? 'Enrolling...' : isFree ? 'Enroll Now - Free' : `Enroll Now - ${displayPrice}`}
+              </button>
+            </div>
+          </div>
+        )}
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-            {/* Left Column */}
-            <div className="lg:col-span-2 pt-8 space-y-8">
+        {/* Hero Section - No sidebar inside */}
+        <div className="relative bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 overflow-hidden">
+          <div className="absolute inset-0 opacity-10">
+            <div className="absolute inset-0" style={{
+              backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.15) 1px, transparent 1px)',
+              backgroundSize: '40px 40px'
+            }} />
+          </div>
+
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+            <div className="lg:max-w-[60%]">
+              {/* Breadcrumb */}
+              <nav className="flex items-center gap-2 text-sm mb-6">
+                <Link href="/dashboard/e-learning/courses" className="text-gray-400 hover:text-white transition-colors">
+                  Courses
+                </Link>
+                {course.categories && course.categories.length > 0 && (
+                  <>
+                    <span className="text-gray-600">/</span>
+                    <span className="text-gray-300">{course.categories[0].name}</span>
+                  </>
+                )}
+              </nav>
+
+              {/* Featured badge */}
+              {course.isFeatured && (
+                <div className="inline-flex items-center gap-2 bg-amber-500/10 backdrop-blur-sm border border-amber-500/20 rounded-full px-3 py-1 mb-4">
+                  <span className="text-amber-400 text-sm">⭐</span>
+                  <span className="text-amber-400 text-xs font-semibold">BESTSELLER</span>
+                </div>
+              )}
+
+              {/* Title only - No description */}
+              <h1 className="text-xl sm:text-xl lg:text-3xl font-bold text-white leading-tight mb-4 tracking-tight">
+                {course.title}
+              </h1>
+
+              {/* Tagline/Subtitle only */}
+              {course.subtitle && (
+                <p className="text-gray-300 text-base mb-6">
+                  {course.subtitle}
+                </p>
+              )}
+
+              {/* Stats row */}
+              <div className="flex flex-wrap items-center gap-5 mb-6">
+                {course.averageRating && course.averageRating > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-amber-400 font-bold text-lg">{course.averageRating.toFixed(1)}</span>
+                    <div className="flex">
+                      {[...Array(5)].map((_, i) => (
+                        <Star key={i} className={`h-4 w-4 ${i < Math.floor(course.averageRating!) ? 'text-amber-400 fill-amber-400' : 'text-gray-500'}`} />
+                      ))}
+                    </div>
+                    <span className="text-gray-400 text-sm">
+                      ({course.totalReviews?.toLocaleString()} ratings)
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2 text-gray-400 text-sm">
+                  <Users className="h-4 w-4" />
+                  <span>{course.currentEnrollments?.toLocaleString()} students</span>
+                </div>
+                {totalLessons > 0 && (
+                  <div className="flex items-center gap-2 text-gray-400 text-sm">
+                    <BookOpen className="h-4 w-4" />
+                    <span>{totalLessons} lessons</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Instructors */}
+              {(course.instructors?.length ?? 0) > 0 && (
+                <div className="flex items-center gap-4 flex-wrap">
+                  <span className="text-gray-400 text-sm">Created by</span>
+                  {course.instructors.map((inst, idx) => (
+                    <div key={inst.id} className="flex items-center gap-2">
+                      <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-xs font-bold">
+                        {inst.user?.firstName?.[0] ?? inst.user?.email?.[0]?.toUpperCase() ?? '?'}
+                      </div>
+                      <span className="text-gray-300 text-sm font-medium">
+                        {inst.user?.firstName
+                          ? `${inst.user.firstName} ${inst.user.lastName ?? ''}`
+                          : inst.user?.email?.split('@')[0]}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gray-700 to-transparent" />
+        </div>
+
+        {/* Course Body Content with Sidebar that has negative margin */}
+        {/* Course Body Content with Sidebar that has negative margin */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 lg:pb-24">
+          <div className="flex flex-col lg:flex-row gap-8 items-start relative">
+            {/* Left Column - Content */}
+            <div className="flex-1 pt-8 space-y-8">
               <div className="lg:hidden">
                 <CourseEnrollCard {...enrollCardProps} />
               </div>
@@ -175,8 +290,8 @@ export default function PublicCourseDetailPage() {
               />
             </div>
 
-            {/* Right Column - Sticky Sidebar */}
-            <div ref={cardRef} className="hidden lg:block self-start -mt-52">
+            {/* Right Column - Sticky Sidebar with Negative Margin */}
+            <div ref={cardRef} className="hidden lg:block w-[350px] shrink-0 -mt-80">
               <div className="sticky top-[76px]">
                 <CourseEnrollCard {...enrollCardProps} />
               </div>

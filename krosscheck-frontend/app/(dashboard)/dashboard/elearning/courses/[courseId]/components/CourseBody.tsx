@@ -34,7 +34,7 @@ export function CourseBody({
         <div className="space-y-8">
             {/* What you'll learn section - only if learningObjectives exist */}
             {(course.learningObjectives?.length ?? 0) > 0 && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6 ">
                     <SectionTitle icon={<Target className="h-5 w-5" />}>What you'll learn</SectionTitle>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {course.learningObjectives?.map((objective, idx) => (
@@ -49,7 +49,7 @@ export function CourseBody({
 
             {/* Requirements - only if requirements exist */}
             {(course.requirements?.length ?? 0) > 0 && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6 ">
                     <SectionTitle icon={<FileText className="h-5 w-5" />}>Requirements</SectionTitle>
                     <ul className="space-y-2">
                         {course.requirements?.map((req, idx) => (
@@ -64,7 +64,7 @@ export function CourseBody({
 
             {/* Description / About - only if description exists */}
             {course.description && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6 ">
                     <SectionTitle icon={<FileText className="h-5 w-5" />}>Description</SectionTitle>
                     <p className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
                         {course.description}
@@ -74,7 +74,7 @@ export function CourseBody({
 
             {/* Target Audience - only if targetAudience exists */}
             {course.targetAudience && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6 ">
                     <SectionTitle icon={<Users className="h-5 w-5" />}>Who this course is for</SectionTitle>
                     <p className="text-gray-700 text-sm leading-relaxed">{course.targetAudience}</p>
                 </section>
@@ -82,7 +82,7 @@ export function CourseBody({
 
             {/* Course Features - show only features that are enabled */}
             {(course.hasCertificate || course.hasDiscussions || course.hasQA || course.hasDownloadables || (course.language && course.language !== 'en') || course.estimatedHours) && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6 ">
                     <SectionTitle icon={<Award className="h-5 w-5" />}>Course Features</SectionTitle>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                         {course.hasCertificate && (
@@ -126,7 +126,7 @@ export function CourseBody({
             )}
 
             {/* Curriculum - always show if there are modules */}
-            <section className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <section className="bg-white  border border-gray-100  overflow-hidden">
                 <div className="p-6 border-b border-gray-100">
                     <SectionTitle icon={<BookOpen className="h-5 w-5" />}>Course Curriculum</SectionTitle>
                     <div className="flex items-center gap-3 text-sm text-gray-500 mt-2">
@@ -158,7 +158,7 @@ export function CourseBody({
 
             {/* Instructors - only if instructors exist */}
             {(course.instructors?.length ?? 0) > 0 && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6">
                     <SectionTitle icon={<Users className="h-5 w-5" />}>
                         Instructor{course.instructors.length > 1 ? 's' : ''}
                     </SectionTitle>
@@ -190,7 +190,7 @@ export function CourseBody({
 
             {/* Tags - only if tags exist - FIXED: extract name from tag object */}
             {(course.tags?.length ?? 0) > 0 && (
-                <section className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                <section className="bg-white  border border-gray-100 p-6 ">
                     <SectionTitle icon={<FileText className="h-5 w-5" />}>Topics Covered</SectionTitle>
                     <div className="flex flex-wrap gap-2">
                         {course.tags.map(tag => (
