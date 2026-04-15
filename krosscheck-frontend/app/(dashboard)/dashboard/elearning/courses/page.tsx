@@ -314,7 +314,7 @@ export default function ElearningCourseCataloguePage() {
                         {total > 0 && ` · ${total} course${total !== 1 ? 's' : ''}`}
                     </p>
                 </div>
-                <Link href="/dashboard/my-learning">
+                <Link href="/dashboard/elearning/my-learning">
                     <Button variant="outline" size="sm" className="gap-2">
                         <BookOpen className="h-4 w-4" /> My Learning
                     </Button>

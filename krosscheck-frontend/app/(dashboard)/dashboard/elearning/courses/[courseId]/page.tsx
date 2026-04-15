@@ -226,7 +226,7 @@ export default function PublicCourseDetailPage() {
             <div className="lg:max-w-[60%]">
               {/* Breadcrumb */}
               <nav className="flex items-center gap-2 text-sm mb-6">
-                <Link href={activeOrg?.id ? "/dashboard/e-learning/courses" : "/marketplace"} className="text-gray-400 hover:text-white transition-colors">
+                <Link href={activeOrg?.id ? "/dashboard/elearning/courses" : "/dashboard/elearning/courses"} className="text-gray-400 hover:text-white transition-colors">
                   {activeOrg?.id ? 'Courses' : 'Marketplace'}
                 </Link>
                 {course.categories && course.categories.length > 0 && (
@@ -391,7 +391,7 @@ function ErrorState({ error, onRetry }: { error: string | null; onRetry: () => v
           >
             <RefreshCw className="h-4 w-4" /> Try Again
           </button>
-          <Link href="/dashboard/e-learning/courses">
+          <Link href="/dashboard/elearning/courses">
             <button className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 text-sm font-semibold hover:bg-gray-50 transition-colors">
               Back to Courses
             </button>
