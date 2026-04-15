@@ -83,7 +83,7 @@ export function Launchpad() {
                 asChild
                 className="bg-blue-600 hover:bg-blue-700 text-white px-8 h-12 sm:h-14 text-base sm:text-lg shadow-lg hover:shadow-xl transition-all"
               >
-                <Link href="/e-learning/course/web-development-launchpad">
+                <Link href="/dashboard/elearning/courses/aafa4381-c9cc-405e-91c9-ca652dc6ddc6">
                   ENROLL NOW! <ArrowRight className="ml-2 h-5 w-5" />
                 </Link>
               </Button>
