@@ -1078,7 +1078,7 @@ export default function CourseLearnPage() {
 
                     {/* Back link */}
                     <Link
-                        href={`/dashboard/e-learning/courses/${courseId}`}
+                        href={`/dashboard/learning/courses/${courseId}/overview`}
                         className="hidden sm:flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 transition-colors"
                     >
                         <ArrowLeft className="h-4 w-4" /> Back to overview
