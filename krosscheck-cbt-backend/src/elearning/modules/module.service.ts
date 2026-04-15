@@ -11,7 +11,7 @@ import { slugify } from '../shared/utils';
 
 @Injectable()
 export class ModuleService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async createModule(data: CreateModuleDto, userId: string, orgId: string) {
     // Validate course exists and belongs to org
@@ -312,7 +312,7 @@ export class ModuleService {
     }
 
     // Update orders
-    const updates = moduleIds.map((id, index) => 
+    const updates = moduleIds.map((id, index) =>
       this.prisma.courseModule.update({
         where: { id },
         data: { order: index + 1 },
@@ -325,7 +325,7 @@ export class ModuleService {
   }
 
   async bulkUpdate(data: BulkModuleUpdateDto, orgId: string) {
-    const updates = data.modules.map(module => 
+    const updates = data.modules.map(module =>
       this.prisma.courseModule.updateMany({
         where: {
           id: module.id,
@@ -342,7 +342,7 @@ export class ModuleService {
     );
 
     await Promise.all(updates);
-    
+
     return { message: 'Modules updated successfully' };
   }
 
@@ -399,7 +399,7 @@ export class ModuleService {
     }
 
     const totalStudents = module.course.currentEnrollments || 0;
-    
+
     // Calculate completion stats from lessons
     const completedStudents = new Set();
     let totalTimeSpent = 0;
@@ -418,8 +418,8 @@ export class ModuleService {
       });
     });
 
-    const completionRate = totalStudents > 0 
-      ? (completedStudents.size / totalStudents) * 100 
+    const completionRate = totalStudents > 0
+      ? (completedStudents.size / totalStudents) * 100
       : 0;
 
     const averageTimeSpent = completedStudents.size > 0
@@ -457,8 +457,8 @@ export class ModuleService {
       ...module.quizzes.flatMap(q => q.attempts.map(a => a.userId)),
     ]);
 
-    const engagementRate = totalStudents > 0 
-      ? (engagedStudents.size / totalStudents) * 100 
+    const engagementRate = totalStudents > 0
+      ? (engagedStudents.size / totalStudents) * 100
       : 0;
 
     return {
@@ -641,6 +641,143 @@ export class ModuleService {
     });
   }
 
+  // Add to ModuleService class
+
+  async getPublicCourseModules(courseId: string, userId?: string) {
+  console.log('🔍 getPublicCourseModules called for course:', courseId);
+
+  // First verify the course is public
+  const course = await this.prisma.course.findFirst({
+    where: {
+      id: courseId,
+      status: 'PUBLISHED',
+      OR: [
+        { isPublic: true },
+        { orgId: null }
+      ]
+    }
+  });
+
+  console.log('📚 Course found:', course?.id, course?.title);
+
+  if (!course) {
+    throw new NotFoundException('Course not found or not public');
+  }
+
+  // Get modules for the course
+  const modules = await this.prisma.courseModule.findMany({
+    where: {
+      courseId,
+      isPublished: true,
+    },
+    include: {
+      lessons: {
+        where: { isPublished: true },
+        orderBy: { order: 'asc' },
+      },
+      _count: {
+        select: {
+          lessons: true,
+          assignments: true,
+          quizzes: true,
+        },
+      },
+    },
+    orderBy: { order: 'asc' },
+  });
+
+  console.log(`📦 Found ${modules.length} modules`);
+  console.log('📦 Module data:', JSON.stringify(modules, null, 2));
+
+  // Check if user is enrolled (for progress tracking)
+  // FIX: Change type to allow CourseEnrollment or null
+  let enrollment: any = null;  // ← Use 'any' or proper type
+  // Or better:
+  // let enrollment: { id: string } | null = null;
+  
+  if (userId) {
+    enrollment = await this.prisma.courseEnrollment.findFirst({
+      where: {
+        userId,
+        courseId,
+      },
+    });
+  }
+
+  // Enrich modules with stats
+  const enrichedModules = await Promise.all(
+    modules.map(module => this.enrichModuleForPublic(module, enrollment))
+  );
+
+  console.log(`✅ Returning ${enrichedModules.length} enriched modules`);
+  return enrichedModules;
+}
+
+  private async enrichModuleForPublic(module: any, enrollment?: any) {
+  // Add debug log
+  console.log('🔍 Enriching module:', module?.id, module?.title);
+  
+  if (!module) {
+    console.log('⚠️ Module is null or undefined');
+    return null;
+  }
+
+  const stats = {
+    lessonCount: module._count?.lessons || 0,
+    assignmentCount: module._count?.assignments || 0,
+    quizCount: module._count?.quizzes || 0,
+    completedLessons: 0,
+    totalLessons: module._count?.lessons || 0,
+    progress: 0,
+  };
+
+  // Calculate user progress if enrolled
+  if (enrollment) {
+    const completedLessons = await this.prisma.lessonProgress.count({
+      where: {
+        enrollmentId: enrollment.id,
+        completed: true,
+        lesson: {
+          moduleId: module.id,
+        },
+      },
+    });
+
+    stats.completedLessons = completedLessons;
+    stats.progress = stats.totalLessons > 0
+      ? Math.round((completedLessons / stats.totalLessons) * 100)
+      : 0;
+  }
+
+  // Return the complete module object
+  const result = {
+    id: module.id,
+    title: module.title,
+    description: module.description,
+    order: module.order,
+    duration: module.duration,
+    isOptional: module.isOptional,
+    isPublished: module.isPublished,
+    lessonCount: stats.lessonCount,
+    assignmentCount: stats.assignmentCount,
+    quizCount: stats.quizCount,
+    completedLessons: stats.completedLessons,
+    totalLessons: stats.totalLessons,
+    progress: stats.progress,
+    lessons: module.lessons?.map((lesson: any) => ({
+      id: lesson.id,
+      title: lesson.title,
+      type: lesson.type,
+      duration: lesson.duration,
+      order: lesson.order,
+      isPreview: lesson.allowPreview || false,
+    })) || []
+  };
+
+  console.log('✅ Enriched module result:', result.id, result.title, 'lessons:', result.lessons.length);
+  return result;
+}
+
   private async enrichModuleWithStats(module: any, userId?: string) {
     const stats = {
       lessonCount: module._count?.lessons || 0,
@@ -672,8 +809,8 @@ export class ModuleService {
         });
 
         stats.completedLessons = completedLessons;
-        stats.progress = stats.totalLessons > 0 
-          ? Math.round((completedLessons / stats.totalLessons) * 100) 
+        stats.progress = stats.totalLessons > 0
+          ? Math.round((completedLessons / stats.totalLessons) * 100)
           : 0;
       }
     }

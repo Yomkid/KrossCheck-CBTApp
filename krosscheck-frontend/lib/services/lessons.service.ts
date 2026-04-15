@@ -1,28 +1,28 @@
 import apiClient from '@/lib/api/client'
 
 export enum LessonType {
-  VIDEO        = 'VIDEO',
-  TEXT         = 'TEXT',
-  QUIZ         = 'QUIZ',
-  EXAM         = 'EXAM',
-  ASSIGNMENT   = 'ASSIGNMENT',
-  LINK         = 'LINK',
+  VIDEO = 'VIDEO',
+  TEXT = 'TEXT',
+  QUIZ = 'QUIZ',
+  EXAM = 'EXAM',
+  ASSIGNMENT = 'ASSIGNMENT',
+  LINK = 'LINK',
   LIVE_SESSION = 'LIVE_SESSION',
 }
 
 export enum VideoProvider {
   YOUTUBE = 'YOUTUBE',
-  VIMEO   = 'VIMEO',
-  WISTIA  = 'WISTIA',
-  CUSTOM  = 'CUSTOM',
+  VIMEO = 'VIMEO',
+  WISTIA = 'WISTIA',
+  CUSTOM = 'CUSTOM',
 }
 
 export enum CompletionCriteria {
   VIDEO_COMPLETE = 'VIDEO_COMPLETE',
-  TIME_SPENT     = 'TIME_SPENT',
-  MANUAL         = 'MANUAL',
-  QUIZ_PASS      = 'QUIZ_PASS',
-  EXAM_PASS      = 'EXAM_PASS',
+  TIME_SPENT = 'TIME_SPENT',
+  MANUAL = 'MANUAL',
+  QUIZ_PASS = 'QUIZ_PASS',
+  EXAM_PASS = 'EXAM_PASS',
 }
 
 export interface Lesson {
@@ -184,5 +184,20 @@ export const lessonsService = {
   // Bulk update lessons
   async bulkUpdate(orgId: string, lessons: any[], publishAll?: boolean): Promise<void> {
     await apiClient.post(`/orgs/${orgId}/lessons/bulk-update`, { lessons, publishAll })
+  },
+
+
+  // ============= PUBLIC METHODS =============
+
+  // Get lessons for a public module
+  async getPublicModuleLessons(moduleId: string): Promise<any[]> {
+    const res = await apiClient.get(`/public/lessons/module/${moduleId}`)
+    return res.data
+  },
+
+  // Get a public lesson
+  async getPublicLesson(lessonId: string): Promise<any> {
+    const res = await apiClient.get(`/public/lessons/${lessonId}`)
+    return res.data
   },
 }

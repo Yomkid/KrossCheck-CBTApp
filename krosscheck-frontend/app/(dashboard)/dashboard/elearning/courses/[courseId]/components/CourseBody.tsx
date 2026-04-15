@@ -150,7 +150,7 @@ export function CourseBody({
                 ) : (
                     <div className="divide-y divide-gray-100">
                         {modules.map(module => (
-                            <ModuleAccordion key={module.id} module={module} isEnrolled={isEnrolled} />
+                            <ModuleAccordion key={module.id} module={module}  courseId={course.id}  isEnrolled={isEnrolled} />
                         ))}
                     </div>
                 )}

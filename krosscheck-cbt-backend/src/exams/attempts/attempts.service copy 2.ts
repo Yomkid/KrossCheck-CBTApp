@@ -109,7 +109,7 @@ export class AttemptsService {
     });
 
     await this.audit.log({
-      orgId:      exam.isPublic ? undefined : exam.orgId,
+      orgId: exam.isPublic ? undefined : (exam.orgId || undefined),
       userId,
       action:     exam.isPublic ? 'ATTEMPT_STARTED_PUBLIC' : 'ATTEMPT_STARTED',
       entityType: 'ExamAttempt',

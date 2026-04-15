@@ -1,0 +1,69 @@
+// scripts/migrate-discussions-to-social.ts
+// Run this when you want to move old data to new system
+
+import { Prisma } from '@prisma/client';
+
+async function migrateDiscussions() {
+  // 1. Copy forums to social_forums
+  const oldForums = await prisma.discussionForum.findMany();
+  
+  for (const forum of oldForums) {
+    await prisma.socialForum.create({
+      data: {
+        id: forum.id,  // Keep same ID to maintain references
+        name: forum.name,
+        description: forum.description,
+        orgId: forum.orgId,
+        isPublic: true,
+        createdAt: forum.createdAt,
+        updatedAt: forum.updatedAt,
+      },
+    });
+  }
+  
+  // 2. Copy threads to social_contents as posts
+  const oldThreads = await prisma.discussionThread.findMany({
+    include: { replies: true },
+  });
+  
+  for (const thread of oldThreads) {
+    await prisma.socialContent.create({
+      data: {
+        id: thread.id,
+        contentTypeId: await getContentTypeId('POST'),
+        authorId: thread.userId,
+        title: thread.title,
+        body: thread.content,
+        viewCount: thread.viewCount,
+        isPinned: thread.isPinned,
+        isLocked: thread.isLocked,
+        forumId: thread.forumId,
+        contextType: 'FORUM',
+        contextId: thread.forumId,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+      },
+    });
+    
+    // 3. Copy replies as comments
+    for (const reply of thread.replies) {
+      await prisma.socialContent.create({
+        data: {
+          id: reply.id,
+          contentTypeId: await getContentTypeId('COMMENT'),
+          authorId: reply.userId,
+          body: reply.content,
+          parentId: reply.threadId,
+          rootId: reply.threadId,
+          forumId: thread.forumId,
+          contextType: 'FORUM',
+          contextId: thread.forumId,
+          createdAt: reply.createdAt,
+          updatedAt: reply.updatedAt,
+        },
+      });
+    }
+  }
+  
+  console.log('Migration complete! Old data preserved, new system populated.');
+}

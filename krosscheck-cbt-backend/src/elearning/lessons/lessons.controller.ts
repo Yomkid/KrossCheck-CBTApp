@@ -261,4 +261,32 @@ export class LessonController {
   ) {
     return this.lessonService.getCourseLessonStats(courseId, orgId);
   }
+
+}
+
+// Add this new controller
+@ApiTags('public-lessons')
+@Controller('public/lessons')
+export class PublicLessonController {
+  constructor(private readonly lessonService: LessonService) {}
+
+  @Get('module/:moduleId')
+  @ApiOperation({ summary: 'Get lessons for a public module' })
+  async getPublicModuleLessons(
+    @Param('moduleId') moduleId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.lessonService.getPublicModuleLessons(moduleId, userId);
+  }
+
+  @Get(':lessonId')
+  @ApiOperation({ summary: 'Get a public lesson (preview)' })
+  async getPublicLesson(
+    @Param('lessonId') lessonId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.lessonService.getPublicLesson(lessonId, userId);
+  }
 }

@@ -1,0 +1,10 @@
+// // Keep old routes for basic discussions
+// /dashboard/discussions     // Old system (org-based)
+
+// // New routes for advanced social platform
+// /social                    // Feed (like Twitter)
+// /social/explore           // Explore/trending
+// /social/notifications     // User notifications
+// /social/profile/:username // User profile with posts
+// /social/post/:id          // Single post view
+// /social/hashtag/:tag      // Hashtag page

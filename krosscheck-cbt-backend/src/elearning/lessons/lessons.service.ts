@@ -24,7 +24,7 @@ import {
 
 @Injectable()
 export class LessonService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   /**
    * Create a new lesson
@@ -847,13 +847,173 @@ export class LessonService {
         completionRate:
           course.currentEnrollments > 0
             ? Math.round(
-                ((lesson._count?.progress || 0) / course.currentEnrollments) * 100 * 100
-              ) / 100
+              ((lesson._count?.progress || 0) / course.currentEnrollments) * 100 * 100
+            ) / 100
             : 0,
       })),
     };
   }
 
+  // Add to LessonService class
+
+  /**
+   * Get public lessons for a module (for non-enrolled users or preview)
+   */
+  /**
+ * Get public lessons for a module (for non-enrolled users or preview)
+ */
+  async getPublicModuleLessons(moduleId: string, userId?: string) {
+    // Verify module belongs to a public course
+    const module = await this.prisma.courseModule.findFirst({
+      where: {
+        id: moduleId,
+        isPublished: true,
+        course: {
+          status: 'PUBLISHED',
+          OR: [
+            { isPublic: true },
+            { orgId: null }
+          ]
+        }
+      },
+      include: {
+        course: true
+      }
+    });
+
+    if (!module) {
+      throw new NotFoundException('Module not found or not public');
+    }
+
+    // Check if user is enrolled
+    let isEnrolled = false;
+    let enrollment: any = null;  // ← FIXED: Changed from 'let enrollment = null;'
+
+    if (userId) {
+      enrollment = await this.prisma.courseEnrollment.findFirst({
+        where: {
+          userId,
+          courseId: module.courseId,
+          status: 'ACTIVE'
+        }
+      });
+      isEnrolled = !!enrollment;
+    }
+
+    // Get lessons
+    const lessons = await this.prisma.lesson.findMany({
+      where: {
+        moduleId,
+        isPublished: true,
+      },
+      orderBy: { order: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        duration: true,
+        order: true,
+        description: true,
+        allowPreview: true,
+      }
+    });
+
+    // Get completed lessons if enrolled
+    let completedLessonIds: Set<string> = new Set();
+    if (isEnrolled && enrollment) {
+      const completed = await this.prisma.lessonProgress.findMany({
+        where: {
+          enrollmentId: enrollment.id,  // ← Now enrollment.id exists
+          completed: true,
+          lesson: {
+            moduleId,
+          }
+        },
+        select: { lessonId: true }
+      });
+      completedLessonIds = new Set(completed.map(c => c.lessonId));
+    }
+
+    return lessons.map(lesson => ({
+      id: lesson.id,
+      title: lesson.title,
+      type: lesson.type,
+      duration: lesson.duration,
+      order: lesson.order,
+      description: lesson.description,
+      isLocked: !isEnrolled && !lesson.allowPreview,
+      allowPreview: lesson.allowPreview,
+      completed: completedLessonIds.has(lesson.id),
+    }));
+  }
+  /**
+   * Get public lesson details (for preview)
+   */
+  async getPublicLesson(lessonId: string, userId?: string) {
+    const lesson = await this.prisma.lesson.findFirst({
+      where: {
+        id: lessonId,
+        isPublished: true,
+        module: {
+          isPublished: true,
+          course: {
+            status: 'PUBLISHED',
+            OR: [
+              { isPublic: true },
+              { orgId: null }
+            ]
+          }
+        }
+      },
+      include: {
+        module: {
+          include: {
+            course: true
+          }
+        },
+        content: true,
+        attachments: true
+      }
+    });
+
+    if (!lesson) {
+      throw new NotFoundException('Lesson not found or not public');
+    }
+
+    // Check enrollment
+    let isEnrolled = false;
+    let enrollment: any = null;  // ← FIXED: Use 'any' type
+
+    if (userId) {
+      enrollment = await this.prisma.courseEnrollment.findFirst({
+        where: {
+          userId,
+          courseId: lesson.module.courseId,
+          status: 'ACTIVE'
+        }
+      });
+      isEnrolled = !!enrollment;
+    }
+
+    const canAccess = isEnrolled || lesson.allowPreview;
+
+    if (!canAccess) {
+      return {
+        id: lesson.id,
+        title: lesson.title,
+        type: lesson.type,
+        duration: lesson.duration,
+        isLocked: true,
+        message: 'Enroll in this course to access this lesson'
+      };
+    }
+
+    return {
+      ...lesson,
+      canAccess: true,
+      isLocked: false
+    };
+  }
   // ============================================
   // PRIVATE HELPER METHODS
   // ============================================
@@ -931,9 +1091,9 @@ export class LessonService {
       percentage:
         lessonView?.completedDuration && lessonView?.totalDuration
           ? Math.min(
-              100,
-              Math.round((lessonView.completedDuration / lessonView.totalDuration) * 100)
-            )
+            100,
+            Math.round((lessonView.completedDuration / lessonView.totalDuration) * 100)
+          )
           : 0,
       viewCount: lessonView?.viewCount || 0,
       totalDuration: lessonView?.totalDuration || 0,

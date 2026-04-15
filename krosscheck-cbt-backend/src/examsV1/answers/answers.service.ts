@@ -322,7 +322,7 @@ export class AnswersService {
 
     // Audit log (use exam's orgId for audit)
     await this.audit.log({
-      orgId: attempt.exam.orgId, // Use the exam's org for audit
+      orgId: attempt.exam.orgId || undefined, // Use the exam's org for audit
       userId,
       action: 'ANSWER_SUBMITTED_PUBLIC',
       entityType: 'Answer',

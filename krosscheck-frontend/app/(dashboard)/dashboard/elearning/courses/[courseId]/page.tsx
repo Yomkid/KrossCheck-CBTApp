@@ -2,12 +2,9 @@
 
 /**
  * Modern Course Detail Page - Udemy Style
- * Features:
- * - Video preview modal
- * - Sticky sidebar with negative margin-top (overlaps hero)
- * - Mobile sticky enroll button at bottom
- * - Shows "Free" when price is zero
- * - Responsive layout with sidebar image first on mobile
+ * Works for:
+ * - Users with organization (can see org courses + public courses)
+ * - Users without organization (only public courses)
  */
 
 import { useState, useEffect, useRef } from 'react'
@@ -54,22 +51,50 @@ export default function PublicCourseDetailPage() {
     return () => obs.disconnect()
   }, [loading])
 
+  // In your fetchData function, replace the modules fetching section:
+
   const fetchData = async () => {
-    if (!activeOrg?.id || !courseId) return
+    if (!courseId) return
     setLoading(true)
     setError(null)
     try {
-      const [courseData, modulesData, myEnrollments] = await Promise.all([
-        coursesService.getOne(courseId, activeOrg.id),
-        modulesService.getCourseModules(courseId, activeOrg.id),
-        enrollmentsService.getMyEnrollments(activeOrg.id),
-      ])
+      let courseData: Course | null = null
+      let modulesData: CourseModule[] = []
+      let enrollmentData: Enrollment | null = null
+
+      if (activeOrg?.id) {
+        // USER HAS ORGANIZATION
+        try {
+          courseData = await coursesService.getOne(courseId, activeOrg.id)
+        } catch (err: any) {
+          if (err.response?.status === 404 || err.response?.status === 403) {
+            courseData = await coursesService.getPublicCourse(courseId)
+          } else {
+            throw err
+          }
+        }
+
+        // Fetch modules using safe method
+        modulesData = await modulesService.safeGetCourseModules(courseId, activeOrg.id)
+
+        // Get user's enrollments
+        const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
+        enrollmentData = (Array.isArray(myEnrollments) ? myEnrollments : [])
+          .find((e: Enrollment) => e.courseId === courseId) ?? null
+
+      } else {
+        // USER HAS NO ORGANIZATION - Only public route
+        courseData = await coursesService.getPublicCourse(courseId)
+        modulesData = await modulesService.getPublicCourseModules(courseId)
+        enrollmentData = null
+      }
+
       setCourse(courseData)
       setModules(Array.isArray(modulesData) ? modulesData : [])
-      const existing = (Array.isArray(myEnrollments) ? myEnrollments : [])
-        .find((e: Enrollment) => e.courseId === courseId)
-      setMyEnrollment(existing ?? null)
+      setMyEnrollment(enrollmentData)
+
     } catch (err: any) {
+      console.error('Fetch error:', err)
       setError(err.response?.data?.message || err.message || 'Failed to load course')
     } finally {
       setLoading(false)
@@ -79,7 +104,18 @@ export default function PublicCourseDetailPage() {
   useEffect(() => { fetchData() }, [activeOrg?.id, courseId, retryCount])
 
   const handleEnroll = async () => {
-    if (!activeOrg?.id || !course) return
+    if (!course) return
+
+    // Users without organization cannot enroll
+    if (!activeOrg?.id) {
+      toast({
+        title: 'Cannot enroll',
+        description: 'Please join an organization to enroll in courses.',
+        variant: 'destructive',
+      })
+      return
+    }
+
     setEnrolling(true)
     try {
       const enrollment = await enrollmentsService.enroll(activeOrg.id, {
@@ -155,7 +191,7 @@ export default function PublicCourseDetailPage() {
         />
 
         {/* Mobile Sticky Enroll Button */}
-        {!isEnrolled && !isCancelled && (
+        {!isEnrolled && !isCancelled && activeOrg?.id && (
           <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4 shadow-lg z-50 animate-in slide-in-from-bottom-full duration-300">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -177,7 +213,7 @@ export default function PublicCourseDetailPage() {
           </div>
         )}
 
-        {/* Hero Section - No sidebar inside */}
+        {/* Hero Section */}
         <div className="relative bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 overflow-hidden">
           <div className="absolute inset-0 opacity-10">
             <div className="absolute inset-0" style={{
@@ -190,8 +226,8 @@ export default function PublicCourseDetailPage() {
             <div className="lg:max-w-[60%]">
               {/* Breadcrumb */}
               <nav className="flex items-center gap-2 text-sm mb-6">
-                <Link href="/dashboard/e-learning/courses" className="text-gray-400 hover:text-white transition-colors">
-                  Courses
+                <Link href={activeOrg?.id ? "/dashboard/e-learning/courses" : "/marketplace"} className="text-gray-400 hover:text-white transition-colors">
+                  {activeOrg?.id ? 'Courses' : 'Marketplace'}
                 </Link>
                 {course.categories && course.categories.length > 0 && (
                   <>
@@ -209,12 +245,12 @@ export default function PublicCourseDetailPage() {
                 </div>
               )}
 
-              {/* Title only - No description */}
+              {/* Title */}
               <h1 className="text-xl sm:text-xl lg:text-3xl font-bold text-white leading-tight mb-4 tracking-tight">
                 {course.title}
               </h1>
 
-              {/* Tagline/Subtitle only */}
+              {/* Subtitle */}
               {course.subtitle && (
                 <p className="text-gray-300 text-base mb-6">
                   {course.subtitle}
@@ -272,8 +308,7 @@ export default function PublicCourseDetailPage() {
           <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gray-700 to-transparent" />
         </div>
 
-        {/* Course Body Content with Sidebar that has negative margin */}
-        {/* Course Body Content with Sidebar that has negative margin */}
+        {/* Course Body Content with Sidebar */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 lg:pb-24">
           <div className="flex flex-col lg:flex-row gap-8 items-start relative">
             {/* Left Column - Content */}
@@ -290,7 +325,7 @@ export default function PublicCourseDetailPage() {
               />
             </div>
 
-            {/* Right Column - Sticky Sidebar with Negative Margin */}
+            {/* Right Column - Sticky Sidebar */}
             <div ref={cardRef} className="hidden lg:block w-[350px] shrink-0 -mt-80">
               <div className="sticky top-[76px]">
                 <CourseEnrollCard {...enrollCardProps} />

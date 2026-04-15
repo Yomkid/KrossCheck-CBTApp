@@ -188,40 +188,90 @@ export default function ElearningCourseCataloguePage() {
 
 
     const fetchData = async () => {
-        if (!activeOrg?.id) return
         setLoading(true)
         setError(null)
         try {
-            const coursesData = await coursesService.list(activeOrg.id, {
-                status: CourseStatus.PUBLISHED,
-                search: search || undefined,
-                level: level || undefined,
-                page,
-                limit: pageSize,
-            })
+            let allCourses: Course[] = []
+            let totalCount = 0
 
-            // Use 'data' instead of 'items'
-            const items = coursesData.data ?? []
-            const totalCount = coursesData.meta?.total ?? 0
+            if (activeOrg?.id) {
+                // USER HAS AN ORGANIZATION - Show org courses + public courses
+                console.log('User has org:', activeOrg.id)
 
-            let filtered = items
+                // 1. Fetch organization's own courses
+                const orgCoursesData = await coursesService.list(activeOrg.id, {
+                    search: search || undefined,
+                    level: level || undefined,
+                    page,
+                    limit: pageSize,
+                })
+
+                // 2. Fetch public courses from ALL organizations (marketplace)
+                const publicCoursesData = await coursesService.listPublicCourses({
+                    search: search || undefined,
+                    level: level || undefined,
+                    page,
+                    limit: pageSize,
+                })
+
+                // Combine both sets of courses
+                const orgCourses = orgCoursesData.data ?? []
+                const publicCourses = publicCoursesData.data ?? []
+
+                // Remove duplicates (if a course appears in both - shouldn't happen but safe)
+                const allCoursesMap = new Map()
+
+                // Add org courses first (they take priority)
+                orgCourses.forEach(course => allCoursesMap.set(course.id, course))
+
+                // Add public courses that aren't already in org courses
+                publicCourses.forEach(course => {
+                    if (!allCoursesMap.has(course.id)) {
+                        allCoursesMap.set(course.id, course)
+                    }
+                })
+
+                allCourses = Array.from(allCoursesMap.values())
+                totalCount = (orgCoursesData.meta?.total || 0) + (publicCoursesData.meta?.total || 0)
+
+                // Fetch user's enrollments from their org
+                const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
+                const enrolled = new Set<string>(
+                    (Array.isArray(myEnrollments) ? myEnrollments : [])
+                        .filter((e: any) => e.status === EnrollmentStatus.ACTIVE || e.status === EnrollmentStatus.COMPLETED)
+                        .map((e: any) => e.courseId)
+                )
+                setEnrolledIds(enrolled)
+
+            } else {
+                // USER HAS NO ORGANIZATION - Show ONLY public courses
+                console.log('User has no org - showing only public courses')
+
+                const publicCoursesData = await coursesService.listPublicCourses({
+                    search: search || undefined,
+                    level: level || undefined,
+                    page,
+                    limit: pageSize,
+                })
+
+                allCourses = publicCoursesData.data ?? []
+                totalCount = publicCoursesData.meta?.total ?? 0
+
+                // User has no org, so no enrollments to fetch
+                setEnrolledIds(new Set())
+            }
+
+            // Apply price filter
+            let filtered = allCourses
             if (priceFilter === 'free') {
-                filtered = items.filter((c: Course) => !c.price || c.price === 0)
+                filtered = allCourses.filter((c: Course) => !c.price || c.price === 0)
             } else if (priceFilter === 'paid') {
-                filtered = items.filter((c: Course) => c.price && c.price > 0)
+                filtered = allCourses.filter((c: Course) => c.price && c.price > 0)
             }
 
             setCourses(filtered)
             setTotal(priceFilter ? filtered.length : totalCount)
 
-            // Fetch user's enrollments to mark enrolled courses
-            const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
-            const enrolled = new Set<string>(
-                (Array.isArray(myEnrollments) ? myEnrollments : [])
-                    .filter((e: any) => e.status === EnrollmentStatus.ACTIVE || e.status === EnrollmentStatus.COMPLETED)
-                    .map((e: any) => e.courseId)
-            )
-            setEnrolledIds(enrolled)
         } catch (err: any) {
             console.error('Fetch error:', err)
             setError(err.response?.data?.message || err.message || 'Failed to load courses')
@@ -231,7 +281,11 @@ export default function ElearningCourseCataloguePage() {
     }
 
 
-    useEffect(() => { fetchData() }, [activeOrg?.id, search, level, priceFilter, page, retryCount])
+    // useEffect(() => { fetchData() }, [activeOrg?.id, search, level, priceFilter, page, retryCount])
+
+    useEffect(() => {
+        fetchData()
+    }, [activeOrg?.id, search, level, priceFilter, page, retryCount])
 
     const totalPages = Math.ceil(total / pageSize) || 1
     const activeFilterCount = [level, priceFilter].filter(Boolean).length
@@ -241,10 +295,22 @@ export default function ElearningCourseCataloguePage() {
 
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
+                {/* <div>
                     <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Course Catalogue</h1>
                     <p className="text-sm text-gray-500 mt-1">
                         Browse and enroll in available courses
+                        {total > 0 && ` · ${total} course${total !== 1 ? 's' : ''}`}
+                    </p>
+                </div> */}
+                <div>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
+                        {activeOrg?.id ? 'Course Catalogue' : 'Course Marketplace'}
+                    </h1>
+                    <p className="text-sm text-gray-500 mt-1">
+                        {activeOrg?.id
+                            ? `Browse courses from ${activeOrg.name} and public marketplace`
+                            : 'Discover free and paid courses from all organizations'
+                        }
                         {total > 0 && ` · ${total} course${total !== 1 ? 's' : ''}`}
                     </p>
                 </div>

@@ -1,7 +1,7 @@
 import apiClient from '@/lib/api/client'
 
 export enum VoteType {
-  UPVOTE   = 'UPVOTE',
+  UPVOTE = 'UPVOTE',
   DOWNVOTE = 'DOWNVOTE',
 }
 
@@ -213,5 +213,137 @@ export const discussionsService = {
   async getMyReplies(orgId: string): Promise<DiscussionReply[]> {
     const res = await apiClient.get(`/orgs/${orgId}/discussions/my/replies`)
     return res.data
+  },
+
+
+  // ============= PUBLIC/GLOBAL METHODS =============
+
+  // Get public forums (no org required)
+  async listPublicForums(params?: { type?: string; category?: string }): Promise<DiscussionForum[]> {
+    const res = await apiClient.get('/discussions/forums', { params })
+    return res.data
+  },
+
+  // Get a public forum
+  async getPublicForum(forumId: string): Promise<DiscussionForum> {
+    const res = await apiClient.get(`/discussions/forums/${forumId}`)
+    return res.data
+  },
+
+  // Get threads in a public forum
+  async getPublicThreads(forumId: string, filter?: any): Promise<DiscussionThread[]> {
+    const res = await apiClient.get(`/discussions/forums/${forumId}/threads`, { params: filter })
+    return res.data
+  },
+
+  // Create thread in public forum
+  async createPublicThread(forumId: string, dto: CreateThreadDto): Promise<DiscussionThread> {
+    const res = await apiClient.post(`/discussions/forums/${forumId}/threads`, dto)
+    return res.data
+  },
+
+  // Get public thread
+  async getPublicThread(threadId: string): Promise<DiscussionThread> {
+    const res = await apiClient.get(`/discussions/threads/${threadId}`)
+    return res.data
+  },
+
+  // Create reply in public thread
+  async createPublicReply(threadId: string, dto: CreateReplyDto): Promise<DiscussionReply> {
+    const res = await apiClient.post(`/discussions/threads/${threadId}/replies`, dto)
+    return res.data
+  },
+
+  // ============= SAFE METHODS (Auto-detect route) =============
+
+  // Safe method to get forums (auto-detects org vs public)
+  async safeGetForums(orgId?: string): Promise<DiscussionForum[]> {
+    try {
+      if (orgId) {
+        try {
+          return await this.listForums(orgId)
+        } catch (error: any) {
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.listPublicForums()
+          }
+          throw error
+        }
+      }
+      return await this.listPublicForums()
+    } catch (error) {
+      console.error('Error fetching forums:', error)
+      return []
+    }
+  },
+
+  // Safe method to get threads
+  async safeGetThreads(forumId: string, orgId?: string, filter?: any): Promise<DiscussionThread[]> {
+    try {
+      if (orgId) {
+        try {
+          const threads = await this.listThreads(orgId, { ...filter, forumId })
+          return threads.filter(t => t.forumId === forumId)
+        } catch (error: any) {
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.getPublicThreads(forumId, filter)
+          }
+          throw error
+        }
+      }
+      return await this.getPublicThreads(forumId, filter)
+    } catch (error) {
+      console.error('Error fetching threads:', error)
+      return []
+    }
+  },
+
+  // Safe method to create a thread
+  async safeCreateThread(forumId: string, dto: CreateThreadDto, orgId?: string): Promise<DiscussionThread> {
+    if (orgId) {
+      try {
+        return await this.createThread(forumId, orgId, dto)
+      } catch (error: any) {
+        if (error.response?.status === 404 || error.response?.status === 403) {
+          return await this.createPublicThread(forumId, dto)
+        }
+        throw error
+      }
+    }
+    return await this.createPublicThread(forumId, dto)
+  },
+
+  // Safe method to create a reply
+  async safeCreateReply(threadId: string, dto: CreateReplyDto, orgId?: string): Promise<DiscussionReply> {
+    if (orgId) {
+      try {
+        return await this.createReply(threadId, orgId, dto)
+      } catch (error: any) {
+        if (error.response?.status === 404 || error.response?.status === 403) {
+          return await this.createPublicReply(threadId, dto)
+        }
+        throw error
+      }
+    }
+    return await this.createPublicReply(threadId, dto)
+  },
+
+  // Safe method to get a thread
+  async safeGetThread(threadId: string, orgId?: string): Promise<DiscussionThread | null> {
+    try {
+      if (orgId) {
+        try {
+          return await this.getThread(threadId, orgId)
+        } catch (error: any) {
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.getPublicThread(threadId)
+          }
+          throw error
+        }
+      }
+      return await this.getPublicThread(threadId)
+    } catch (error) {
+      console.error('Error fetching thread:', error)
+      return null
+    }
   },
 }

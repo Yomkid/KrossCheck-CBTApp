@@ -1,3 +1,4 @@
+// lib/services/courses.service.ts
 import apiClient from '@/lib/api/client'
 
 // ── Enums ──────────────────────────────────────────────────────────────────
@@ -40,7 +41,7 @@ export interface CourseInstructor {
   courseId: string;
   userId: string;
   roleId: string;
-  roleName: string;  // This comes from the role relation
+  roleName: string;
   assignedAt: string;
   user: {
     id: string;
@@ -73,7 +74,7 @@ export interface CourseTag {
 
 export interface Course {
   id: string
-  orgId: string
+  orgId: string | null  // ← UPDATED: Can be null for public courses
   title: string
   subtitle?: string
   description?: string
@@ -83,6 +84,7 @@ export interface Course {
   duration?: number
   estimatedHours?: number
   price?: number
+  isPublic?: boolean
   status: CourseStatus
   isFeatured: boolean
   isPrivate: boolean
@@ -108,7 +110,10 @@ export interface Course {
   updatedAt: string
   categories: CourseCategory[]
   tags: CourseTag[]
-  instructors: CourseInstructor[]  // Uses CourseInstructor interface above
+  instructors: CourseInstructor[]
+  // NEW: Public course fields
+  isEnrolled?: boolean  // Added for public course view
+  enrollmentStatus?: string | null  // Added for public course view
 }
 
 export interface CourseStatistics {
@@ -125,16 +130,6 @@ export interface CourseStatistics {
   netRevenue: number
 }
 
-// export interface CourseProgress {
-//   courseId: string
-//   userId: string
-//   progress: number
-//   completedLessons: number
-//   totalLessons: number
-//   lastAccessedAt?: string
-// }
-
-// Update the CourseProgress interface in courses.service.ts
 export interface CourseProgress {
   courseId: string;
   userId: string;
@@ -162,6 +157,7 @@ export interface CreateCourseDto {
   level?: CourseLevel
   duration?: number
   price?: number
+  isPublic?: boolean
   status?: CourseStatus
   certificateId?: string
   finalExamId?: string
@@ -205,11 +201,11 @@ export interface CourseFilterDto {
 
 export interface AddInstructorDto {
   userId: string
-  roleId: string  // Changed from role to roleId
+  roleId: string
 }
 
 export interface PaginatedCourses {
-  data: Course[]  // Change from 'items' to 'data'
+  data: Course[]
   meta: {
     total: number;
     page: number;
@@ -261,6 +257,8 @@ export interface PaginatedReviews {
 // ── Service ────────────────────────────────────────────────────────────────
 
 export const coursesService = {
+  // ============= ORG-SPECIFIC METHODS =============
+
   async list(orgId: string, query: CourseFilterDto = {}): Promise<PaginatedCourses> {
     const res = await apiClient.get(`/orgs/${orgId}/courses`, { params: query })
     return res.data
@@ -364,4 +362,109 @@ export const coursesService = {
   async deleteReview(courseId: string, orgId: string): Promise<void> {
     await apiClient.delete(`/orgs/${orgId}/courses/${courseId}/reviews`);
   },
+
+  // ============= PUBLIC COURSE METHODS (Marketplace) =============
+
+  // List all public courses (no org required)
+  async listPublicCourses(query: CourseFilterDto = {}): Promise<PaginatedCourses> {
+    const res = await apiClient.get(`/courses/public`, { params: query })
+    return res.data
+  },
+
+  // Get a single public course (no org required)
+  async getPublicCourse(courseId: string): Promise<Course> {
+    const res = await apiClient.get(`/courses/public/${courseId}`)
+    return res.data
+  },
+
+  // Enroll in a public course
+  async enrollInPublicCourse(courseId: string): Promise<{ id: string; status: string }> {
+    const res = await apiClient.post(`/courses/public/${courseId}/enroll`)
+    return res.data
+  },
+
+  // Get progress in a public course
+  async getPublicCourseProgress(courseId: string): Promise<CourseProgress> {
+    const res = await apiClient.get(`/courses/public/${courseId}/progress`)
+    return res.data
+  },
+
+  async togglePublic(courseId: string, orgId: string, isPublic: boolean): Promise<Course> {
+    const res = await apiClient.post(`/orgs/${orgId}/courses/${courseId}/toggle-public`, { isPublic });
+    return res.data;
+  },
+
+  // ============= HELPER METHODS (Following Exams Pattern) =============
+
+  // Safe method to get course - tries org route first, then public
+  async safeGetOne(courseId: string, orgId?: string): Promise<Course> {
+    try {
+      if (orgId) {
+        try {
+          return await this.getOne(courseId, orgId)
+        } catch (error: any) {
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.getPublicCourse(courseId)
+          }
+          throw error
+        }
+      }
+      return await this.getPublicCourse(courseId)
+    } catch (error) {
+      console.error('Error in safeGetOne:', error)
+      throw error
+    }
+  },
+
+  // Determine which route to use for a course
+  async getCourseRoute(courseId: string, orgId?: string): Promise<{ usePublicRoute: boolean; course?: Course }> {
+    try {
+      if (!orgId) {
+        try {
+          const publicCourse = await this.getPublicCourse(courseId)
+          return { usePublicRoute: true, course: publicCourse }
+        } catch (error) {
+          throw new Error('Course not found')
+        }
+      }
+
+      try {
+        const orgCourse = await this.getOne(courseId, orgId)
+        return { usePublicRoute: false, course: orgCourse }
+      } catch (error: any) {
+        if (error.response?.status === 404 || error.response?.status === 403) {
+          try {
+            const publicCourse = await this.getPublicCourse(courseId)
+            return { usePublicRoute: true, course: publicCourse }
+          } catch (publicError) {
+            throw new Error('Course not found')
+          }
+        }
+        throw error
+      }
+    } catch (error) {
+      console.error('Error getting course route:', error)
+      throw error
+    }
+  },
+
+  // Safe method to get course progress - tries appropriate route
+  async safeGetProgress(courseId: string, orgId?: string): Promise<CourseProgress> {
+    try {
+      if (orgId) {
+        try {
+          return await this.getProgress(courseId, orgId)
+        } catch (error: any) {
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.getPublicCourseProgress(courseId)
+          }
+          throw error
+        }
+      }
+      return await this.getPublicCourseProgress(courseId)
+    } catch (error) {
+      console.error('Error in safeGetProgress:', error)
+      throw error
+    }
+  }
 }

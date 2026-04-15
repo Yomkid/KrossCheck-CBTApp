@@ -68,11 +68,12 @@ export default function CreateCoursePage() {
   const router = useRouter()
 
   const [saving, setSaving] = useState(false)
+  const [isPublic, setIsPublic] = useState(false)
   const [activeTab, setActiveTab] = useState('basic')
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   // ── Form state (existing + new fields) ──────────────────────────────────
-  
+
   // Basic Info
   const [title, setTitle] = useState('')
   const [subtitle, setSubtitle] = useState('')
@@ -80,7 +81,7 @@ export default function CreateCoursePage() {
   const [language, setLanguage] = useState('en')
   const [thumbnail, setThumbnail] = useState('')
   const [videoPreviewUrl, setVideoPreviewUrl] = useState('')
-  
+
   // Content
   const [level, setLevel] = useState<CourseLevel | ''>('')
   const [duration, setDuration] = useState('')
@@ -90,7 +91,7 @@ export default function CreateCoursePage() {
   const [requirements, setRequirements] = useState<string[]>([])
   const [requirementsInput, setRequirementsInput] = useState('')
   const [targetAudience, setTargetAudience] = useState('')
-  
+
   // Settings
   const [status, setStatus] = useState<CourseStatus>(CourseStatus.DRAFT)
   const [isFeatured, setIsFeatured] = useState(false)
@@ -99,7 +100,7 @@ export default function CreateCoursePage() {
   const [hasQA, setHasQA] = useState(true)
   const [hasCertificate, setHasCertificate] = useState(false)
   const [hasDownloadables, setHasDownloadables] = useState(false)
-  
+
   // Pricing & Access
   const [price, setPrice] = useState('')
   const [enrollmentLimit, setEnrollmentLimit] = useState('')
@@ -189,7 +190,7 @@ export default function CreateCoursePage() {
         language: language || 'en',
         thumbnail: thumbnail.trim() || undefined,
         videoPreviewUrl: videoPreviewUrl.trim() || undefined,
-        
+
         // Content
         level: level || undefined,
         duration: duration ? Number(duration) : undefined,
@@ -197,16 +198,17 @@ export default function CreateCoursePage() {
         learningObjectives: learningObjectives.length > 0 ? learningObjectives : undefined,
         requirements: requirements.length > 0 ? requirements : undefined,
         targetAudience: targetAudience.trim() || undefined,
-        
+
         // Settings
         status: submitStatus,
         isFeatured,
         isPrivate,
+        isPublic,
         hasDiscussions,
         hasQA,
         hasCertificate,
         hasDownloadables,
-        
+
         // Pricing & Access
         price: price ? Number(price) : undefined,
         enrollmentLimit: enrollmentLimit ? Number(enrollmentLimit) : undefined,
@@ -546,6 +548,19 @@ export default function CreateCoursePage() {
                   </div>
                 </div>
                 <Switch checked={isPrivate} onCheckedChange={setIsPrivate} />
+              </div>
+              {/* ADD THIS NEW BLOCK - Public Marketplace Toggle */}
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-gray-50/50">
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-lg bg-green-100 flex items-center justify-center">
+                    <Globe className="h-4 w-4 text-green-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-gray-800">Public Marketplace</p>
+                    <p className="text-xs text-gray-500">Show this course in the public marketplace</p>
+                  </div>
+                </div>
+                <Switch checked={isPublic} onCheckedChange={setIsPublic} />
               </div>
             </div>
           </Section>

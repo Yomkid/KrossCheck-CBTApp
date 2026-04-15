@@ -5,7 +5,7 @@ import { AttachQuestionDto } from './dto/attach-question.dto';
 
 @Injectable()
 export class ExamQuestionsService {
-  constructor(private prisma: PrismaService, private audit: AuditLogsService) {}
+  constructor(private prisma: PrismaService, private audit: AuditLogsService) { }
 
   async list(examId: string) {
     const eqs = await this.prisma.examQuestion.findMany({
@@ -54,7 +54,8 @@ export class ExamQuestionsService {
     });
 
     await this.audit.log({
-      orgId: exam.orgId,
+      // orgId: exam.orgId,
+      orgId: exam.orgId || undefined,
       userId,
       action: 'EXAM_QUESTION_ATTACHED',
       entityType: 'ExamQuestion',
@@ -84,7 +85,8 @@ export class ExamQuestionsService {
     });
 
     await this.audit.log({
-      orgId: eq.exam.orgId,
+      // orgId: eq.exam.orgId,
+      orgId: eq.exam.orgId || undefined,
       userId,
       action: 'EXAM_QUESTION_UPDATED',
       entityType: 'ExamQuestion',
@@ -107,7 +109,7 @@ export class ExamQuestionsService {
     await this.prisma.examQuestion.delete({ where: { id: examQuestionId } });
 
     await this.audit.log({
-      orgId: eq.exam.orgId,
+      orgId: eq.exam.orgId || undefined,
       userId,
       action: 'EXAM_QUESTION_REMOVED',
       entityType: 'ExamQuestion',
@@ -129,7 +131,7 @@ export class ExamQuestionsService {
 
     // Get all question IDs from the DTOs
     const questionIds = questionDtos.map(dto => dto.questionId);
-    
+
     // Fetch all questions in one query
     const questions = await this.prisma.question.findMany({
       where: { id: { in: questionIds } },
@@ -138,7 +140,7 @@ export class ExamQuestionsService {
     // Check if all questions exist
     const foundQuestionIds = questions.map(q => q.id);
     const missingQuestionIds = questionIds.filter(id => !foundQuestionIds.includes(id));
-    
+
     if (missingQuestionIds.length > 0) {
       throw new NotFoundException(`Questions not found: ${missingQuestionIds.join(', ')}`);
     }
@@ -151,7 +153,7 @@ export class ExamQuestionsService {
 
     // Check for duplicates in the current exam
     const existingExamQuestions = await this.prisma.examQuestion.findMany({
-      where: { 
+      where: {
         examId,
         questionId: { in: questionIds }
       },
@@ -167,14 +169,14 @@ export class ExamQuestionsService {
       where: { examId },
       _max: { order: true },
     });
-    
+
     const maxOrder = maxOrderResult._max.order ?? 0;
     let currentOrder = maxOrder + 1;
 
     // Prepare data for bulk create
     const examQuestionsData = questionDtos.map(dto => {
       const question = questions.find(q => q.id === dto.questionId);
-      
+
       return {
         examId,
         questionId: dto.questionId,
@@ -190,7 +192,7 @@ export class ExamQuestionsService {
 
     // Fetch the created exam questions with question details
     const createdRecords = await this.prisma.examQuestion.findMany({
-      where: { 
+      where: {
         examId,
         questionId: { in: questionIds }
       },
@@ -201,7 +203,8 @@ export class ExamQuestionsService {
     // Create audit logs for each attached question
     for (const eq of createdRecords) {
       await this.audit.log({
-        orgId: exam.orgId,
+        // orgId: exam.orgId,
+        orgId: exam.orgId || undefined,
         userId,
         action: 'EXAM_QUESTION_ATTACHED',
         entityType: 'ExamQuestion',

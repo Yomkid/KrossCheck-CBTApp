@@ -60,6 +60,11 @@ export class CreateCourseDto {
   @Type(() => Number)
   price?: number;
 
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean; 
+
   @ApiPropertyOptional({ enum: CourseStatus, default: CourseStatus.DRAFT })
   @IsOptional()
   @IsEnum(CourseStatus)
@@ -219,6 +224,11 @@ export class UpdateCourseDto {
   @Min(0)
   @Type(() => Number)
   price?: number;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean; 
 
   @ApiPropertyOptional({ enum: CourseStatus })
   @IsOptional()
@@ -453,6 +463,7 @@ export class CourseResponseDto {
   @ApiProperty() duration?: number;
   @ApiPropertyOptional() estimatedHours?: number;
   @ApiProperty() price?: number;
+  @ApiProperty() isPublic: boolean;
   @ApiProperty({ enum: CourseStatus }) status: CourseStatus;
   @ApiProperty() isFeatured: boolean;
   @ApiProperty() isPrivate: boolean;

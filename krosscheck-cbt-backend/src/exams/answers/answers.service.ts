@@ -11,24 +11,24 @@ export class AnswersService {
   // ─────────────────────────────────────────────────────────────────────────
 
   async submitAnswer(
-    orgId:      string,
-    examId:     string,
-    attemptId:  string,
-    userId:     string,
+    orgId: string,
+    examId: string,
+    attemptId: string,
+    userId: string,
     questionId: string,
-    response:   any,
-    req?:       any
+    response: any,
+    req?: any
   ) {
     const attempt = await this.prisma.examAttempt.findUnique({
-      where:   { id: attemptId },
+      where: { id: attemptId },
       include: { exam: true },
     });
 
     if (!attempt || attempt.examId !== examId || attempt.exam.orgId !== orgId) {
       throw new NotFoundException('Attempt not found');
     }
-    if (attempt.userId !== userId)         throw new BadRequestException('You do not own this attempt');
-    if (attempt.status !== 'IN_PROGRESS')  throw new BadRequestException('Attempt is not in progress');
+    if (attempt.userId !== userId) throw new BadRequestException('You do not own this attempt');
+    if (attempt.status !== 'IN_PROGRESS') throw new BadRequestException('Attempt is not in progress');
 
     // ── Assignment check ──────────────────────────────────────────────────
     // Prevent submitting answers for questions outside the assigned set.
@@ -41,17 +41,17 @@ export class AnswersService {
     }
 
     const isCorrect = this.validateAnswer(question, response);
-    const saved     = await this._upsertAnswer(attemptId, questionId, response, isCorrect);
+    const saved = await this._upsertAnswer(attemptId, questionId, response, isCorrect);
 
     await this.audit.log({
       orgId, userId,
-      action:     'ANSWER_SUBMITTED',
+      action: 'ANSWER_SUBMITTED',
       entityType: 'Answer',
-      entityId:   saved.id,
+      entityId: saved.id,
       entityName: question.text?.slice(0, 80) ?? questionId,
-      metadata:   { questionId, isCorrect, submittedAnswer: response, correctAnswer: question.correctAnswer, questionType: question.type },
-      ipAddress:  req?.ip,
-      userAgent:  req?.headers?.['user-agent'],
+      metadata: { questionId, isCorrect, submittedAnswer: response, correctAnswer: question.correctAnswer, questionType: question.type },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
       notify: false, mail: false,
     });
 
@@ -63,11 +63,11 @@ export class AnswersService {
   // ─────────────────────────────────────────────────────────────────────────
 
   async submitPublicAnswer(
-    attemptId:  string,
-    userId:     string,
+    attemptId: string,
+    userId: string,
     questionId: string,
-    response:   any,
-    req?:       any
+    response: any,
+    req?: any
   ) {
     const attempt = await this.prisma.examAttempt.findUnique({
       where: { id: attemptId },
@@ -76,11 +76,11 @@ export class AnswersService {
       },
     });
 
-    if (!attempt)                                throw new NotFoundException('Attempt not found');
-    if (attempt.userId !== userId)               throw new BadRequestException('You do not own this attempt');
-    if (attempt.status !== 'IN_PROGRESS')        throw new BadRequestException('Attempt is not in progress');
-    if (!attempt.exam.isPublic)                  throw new BadRequestException('This exam is not public');
-    if (attempt.exam.status !== 'PUBLISHED')     throw new BadRequestException('Exam is not published');
+    if (!attempt) throw new NotFoundException('Attempt not found');
+    if (attempt.userId !== userId) throw new BadRequestException('You do not own this attempt');
+    if (attempt.status !== 'IN_PROGRESS') throw new BadRequestException('Attempt is not in progress');
+    if (!attempt.exam.isPublic) throw new BadRequestException('This exam is not public');
+    if (attempt.exam.status !== 'PUBLISHED') throw new BadRequestException('Exam is not published');
 
     // ── Assignment check ──────────────────────────────────────────────────
     this._assertQuestionAssigned(attempt, questionId);
@@ -89,18 +89,19 @@ export class AnswersService {
     if (!question) throw new NotFoundException('Question not found');
 
     const isCorrect = this.validateAnswer(question, response);
-    const saved     = await this._upsertAnswer(attemptId, questionId, response, isCorrect);
+    const saved = await this._upsertAnswer(attemptId, questionId, response, isCorrect);
 
     await this.audit.log({
-      orgId:      attempt.exam.orgId,
+      // orgId:      attempt.exam.orgId,
+      orgId: attempt.exam.orgId || undefined,
       userId,
-      action:     'ANSWER_SUBMITTED_PUBLIC',
+      action: 'ANSWER_SUBMITTED_PUBLIC',
       entityType: 'Answer',
-      entityId:   saved.id,
+      entityId: saved.id,
       entityName: question.text?.slice(0, 80) ?? questionId,
-      metadata:   { questionId, isCorrect, submittedAnswer: response, correctAnswer: question.correctAnswer, questionType: question.type, isPublicExam: true },
-      ipAddress:  req?.ip,
-      userAgent:  req?.headers?.['user-agent'],
+      metadata: { questionId, isCorrect, submittedAnswer: response, correctAnswer: question.correctAnswer, questionType: question.type, isPublicExam: true },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
       notify: false, mail: false,
     });
 
@@ -113,18 +114,18 @@ export class AnswersService {
 
   async listAttemptAnswers(attemptId: string, userId?: string, orgId?: string) {
     const attempt = await this.prisma.examAttempt.findUnique({
-      where:   { id: attemptId },
+      where: { id: attemptId },
       include: { exam: true },
     });
 
-    if (!attempt)                                           throw new NotFoundException('Attempt not found');
-    if (userId && attempt.userId !== userId)                throw new BadRequestException('You do not own this attempt');
-    if (orgId  && attempt.exam.orgId !== orgId)             throw new BadRequestException('Exam does not belong to this organization');
+    if (!attempt) throw new NotFoundException('Attempt not found');
+    if (userId && attempt.userId !== userId) throw new BadRequestException('You do not own this attempt');
+    if (orgId && attempt.exam.orgId !== orgId) throw new BadRequestException('Exam does not belong to this organization');
 
     const includeCorrectAnswer = attempt.status === 'COMPLETED';
 
     return this.prisma.answer.findMany({
-      where:   { attemptId },
+      where: { attemptId },
       include: {
         question: {
           select: {
@@ -140,19 +141,19 @@ export class AnswersService {
 
   async listPublicAttemptAnswers(attemptId: string, userId: string) {
     const attempt = await this.prisma.examAttempt.findUnique({
-      where:   { id: attemptId },
+      where: { id: attemptId },
       include: { exam: { select: { isPublic: true, status: true, orgId: true } } },
     });
 
-    if (!attempt)                                throw new NotFoundException('Attempt not found');
-    if (attempt.userId !== userId)               throw new BadRequestException('You do not own this attempt');
-    if (!attempt.exam.isPublic)                  throw new BadRequestException('This exam is not public');
-    if (attempt.exam.status !== 'PUBLISHED')     throw new BadRequestException('Exam is not published');
+    if (!attempt) throw new NotFoundException('Attempt not found');
+    if (attempt.userId !== userId) throw new BadRequestException('You do not own this attempt');
+    if (!attempt.exam.isPublic) throw new BadRequestException('This exam is not public');
+    if (attempt.exam.status !== 'PUBLISHED') throw new BadRequestException('Exam is not published');
 
     const includeCorrectAnswer = attempt.status === 'COMPLETED';
 
     return this.prisma.answer.findMany({
-      where:   { attemptId },
+      where: { attemptId },
       include: {
         question: {
           select: {
@@ -172,7 +173,7 @@ export class AnswersService {
 
   async getAnswerStats(questionId: string) {
     const answers = await this.prisma.answer.findMany({ where: { questionId } });
-    const total   = answers.length;
+    const total = answers.length;
     const correct = answers.filter(a => a.isCorrect).length;
     return { total, correct, incorrect: total - correct, accuracy: total > 0 ? (correct / total) * 100 : 0 };
   }
@@ -204,17 +205,17 @@ export class AnswersService {
 
   /** Upsert an Answer row */
   private async _upsertAnswer(
-    attemptId:  string,
+    attemptId: string,
     questionId: string,
-    response:   any,
-    isCorrect:  boolean
+    response: any,
+    isCorrect: boolean
   ) {
     const existing = await this.prisma.answer.findFirst({ where: { attemptId, questionId } });
 
     if (existing) {
       return this.prisma.answer.update({
         where: { id: existing.id },
-        data:  { response, isCorrect },
+        data: { response, isCorrect },
       });
     }
 

@@ -7,7 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 const logger = new Logger('AuditLogsService');
 
 export interface AuditLogOptions {
-  orgId?: string;
+  orgId?: string | null;
   userId?: string;
   action: string;
   entityType: string;

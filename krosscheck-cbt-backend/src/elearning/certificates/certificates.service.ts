@@ -502,7 +502,7 @@ export class CertificateService {
                 userId,
                 courseId,
             },
-            course.orgId
+            course.orgId ?? ''
         );
     }
 
@@ -531,7 +531,7 @@ export class CertificateService {
                 userId,
                 courseId,
             },
-            enrollment.course.orgId
+            enrollment.course.orgId ?? ''
         );
     }
 
@@ -539,13 +539,14 @@ export class CertificateService {
     // HELPER METHODS
     // ============================================
 
-    private async isUserAdmin(userId: string, orgId: string): Promise<boolean> {
+    private async isUserAdmin(userId: string, orgId: string | null): Promise<boolean> {
+        if (!orgId) return false; // Public courses have no admins
         const membership = await this.prisma.membership.findFirst({
             where: {
                 userId,
                 orgId,
                 role: {
-                    name: 'ADMIN',
+                    name: 'System Administrator',
                 },
             },
         });

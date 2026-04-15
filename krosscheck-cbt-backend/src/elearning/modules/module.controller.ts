@@ -225,4 +225,23 @@ export class ModuleController {
   ) {
     return this.moduleService.unpublishModule(id, orgId);
   }
+  
+}
+
+// Add this new controller for public modules (no org required)
+@ApiTags('public-modules')
+@Controller('public/modules')
+export class PublicModuleController {
+  constructor(private readonly moduleService: ModuleService) {}
+
+  @Get('course/:courseId')
+  @ApiOperation({ summary: 'Get modules for a public course' })
+  @ApiResponse({ status: 200 })
+  async getPublicCourseModules(
+    @Param('courseId') courseId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.moduleService.getPublicCourseModules(courseId, userId);
+  }
 }

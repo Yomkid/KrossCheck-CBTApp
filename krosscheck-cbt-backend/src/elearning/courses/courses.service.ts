@@ -79,9 +79,167 @@ const COURSE_INCLUDE = {
 export class CourseService {
   constructor(private readonly prisma: PrismaService) { }
 
-  async createCourse(data: CreateCourseDto, userId: string, orgId: string) {
+  // Add this new method for public courses
+  async getPublicCourses(filter: CourseFilterDto) {
+    const where: any = {
+      status: 'PUBLISHED',
+      // ONLY HERE we use OR - to get BOTH types of public courses
+      OR: [
+        { isPublic: true },     // Org courses made public
+        { orgId: null }         // System courses with no org
+      ]
+    };
+
+    // Apply filters
+    if (filter.level) where.level = filter.level;
+    if (filter.featured !== undefined) where.isFeatured = filter.featured;
+    if (filter.language) where.language = filter.language;
+    if (filter.hasCertificate !== undefined) where.hasCertificate = filter.hasCertificate;
+
+    if (filter.minPrice !== undefined || filter.maxPrice !== undefined) {
+      where.price = {};
+      if (filter.minPrice !== undefined) where.price.gte = filter.minPrice;
+      if (filter.maxPrice !== undefined) where.price.lte = filter.maxPrice;
+    }
+
+    if (filter.categoryId) {
+      where.categories = { some: { categoryId: filter.categoryId } };
+    }
+
+    if (filter.tagId) {
+      where.tags = { some: { tagId: filter.tagId } };
+    }
+
+    if (filter.instructorId) {
+      where.instructors = { some: { userId: filter.instructorId } };
+    }
+
+    if (filter.search) {
+      where.OR = [
+        { title: { contains: filter.search, mode: 'insensitive' } },
+        { description: { contains: filter.search, mode: 'insensitive' } },
+        { subtitle: { contains: filter.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 10;
+    const skip = (page - 1) * limit;
+
+    const [courses, total] = await Promise.all([
+      this.prisma.course.findMany({
+        where,
+        include: COURSE_INCLUDE,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.course.count({ where }),
+    ]);
+
+    const enrichedCourses = await Promise.all(
+      courses.map((course) => this.computeStats(course)),
+    );
+
+    return {
+      data: enrichedCourses,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  // Add this method to get a single public course (no org check)
+  async getPublicCourse(id: string, userId?: string) {
+    const course = await this.prisma.course.findFirst({
+      where: {
+        id,
+        status: 'PUBLISHED',
+        // ONLY HERE we use OR
+        OR: [
+          { isPublic: true },
+          { orgId: null }
+        ]
+      },
+      include: {
+        ...COURSE_INCLUDE,
+        modules: {
+          include: {
+            lessons: { orderBy: { order: 'asc' } },
+            assignments: true,
+          },
+          orderBy: { order: 'asc' },
+        },
+        certificate: true,
+        finalExam: true,
+      },
+    });
+
+    if (!course) {
+      throw new NotFoundException(`Course ${id} not found or not public`);
+    }
+
+    let isEnrolled = false;
+    let enrollment: any = null;
+    if (userId) {
+      enrollment = await this.prisma.courseEnrollment.findUnique({
+        where: { courseId_userId: { courseId: id, userId } }
+      });
+      isEnrolled = !!enrollment;
+    }
+
+    const stats = await this.computeStats(course);
+
+    return {
+      ...stats,
+      isEnrolled,
+      enrollmentStatus: enrollment?.status || null
+    };
+  }
+
+  // Add this method for public enrollment
+  async enrollInPublicCourse(courseId: string, userId: string) {
+    // Verify course is public
+    const course = await this.prisma.course.findFirst({
+      where: {
+        id: courseId,
+        status: 'PUBLISHED',
+        orgId: null,
+      }
+    });
+
+    if (!course) {
+      throw new NotFoundException('Course not available for public enrollment');
+    }
+
+    // Check if already enrolled
+    const existing = await this.prisma.courseEnrollment.findUnique({
+      where: { courseId_userId: { courseId, userId } }
+    });
+
+    if (existing) {
+      throw new BadRequestException('Already enrolled in this course');
+    }
+
+    // Create enrollment (no org check needed)
+    return this.prisma.courseEnrollment.create({
+      data: {
+        courseId,
+        userId,
+        status: 'ACTIVE',
+        startedAt: new Date(),
+        pricePaid: course.price || 0,
+        source: 'PUBLIC_MARKETPLACE'
+      }
+    });
+  }
+
+  // MODIFY: Make orgId optional in existing methods
+  async createCourse(data: CreateCourseDto, userId: string, orgId?: string) {
+    // orgId can now be undefined/null for public courses
     const existingSlugs = await this.prisma.course
-      .findMany({ where: { orgId }, select: { slug: true } })
+      .findMany({
+        where: orgId ? { orgId } : { orgId: null }, // Handle null orgId
+        select: { slug: true }
+      })
       .then((rows) => rows.map((r) => r.slug));
 
     const slug = generateUniqueSlug(data.title, existingSlugs);
@@ -90,13 +248,14 @@ export class CourseService {
       data: {
         title: data.title,
         slug,
-        orgId,
+        orgId: orgId || null, // Allow null for public courses
         createdBy: userId,
         description: data.description,
         thumbnail: data.thumbnail,
         level: data.level,
         duration: data.duration,
         price: data.price,
+        isPublic: data.isPublic ?? false,
         status: data.status ?? CourseStatus.DRAFT,
         certificateId: data.certificateId,
         finalExamId: data.finalExamId,
@@ -129,164 +288,196 @@ export class CourseService {
     return this.getCourse(course.id, userId, orgId);
   }
 
-  async getCourses(filter: CourseFilterDto, userId: string, orgId: string) {
-    try {
-      console.log('[getCourses] Starting with filter:', { filter, userId, orgId });
+  // MODIFY: Make orgId optional in getCourses
+  async getCourses(filter: CourseFilterDto, userId: string, orgId?: string) {
+    const where: any = {};
 
-      const where: any = { orgId };
-
-      if (filter.status) where.status = filter.status;
-      if (filter.level) where.level = filter.level;
-      if (filter.featured !== undefined) where.isFeatured = filter.featured;
-      if (filter.private !== undefined) where.isPrivate = filter.private;
-      if (filter.language) where.language = filter.language;
-      if (filter.hasCertificate !== undefined) where.hasCertificate = filter.hasCertificate;
-
-      if (filter.minPrice !== undefined || filter.maxPrice !== undefined) {
-        where.price = {};
-        if (filter.minPrice !== undefined) where.price.gte = filter.minPrice;
-        if (filter.maxPrice !== undefined) where.price.lte = filter.maxPrice;
-      }
-
-      if (filter.categoryId) {
-        where.categories = { some: { categoryId: filter.categoryId } };
-      }
-
-      if (filter.tagId) {
-        where.tags = { some: { tagId: filter.tagId } };
-      }
-
-      if (filter.instructorId) {
-        where.instructors = { some: { userId: filter.instructorId } };
-      }
-
-      if (filter.search) {
-        where.OR = [
-          { title: { contains: filter.search, mode: 'insensitive' } },
-          { description: { contains: filter.search, mode: 'insensitive' } },
-          { subtitle: { contains: filter.search, mode: 'insensitive' } },
-        ];
-      }
-
-      const page = filter.page ?? 1;
-      const limit = filter.limit ?? 10;
-      const skip = (page - 1) * limit;
-
-      console.log('[getCourses] Where clause:', JSON.stringify(where, null, 2));
-      console.log('[getCourses] Pagination:', { page, limit, skip });
-
-      const [courses, total] = await Promise.all([
-        this.prisma.course.findMany({
-          where,
-          include: COURSE_INCLUDE,
-          skip,
-          take: limit,
-          orderBy: { createdAt: 'desc' },
-        }),
-        this.prisma.course.count({ where }),
-      ]);
-
-      console.log('[getCourses] Found courses:', courses.length, 'Total:', total);
-
-      const enrichedCourses = await Promise.all(
-        courses.map((course) => this.computeStats(course)),
-      );
-
-      console.log('[getCourses] Successfully enriched courses');
-
-      return {
-        data: enrichedCourses,
-        meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
-      };
-    } catch (error) {
-      console.error('[getCourses] Error details:', error);
-      console.error('[getCourses] Error stack:', error.stack);
-      throw error;
+    // Only filter by orgId if provided
+    if (orgId) {
+      where.orgId = orgId;
+    } else {
+      // When no orgId, only show public courses
+      where.status = 'PUBLISHED';
+      where.orgId = null;
+      // where.OR = [
+      //   { orgId: null },
+      // ];
     }
+
+    // Rest of your existing filter logic stays EXACTLY the same
+    if (filter.status) where.status = filter.status;
+    if (filter.level) where.level = filter.level;
+    if (filter.featured !== undefined) where.isFeatured = filter.featured;
+    if (filter.private !== undefined) where.isPrivate = filter.private;
+    if (filter.language) where.language = filter.language;
+    if (filter.hasCertificate !== undefined) where.hasCertificate = filter.hasCertificate;
+
+    if (filter.minPrice !== undefined || filter.maxPrice !== undefined) {
+      where.price = {};
+      if (filter.minPrice !== undefined) where.price.gte = filter.minPrice;
+      if (filter.maxPrice !== undefined) where.price.lte = filter.maxPrice;
+    }
+
+    if (filter.categoryId) {
+      where.categories = { some: { categoryId: filter.categoryId } };
+    }
+
+    if (filter.tagId) {
+      where.tags = { some: { tagId: filter.tagId } };
+    }
+
+    if (filter.instructorId) {
+      where.instructors = { some: { userId: filter.instructorId } };
+    }
+
+    if (filter.search) {
+      where.OR = [
+        { title: { contains: filter.search, mode: 'insensitive' } },
+        { description: { contains: filter.search, mode: 'insensitive' } },
+        { subtitle: { contains: filter.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 10;
+    const skip = (page - 1) * limit;
+
+    const [courses, total] = await Promise.all([
+      this.prisma.course.findMany({
+        where,
+        include: COURSE_INCLUDE,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.course.count({ where }),
+    ]);
+
+    const enrichedCourses = await Promise.all(
+      courses.map((course) => this.computeStats(course)),
+    );
+
+    return {
+      data: enrichedCourses,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
   }
 
-  async getCourse(id: string, userId: string, orgId: string) {
-    try {
-      console.log('[getCourse] Starting fetch for course:', { id, orgId, userId });
+  // MODIFY: Make orgId optional in getCourse
+  async getCourse(id: string, userId: string, orgId?: string) {
+    const where: any = { id };
 
-      // First, check if the course exists at all
-      const courseExists = await this.prisma.course.findFirst({
-        where: { id, orgId },
-        select: { id: true, title: true },
-      });
-
-      console.log('[getCourse] Course exists check:', courseExists);
-
-      if (!courseExists) {
-        throw new NotFoundException(`Course ${id} not found`);
-      }
-
-      console.log('[getCourse] Fetching full course with includes...');
-
-      const course = await this.prisma.course.findFirst({
-        where: { id, orgId },
-        include: {
-          ...COURSE_INCLUDE,
-          modules: {
-            include: {
-              lessons: { orderBy: { order: 'asc' } },
-              assignments: true,
-            },
-            orderBy: { order: 'asc' },
-          },
-          certificate: true,
-          finalExam: true,
-        },
-      });
-
-      console.log('[getCourse] Course fetched successfully:', {
-        id: course?.id,
-        title: course?.title,
-        hasCertificate: !!course?.certificate,
-        hasFinalExam: !!course?.finalExam,
-        modulesCount: course?.modules?.length
-      });
-
-      if (!course) {
-        throw new NotFoundException(`Course ${id} not found`);
-      }
-
-      // Private course guard
-      if (course.isPrivate) {
-        console.log('[getCourse] Checking private course access for user:', userId);
-
-        const [enrollment, instructor] = await Promise.all([
-          this.prisma.courseEnrollment.findFirst({
-            where: { courseId: id, userId, status: 'ACTIVE' },
-          }),
-          this.prisma.courseInstructor.findFirst({
-            where: { courseId: id, userId },
-          }),
-        ]);
-
-        console.log('[getCourse] Private course check:', {
-          hasEnrollment: !!enrollment,
-          hasInstructor: !!instructor
-        });
-
-        if (!enrollment && !instructor) {
-          throw new ForbiddenException('This is a private course');
-        }
-      }
-
-      const stats = await this.computeStats(course);
-      console.log('[getCourse] Stats computed successfully');
-
-      return stats;
-    } catch (error) {
-      console.error('[getCourse] Error details:', {
-        message: error.message,
-        stack: error.stack,
-        code: error.code,
-        meta: error.meta
-      });
-      throw error;
+    // Only add orgId filter if provided
+    if (orgId) {
+      where.orgId = orgId;
+    } else {
+      // When no orgId, only allow public courses
+      where.status = 'PUBLISHED';
+      where.orgId = null;
+      // where.OR = [
+      //   { orgId: null },
+      //   { isPublicMarketplace: true }
+      // ];
     }
+
+    const course = await this.prisma.course.findFirst({
+      where,
+      include: {
+        ...COURSE_INCLUDE,
+        modules: {
+          include: {
+            lessons: { orderBy: { order: 'asc' } },
+            assignments: true,
+          },
+          orderBy: { order: 'asc' },
+        },
+        certificate: true,
+        finalExam: true,
+      },
+    });
+
+    if (!course) {
+      throw new NotFoundException(`Course ${id} not found`);
+    }
+
+    // Private course guard - only applies if course belongs to an org
+    if (course.isPrivate && course.orgId) {
+      const [enrollment, instructor] = await Promise.all([
+        this.prisma.courseEnrollment.findFirst({
+          where: { courseId: id, userId, status: 'ACTIVE' },
+        }),
+        this.prisma.courseInstructor.findFirst({
+          where: { courseId: id, userId },
+        }),
+      ]);
+
+      if (!enrollment && !instructor) {
+        throw new ForbiddenException('This is a private course');
+      }
+    }
+
+    const stats = await this.computeStats(course);
+    return stats;
+  }
+
+  // MODIFY: Make orgId optional in getCourseProgress
+  async getCourseProgress(courseId: string, userId: string, orgId?: string) {
+    const where: any = { id: courseId };
+    if (orgId) where.orgId = orgId;
+
+    const course = await this.prisma.course.findFirst({
+      where,
+      include: { modules: { include: { lessons: { select: { id: true } } } } },
+    });
+
+    if (!course) throw new NotFoundException(`Course ${courseId} not found`);
+
+    const enrollment = await this.prisma.courseEnrollment.findUnique({
+      where: { courseId_userId: { courseId, userId } },
+      include: { progressLogs: true },
+    });
+
+    if (!enrollment) {
+      throw new ForbiddenException('You are not enrolled in this course');
+    }
+
+    // Rest of the method stays exactly the same
+    const totalLessons = await this.prisma.lesson.count({
+      where: { module: { courseId } },
+    });
+
+    const completedLessons = enrollment.progressLogs.filter((l) => l.completed).length;
+    const progress = totalLessons > 0 ? (completedLessons / totalLessons) * 100 : 0;
+
+    return {
+      courseId,
+      userId,
+      progress: Math.round(progress * 100) / 100,
+      completedLessons,
+      totalLessons,
+      enrollmentStatus: enrollment.status,
+      startedAt: enrollment.startedAt,
+      completedAt: enrollment.completedAt,
+      modules: await Promise.all(
+        course.modules.map(async (mod) => {
+          const lessons = await this.prisma.lesson.findMany({
+            where: { moduleId: mod.id },
+            select: { id: true, title: true },
+          });
+          return {
+            id: mod.id,
+            title: mod.title,
+            lessons: lessons.map((lesson) => ({
+              id: lesson.id,
+              title: lesson.title,
+              completed: enrollment.progressLogs.some(
+                (log) => log.lessonId === lesson.id && log.completed,
+              ),
+            })),
+          };
+        }),
+      ),
+    };
   }
 
   async updateCourse(id: string, data: UpdateCourseDto, userId: string, orgId: string) {
@@ -312,6 +503,7 @@ export class CourseService {
     if (data.status !== undefined) updateData.status = data.status;
     if (data.certificateId !== undefined) updateData.certificateId = data.certificateId;
     if (data.isFeatured !== undefined) updateData.isFeatured = data.isFeatured;
+    if (data.isPublic !== undefined) updateData.isPublic = data.isPublic;
     if (data.isPrivate !== undefined) updateData.isPrivate = data.isPrivate;
     if (data.enrollmentLimit !== undefined) updateData.enrollmentLimit = data.enrollmentLimit;
     if (data.accessDuration !== undefined) updateData.accessDuration = data.accessDuration;
@@ -442,58 +634,6 @@ export class CourseService {
     });
   }
 
-  async getCourseProgress(courseId: string, userId: string, orgId: string) {
-    const course = await this.prisma.course.findFirst({
-      where: { id: courseId, orgId },
-      include: { modules: { include: { lessons: { select: { id: true } } } } },
-    });
-    if (!course) throw new NotFoundException(`Course ${courseId} not found`);
-
-    const enrollment = await this.prisma.courseEnrollment.findUnique({
-      where: { courseId_userId: { courseId, userId } },
-      include: { progressLogs: true },
-    });
-    if (!enrollment) {
-      throw new ForbiddenException('You are not enrolled in this course');
-    }
-
-    const totalLessons = await this.prisma.lesson.count({
-      where: { module: { courseId } },
-    });
-
-    const completedLessons = enrollment.progressLogs.filter((l) => l.completed).length;
-    const progress = totalLessons > 0 ? (completedLessons / totalLessons) * 100 : 0;
-
-    return {
-      courseId,
-      userId,
-      progress: Math.round(progress * 100) / 100,
-      completedLessons,
-      totalLessons,
-      enrollmentStatus: enrollment.status,
-      startedAt: enrollment.startedAt,
-      completedAt: enrollment.completedAt,
-      modules: await Promise.all(
-        course.modules.map(async (mod) => {
-          const lessons = await this.prisma.lesson.findMany({
-            where: { moduleId: mod.id },
-            select: { id: true, title: true },
-          });
-          return {
-            id: mod.id,
-            title: mod.title,
-            lessons: lessons.map((lesson) => ({
-              id: lesson.id,
-              title: lesson.title,
-              completed: enrollment.progressLogs.some(
-                (log) => log.lessonId === lesson.id && log.completed,
-              ),
-            })),
-          };
-        }),
-      ),
-    };
-  }
 
   async getCourseStatistics(courseId: string, orgId: string) {
     const course = await this.prisma.course.findFirst({

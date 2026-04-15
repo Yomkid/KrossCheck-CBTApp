@@ -33,10 +33,13 @@ import {
 } from './dto/review.dto';
 import { OrgContextGuard } from '../../auth/guards/org-context.guard';
 
+// ============================================
+// ORGANIZATION-SCOPED COURSE CONTROLLER
+// ============================================
 @ApiTags('courses')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, OrgContextGuard)
-@Controller('orgs/:orgId/courses')  // Remove class-level guards
+@Controller('orgs/:orgId/courses')
 export class CourseController {
   constructor(
     private readonly courseService: CourseService,
@@ -46,7 +49,7 @@ export class CourseController {
   @Post()
   @ApiOperation({ summary: 'Create a new course' })
   @ApiResponse({ status: 201, type: CourseResponseDto })
-  @UseGuards(PermissionsGuard)  // ← Move here
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_CREATE')
   async createCourse(
     @Param('orgId') orgId: string,
@@ -58,9 +61,9 @@ export class CourseController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get all courses' })
+  @ApiOperation({ summary: 'Get all courses in organization' })
   @ApiResponse({ status: 200 })
-  @UseGuards(PermissionsGuard)  // ← Move here
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_READ')
   async getCourses(
     @Param('orgId') orgId: string,
@@ -72,9 +75,9 @@ export class CourseController {
   }
 
   @Get(':id')
-  @UseGuards(PermissionsGuard)  // ← Move here
   @ApiOperation({ summary: 'Get course by ID' })
   @ApiResponse({ status: 200, type: CourseResponseDto })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_READ')
   async getCourse(
     @Param('orgId') orgId: string,
@@ -86,9 +89,9 @@ export class CourseController {
   }
 
   @Put(':id')
-  @UseGuards(PermissionsGuard)  // ← Move here
   @ApiOperation({ summary: 'Update a course' })
   @ApiResponse({ status: 200, type: CourseResponseDto })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_UPDATE')
   async updateCourse(
     @Param('orgId') orgId: string,
@@ -101,9 +104,9 @@ export class CourseController {
   }
 
   @Delete(':id')
-  @UseGuards(PermissionsGuard)  // ← Move here
   @ApiOperation({ summary: 'Delete a course' })
   @ApiResponse({ status: 200 })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_DELETE')
   async deleteCourse(
     @Param('orgId') orgId: string,
@@ -114,9 +117,9 @@ export class CourseController {
   }
 
   @Post(':id/publish')
-  @UseGuards(PermissionsGuard)  // ← Move here
   @ApiOperation({ summary: 'Publish a course' })
   @ApiResponse({ status: 200 })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_PUBLISH')
   async publishCourse(
     @Param('orgId') orgId: string,
@@ -127,9 +130,9 @@ export class CourseController {
   }
 
   @Post(':id/instructors')
-  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Add instructor to course' })
   @ApiResponse({ status: 200 })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_MANAGE_INSTRUCTORS')
   async addInstructor(
     @Param('orgId') orgId: string,
@@ -137,14 +140,13 @@ export class CourseController {
     @Body() data: AddInstructorDto,
     @Req() req: any,
   ) {
-    // Remove the userId parameter - service doesn't need it
     return this.courseService.addInstructor(courseId, data, orgId);
   }
 
   @Delete(':id/instructors/:instructorId')
-  @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Remove instructor from course' })
   @ApiResponse({ status: 200 })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_MANAGE_INSTRUCTORS')
   async removeInstructor(
     @Param('orgId') orgId: string,
@@ -156,7 +158,6 @@ export class CourseController {
   }
 
   @Get(':id/progress')
-  // @UseGuards(JwtAuthGuard, OrgContextGuard)  // No permission needed for progress
   @ApiOperation({ summary: 'Get course progress' })
   @ApiResponse({ status: 200 })
   async getCourseProgress(
@@ -169,9 +170,9 @@ export class CourseController {
   }
 
   @Get(':id/statistics')
-  @UseGuards(PermissionsGuard)  // ← Move here
   @ApiOperation({ summary: 'Get course statistics' })
   @ApiResponse({ status: 200, type: CourseStatisticsDto })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_VIEW_STATISTICS')
   async getCourseStatistics(
     @Param('orgId') orgId: string,
@@ -182,9 +183,9 @@ export class CourseController {
   }
 
   @Post(':id/duplicate')
-  @UseGuards(PermissionsGuard)  // ← Move here
   @ApiOperation({ summary: 'Duplicate a course' })
   @ApiResponse({ status: 201, type: CourseResponseDto })
+  @UseGuards(PermissionsGuard)
   @Permissions('COURSE_CREATE')
   async duplicateCourse(
     @Param('orgId') orgId: string,
@@ -196,7 +197,7 @@ export class CourseController {
   }
 
   // ============================================
-  // REVIEW ENDPOINTS
+  // REVIEW ENDPOINTS (Org-scoped)
   // ============================================
 
   @Get(':id/reviews')
@@ -264,5 +265,57 @@ export class CourseController {
   ) {
     const userId = req.user.id;
     return this.reviewsService.deleteReview(courseId, userId, orgId);
+  }
+
+  // Add to your existing CourseController class
+  @Post(':id/toggle-public')
+  @UseGuards(PermissionsGuard)
+  @Permissions('COURSE_UPDATE')
+  @ApiOperation({ summary: 'Toggle course public visibility' })
+  async togglePublic(
+    @Param('orgId') orgId: string,
+    @Param('id') id: string,
+    @Body() data: { isPublic: boolean },
+    @Req() req: any,
+  ) {
+    return this.courseService.updateCourse(id, { isPublic: data.isPublic }, req.user.id, orgId);
+  }
+}
+
+// ============================================
+// PUBLIC COURSE CONTROLLER (Marketplace)
+// ============================================
+@ApiTags('public-courses')
+@Controller('courses')
+export class PublicCoursesController {
+  constructor(private readonly courseService: CourseService) { }
+
+  @Get('public')
+  @ApiOperation({ summary: 'Get all public courses (marketplace)' })
+  async getPublicCourses(@Query() filter: CourseFilterDto) {
+    return this.courseService.getPublicCourses(filter);
+  }
+
+  @Get('public/:id')
+  @ApiOperation({ summary: 'Get public course details' })
+  async getPublicCourse(@Param('id') id: string, @Req() req: any) {
+    const userId = req.user?.id;
+    return this.courseService.getPublicCourse(id, userId);
+  }
+
+  @Post('public/:id/enroll')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Enroll in a public course' })
+  async enrollInPublicCourse(@Param('id') id: string, @Req() req: any) {
+    return this.courseService.enrollInPublicCourse(id, req.user.id);
+  }
+
+  @Get('public/:id/progress')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get your progress in a public course' })
+  async getPublicCourseProgress(@Param('id') id: string, @Req() req: any) {
+    return this.courseService.getCourseProgress(id, req.user.id);
   }
 }

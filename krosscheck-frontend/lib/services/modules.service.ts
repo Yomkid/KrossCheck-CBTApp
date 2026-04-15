@@ -88,6 +88,8 @@ export interface ModuleFilterDto {
 }
 
 export const modulesService = {
+  // ============= ORG-SPECIFIC METHODS =============
+
   // List modules (optionally filtered by courseId)
   async list(orgId: string, filter: ModuleFilterDto = {}): Promise<CourseModule[]> {
     const res = await apiClient.get(`/orgs/${orgId}/modules`, { params: filter })
@@ -168,4 +170,62 @@ export const modulesService = {
   async bulkUpdate(orgId: string, modules: UpdateModuleDto[], publishAll?: boolean): Promise<void> {
     await apiClient.post(`/orgs/${orgId}/modules/bulk-update`, { modules, publishAll })
   },
+
+  // ============= PUBLIC METHODS (No org required) =============
+
+  // Get modules for a public course (no orgId needed)
+  async getPublicCourseModules(courseId: string): Promise<CourseModule[]> {
+    const res = await apiClient.get(`/public/modules/course/${courseId}`)
+    return res.data
+  },
+
+  // Get a public module (no orgId needed)
+  async getPublicModule(moduleId: string): Promise<CourseModule> {
+    const res = await apiClient.get(`/public/modules/${moduleId}`)
+    return res.data
+  },
+
+  // ============= HELPER METHODS =============
+
+  // Safe method that tries org route first, falls back to public
+  async safeGetCourseModules(courseId: string, orgId?: string): Promise<CourseModule[]> {
+    try {
+      if (orgId) {
+        try {
+          return await this.getCourseModules(courseId, orgId)
+        } catch (error: any) {
+          // If not found in org (403/404), try public
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.getPublicCourseModules(courseId)
+          }
+          throw error
+        }
+      }
+      // No orgId, go directly to public
+      return await this.getPublicCourseModules(courseId)
+    } catch (error) {
+      console.error('Error fetching modules:', error)
+      return []
+    }
+  },
+
+  // Safe method for getting a single module
+  async safeGetOne(moduleId: string, orgId?: string): Promise<CourseModule | null> {
+    try {
+      if (orgId) {
+        try {
+          return await this.getOne(moduleId, orgId)
+        } catch (error: any) {
+          if (error.response?.status === 404 || error.response?.status === 403) {
+            return await this.getPublicModule(moduleId)
+          }
+          throw error
+        }
+      }
+      return await this.getPublicModule(moduleId)
+    } catch (error) {
+      console.error('Error fetching module:', error)
+      return null
+    }
+  }
 }

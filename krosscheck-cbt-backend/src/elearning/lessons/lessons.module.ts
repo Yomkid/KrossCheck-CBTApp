@@ -4,13 +4,13 @@
 // ============================================
 
 import { Module } from '@nestjs/common';
-import { LessonController } from './lessons.controller';
+import { LessonController, PublicLessonController } from './lessons.controller';
 import { LessonService } from './lessons.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [LessonController],
+  controllers: [LessonController, PublicLessonController],
   providers: [LessonService],
   exports: [LessonService],
 })

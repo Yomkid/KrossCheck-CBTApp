@@ -14,7 +14,7 @@ import {
 export class DiscussionService {
   constructor(private prisma: PrismaService) { }
 
-  async createForum(data: CreateDiscussionForumDto, orgId: string) {
+  async createForum(data: CreateDiscussionForumDto, orgId?: string) {
     // Validate course/module/lesson belongs to org
     if (data.courseId) {
       const course = await this.prisma.course.findFirst({
@@ -1033,7 +1033,7 @@ export class DiscussionService {
         userId,
         orgId,
         role: {
-          name: 'ADMIN',
+          name: 'System Administrator',
         },
       },
     });
@@ -1053,5 +1053,481 @@ export class DiscussionService {
     }
 
     return false;
+  }
+
+
+  // Add these methods to your DiscussionService class
+
+  /**
+   * Get forums accessible to a user based on their organization memberships
+   * This doesn't require orgId in the URL - it figures it out from the user's memberships
+   */
+  async getAccessibleForums(filter: DiscussionFilterDto, userId?: string) {
+    // Get user's organization IDs if logged in
+    let userOrgIds: string[] = [];
+    if (userId) {
+      const memberships = await this.prisma.membership.findMany({
+        where: { userId, status: 'ACTIVE' },
+        select: { orgId: true },
+      });
+      userOrgIds = memberships.map(m => m.orgId);
+    }
+
+    // Build the where clause for forums
+    const where: any = {};
+
+    if (filter.courseId) {
+      where.courseId = filter.courseId;
+    }
+    if (filter.moduleId) {
+      where.moduleId = filter.moduleId;
+    }
+    if (filter.lessonId) {
+      where.lessonId = filter.lessonId;
+    }
+
+    // Get all forums with their context
+    const forums = await this.prisma.discussionForum.findMany({
+      where,
+      include: {
+        course: { select: { orgId: true } },
+        module: { select: { course: { select: { orgId: true } } } },
+        lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+        threads: { select: { id: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Filter forums by user's access
+    const accessibleForums = forums.filter(forum => {
+      // Get the orgId from the forum's context
+      let forumOrgId: string | null = null;
+
+      if (forum.course) {
+        forumOrgId = forum.course.orgId;
+      } else if (forum.module?.course) {
+        forumOrgId = forum.module.course.orgId;
+      } else if (forum.lesson?.module?.course) {
+        forumOrgId = forum.lesson.module.course.orgId;
+      }
+
+      // If no org context (global forum), everyone can access
+      if (!forumOrgId) return true;
+
+      // If user has no orgs, they can't access org-specific forums
+      if (!userId || userOrgIds.length === 0) return false;
+
+      // Check if user belongs to the forum's organization
+      return userOrgIds.includes(forumOrgId);
+    });
+
+    // Enrich with counts
+    return Promise.all(
+      accessibleForums.map(async (forum) => ({
+        ...forum,
+        threadCount: forum.threads.length,
+        replyCount: await this.prisma.discussionReply.count({
+          where: { thread: { forumId: forum.id } },
+        }),
+        latestThread: await this.prisma.discussionThread.findFirst({
+          where: { forumId: forum.id },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            user: {
+              select: { id: true, email: true, firstName: true, lastName: true },
+            },
+          },
+        }),
+      }))
+    );
+  }
+
+  /**
+   * Get a single accessible forum by ID
+   */
+  async getAccessibleForum(forumId: string, userId?: string) {
+    const forum = await this.prisma.discussionForum.findUnique({
+      where: { id: forumId },
+      include: {
+        course: { select: { orgId: true } },
+        module: { select: { course: { select: { orgId: true } } } },
+        lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+      },
+    });
+
+    if (!forum) {
+      throw new NotFoundException('Forum not found');
+    }
+
+    // Check access
+    const hasAccess = await this.checkForumAccess(forum, userId);
+    if (!hasAccess) {
+      throw new ForbiddenException('You do not have access to this forum');
+    }
+
+    // Check if forum is locked
+    if (forum.isLocked && userId) {
+      const isInstructor = await this.checkUserPermissions(userId, forum);
+      if (!isInstructor) {
+        throw new ForbiddenException('This forum is locked');
+      }
+    }
+
+    const threadCount = await this.prisma.discussionThread.count({
+      where: { forumId },
+    });
+
+    const replyCount = await this.prisma.discussionReply.count({
+      where: { thread: { forumId } },
+    });
+
+    return { ...forum, threadCount, replyCount };
+  }
+
+  /**
+   * Get accessible threads for a forum
+   */
+  async getAccessibleThreads(forumId: string, filter: DiscussionFilterDto, userId?: string) {
+    // First verify forum access
+    const forum = await this.prisma.discussionForum.findUnique({
+      where: { id: forumId },
+      include: {
+        course: { select: { orgId: true } },
+        module: { select: { course: { select: { orgId: true } } } },
+        lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+      },
+    });
+
+    if (!forum) {
+      throw new NotFoundException('Forum not found');
+    }
+
+    const hasAccess = await this.checkForumAccess(forum, userId);
+    if (!hasAccess) {
+      throw new ForbiddenException('You do not have access to this forum');
+    }
+
+    // Build where clause for threads
+    const where: any = { forumId };
+
+    if (filter.userId) {
+      where.userId = filter.userId;
+    }
+    if (filter.pinned !== undefined) {
+      where.isPinned = filter.pinned;
+    }
+    if (filter.locked !== undefined) {
+      where.isLocked = filter.locked;
+    }
+    if (filter.search) {
+      where.OR = [
+        { title: { contains: filter.search, mode: 'insensitive' } },
+        { content: { contains: filter.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const threads = await this.prisma.discussionThread.findMany({
+      where,
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            avatar: true,
+          },
+        },
+        forum: true,
+        votes: userId ? {
+          where: { userId },
+          select: { voteType: true },
+        } : false,
+        replies: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            user: {
+              select: { id: true, email: true, firstName: true, lastName: true },
+            },
+          },
+        },
+      },
+      orderBy: [
+        { isPinned: 'desc' },
+        { createdAt: 'desc' },
+      ],
+    });
+
+    // Enrich threads with counts
+    return Promise.all(
+      threads.map(async (thread) => {
+        const [replyCount, upvoteCount, downvoteCount] = await Promise.all([
+          this.prisma.discussionReply.count({ where: { threadId: thread.id } }),
+          this.prisma.discussionVote.count({
+            where: { threadId: thread.id, voteType: VoteType.UPVOTE },
+          }),
+          this.prisma.discussionVote.count({
+            where: { threadId: thread.id, voteType: VoteType.DOWNVOTE },
+          }),
+        ]);
+
+        return {
+          ...thread,
+          replyCount,
+          upvoteCount,
+          downvoteCount,
+          userVote: thread.votes?.[0]?.voteType,
+          latestReply: thread.replies[0] || null,
+        };
+      })
+    );
+  }
+
+  /**
+   * Get a single accessible thread
+   */
+  async getAccessibleThread(threadId: string, userId?: string) {
+    const thread = await this.prisma.discussionThread.findUnique({
+      where: { id: threadId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            avatar: true,
+          },
+        },
+        forum: {
+          include: {
+            course: { select: { orgId: true } },
+            module: { select: { course: { select: { orgId: true } } } },
+            lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+          },
+        },
+        votes: userId ? {
+          where: { userId },
+          select: { voteType: true },
+        } : false,
+      },
+    });
+
+    if (!thread) {
+      throw new NotFoundException('Thread not found');
+    }
+
+    // Check access to the forum
+    const hasAccess = await this.checkForumAccess(thread.forum, userId);
+    if (!hasAccess) {
+      throw new ForbiddenException('You do not have access to this thread');
+    }
+
+    // Increment view count
+    await this.prisma.discussionThread.update({
+      where: { id: threadId },
+      data: { viewCount: { increment: 1 } },
+    });
+
+    const [replyCount, upvoteCount, downvoteCount] = await Promise.all([
+      this.prisma.discussionReply.count({ where: { threadId } }),
+      this.prisma.discussionVote.count({
+        where: { threadId, voteType: VoteType.UPVOTE },
+      }),
+      this.prisma.discussionVote.count({
+        where: { threadId, voteType: VoteType.DOWNVOTE },
+      }),
+    ]);
+
+    return {
+      ...thread,
+      replyCount,
+      upvoteCount,
+      downvoteCount,
+      userVote: thread.votes?.[0]?.voteType,
+      viewCount: thread.viewCount + 1,
+    };
+  }
+
+  /**
+   * Create a thread in an accessible forum
+   */
+  async createAccessibleThread(forumId: string, userId: string, data: CreateDiscussionThreadDto) {
+    // Verify forum access
+    const forum = await this.prisma.discussionForum.findUnique({
+      where: { id: forumId },
+      include: {
+        course: { select: { orgId: true } },
+        module: { select: { course: { select: { orgId: true } } } },
+        lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+      },
+    });
+
+    if (!forum) {
+      throw new NotFoundException('Forum not found');
+    }
+
+    const hasAccess = await this.checkForumAccess(forum, userId);
+    if (!hasAccess) {
+      throw new ForbiddenException('You do not have access to this forum');
+    }
+
+    if (forum.isLocked) {
+      const isInstructor = await this.checkUserPermissions(userId, forum);
+      if (!isInstructor) {
+        throw new ForbiddenException('Cannot create thread in locked forum');
+      }
+    }
+
+    return this.prisma.discussionThread.create({
+      data: {
+        forumId,
+        userId,
+        title: data.title,
+        content: data.content,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            avatar: true,
+          },
+        },
+        forum: true,
+      },
+    });
+  }
+
+  /**
+   * Create a reply in an accessible thread
+   */
+  async createAccessibleReply(threadId: string, userId: string, data: CreateDiscussionReplyDto) {
+    const thread = await this.prisma.discussionThread.findUnique({
+      where: { id: threadId },
+      include: {
+        forum: {
+          include: {
+            course: { select: { orgId: true } },
+            module: { select: { course: { select: { orgId: true } } } },
+            lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+          },
+        },
+      },
+    });
+
+    if (!thread) {
+      throw new NotFoundException('Thread not found');
+    }
+
+    // Check forum access
+    const hasAccess = await this.checkForumAccess(thread.forum, userId);
+    if (!hasAccess) {
+      throw new ForbiddenException('You do not have access to this thread');
+    }
+
+    if (thread.isLocked) {
+      const isInstructor = await this.checkUserPermissions(userId, thread.forum);
+      if (!isInstructor) {
+        throw new ForbiddenException('Cannot reply to locked thread');
+      }
+    }
+
+    // Check parent reply if provided
+    if (data.parentId) {
+      const parentReply = await this.prisma.discussionReply.findUnique({
+        where: { id: data.parentId },
+      });
+
+      if (!parentReply || parentReply.threadId !== threadId) {
+        throw new NotFoundException('Parent reply not found');
+      }
+    }
+
+    return this.prisma.discussionReply.create({
+      data: {
+        threadId,
+        userId,
+        content: data.content,
+        parentId: data.parentId,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            avatar: true,
+          },
+        },
+        thread: true,
+      },
+    });
+  }
+
+  /**
+   * Get accessible replies for a thread
+   */
+  async getAccessibleReplies(threadId: string, userId?: string) {
+    const thread = await this.prisma.discussionThread.findUnique({
+      where: { id: threadId },
+      include: {
+        forum: {
+          include: {
+            course: { select: { orgId: true } },
+            module: { select: { course: { select: { orgId: true } } } },
+            lesson: { select: { module: { select: { course: { select: { orgId: true } } } } } },
+          },
+        },
+      },
+    });
+
+    if (!thread) {
+      throw new NotFoundException('Thread not found');
+    }
+
+    const hasAccess = await this.checkForumAccess(thread.forum, userId);
+    if (!hasAccess) {
+      throw new ForbiddenException('You do not have access to this thread');
+    }
+
+    return this.getThreadReplies(threadId, userId || '');
+  }
+
+  /**
+   * Helper: Check if a user has access to a forum
+   */
+  private async checkForumAccess(forum: any, userId?: string): Promise<boolean> {
+    // Get the orgId from the forum's context
+    let forumOrgId: string | null = null;
+
+    if (forum.course) {
+      forumOrgId = forum.course.orgId;
+    } else if (forum.module?.course) {
+      forumOrgId = forum.module.course.orgId;
+    } else if (forum.lesson?.module?.course) {
+      forumOrgId = forum.lesson.module.course.orgId;
+    }
+
+    // If no org context (global forum), everyone can access
+    if (!forumOrgId) return true;
+
+    // If not logged in, cannot access org-specific forums
+    if (!userId) return false;
+
+    // Check if user is a member of the organization
+    const membership = await this.prisma.membership.findFirst({
+      where: {
+        userId,
+        orgId: forumOrgId,
+        status: 'ACTIVE',
+      },
+    });
+
+    return !!membership;
   }
 }

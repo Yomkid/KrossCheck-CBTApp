@@ -909,7 +909,8 @@ export class EnrollmentService {
         };
     }
 
-    private async isUserAdmin(userId: string, orgId: string): Promise<boolean> {
+    private async isUserAdmin(userId: string, orgId: string | null): Promise<boolean> {
+        if (!orgId) return false; // Public courses have no admins
         const membership = await this.prisma.membership.findFirst({
             where: {
                 userId,

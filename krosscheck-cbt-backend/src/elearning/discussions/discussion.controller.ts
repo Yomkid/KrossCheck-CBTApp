@@ -274,3 +274,122 @@ export class DiscussionController {
     return this.discussionService.getUserReplies(userId);
   }
 }
+
+
+@ApiTags('public-discussions')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)  // PermissionsGuard at method level
+@Controller('discussions')  // No orgId in URL!
+export class PublicDiscussionController {
+  constructor(private readonly discussionService: DiscussionService) {}
+
+  // Get all accessible forums (based on user's org memberships)
+  @Get('forums')
+  @ApiOperation({ summary: 'Get all forums user has access to' })
+  async getAccessibleForums(
+    @Query() filter: DiscussionFilterDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.discussionService.getAccessibleForums(filter, userId);
+  }
+
+  // Get a specific forum by ID (checks access)
+  @Get('forums/:id')
+  @ApiOperation({ summary: 'Get forum by ID' })
+  async getForum(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.discussionService.getAccessibleForum(id, userId);
+  }
+
+  // Get threads in a forum
+  @Get('forums/:forumId/threads')
+  @ApiOperation({ summary: 'Get threads in a forum' })
+  async getThreads(
+    @Param('forumId') forumId: string,
+    @Query() filter: DiscussionFilterDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.discussionService.getAccessibleThreads(forumId, filter, userId);
+  }
+
+  // Create a thread (requires login)
+  @Post('forums/:forumId/threads')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a thread' })
+  async createThread(
+    @Param('forumId') forumId: string,
+    @Body() data: CreateDiscussionThreadDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.discussionService.createAccessibleThread(forumId, userId, data);
+  }
+
+  // Get a single thread
+  @Get('threads/:id')
+  @ApiOperation({ summary: 'Get thread by ID' })
+  async getThread(
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.discussionService.getAccessibleThread(id, userId);
+  }
+
+  // Create a reply (requires login)
+  @Post('threads/:threadId/replies')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a reply' })
+  async createReply(
+    @Param('threadId') threadId: string,
+    @Body() data: CreateDiscussionReplyDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.discussionService.createAccessibleReply(threadId, userId, data);
+  }
+
+  // Get thread replies
+  @Get('threads/:threadId/replies')
+  @ApiOperation({ summary: 'Get thread replies' })
+  async getReplies(
+    @Param('threadId') threadId: string,
+    @Req() req: any,
+  ) {
+    const userId = req.user?.id;
+    return this.discussionService.getAccessibleReplies(threadId, userId);
+  }
+
+  // Vote on thread (requires login)
+  @Post('threads/:id/vote')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async voteThread(
+    @Param('id') threadId: string,
+    @Body() data: VoteDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.discussionService.voteThread(threadId, userId, data.voteType);
+  }
+
+  // Vote on reply (requires login)
+  @Post('replies/:id/vote')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async voteReply(
+    @Param('id') replyId: string,
+    @Body() data: VoteDto,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id;
+    return this.discussionService.voteReply(replyId, userId, data.voteType);
+  }
+}

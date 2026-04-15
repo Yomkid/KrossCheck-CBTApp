@@ -359,7 +359,7 @@ model Attachment {
 
 model Course {
   id            String    @id @default(uuid())
-  orgId         String
+  orgId         String?
   title         String
   slug          String
   description   String?
@@ -375,6 +375,7 @@ model Course {
   updatedBy     String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  isPublic      Boolean   @default(false)
 
   // NEW FIELDS
   language           String?   @default("en")
@@ -406,7 +407,7 @@ model Course {
   attachments Attachment[]       @relation("CourseAttachments")
   certificate Certificate?       @relation(fields: [certificateId], references: [id])
   finalExam   Exam?              @relation(fields: [finalExamId], references: [id])
-  org         Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org         Organization?      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   enrollments CourseEnrollment[]
   instructors CourseInstructor[]
   modules     CourseModule[]
@@ -659,7 +660,7 @@ model CourseInstructor {
 
 model CourseCategory {
   id          String   @id @default(uuid())
-  orgId       String
+  orgId       String?
   name        String
   slug        String
   description String?
@@ -670,7 +671,7 @@ model CourseCategory {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  org      Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org      Organization?              @relation(fields: [orgId], references: [id], onDelete: Cascade)
   parent   CourseCategory?            @relation("CategoryHierarchy", fields: [parentId], references: [id])
   children CourseCategory[]           @relation("CategoryHierarchy")
   courses  CourseCategoryAssignment[]
@@ -695,13 +696,13 @@ model CourseCategoryAssignment {
 
 model CourseTag {
   id        String   @id @default(uuid())
-  orgId     String
+  orgId     String?
   name      String
   slug      String
   color     String?
   createdAt DateTime @default(now())
 
-  org     Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org     Organization?         @relation(fields: [orgId], references: [id], onDelete: Cascade)
   courses CourseTagAssignment[]
 
   @@unique([orgId, slug])
@@ -725,7 +726,7 @@ model CourseTagAssignment {
 
 model LearningPath {
   id          String    @id @default(uuid())
-  orgId       String
+  orgId       String?
   title       String
   slug        String
   description String?
@@ -739,7 +740,7 @@ model LearningPath {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  org                Organization             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org                Organization?            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   courses            LearningPathCourse[]
   enrollments        LearningPathEnrollment[]
   issuedCertificates IssuedCertificate[]
@@ -883,15 +884,16 @@ model QuizAnswer {
 // ============================================
 
 model DiscussionForum {
-  id          String   @id @default(uuid())
+  id          String  @id @default(uuid())
   courseId    String?
   moduleId    String?
   lessonId    String?
   name        String
   description String?
-  isLocked    Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  isLocked    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   course  Course?            @relation(fields: [courseId], references: [id], onDelete: Cascade)
   module  CourseModule?      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
@@ -962,6 +964,290 @@ model DiscussionVote {
   @@unique([userId, replyId])
   @@index([threadId])
   @@index([replyId])
+}
+
+// ============================================
+// ADVANCED SOCIAL PLATFORM (NEW)
+// Completely separate from existing discussion system
+// Prefix: Social* to avoid conflicts
+// ============================================
+
+// ============================================
+// ADVANCED SOCIAL PLATFORM (NEW)
+// ============================================
+
+model SocialContentType {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  icon        String?
+  color       String?
+  settings    Json?
+  isActive    Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contents SocialContent[]
+
+  @@index([isActive])
+}
+
+model SocialCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  parentId    String?
+  icon        String?
+  color       String?
+  type        String   @default("TOPIC")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent   SocialCategory?  @relation("SocialCategoryHierarchy", fields: [parentId], references: [id])
+  children SocialCategory[] @relation("SocialCategoryHierarchy")
+  contents SocialContent[]
+
+  @@index([type])
+}
+
+model SocialContent {
+  id String @id @default(uuid())
+
+  contentTypeId String
+  categoryId    String?
+  authorId      String
+
+  title    String?
+  body     String?
+  bodyJson Json?
+
+  media       Json?
+  attachments Json?
+
+  viewCount     Int @default(0)
+  likeCount     Int @default(0)
+  commentCount  Int @default(0)
+  shareCount    Int @default(0)
+  repostCount   Int @default(0)
+  bookmarkCount Int @default(0)
+
+  isPinned    Boolean @default(false)
+  isLocked    Boolean @default(false)
+  isSensitive Boolean @default(false)
+
+  isVerified       Boolean                @default(false)
+  moderationStatus SocialModerationStatus @default(PENDING)
+  moderatedBy      String?
+  moderatedAt      DateTime?
+  moderationNote   String?
+
+  characterLimit Int     @default(280)
+  isLongForm     Boolean @default(false)
+
+  contextType SocialContextType
+  contextId   String
+
+  parentId String?
+  rootId   String?
+
+  visibility SocialVisibility @default(PUBLIC)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  publishedAt DateTime? @default(now())
+  deletedAt   DateTime?
+
+  contentType SocialContentType @relation(fields: [contentTypeId], references: [id])
+  category    SocialCategory?   @relation(fields: [categoryId], references: [id])
+
+  parent   SocialContent?  @relation("SocialContentHierarchy", fields: [parentId], references: [id])
+  children SocialContent[] @relation("SocialContentHierarchy")
+  root     SocialContent?  @relation("SocialThreadRoot", fields: [rootId], references: [id])
+  replies  SocialContent[] @relation("SocialThreadRoot")
+
+  likes     SocialLike[]
+  bookmarks SocialBookmark[]
+  views     SocialView[]
+  mentions  SocialMention[]
+  hashtags  SocialContentHashtag[]
+
+  forumId String?
+  forum   SocialForum? @relation(fields: [forumId], references: [id])
+
+  @@index([contentTypeId])
+  @@index([authorId])
+  @@index([parentId])
+  @@index([rootId])
+  @@index([contextType, contextId])
+  @@index([createdAt(sort: Desc)])
+  @@index([visibility])
+  @@index([moderationStatus])
+  @@index([deletedAt])
+}
+
+model SocialHashtag {
+  id         String   @id @default(uuid())
+  tag        String   @unique
+  useCount   Int      @default(0)
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  contents SocialContentHashtag[]
+
+  @@index([tag])
+  @@index([useCount])
+}
+
+model SocialContentHashtag {
+  id        String   @id @default(uuid())
+  contentId String
+  hashtagId String
+  createdAt DateTime @default(now())
+
+  content SocialContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  hashtag SocialHashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, hashtagId])
+}
+
+model SocialMention {
+  id        String   @id @default(uuid())
+  contentId String
+  userId    String
+  position  Int?
+  createdAt DateTime @default(now())
+
+  content SocialContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, userId])
+  @@index([userId])
+}
+
+model SocialLike {
+  id        String             @id @default(uuid())
+  contentId String
+  userId    String
+  reaction  SocialReactionType @default(LIKE)
+  createdAt DateTime           @default(now())
+
+  content SocialContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, userId])
+  @@index([contentId])
+  @@index([userId])
+}
+
+model SocialBookmark {
+  id        String   @id @default(uuid())
+  contentId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  content SocialContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, userId])
+  @@index([userId])
+}
+
+model SocialView {
+  id        String   @id @default(uuid())
+  contentId String
+  userId    String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  content SocialContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([contentId])
+  @@index([createdAt])
+}
+
+model SocialFollow {
+  id          String   @id @default(uuid())
+  followerId  String
+  followingId String
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model SocialBlock {
+  id        String   @id @default(uuid())
+  blockerId String
+  blockedId String
+  type      String   @default("BLOCK")
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+}
+
+model SocialTrending {
+  id           String   @id @default(uuid())
+  topic        String
+  type         String
+  score        Float
+  position     Int
+  volume       Int
+  change       String
+  calculatedAt DateTime @default(now())
+
+  @@index([calculatedAt])
+  @@index([score])
+}
+
+model SocialForum {
+  id          String   @id @default(uuid())
+  orgId       String?
+  name        String
+  description String?
+  icon        String?
+  banner      String?
+  rules       String?
+  isPublic    Boolean  @default(true)
+  isLocked    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contents SocialContent[]
+
+  @@index([orgId])
+}
+
+// Enums
+enum SocialModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FLAGGED
+}
+
+enum SocialContextType {
+  FORUM
+  USER
+  COURSE
+  GROUP
+}
+
+enum SocialVisibility {
+  PUBLIC
+  FOLLOWERS_ONLY
+  PRIVATE
+}
+
+enum SocialReactionType {
+  LIKE
+  LOVE
+  HAHA
+  SAD
+  ANGRY
 }
 
 // ============================================
@@ -1091,7 +1377,7 @@ model ContentSchedule {
 
 model CourseBundle {
   id          String    @id @default(uuid())
-  orgId       String
+  orgId       String?
   title       String
   slug        String
   description String?
@@ -1103,7 +1389,7 @@ model CourseBundle {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  org       Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org       Organization?    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   courses   BundleCourse[]
   purchases BundlePurchase[]
 
@@ -1143,7 +1429,7 @@ model BundlePurchase {
 
 model Coupon {
   id                String    @id @default(uuid())
-  orgId             String
+  orgId             String?
   code              String
   description       String?
   discountType      String // PERCENTAGE, FIXED
@@ -1158,7 +1444,7 @@ model Coupon {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  org    Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org    Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
   usages CouponUsage[]
 
   @@unique([orgId, code])
@@ -1216,7 +1502,7 @@ model IssuedCertificate {
 
 model CertificateTemplate {
   id          String   @id @default(uuid())
-  orgId       String
+  orgId       String?
   name        String
   description String?
   templateUrl String? // HTML template or PDF template
@@ -1225,7 +1511,7 @@ model CertificateTemplate {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  org    Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org    Organization?       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   issued IssuedCertificate[]
 
   @@index([orgId])
@@ -1347,7 +1633,7 @@ model CoursePricingTier {
 
 model Achievement {
   id          String   @id @default(uuid())
-  orgId       String
+  orgId       String?
   name        String
   description String
   icon        String?
@@ -1356,7 +1642,7 @@ model Achievement {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
 
-  org    Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org    Organization?        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   earned StudentAchievement[]
 
   @@index([orgId])
@@ -1434,7 +1720,7 @@ enum CertificateStatus {
 // ========================================
 model Exam {
   id                 String              @id @default(uuid())
-  orgId              String
+  orgId              String?
   title              String
   description        String?
   duration           Int?
@@ -1450,7 +1736,7 @@ model Exam {
   questionLimit      Int? // null = show all questions
   courses            Course[]
   courseModules      CourseModule[]
-  org                Organization        @relation(fields: [orgId], references: [id])
+  org                Organization?       @relation(fields: [orgId], references: [id])
   attempts           ExamAttempt[]
   questions          ExamQuestion[]
   results            ExamResult[]
@@ -1545,17 +1831,17 @@ model ExamResult {
 }
 
 model Upload {
-  id        String       @id @default(uuid())
-  orgId     String
+  id        String        @id @default(uuid())
+  orgId     String?
   filename  String
   size      Int
   url       String
-  createdAt DateTime     @default(now())
+  createdAt DateTime      @default(now())
   createdBy String
   mimetype  String
   Sector    Sector[]
-  user      User         @relation(fields: [createdBy], references: [id])
-  org       Organization @relation(fields: [orgId], references: [id])
+  user      User          @relation(fields: [createdBy], references: [id])
+  org       Organization? @relation(fields: [orgId], references: [id])
 
   @@index([orgId])
   @@index([createdBy])
