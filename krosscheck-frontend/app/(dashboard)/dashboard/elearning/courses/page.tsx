@@ -58,7 +58,7 @@ function CourseCard({
     const isMemberOrg = course.orgId === myOrgId
 
     return (
-        <Link href={`/dashboard/e-learning/courses/${course.id}`}>
+        <Link href={`/dashboard/e-learning/courses/${course.slug}`}>
             <Card className="border shadow-sm hover:shadow-lg transition-all duration-200 overflow-hidden group cursor-pointer h-full">
                 {/* Thumbnail */}
                 <div className="relative h-44 bg-gradient-to-br from-blue-100 to-indigo-50 overflow-hidden">

@@ -24,7 +24,7 @@ export class UsersService {
   constructor(
     private prisma: PrismaService,
     private mail: MailService,
-  ) {}
+  ) { }
 
   // ── list / getOne / update / remove stay the same ──────────────────────────
 
@@ -88,9 +88,9 @@ export class UsersService {
 
     if (query.search) {
       where.OR = [
-        { email:      { contains: query.search, mode: 'insensitive' } },
-        { firstName:  { contains: query.search, mode: 'insensitive' } },
-        { lastName:   { contains: query.search, mode: 'insensitive' } },
+        { email: { contains: query.search, mode: 'insensitive' } },
+        { firstName: { contains: query.search, mode: 'insensitive' } },
+        { lastName: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 
@@ -103,7 +103,7 @@ export class UsersService {
         include: { memberships: { include: { role: true, org: true } } },
         orderBy: [{ createdAt: 'desc' }],
         skip: Number(skip),
-        take:  Number(take),
+        take: Number(take),
       }),
       this.prisma.user.count({ where }),
     ]);
@@ -117,8 +117,8 @@ export class UsersService {
     return {
       items: sanitized,
       total,
-      page:       Number(query.page),
-      limit:      Number(query.limit),
+      page: Number(query.page),
+      limit: Number(query.limit),
       totalPages: Math.ceil(total / Number(query.limit)),
     };
   }
@@ -141,8 +141,8 @@ export class UsersService {
 
     const data: any = {
       firstName: dto.firstName,
-      lastName:  dto.lastName,
-      phone:     dto.phone,
+      lastName: dto.lastName,
+      phone: dto.phone,
     };
     if (dto.email) data.email = dto.email.toLowerCase();
     if (dto.password) data.password = await bcrypt.hash(dto.password, 12);
@@ -164,5 +164,51 @@ export class UsersService {
 
     await this.prisma.membership.deleteMany({ where: { userId, orgId } });
     return { success: true };
+  }
+
+  // Add this method to your UsersService
+
+  async searchUsers(orgId: string, query: string, limit: number = 10) {
+    if (!query || query.length < 2) {
+      return [];
+    }
+
+    const where: any = {
+      memberships: {
+        some: {
+          orgId,
+          status: 'ACTIVE',
+        },
+      },
+      NOT: { email: { endsWith: '@placeholder.internal' } },
+      OR: [
+        { email: { contains: query, mode: 'insensitive' } },
+        { firstName: { contains: query, mode: 'insensitive' } },
+        { lastName: { contains: query, mode: 'insensitive' } },
+      ],
+      status: 'ACTIVE',
+    };
+
+    const users = await this.prisma.user.findMany({
+      where,
+      take: limit,
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        avatar: true,
+      },
+      orderBy: [
+        { firstName: 'asc' },
+        { email: 'asc' },
+      ],
+    });
+
+    // Sanitize emails (remove placeholder emails)
+    return users.map(u => ({
+      ...u,
+      email: u.email.endsWith('@placeholder.internal') ? '' : u.email,
+    }));
   }
 }

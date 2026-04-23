@@ -61,7 +61,7 @@ class UserService {
     role?: string;
     status?: string;
     orgId?: string;
-}): Promise<UsersResponse> {
+  }): Promise<UsersResponse> {
     try {
       const { data } = await apiClient.get('/users', {
         params: options,
@@ -171,6 +171,18 @@ class UserService {
       console.error('Failed to bulk update users:', error);
       throw new Error(error.response?.data?.message || 'Failed to update users');
     }
+  }
+
+  async searchUsers(query: string, limit: number = 10, orgId?: string): Promise<User[]> {
+    if (!query || query.length < 2) {
+      return [];
+    }
+
+    const params: any = { q: query, limit };
+    if (orgId) params.orgId = orgId;
+
+    const res = await apiClient.get(`/orgs/${orgId}/users/search`, { params });
+    return res.data;
   }
 }
 

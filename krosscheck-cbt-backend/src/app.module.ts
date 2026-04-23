@@ -44,6 +44,9 @@ import { ElearningModule } from './elearning/elearning.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 
+import { UnifiedNotificationsModule } from './unifiednotification/notifications.module';
+import { AcademicRecordsModule } from './academic-records/academic-records.module';
+
 
 @Module({
   imports: [
@@ -90,6 +93,9 @@ import { AnalyticsModule } from './analytics/analytics.module';
 
     AnalyticsModule,
     ActivitiesModule,
+
+    UnifiedNotificationsModule,
+    AcademicRecordsModule,
   ],
   controllers: [AppController],
   providers: [

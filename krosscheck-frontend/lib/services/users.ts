@@ -85,6 +85,18 @@ class UserService {
   async deleteUser(orgId: string, userId: string): Promise<void> {
     await apiClient.delete(`/orgs/${orgId}/users/${userId}`);
   }
+
+  async searchUsers(query: string, limit: number = 10, orgId?: string): Promise<User[]> {
+      if (!query || query.length < 2) {
+        return [];
+      }
+  
+      const params: any = { q: query, limit };
+      if (orgId) params.orgId = orgId;
+  
+      const res = await apiClient.get(`/orgs/${orgId}/users/search`, { params });
+      return res.data;
+    }
 }
 
 export const userService = new UserService();

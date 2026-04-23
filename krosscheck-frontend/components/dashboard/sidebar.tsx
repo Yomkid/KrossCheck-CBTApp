@@ -191,7 +191,7 @@ export function DashboardSidebar() {
 
             {/* 1. Global menus — visible to every logged-in user */}
             {globalMenus.length > 0 && (
-              <li className="w-full">
+              <li className="w-full border-b border-slate-100">
                 <ul className="w-full">{renderItems(globalMenus)}</ul>
                 {/* <AgentMenuItems /> */}
               </li>
@@ -199,10 +199,10 @@ export function DashboardSidebar() {
 
             {/* 2. Org-specific menus — only this user's active org */}
             {orgMenus.length > 0 && (
-              <li className="w-full">
-                {/* <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
-                  {activeOrg?.name ?? 'Organization'}
-                </h4> */}
+              <li className="w-full border-b border-slate-100">
+                <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider my-2">
+                  {activeOrg?.name ?? 'Organization Menu'}
+                </h4>
                 <ul className="w-full">{renderItems(orgMenus)}</ul>
               </li>
             )}
@@ -211,10 +211,10 @@ export function DashboardSidebar() {
 
             {/* 3. System / platform menus — only for users with MENU_SYSTEM_* perms */}
             {systemMenus.length > 0 && (
-              <li className="w-full">
-                {/* <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
-                  Platform
-                </h4> */}
+              <li className="w-full border-b border-slate-100">
+                <h4 className="px-2 text-xs font-medium text-slate-500 uppercase tracking-wider my-2">
+                  Platform Menu
+                </h4>
                 <ul className="space-y-1 w-full">{renderItems(systemMenus)}</ul>
               </li>
             )}

@@ -454,6 +454,7 @@ export class AddInstructorDto {
 
 export class CourseResponseDto {
   @ApiProperty() id: string;
+  @ApiProperty() slug: string;
   @ApiProperty() title: string;
   @ApiPropertyOptional() subtitle?: string;
   @ApiPropertyOptional() description?: string;

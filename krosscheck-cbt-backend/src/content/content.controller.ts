@@ -87,6 +87,8 @@ export class ContentController {
     return this.contentService.getContentBySlug(slug, orgId);
   }
 
+  
+
   @Put(':id')
   @UseGuards(PermissionsGuard)
   @ApiOperation({ summary: 'Update content' })

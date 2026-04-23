@@ -74,6 +74,7 @@ export interface CourseTag {
 
 export interface Course {
   id: string
+  slug: string;
   orgId: string | null  // ← UPDATED: Can be null for public courses
   title: string
   subtitle?: string
@@ -274,6 +275,18 @@ export const coursesService = {
     return res.data
   },
 
+  async getCourseBySlug(courseId: string, orgId: string): Promise<Course> {
+    const res = await apiClient.get(`/orgs/${orgId}/courses/${courseId}`)
+    return res.data
+  },
+
+  // Get course by slug (public)
+  async getBySlug(orgId: string, slug: string): Promise<Course> {
+    const res = await apiClient.get(`/orgs/${orgId}/courses/slug/${slug}`);
+    return res.data;
+  },
+  
+
   async update(courseId: string, orgId: string, dto: UpdateCourseDto): Promise<Course> {
     const res = await apiClient.put(`/orgs/${orgId}/courses/${courseId}`, dto)
     return res.data
@@ -375,6 +388,12 @@ export const coursesService = {
   async getPublicCourse(courseId: string): Promise<Course> {
     const res = await apiClient.get(`/courses/public/${courseId}`)
     return res.data
+  },
+
+  // Get course by slug (public)
+  async getPublicCourseBySlug(orgId: string, slug: string): Promise<Course> {
+    const res = await apiClient.get(`/courses/public/${slug}`);
+    return res.data;
   },
 
   // Enroll in a public course

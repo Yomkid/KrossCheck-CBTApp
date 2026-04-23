@@ -2,13 +2,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RunCrosscheckDto } from './dto/run-crosscheck.dto';
-import { EligibilityResult } from './types/eligibility-result.type';
+import { EligibilityResult } from './types/eligibility.types';
 import { validateOlevel } from './validators/olevel.validator';
 import { validateJambSubjects } from './validators/jamb.validator';
 
 @Injectable()
 export class CrosscheckService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   async run(
     userId: string,
@@ -33,7 +33,7 @@ export class CrosscheckService {
     const jambScore = profile.jambScore ?? 0;
 
     /* ---------------- LOAD COURSE DATA ---------------- */
-    const course = await this.prisma.course.findUnique({
+    const course = await this.prisma.crosscheckCourse.findUnique({
       where: { id: dto.courseId },
     });
 
@@ -53,7 +53,7 @@ export class CrosscheckService {
     let generalCutoff: number | null = null;
     let schoolCutoff: number | null = null;
     let hasSchoolOverrides = false;
-    
+
     // Store overrides separately instead of reassigning
     let schoolOverrides: any[] = [];
 
@@ -120,7 +120,7 @@ export class CrosscheckService {
 
     /* ---------------- STEP 2: JAMB SUBJECTS ---------------- */
     let jambOk: boolean;
-    
+
     if (hasSchoolOverrides) {
       // Create a custom validator for school overrides or adapt existing one
       jambOk = this.validateJambWithOverrides(
@@ -204,26 +204,26 @@ export class CrosscheckService {
     reasons: string[],
   ): boolean {
     const fails: string[] = [];
-    
+
     for (const override of overrides) {
       const studentHasSubject = studentSubjects.some(
         (s) => s.subjectId === override.subjectId
       );
-      
+
       if (override.ruleType === 'required' && !studentHasSubject) {
         fails.push(`Required by school: ${override.subjectId}`);
       }
-      
+
       if (override.ruleType === 'forbidden' && studentHasSubject) {
         fails.push(`Forbidden by school: ${override.subjectId}`);
       }
     }
-    
+
     if (fails.length > 0) {
       reasons.push(...fails);
       return false;
     }
-    
+
     return true;
   }
 

@@ -196,6 +196,8 @@ export class CourseController {
     return this.courseService.duplicateCourse(id, userId, orgId);
   }
 
+
+
   // ============================================
   // REVIEW ENDPOINTS (Org-scoped)
   // ============================================
@@ -280,6 +282,19 @@ export class CourseController {
   ) {
     return this.courseService.updateCourse(id, { isPublic: data.isPublic }, req.user.id, orgId);
   }
+
+  @Get('slug/:slug')
+  @ApiOperation({ summary: 'Get published content by slug' })
+  @ApiResponse({ status: 200, type: CourseResponseDto })
+  async getCourseBySlug(
+    @Param('orgId') orgId: string,
+    @Param('slug') slug: string,
+    @Req() req: any,
+
+  ) {
+    const userId = req.user.id;
+    return this.courseService.getCourseBySlug(slug, userId, orgId);
+  }
 }
 
 // ============================================
@@ -301,6 +316,17 @@ export class PublicCoursesController {
   async getPublicCourse(@Param('id') id: string, @Req() req: any) {
     const userId = req.user?.id;
     return this.courseService.getPublicCourse(id, userId);
+  }
+  @Get('public/:slug')
+  @ApiOperation({ summary: 'Get published content by slug' })
+  @ApiResponse({ status: 200, type: CourseResponseDto })
+  async getPublicCourseBySlug(
+    @Param('slug') slug: string,
+    @Req() req: any,
+
+  ) {
+    const userId = req.user.id;
+    return this.courseService.getPublicCourseBySlug(slug, userId);
   }
 
   @Post('public/:id/enroll')

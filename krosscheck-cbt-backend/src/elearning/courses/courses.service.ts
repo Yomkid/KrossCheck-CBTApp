@@ -195,6 +195,57 @@ export class CourseService {
     };
   }
 
+  async getPublicCourseBySlug(slug: string, userId?: string) {
+    const course = await this.prisma.course.findFirst({
+      where: {
+        slug,
+        status: 'PUBLISHED',
+        // ONLY HERE we use OR
+        OR: [
+          { isPublic: true },
+          { orgId: null }
+        ]
+      },
+      include: {
+        ...COURSE_INCLUDE,
+        modules: {
+          include: {
+            lessons: { orderBy: { order: 'asc' } },
+            assignments: true,
+          },
+          orderBy: { order: 'asc' },
+        },
+        certificate: true,
+        finalExam: true,
+      },
+    });
+
+    if (!course) {
+      throw new NotFoundException(`Course ${slug} not found or not public`);
+    }
+
+    let isEnrolled = false;
+    let enrollment: any = null;
+    if (userId) {
+      enrollment = await this.prisma.courseEnrollment.findUnique({
+        where: { courseId_userId: { courseId: slug, userId } }
+      });
+      isEnrolled = !!enrollment;
+    }
+
+    const stats = await this.computeStats(course);
+
+    return {
+      ...stats,
+      isEnrolled,
+      enrollmentStatus: enrollment?.status || null
+    };
+  }
+
+
+
+
+
   // Add this method for public enrollment
   async enrollInPublicCourse(courseId: string, userId: string) {
     // Verify course is public
@@ -408,6 +459,63 @@ export class CourseService {
         }),
         this.prisma.courseInstructor.findFirst({
           where: { courseId: id, userId },
+        }),
+      ]);
+
+      if (!enrollment && !instructor) {
+        throw new ForbiddenException('This is a private course');
+      }
+    }
+
+    const stats = await this.computeStats(course);
+    return stats;
+  }
+
+
+  async getCourseBySlug(slug: string, userId: string, orgId: string) {
+    const where: any = { slug };
+
+    // Only add orgId filter if provided
+    if (orgId) {
+      where.orgId = orgId;
+    } else {
+      // When no orgId, only allow public courses
+      where.status = 'PUBLISHED';
+      where.orgId = null;
+      // where.OR = [
+      //   { orgId: null },
+      //   { isPublicMarketplace: true }
+      // ];
+    }
+
+    const course = await this.prisma.course.findFirst({
+      where,
+      include: {
+        ...COURSE_INCLUDE,
+        modules: {
+          include: {
+            lessons: { orderBy: { order: 'asc' } },
+            assignments: true,
+          },
+          orderBy: { order: 'asc' },
+        },
+        certificate: true,
+        finalExam: true,
+      },
+    });
+
+    if (!course) {
+      throw new NotFoundException(`Course ${slug} not found`);
+    }
+
+    // Private course guard - only applies if course belongs to an org
+    if (course.isPrivate && course.orgId) {
+      const [enrollment, instructor] = await Promise.all([
+        this.prisma.courseEnrollment.findFirst({
+          where: { courseId: slug, userId, status: 'ACTIVE' },
+        }),
+        this.prisma.courseInstructor.findFirst({
+          where: { courseId: slug, userId },
         }),
       ]);
 

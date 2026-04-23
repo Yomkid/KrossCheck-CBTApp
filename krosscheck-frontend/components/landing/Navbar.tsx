@@ -93,8 +93,8 @@ export function Navbar() {
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center overflow-hidden">
-                        {user.image ? (
-                          <img src={user.image} alt={user.name} className="w-full h-full object-cover" />
+                        {user.avatar ? (
+                          <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
                         ) : (
                           <User className="h-4 w-4 text-blue-600" />
                         )}
@@ -193,8 +193,8 @@ export function Navbar() {
                 <div className="mb-6 p-4 bg-blue-50 rounded-lg">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center overflow-hidden flex-shrink-0">
-                      {user.image ? (
-                        <img src={user.image} alt={user.name} className="w-full h-full object-cover" />
+                      {user.avatar ? (
+                        <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
                       ) : (
                         <User className="h-6 w-6 text-blue-600" />
                       )}

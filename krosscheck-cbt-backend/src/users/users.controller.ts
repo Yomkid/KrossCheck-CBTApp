@@ -83,4 +83,18 @@ export class UsersController {
   async remove(@Param('orgId') orgId: string, @Param('userId') userId: string, @Req() req: any) {
     return this.usersService.remove(orgId, userId, req);
   }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions('MEMBER_MANAGE')
+  @Get('search')
+  async searchUsers(
+    @Param('orgId') orgId: string,
+    @Req() req: any,
+    @Query('q') query: string,
+    @Query('limit') limit?: string,
+  ) {
+    const limitNum = limit ? parseInt(limit, 10) : 10;
+    return this.usersService.searchUsers(orgId, query, limitNum);
+  }
+
 }

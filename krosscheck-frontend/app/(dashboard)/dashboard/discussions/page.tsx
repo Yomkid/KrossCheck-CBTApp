@@ -14,15 +14,18 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/system/switch'
-
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
   MessageSquare, Plus, Search, RefreshCw, Loader2,
-  AlertCircle, ArrowLeft,
-  Trash, ThumbsUp, ThumbsDown,
-  Eye, Reply, CheckCircle, MessageCircle, Lock,
+  AlertCircle, ArrowLeft, MoreVertical,
+  Trash, Pin, Lock, Unlock, ThumbsUp, ThumbsDown,
+  Eye, Reply, CheckCircle, MessageCircle,
 } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
 
@@ -63,30 +66,37 @@ function UserAvatar({ user, size = 'sm' }: {
 function ReplyItem({
   reply,
   threadId,
+  orgId,
+  depth = 0,
   currentUserId,
   onVote,
+  onDelete,
+  onMarkAccepted,
   onReplyPosted,
 }: {
   reply: DiscussionReply
   threadId: string
+  orgId: string
+  depth?: number
   currentUserId?: string
   onVote: (replyId: string, type: VoteType | null) => void
+  onDelete: (replyId: string) => void
+  onMarkAccepted: (replyId: string, accepted: boolean) => void
   onReplyPosted: () => void
 }) {
   const [showReply, setShowReply] = useState(false)
   const [replyContent, setReplyContent] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const { toast } = useToast()
-  const { org: activeOrg } = useAuth()
 
   const handleSubmitReply = async () => {
-    if (!replyContent.trim()) return
+    if (!replyContent.trim() || !orgId) return
     setSubmitting(true)
     try {
-      await discussionsService.safeCreateReply(threadId, {
+      await discussionsService.createReply(threadId, orgId, {
         content: replyContent.trim(),
         parentId: reply.id,
-      }, activeOrg?.id)
+      })
       setReplyContent('')
       setShowReply(false)
       toast({ title: 'Reply posted' })
@@ -102,7 +112,7 @@ function ReplyItem({
   const maxDepth = 3
 
   return (
-    <div className={`${reply.depth > 0 ? 'ml-6 pl-4' : ''}`}>
+    <div className={`${depth > 0 ? 'ml-6 pl-4' : ''}`}>
       <div className={`py-3 ${reply.isAccepted ? 'bg-green-50/50 rounded-lg px-3' : ''}`}>
         <div className="flex items-start gap-3">
           <UserAvatar user={reply.user} size="sm" />
@@ -140,7 +150,7 @@ function ReplyItem({
               >
                 <ThumbsDown className="h-3.5 w-3.5" /> {reply.downvoteCount}
               </button>
-              {reply.depth < maxDepth && (
+              {depth < maxDepth && (
                 <button
                   onClick={() => setShowReply(!showReply)}
                   className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1"
@@ -148,24 +158,32 @@ function ReplyItem({
                   <Reply className="h-3.5 w-3.5" /> Reply
                 </button>
               )}
-              {/* Only show delete for own replies */}
+              
+              {/* 3-dot menu for replies - only for own replies */}
               {isOwn && (
-                <button
-                  onClick={async () => {
-                    if (confirm('Delete this reply?')) {
-                      try {
-                        await discussionsService.deleteReply(reply.id, activeOrg!.id)
-                        toast({ title: 'Reply deleted' })
-                        onReplyPosted()
-                      } catch (err: any) {
-                        toast({ title: 'Failed', description: err.message, variant: 'destructive' })
-                      }
-                    }
-                  }}
-                  className="text-xs text-red-400 hover:text-red-600"
-                >
-                  <Trash className="h-3.5 w-3.5" />
-                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="text-xs text-gray-400 hover:text-gray-600">
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-36">
+                    <DropdownMenuItem
+                      onClick={() => onMarkAccepted(reply.id, !reply.isAccepted)}
+                      className="cursor-pointer text-xs"
+                    >
+                      <CheckCircle className="h-3.5 w-3.5 mr-2" />
+                      {reply.isAccepted ? 'Unmark' : 'Mark'} accepted
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => onDelete(reply.id)}
+                      className="text-red-600 cursor-pointer text-xs"
+                    >
+                      <Trash className="h-3.5 w-3.5 mr-2" /> Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
 
@@ -206,8 +224,12 @@ function ReplyItem({
               key={child.id}
               reply={child}
               threadId={threadId}
+              orgId={orgId}
+              depth={depth + 1}
               currentUserId={currentUserId}
               onVote={onVote}
+              onDelete={onDelete}
+              onMarkAccepted={onMarkAccepted}
               onReplyPosted={onReplyPosted}
             />
           ))}
@@ -221,27 +243,28 @@ function ReplyItem({
 
 function ThreadView({
   thread,
+  orgId,
   currentUserId,
   onBack,
   onRefresh,
 }: {
   thread: DiscussionThread
+  orgId: string
   currentUserId?: string
   onBack: () => void
   onRefresh: () => void
 }) {
   const { toast } = useToast()
-  const { org: activeOrg } = useAuth()
   const [replies, setReplies] = useState<DiscussionReply[]>([])
   const [loading, setLoading] = useState(true)
   const [replyContent, setReplyContent] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [localThread, setLocalThread] = useState(thread)
 
   const fetchReplies = async () => {
     setLoading(true)
     try {
-      // const data = await discussionsService.getThreadReplies(thread.id, activeOrg!.id)
-      const data = await discussionsService.getThreadReplies(thread.id, activeOrg!.id)
+      const data = await discussionsService.getThreadReplies(thread.id, orgId)
       setReplies(Array.isArray(data) ? data : [])
     } catch (err: any) {
       console.error(err)
@@ -256,9 +279,7 @@ function ThreadView({
     if (!replyContent.trim()) return
     setSubmitting(true)
     try {
-      await discussionsService.safeCreateReply(thread.id, {
-        content: replyContent.trim(),
-      }, activeOrg?.id)
+      await discussionsService.createReply(thread.id, orgId, { content: replyContent.trim() })
       setReplyContent('')
       toast({ title: 'Reply posted' })
       fetchReplies()
@@ -273,9 +294,9 @@ function ThreadView({
   const handleVoteThread = async (type: VoteType | null) => {
     try {
       if (type === null) {
-        await discussionsService.removeThreadVote(thread.id, activeOrg!.id)
+        await discussionsService.removeThreadVote(thread.id, orgId)
       } else {
-        await discussionsService.voteThread(thread.id, activeOrg!.id, type)
+        await discussionsService.voteThread(thread.id, orgId, type)
       }
       onRefresh()
     } catch (err: any) {
@@ -286,9 +307,9 @@ function ThreadView({
   const handleVoteReply = async (replyId: string, type: VoteType | null) => {
     try {
       if (type === null) {
-        await discussionsService.removeReplyVote(replyId, activeOrg!.id)
+        await discussionsService.removeReplyVote(replyId, orgId)
       } else {
-        await discussionsService.voteReply(replyId, activeOrg!.id, type)
+        await discussionsService.voteReply(replyId, orgId, type)
       }
       fetchReplies()
     } catch (err: any) {
@@ -296,15 +317,50 @@ function ThreadView({
     }
   }
 
-  const handleDeleteThread = async () => {
-    // Only thread owner can delete
-    if (currentUserId !== thread.userId) {
-      toast({ title: 'Permission denied', description: 'You can only delete your own threads', variant: 'destructive' })
-      return
+  const handleDeleteReply = async (replyId: string) => {
+    if (!confirm('Delete this reply?')) return
+    try {
+      await discussionsService.deleteReply(replyId, orgId)
+      toast({ title: 'Reply deleted' })
+      fetchReplies()
+    } catch (err: any) {
+      toast({ title: 'Failed', description: err.message, variant: 'destructive' })
     }
+  }
+
+  const handleMarkAccepted = async (replyId: string, accepted: boolean) => {
+    try {
+      await discussionsService.updateReply(replyId, orgId, { isAccepted: accepted })
+      fetchReplies()
+    } catch (err: any) {
+      toast({ title: 'Failed', description: err.message, variant: 'destructive' })
+    }
+  }
+
+  const handlePinToggle = async () => {
+    try {
+      await discussionsService.updateThread(thread.id, orgId, { isPinned: !localThread.isPinned })
+      setLocalThread(p => ({ ...p, isPinned: !p.isPinned }))
+      onRefresh()
+    } catch (err: any) {
+      toast({ title: 'Failed', description: err.message, variant: 'destructive' })
+    }
+  }
+
+  const handleLockToggle = async () => {
+    try {
+      await discussionsService.updateThread(thread.id, orgId, { isLocked: !localThread.isLocked })
+      setLocalThread(p => ({ ...p, isLocked: !p.isLocked }))
+      onRefresh()
+    } catch (err: any) {
+      toast({ title: 'Failed', description: err.message, variant: 'destructive' })
+    }
+  }
+
+  const handleDeleteThread = async () => {
     if (!confirm('Delete this thread and ALL replies? This cannot be undone.')) return
     try {
-      await discussionsService.deleteThread(thread.id, activeOrg!.id)
+      await discussionsService.deleteThread(thread.id, orgId)
       toast({ title: 'Thread deleted' })
       onBack()
       onRefresh()
@@ -322,17 +378,17 @@ function ThreadView({
       <Button variant="ghost" size="sm" onClick={onBack} className="shrink-0 mt-1">
         <ArrowLeft className="h-4" /> Back
       </Button>
-
+      
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <h2 className="text-lg font-bold text-gray-900">{thread.title}</h2>
-            {thread.isPinned && (
+            <h2 className="text-lg font-bold text-gray-900">{localThread.title}</h2>
+            {localThread.isPinned && (
               <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
-                Pinned
+                <Pin className="h-3 w-3 mr-1" /> Pinned
               </Badge>
             )}
-            {thread.isLocked && (
+            {localThread.isLocked && (
               <Badge variant="outline" className="text-xs bg-orange-50 text-orange-700 border-orange-200">
                 <Lock className="h-3 w-3 mr-1" /> Locked
               </Badge>
@@ -340,11 +396,30 @@ function ThreadView({
           </div>
         </div>
 
-        {/* Only show delete for thread owner */}
-        {isOwn && (
-          <Button variant="ghost" size="sm" onClick={handleDeleteThread} className="text-red-500 hover:text-red-700">
-            <Trash className="h-4 w-4" />
-          </Button>
+        {/* 3-dot menu for thread */}
+        {(isOwn) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 shrink-0">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onClick={handlePinToggle} className="cursor-pointer text-sm">
+                <Pin className="h-4 w-4 mr-2" />
+                {localThread.isPinned ? 'Unpin' : 'Pin'} thread
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleLockToggle} className="cursor-pointer text-sm">
+                {localThread.isLocked
+                  ? <><Unlock className="h-4 w-4 mr-2" /> Unlock</>
+                  : <><Lock className="h-4 w-4 mr-2" /> Lock</>}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleDeleteThread} className="cursor-pointer text-sm text-red-600">
+                <Trash className="h-4 w-4 mr-2" /> Delete Thread
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
@@ -352,39 +427,39 @@ function ThreadView({
       <Card className="border-0 shadow-sm">
         <CardContent className="p-5">
           <div className="flex items-start gap-3">
-            <UserAvatar user={thread.user} size="md" />
+            <UserAvatar user={localThread.user} size="md" />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-sm font-semibold text-gray-900">
-                  {thread.user.firstName
-                    ? `${thread.user.firstName} ${thread.user.lastName ?? ''}`
-                    : thread.user.email}
+                  {localThread.user.firstName
+                    ? `${localThread.user.firstName} ${localThread.user.lastName ?? ''}`
+                    : localThread.user.email}
                 </span>
-                <span className="text-xs text-gray-400">{timeAgo(thread.createdAt)}</span>
-                {thread.userId === currentUserId && (
+                <span className="text-xs text-gray-400">{timeAgo(localThread.createdAt)}</span>
+                {localThread.userId === currentUserId && (
                   <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700">OP</Badge>
                 )}
               </div>
-              <p className="text-sm text-gray-700 whitespace-pre-wrap">{thread.content}</p>
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">{localThread.content}</p>
 
               {/* Thread vote + stats */}
               <div className="flex items-center gap-4 mt-3">
                 <button
-                  onClick={() => handleVoteThread(thread.userVote === VoteType.UPVOTE ? null : VoteType.UPVOTE)}
-                  className={`flex items-center gap-1 text-xs transition-colors ${thread.userVote === VoteType.UPVOTE ? 'text-blue-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
+                  onClick={() => handleVoteThread(localThread.userVote === VoteType.UPVOTE ? null : VoteType.UPVOTE)}
+                  className={`flex items-center gap-1 text-xs transition-colors ${localThread.userVote === VoteType.UPVOTE ? 'text-blue-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
                     }`}
                 >
-                  <ThumbsUp className="h-4 w-4" /> {thread.upvoteCount}
+                  <ThumbsUp className="h-4 w-4" /> {localThread.upvoteCount}
                 </button>
                 <button
-                  onClick={() => handleVoteThread(thread.userVote === VoteType.DOWNVOTE ? null : VoteType.DOWNVOTE)}
-                  className={`flex items-center gap-1 text-xs transition-colors ${thread.userVote === VoteType.DOWNVOTE ? 'text-red-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
+                  onClick={() => handleVoteThread(localThread.userVote === VoteType.DOWNVOTE ? null : VoteType.DOWNVOTE)}
+                  className={`flex items-center gap-1 text-xs transition-colors ${localThread.userVote === VoteType.DOWNVOTE ? 'text-red-600 font-semibold' : 'text-gray-400 hover:text-gray-600'
                     }`}
                 >
-                  <ThumbsDown className="h-4 w-4" /> {thread.downvoteCount}
+                  <ThumbsDown className="h-4 w-4" /> {localThread.downvoteCount}
                 </button>
                 <span className="flex items-center gap-1 text-xs text-gray-400">
-                  <Eye className="h-4 w-4" /> {thread.viewCount} views
+                  <Eye className="h-4 w-4" /> {localThread.viewCount} views
                 </span>
                 <span className="flex items-center gap-1 text-xs text-gray-400">
                   <MessageCircle className="h-4 w-4" /> {replies.length} replies
@@ -412,8 +487,11 @@ function ThreadView({
               key={reply.id}
               reply={reply}
               threadId={thread.id}
+              orgId={orgId}
               currentUserId={currentUserId}
               onVote={handleVoteReply}
+              onDelete={handleDeleteReply}
+              onMarkAccepted={handleMarkAccepted}
               onReplyPosted={fetchReplies}
             />
           ))
@@ -421,7 +499,7 @@ function ThreadView({
       </div>
 
       {/* Reply composer */}
-      {!thread.isLocked && (
+      {!localThread.isLocked && (
         <Card className="border-0 shadow-sm">
           <CardContent className="p-4 space-y-3">
             <Label className="text-sm font-medium">Post a Reply</Label>
@@ -448,7 +526,7 @@ function ThreadView({
         </Card>
       )}
 
-      {thread.isLocked && (
+      {localThread.isLocked && (
         <div className="flex items-center gap-2 p-3 bg-orange-50 border border-orange-100 rounded-lg text-xs text-orange-700">
           <Lock className="h-4 w-4 shrink-0" />
           This thread is locked. No new replies can be posted.
@@ -461,36 +539,28 @@ function ThreadView({
 // ── Main Page ──────────────────────────────────────────────────────────────
 
 export default function DiscussionsPage() {
-
   const { org: activeOrg, user } = useAuth()
   const { toast } = useToast()
 
-  // Forums
   const [forums, setForums] = useState<DiscussionForum[]>([])
   const [selectedForum, setSelectedForum] = useState<DiscussionForum | null>(null)
-
-  // Threads
   const [threads, setThreads] = useState<DiscussionThread[]>([])
   const [selectedThread, setSelectedThread] = useState<DiscussionThread | null>(null)
-
-  // UI state
   const [loading, setLoading] = useState(true)
   const [threadsLoading, setThreadsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [retryCount, setRetryCount] = useState(0)
-
-  // Dialogs
   const [createForumOpen, setCreateForumOpen] = useState(false)
   const [createThreadOpen, setCreateThreadOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-
+  
   // Forum form
   const [forumName, setForumName] = useState('')
   const [forumDesc, setForumDesc] = useState('')
   const [forumCourseId, setForumCourseId] = useState('')
   const [forumLocked, setForumLocked] = useState(false)
-
+  
   // Thread form
   const [threadTitle, setThreadTitle] = useState('')
   const [threadContent, setThreadContent] = useState('')
@@ -498,10 +568,11 @@ export default function DiscussionsPage() {
 
   // Fetch forums
   const fetchForums = async () => {
+    if (!activeOrg?.id) return
     setLoading(true)
     setError(null)
     try {
-      const data = await discussionsService.safeGetForums(activeOrg?.id)
+      const data = await discussionsService.listForums(activeOrg.id)
       setForums(Array.isArray(data) ? data : [])
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Failed to load forums')
@@ -512,13 +583,14 @@ export default function DiscussionsPage() {
 
   // Fetch threads
   const fetchThreads = async () => {
-    if (!selectedForum) return
+    if (!selectedForum || !activeOrg?.id) return
     setThreadsLoading(true)
     try {
-      const data = await discussionsService.safeGetThreads(selectedForum.id, activeOrg?.id, {
+      const data = await discussionsService.listThreads(activeOrg.id, {
         search: search || undefined,
       })
-      setThreads(data)
+      const list = Array.isArray(data) ? data : []
+      setThreads(list.filter((t: DiscussionThread) => t.forumId === selectedForum.id))
     } catch (err: any) {
       console.error('Failed to load threads:', err)
       setThreads([])
@@ -530,6 +602,7 @@ export default function DiscussionsPage() {
   useEffect(() => { fetchForums() }, [activeOrg?.id, retryCount])
   useEffect(() => { fetchThreads() }, [selectedForum, search])
 
+  // Create forum
   const handleCreateForum = async () => {
     if (!activeOrg?.id || !forumName.trim()) return
     setSaving(true)
@@ -561,14 +634,14 @@ export default function DiscussionsPage() {
     if (!threadContent.trim()) e.content = 'Content is required'
     setThreadErrors(e)
     if (Object.keys(e).length > 0) return
-    if (!selectedForum) return
+    if (!activeOrg?.id || !selectedForum) return
 
     setSaving(true)
     try {
-      await discussionsService.safeCreateThread(selectedForum.id, {
+      await discussionsService.createThread(selectedForum.id, activeOrg.id, {
         title: threadTitle.trim(),
         content: threadContent.trim(),
-      }, activeOrg?.id)
+      })
       toast({ title: 'Thread posted' })
       setCreateThreadOpen(false)
       setThreadTitle('')
@@ -613,26 +686,31 @@ export default function DiscussionsPage() {
 
   return (
     <div className="p-3 sm:p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Discussions</h1>
-          <p className="text-sm text-gray-500 mt-1">Community forums and Q&A</p>
+          <p className="text-sm text-gray-500 mt-1">Forums and community threads</p>
         </div>
-        {/* New Forum button - removed permission check, API will handle 403 */}
         <Button size="sm" className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto" onClick={() => setCreateForumOpen(true)}>
           <Plus className="h-4 w-4 mr-1" /> New Forum
         </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+
         {/* Forum Sidebar */}
         <div className="space-y-2">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide px-1">Forums</p>
+
           {forums.length === 0 ? (
             <div className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center">
               <MessageSquare className="h-8 w-8 text-gray-300 mx-auto mb-2" />
-              <p className="text-xs text-gray-500">No forums available</p>
+              <p className="text-xs text-gray-500">No forums yet</p>
+              <Button size="sm" variant="ghost" className="mt-2 text-xs" onClick={() => setCreateForumOpen(true)}>
+                Create one
+              </Button>
             </div>
           ) : (
             forums.map(forum => (
@@ -643,8 +721,8 @@ export default function DiscussionsPage() {
                   setSelectedThread(null)
                 }}
                 className={`w-full text-left p-3 rounded-xl border transition-all ${selectedForum?.id === forum.id
-                  ? 'bg-blue-50 border-blue-200 ring-1 ring-blue-300'
-                  : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                    ? 'bg-blue-50 border-blue-200 ring-1 ring-blue-300'
+                    : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
                   }`}
               >
                 <div className="flex items-center gap-2 mb-1">
@@ -662,6 +740,8 @@ export default function DiscussionsPage() {
 
         {/* Main Content */}
         <div className="lg:col-span-3">
+
+          {/* No forum selected */}
           {!selectedForum && (
             <div className="border-2 border-dashed border-gray-200 rounded-xl p-12 text-center">
               <MessageSquare className="h-12 w-12 text-gray-300 mx-auto mb-3" />
@@ -670,15 +750,18 @@ export default function DiscussionsPage() {
             </div>
           )}
 
+          {/* Thread detail */}
           {selectedForum && selectedThread && (
             <ThreadView
               thread={selectedThread}
+              orgId={activeOrg!.id}
               currentUserId={user?.id}
               onBack={() => setSelectedThread(null)}
               onRefresh={fetchThreads}
             />
           )}
 
+          {/* Thread list */}
           {selectedForum && !selectedThread && (
             <div className="space-y-3">
               <div className="flex items-center gap-2 flex-wrap">
@@ -735,7 +818,7 @@ export default function DiscussionsPage() {
                           <UserAvatar user={thread.user} />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap mb-1">
-                              {thread.isPinned && <span className="text-blue-500 text-xs">📌</span>}
+                              {thread.isPinned && <Pin className="h-3.5 w-3.5 text-blue-500 shrink-0" />}
                               <p className="font-semibold text-sm text-gray-900 group-hover:text-blue-700 transition-colors truncate">
                                 {thread.title}
                               </p>
@@ -761,7 +844,7 @@ export default function DiscussionsPage() {
         </div>
       </div>
 
-      {/* ── Create Forum Dialog ────────────────────────────────────────── */}
+      {/* Create Forum Dialog */}
       <Dialog open={createForumOpen} onOpenChange={setCreateForumOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>

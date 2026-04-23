@@ -1,4 +1,4 @@
-// /app/admin/crosscheck/courses/page.tsx
+// /app/admin/dashboard/crosscheck/courses/page.tsx
 'use client';
 
 import React, { useState } from 'react';
@@ -88,7 +88,7 @@ export default function CoursesPage() {
           </p>
         </div>
         <Button asChild>
-          <Link href="/admin/crosscheck/courses/new">
+          <Link href="/admin/dashboard/crosscheck/courses/new">
             <Plus className="h-4 w-4 mr-2" />
             Add Course
           </Link>
@@ -170,7 +170,7 @@ export default function CoursesPage() {
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">
                     <Button variant="outline" size="sm" asChild>
-                      <Link href={`/admin/crosscheck/courses/${course.id}`}>
+                      <Link href={`/admin/dashboard/crosscheck/courses/${course.id}`}>
                         Configure
                       </Link>
                     </Button>

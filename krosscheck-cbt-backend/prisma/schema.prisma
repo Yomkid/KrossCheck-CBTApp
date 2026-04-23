@@ -69,6 +69,13 @@ model User {
   points                  StudentPoints[]
   wishlist                Wishlist[]
   issuedCertificates      IssuedCertificate[]
+  notificationPreference  NotificationPreference?
+  // classSubjects           ClassSubject[]
+  studentProfile          StudentProfile?
+  // academicScores          AcademicScore[]
+  // Relations for Academic Records Module
+  classSubjects           ClassSubject[]           @relation("SubjectTeacher") // Classes a teacher teaches
+  academicScores          AcademicScore[]          @relation("ScoreEnteredBy") // Scores entered by this teacher
 }
 
 model EmailVerificationToken {
@@ -128,16 +135,23 @@ model Organization {
   // ============================================
 
   // Add these relations to your existing Organization model:
-  courseCategories     CourseCategory[]
-  courseTags           CourseTag[]
-  learningPaths        LearningPath[]
-  courseBundles        CourseBundle[]
-  coupons              Coupon[]
-  certificateTemplates CertificateTemplate[]
-  achievements         Achievement[]
-  roleMenus            RoleMenu[]
-  orgMenuPermission    OrgMenuPermission?
-  menuOverrides        MenuOverride[]
+  courseCategories        CourseCategory[]
+  courseTags              CourseTag[]
+  learningPaths           LearningPath[]
+  courseBundles           CourseBundle[]
+  coupons                 Coupon[]
+  certificateTemplates    CertificateTemplate[]
+  achievements            Achievement[]
+  roleMenus               RoleMenu[]
+  orgMenuPermission       OrgMenuPermission?
+  menuOverrides           MenuOverride[]
+  notificationPreferences NotificationPreference[]
+  academicSessions        AcademicSession[]
+  academicClasses         AcademicClass[]
+  classProgressions       ClassProgression[]
+  academicSubjects        AcademicSubject[]
+  studentProfiles         StudentProfile[]
+  academicAssessmentTypes AcademicAssessmentType[]
 }
 
 model Membership {
@@ -1848,18 +1862,67 @@ model Upload {
 }
 
 model Notification {
-  id        String        @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
   orgId     String?
-  type      String
+  type      String // EMAIL, IN_APP, PUSH, SYSTEM, PROMOTION
+  channel   String    @default("IN_APP") // IN_APP, EMAIL, BOTH, PUSH
   title     String
   message   String
-  status    String        @default("UNREAD")
+  status    String    @default("UNREAD") // UNREAD, READ, ARCHIVED, SENT, FAILED
   meta      Json?
   readAt    DateTime?
-  createdAt DateTime      @default(now())
-  org       Organization? @relation(fields: [orgId], references: [id])
-  user      User          @relation(fields: [userId], references: [id])
+  sentAt    DateTime? // When email was actually sent
+  createdAt DateTime  @default(now())
+  // updatedAt DateTime  @updatedAt
+
+  // For email tracking
+  emailSent  Boolean       @default(false)
+  emailError String?
+  org        Organization? @relation(fields: [orgId], references: [id])
+  user       User          @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([orgId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@index([type])
+  @@index([channel])
+}
+
+// User notification preferences
+model NotificationPreference {
+  id     String  @id @default(uuid())
+  userId String  @unique
+  orgId  String?
+
+  // Email preferences
+  emailNotifications Boolean @default(true)
+  emailDigest        String  @default("INSTANT") // INSTANT, DAILY, WEEKLY, NEVER
+
+  // Types of notifications to receive via email
+  emailOnCourseUpdate Boolean @default(true)
+  emailOnMention      Boolean @default(true)
+  emailOnReply        Boolean @default(true)
+  emailOnAnnouncement Boolean @default(true)
+  emailOnPromotion    Boolean @default(false)
+
+  // In-app preferences
+  inAppNotifications  Boolean @default(true)
+  inAppOnCourseUpdate Boolean @default(true)
+  inAppOnMention      Boolean @default(true)
+  inAppOnReply        Boolean @default(true)
+  inAppOnAnnouncement Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User          @relation(fields: [userId], references: [id])
+  org  Organization? @relation(fields: [orgId], references: [id])
+
+  @@unique([userId, orgId])
+  @@index([userId])
+  @@index([orgId])
 }
 
 model AuditLog {
@@ -2231,6 +2294,9 @@ model CrosscheckFailReason {
   createdAt    DateTime          @default(now())
   crosscheck   CrosscheckRequest @relation(fields: [crosscheckId], references: [id], onDelete: Cascade)
 }
+
+
+
 
 // Feedback Section
 model Feedback {
@@ -2698,4 +2764,346 @@ model SimulatorTemplate {
   @@index([sectorId])
   @@index([orgId])
   @@index([isActive, isPublic])
+}
+
+// ============================================
+// ACADEMIC RECORDS MODULE
+// Feature: School result & academic management
+// Prefix: Academic* to avoid conflicts
+// ============================================
+
+// ============================================
+// 1. SESSIONS & TERMS
+// ============================================
+
+model AcademicSession {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String // e.g. "2025/2026"
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  terms       AcademicTerm[]
+  enrollments StudentEnrollment[]
+
+  @@unique([orgId, name])
+  @@index([orgId])
+  @@index([isActive])
+}
+
+model AcademicTerm {
+  id        String    @id @default(uuid())
+  sessionId String
+  name      String // "1st Term", "2nd Term", "3rd Term", "1st Semester" etc.
+  startDate DateTime?
+  endDate   DateTime?
+  isActive  Boolean   @default(false)
+  order     Int       @default(1)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  session     AcademicSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  enrollments StudentEnrollment[]
+  scores      AcademicScore[]
+  results     AcademicResult[]
+  summaries   ResultSummary[]
+
+  @@unique([sessionId, name])
+  @@index([sessionId])
+}
+
+// ============================================
+// 2. CLASSES & SUBJECTS
+// ============================================
+
+model AcademicClass {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String // "SS1", "JSS3", "100 Level", "ND1"
+  section     String? // "Science", "Art", "Commercial" (optional)
+  level       Int? // Numeric level for ordering: 1, 2, 3...
+  description String?
+  isActive    Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org             Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  subjects        ClassSubject[]
+  enrollments     StudentEnrollment[]
+  progressFrom    ClassProgression[]  @relation("ProgressionFrom")
+  progressTo      ClassProgression[]  @relation("ProgressionTo")
+  studentProfiles StudentProfile[]
+
+  @@unique([orgId, name, section])
+  @@index([orgId])
+}
+
+model ClassProgression {
+  id          String   @id @default(uuid())
+  orgId       String
+  fromClassId String // e.g. SS1
+  toClassId   String // e.g. SS2
+  createdAt   DateTime @default(now())
+
+  org       Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  fromClass AcademicClass @relation("ProgressionFrom", fields: [fromClassId], references: [id])
+  toClass   AcademicClass @relation("ProgressionTo", fields: [toClassId], references: [id])
+
+  @@unique([orgId, fromClassId])
+  @@index([orgId])
+}
+
+model AcademicSubject {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String // "Mathematics", "English Language"
+  code        String? // "MTH", "ENG"
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org     Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  classes ClassSubject[]
+
+  @@unique([orgId, name])
+  @@index([orgId])
+}
+
+model ClassSubject {
+  id        String   @id @default(uuid())
+  classId   String
+  subjectId String
+  teacherId String? // Assigned teacher (User)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  class   AcademicClass    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject AcademicSubject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher User?            @relation("SubjectTeacher", fields: [teacherId], references: [id])
+  scores  AcademicScore[]
+  results AcademicResult[]
+
+  @@unique([classId, subjectId])
+  @@index([classId])
+  @@index([subjectId])
+  @@index([teacherId])
+}
+
+// ============================================
+// 3. STUDENTS
+// ============================================
+
+model StudentProfile {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  orgId          String
+  studentCode    String // Unique per org e.g. "KC/2025/001"
+  passportUrl    String? // Passport photo for report card
+  currentClassId String? // Denormalized for quick lookup
+  admittedAt     DateTime  @default(now())
+  graduatedAt    DateTime?
+  status         String    @default("ACTIVE") // ACTIVE, GRADUATED, WITHDRAWN, SUSPENDED
+  metadata       Json?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org          Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  currentClass AcademicClass?      @relation(fields: [currentClassId], references: [id])
+  enrollments  StudentEnrollment[]
+  scores       AcademicScore[]
+  results      AcademicResult[]
+  summaries    ResultSummary[]
+
+  @@unique([orgId, studentCode])
+  @@index([orgId])
+  @@index([userId])
+  @@index([currentClassId])
+}
+
+// ============================================
+// 4. STUDENT ENROLLMENTS (Academic Progression)
+// This is how students "move" between classes
+// ============================================
+
+model StudentEnrollment {
+  id         String    @id @default(uuid())
+  studentId  String // StudentProfile.id
+  classId    String
+  sessionId  String
+  termId     String? // Optional: enroll per-session, not per-term
+  status     String    @default("ACTIVE") // ACTIVE, PROMOTED, REPEATED, GRADUATED, TRANSFERRED, WITHDRAWN
+  promotedBy String? // Admin who triggered promotion
+  promotedAt DateTime?
+  note       String? // Reason for repeat, transfer, etc.
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  student StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class   AcademicClass   @relation(fields: [classId], references: [id])
+  session AcademicSession @relation(fields: [sessionId], references: [id])
+  term    AcademicTerm?   @relation(fields: [termId], references: [id])
+
+  @@unique([studentId, sessionId]) // One enrollment per student per session
+  @@index([studentId])
+  @@index([classId])
+  @@index([sessionId])
+  @@index([status])
+}
+
+// ============================================
+// 5. ASSESSMENT TYPES
+// Flexible: CA, Exam, Test 1, Assignment, etc.
+// ============================================
+
+model AcademicAssessmentType {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String // "CA", "Exam", "Test 1", "Assignment", "Practical"
+  type      String // "ca", "exam", "test", "assignment", "project"
+  maxScore  Float // e.g. 40 for CA, 60 for Exam
+  weight    Float    @default(1.0) // Multiplier when computing total
+  order     Int      @default(0) // Display order on report card
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  org    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  scores AcademicScore[]
+
+  @@unique([orgId, name])
+  @@index([orgId])
+}
+
+// ============================================
+// 6. SCORES (Raw input by teachers)
+// ============================================
+
+model AcademicScore {
+  id               String    @id @default(uuid())
+  studentId        String // StudentProfile.id
+  classSubjectId   String
+  assessmentTypeId String
+  sessionId        String
+  termId           String
+  score            Float
+  isPublished      Boolean   @default(false)
+  publishedAt      DateTime?
+  enteredBy        String // User.id (Teacher)
+  updatedBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  student        StudentProfile         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classSubject   ClassSubject           @relation(fields: [classSubjectId], references: [id])
+  assessmentType AcademicAssessmentType @relation(fields: [assessmentTypeId], references: [id])
+  term           AcademicTerm           @relation(fields: [termId], references: [id])
+  enteredByUser  User                   @relation("ScoreEnteredBy", fields: [enteredBy], references: [id])
+
+  @@unique([studentId, classSubjectId, assessmentTypeId, termId])
+  @@index([studentId])
+  @@index([classSubjectId])
+  @@index([termId])
+  @@index([isPublished])
+}
+
+// ============================================
+// 7. RESULTS (Computed per subject)
+// Decoupled from raw scores — can be recomputed
+// ============================================
+
+model AcademicResult {
+  id             String    @id @default(uuid())
+  studentId      String // StudentProfile.id
+  classSubjectId String
+  sessionId      String
+  termId         String
+  caTotal        Float     @default(0)
+  examScore      Float     @default(0)
+  totalScore     Float     @default(0)
+  percentage     Float?
+  grade          String? // A, B, C, D, E, F
+  remark         String? // Excellent, Good, Pass, Fail
+  position       Int? // Position in class for this subject
+  isPublished    Boolean   @default(false)
+  publishedAt    DateTime?
+  publishedBy    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classSubject ClassSubject   @relation(fields: [classSubjectId], references: [id])
+  term         AcademicTerm   @relation(fields: [termId], references: [id])
+
+  @@unique([studentId, classSubjectId, termId])
+  @@index([studentId])
+  @@index([classSubjectId])
+  @@index([termId])
+  @@index([isPublished])
+}
+
+// ============================================
+// 8. RESULT SUMMARIES (Full report card per student)
+// ============================================
+
+model ResultSummary {
+  id              String    @id @default(uuid())
+  studentId       String // StudentProfile.id
+  sessionId       String
+  termId          String
+  totalSubjects   Int       @default(0)
+  totalScore      Float     @default(0)
+  average         Float     @default(0)
+  positionInClass Int?
+  classSize       Int? // Total students in class at time of publish
+  grade           String? // Overall grade
+  teacherRemark   String?
+  principalRemark String?
+  status          String    @default("DRAFT") // DRAFT, APPROVED, PUBLISHED
+  approvedBy      String?
+  approvedAt      DateTime?
+  publishedBy     String?
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  term    AcademicTerm   @relation(fields: [termId], references: [id])
+
+  @@unique([studentId, termId])
+  @@index([studentId])
+  @@index([termId])
+  @@index([status])
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum StudentStatus {
+  ACTIVE
+  GRADUATED
+  WITHDRAWN
+  SUSPENDED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  PROMOTED
+  REPEATED
+  GRADUATED
+  TRANSFERRED
+  WITHDRAWN
+}
+
+enum ResultStatus {
+  DRAFT
+  APPROVED
+  PUBLISHED
 }

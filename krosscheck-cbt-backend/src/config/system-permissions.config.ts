@@ -70,6 +70,10 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'COURSE_UNPUBLISH',      description: 'Unpublish courses' },
   { name: 'COURSE_MANAGE_INSTRUCTORS', description: 'Manage course instructors' },
   { name: 'COURSE_VIEW_STATISTICS',  description: 'View course statistics' },
+  { name: 'ACADEMIC_CREATE', description: 'Create academic records (sessions, terms, subjects, classes, students, scores, results)' },
+  { name: 'ACADEMIC_READ',   description: 'Read academic records' },
+  { name: 'ACADEMIC_UPDATE', description: 'Update academic records' },
+  { name: 'ACADEMIC_DELETE', description: 'Delete academic records' },
 ];
 
 /**
@@ -121,6 +125,7 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
     'MANAGE_SUBJECTS',
     'COURSE_CREATE', 'COURSE_READ', 'COURSE_UPDATE', 'COURSE_DELETE',
     'COURSE_PUBLISH', 'COURSE_UNPUBLISH', 'COURSE_MANAGE_INSTRUCTORS', 'COURSE_VIEW_STATISTICS',
+    'ACADEMIC_CREATE', 'ACADEMIC_READ', 'ACADEMIC_UPDATE', 'ACADEMIC_DELETE',
   ],
 
   Member: [
@@ -129,5 +134,6 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
     'ATTEMPT_CREATE', 'ATTEMPT_SUBMIT', 'ATTEMPT_COMPLETE',
     'RESULT_READ',
     'COURSE_READ', 'COURSE_VIEW_STATISTICS',
+    'ACADEMIC_READ',
   ],
 };
