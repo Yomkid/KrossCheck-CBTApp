@@ -2035,6 +2035,7 @@ model SectorExam {
   sector    Sector   @relation(fields: [sectorId], references: [id], onDelete: Cascade)
 }
 
+// Crosscheck Models
 model OlevelSubject {
   id                       String                        @id @default(uuid())
   name                     String

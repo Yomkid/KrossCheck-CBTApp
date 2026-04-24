@@ -1,0 +1,572 @@
+'use client'
+
+import { useState } from 'react'
+import { Plus, Trash2, ChevronRight, ChevronLeft } from 'lucide-react'
+import { crosscheckService } from '@/lib/services/crosscheck.service'
+import { useSubjects, useCourses, useSchools, useAdmissionYears } from '@/hooks/use-crosscheck'
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface OlevelEntry { subjectId: string; grade: number; sitting: number }
+interface JambEntry { subjectId: string; score: string }
+
+export interface FormState {
+    fullName: string
+    jambScore: string
+    jambYear: string
+    sittings: string
+    olevelResults: OlevelEntry[]
+    jambSubjects: JambEntry[]
+    courseId: string
+    schoolId: string
+    admissionYearId: string
+}
+
+export interface CheckResult {
+    id: string
+    eligibilityStatus: 'eligible' | 'partial' | 'not_eligible'
+    finalCutoff: number | null
+    course?: { id: string; name: string; category: string }
+    school?: { id: string; name: string } | null
+    checks: {
+        isEligible: boolean
+        finalCutoff: number | null
+        failReasons: { type: string; message: string; details: any }[]
+        olevel: {
+            passed: boolean
+            message: string
+            details: { fails: string[]; warnings: string[]; totalRequirements: number; metRequirements: number }
+        }
+        jamb: {
+            passed: boolean
+            message: string
+            details: { fails: string[]; totalRequired: number; metCount: number }
+        }
+        cutoff: {
+            passed: boolean
+            cutoff: number | null
+            message: string
+            details: { jambScore: number; requiredCutoff: number | null; difference: number | null }
+        }
+    }
+    createdAt: string
+}
+
+interface CheckFormProps {
+    onResult: (result: CheckResult) => void
+    onChecking: (v: boolean) => void
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+const GRADE_OPTIONS = [
+    { value: 1, label: 'A1' }, { value: 2, label: 'B2' }, { value: 3, label: 'B3' },
+    { value: 4, label: 'C4' }, { value: 5, label: 'C5' }, { value: 6, label: 'C6' },
+    { value: 7, label: 'D7' }, { value: 8, label: 'E8' }, { value: 9, label: 'F9' },
+]
+
+const STEPS = [
+    { id: 1, label: 'Your Details' },
+    { id: 2, label: 'Course' },
+    { id: 3, label: 'School' },
+    { id: 4, label: 'Review' },
+]
+
+// ─── Validation ───────────────────────────────────────────────────────────────
+function validateStep(step: number, form: FormState): string | null {
+    if (step === 1) {
+        if (!form.jambScore) return 'Enter your JAMB score.'
+        if (!form.jambYear) return 'Select your JAMB year.'
+        if (form.jambSubjects.length !== 4) return `Add exactly 4 JAMB subjects (${form.jambSubjects.length} added).`
+        if (form.jambSubjects.some(j => !j.subjectId)) return 'Select a subject for each JAMB row.'
+        if (form.olevelResults.length < 5) return `Add at least 5 O'Level subjects (${form.olevelResults.length} added).`
+        if (form.olevelResults.some(r => !r.subjectId)) return 'Select a subject for each O\'Level row.'
+        return null
+    }
+    if (step === 2) return form.courseId ? null : 'Select a course.'
+    if (step === 3) return form.admissionYearId ? null : 'Select an admission year.'
+    return null
+}
+
+// ─── Shared primitives ────────────────────────────────────────────────────────
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="ck-field">
+            <label className="ck-label">{label}</label>
+            {children}
+        </div>
+    )
+}
+
+function CkInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+    return <input className="ck-input" {...props} />
+}
+
+function CkSelect({
+    value, onChange, placeholder, children,
+}: {
+    value: string; onChange: (v: string) => void; placeholder?: string; children: React.ReactNode
+}) {
+    return (
+        <select className="ck-select" value={value} onChange={e => onChange(e.target.value)}>
+            {placeholder && <option value="">{placeholder}</option>}
+            {children}
+        </select>
+    )
+}
+
+// ─── Step 1 ───────────────────────────────────────────────────────────────────
+function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
+    const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
+    const subjects = subjectsData?.items ?? []
+
+    const addOlevel = () => onChange('olevelResults', [...form.olevelResults, { subjectId: '', grade: 6, sitting: 1 }])
+    const addJamb = () => form.jambSubjects.length < 4 && onChange('jambSubjects', [...form.jambSubjects, { subjectId: '', score: '' }])
+
+    const removeOlevel = (i: number) => onChange('olevelResults', form.olevelResults.filter((_, idx) => idx !== i))
+    const removeJamb = (i: number) => onChange('jambSubjects', form.jambSubjects.filter((_, idx) => idx !== i))
+
+    const updateOlevel = (i: number, k: keyof OlevelEntry, v: any) => {
+        const r = [...form.olevelResults]; r[i] = { ...r[i], [k]: v }; onChange('olevelResults', r)
+    }
+    const updateJamb = (i: number, k: keyof JambEntry, v: any) => {
+        const r = [...form.jambSubjects]; r[i] = { ...r[i], [k]: v }; onChange('jambSubjects', r)
+    }
+
+    return (
+        <div className="ck-step-content">
+            {/* JAMB Details */}
+            <div className="ck-section">
+                <div className="ck-section-title">JAMB Details</div>
+                <div className="ck-grid-2">
+                    <Field label="Full name">
+                        <CkInput placeholder="Adebayo John" value={form.fullName} onChange={e => onChange('fullName', e.target.value)} />
+                    </Field>
+                    <Field label="JAMB score">
+                        <CkInput type="number" min={0} max={400} placeholder="280" value={form.jambScore} onChange={e => onChange('jambScore', e.target.value)} />
+                    </Field>
+                    <Field label="JAMB year">
+                        <CkSelect value={form.jambYear} onChange={v => onChange('jambYear', v)} placeholder="Select year">
+                            {[2025, 2024, 2023, 2022, 2021, 2020].map(y => <option key={y} value={String(y)}>{y}</option>)}
+                        </CkSelect>
+                    </Field>
+                    <Field label="Sittings">
+                        <CkSelect value={form.sittings} onChange={v => onChange('sittings', v)}>
+                            <option value="1">1 Sitting</option>
+                            <option value="2">2 Sittings</option>
+                        </CkSelect>
+                    </Field>
+                </div>
+            </div>
+
+            {/* JAMB Subjects */}
+            <div className="ck-section">
+                <div className="ck-section-header">
+                    <div>
+                        <div className="ck-section-title">JAMB Subjects</div>
+                        <div className="ck-section-sub">Select exactly 4. English is compulsory.</div>
+                    </div>
+                    <button className="ck-add-btn" onClick={addJamb} disabled={form.jambSubjects.length >= 4}>
+                        <Plus size={13} /> Add
+                    </button>
+                </div>
+                {form.jambSubjects.length === 0
+                    ? <div className="ck-empty">No subjects added yet</div>
+                    : form.jambSubjects.map((j, i) => (
+                        <div key={i} className="ck-row">
+                            <span className="ck-row-num">{i + 1}</span>
+                            <CkSelect value={j.subjectId} onChange={v => updateJamb(i, 'subjectId', v)} placeholder="Subject">
+                                {subjects.map(s => <option key={s.id} value={s.id}>{s.name}{s.isGlobalCompulsory ? ' ★' : ''}</option>)}
+                            </CkSelect>
+                            <CkInput
+                                type="number" min={0} max={100} placeholder="Score"
+                                style={{ width: 72 }} value={j.score}
+                                onChange={e => updateJamb(i, 'score', e.target.value)}
+                            />
+                            <button className="ck-remove-btn" onClick={() => removeJamb(i)}><Trash2 size={13} /></button>
+                        </div>
+                    ))
+                }
+                {form.jambSubjects.length > 0 && (
+                    <div className={`ck-tally ${form.jambSubjects.length === 4 && form.jambSubjects.every(j => j.subjectId) ? 'ok' : 'warn'}`}>
+                        {form.jambSubjects.filter(j => j.subjectId).length} / 4 subjects selected
+                    </div>
+                )}
+            </div>
+
+            {/* O'Level */}
+            <div className="ck-section">
+                <div className="ck-section-header">
+                    <div>
+                        <div className="ck-section-title">O'Level Results</div>
+                        <div className="ck-section-sub">Minimum 5 subjects required.</div>
+                    </div>
+                    <button className="ck-add-btn" onClick={addOlevel}><Plus size={13} /> Add</button>
+                </div>
+                {form.olevelResults.length === 0
+                    ? <div className="ck-empty">No results added yet</div>
+                    : form.olevelResults.map((r, i) => (
+                        <div key={i} className="ck-row ck-olevel-row">
+                            <CkSelect value={r.subjectId} onChange={v => updateOlevel(i, 'subjectId', v)} placeholder="Subject">
+                                {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </CkSelect>
+                            <CkSelect value={String(r.grade)} onChange={v => updateOlevel(i, 'grade', Number(v))}>
+                                {GRADE_OPTIONS.map(g => <option key={g.value} value={String(g.value)}>{g.label}</option>)}
+                            </CkSelect>
+                            <CkSelect value={String(r.sitting)} onChange={v => updateOlevel(i, 'sitting', Number(v))}>
+                                <option value="1">1st</option>
+                                <option value="2">2nd</option>
+                            </CkSelect>
+                            <button className="ck-remove-btn" onClick={() => removeOlevel(i)}><Trash2 size={13} /></button>
+                        </div>
+                    ))
+                }
+                {form.olevelResults.length > 0 && (
+                    <div className={`ck-tally ${form.olevelResults.length >= 5 && form.olevelResults.every(r => r.subjectId) ? 'ok' : 'warn'}`}>
+                        {form.olevelResults.filter(r => r.subjectId).length} / {form.olevelResults.length} subjects filled
+                    </div>
+                )}
+            </div>
+        </div>
+    )
+}
+
+// ─── Step 2 ───────────────────────────────────────────────────────────────────
+function Step2({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
+    const [search, setSearch] = useState('')
+    const [category, setCategory] = useState('all')
+    const { data } = useCourses({ search, category: category === 'all' ? undefined : category, status: 'active', limit: 20 })
+
+    const CATS = ['Science', 'Engineering', 'Medicine', 'Arts', 'Social Sciences', 'Law', 'Education', 'Agriculture', 'Business', 'Pharmacy', 'Technology']
+
+    return (
+        <div className="ck-step-content">
+            <div className="ck-section">
+                <div className="ck-section-title">Choose Your Course</div>
+                <div className="ck-section-sub" style={{ marginBottom: 12 }}>Select the university course you're applying for.</div>
+                <div className="ck-search-row">
+                    <CkInput placeholder="Search courses..." value={search} onChange={e => setSearch(e.target.value)} style={{ flex: 1 }} />
+                    <CkSelect value={category} onChange={setCategory}>
+                        <option value="all">All categories</option>
+                        {CATS.map(c => <option key={c} value={c}>{c}</option>)}
+                    </CkSelect>
+                </div>
+                <div className="ck-course-list">
+                    {!data?.items?.length
+                        ? <div className="ck-empty">No courses found</div>
+                        : data.items.map(course => (
+                            <button
+                                key={course.id}
+                                className={`ck-course-item ${form.courseId === course.id ? 'selected' : ''}`}
+                                onClick={() => onChange('courseId', course.id)}
+                            >
+                                <div className="ck-course-info">
+                                    <span className="ck-course-name">{course.name}</span>
+                                    <span className="ck-course-cat">{course.category}</span>
+                                </div>
+                                {form.courseId === course.id && <span className="ck-check-mark">✓</span>}
+                            </button>
+                        ))
+                    }
+                </div>
+            </div>
+        </div>
+    )
+}
+
+// ─── Step 3 ───────────────────────────────────────────────────────────────────
+function Step3({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
+    const [search, setSearch] = useState('')
+    const { data: schoolsData } = useSchools({ search, limit: 15 })
+    const { data: years } = useAdmissionYears()
+
+    return (
+        <div className="ck-step-content">
+            <div className="ck-section">
+                <div className="ck-section-title">School & Admission Year</div>
+                <div className="ck-section-sub" style={{ marginBottom: 16 }}>
+                    Optionally pick a school to check against their specific cutoff.
+                </div>
+                <Field label="Admission year *">
+                    <CkSelect value={form.admissionYearId} onChange={v => onChange('admissionYearId', v)} placeholder="Select year">
+                        {(years ?? []).map(y => <option key={y.id} value={y.id}>{y.year}{y.isActive ? ' (Current)' : ''}</option>)}
+                    </CkSelect>
+                </Field>
+            </div>
+
+            <div className="ck-section">
+                <div className="ck-section-header">
+                    <div className="ck-section-title">School <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span></div>
+                    {form.schoolId && <button className="ck-ghost-btn" onClick={() => onChange('schoolId', '')}>Clear</button>}
+                </div>
+                <CkInput placeholder="Search schools..." value={search} onChange={e => setSearch(e.target.value)} style={{ marginBottom: 8 }} />
+                <div className="ck-course-list">
+                    <button
+                        className={`ck-course-item ${!form.schoolId ? 'selected' : ''}`}
+                        onClick={() => onChange('schoolId', '')}
+                    >
+                        <div className="ck-course-info">
+                            <span className="ck-course-name">General cutoffs only</span>
+                            <span className="ck-course-cat">Check against JAMB nationwide benchmark</span>
+                        </div>
+                        {!form.schoolId && <span className="ck-check-mark">✓</span>}
+                    </button>
+                    {(schoolsData?.items ?? []).map(school => (
+                        <button
+                            key={school.id}
+                            className={`ck-course-item ${form.schoolId === school.id ? 'selected' : ''}`}
+                            onClick={() => onChange('schoolId', school.id)}
+                        >
+                            <div className="ck-course-info">
+                                <span className="ck-course-name">{school.name}</span>
+                                <span className="ck-course-cat">{school.category?.name} · {school.ownership}</span>
+                            </div>
+                            {form.schoolId === school.id && <span className="ck-check-mark">✓</span>}
+                        </button>
+                    ))}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+// ─── Step 4: Review ───────────────────────────────────────────────────────────
+function Step4({ form, subjects, courses, schools }: { form: FormState; subjects: any[]; courses: any[]; schools: any[] }) {
+    const course = courses.find(c => c.id === form.courseId)
+    const school = schools.find(s => s.id === form.schoolId)
+    const getSubjectName = (id: string) => subjects.find(s => s.id === id)?.name ?? id
+    const GRADE_MAP: Record<number, string> = { 1: 'A1', 2: 'B2', 3: 'B3', 4: 'C4', 5: 'C5', 6: 'C6', 7: 'D7', 8: 'E8', 9: 'F9' }
+
+    return (
+        <div className="ck-step-content">
+            <div className="ck-section">
+                <div className="ck-section-title">Review & Confirm</div>
+                <div className="ck-section-sub">Verify your details before running the check.</div>
+            </div>
+
+            <div className="ck-review-block">
+                <div className="ck-review-label">JAMB Details</div>
+                <div className="ck-review-grid">
+                    <div><span>Name</span><strong>{form.fullName || '—'}</strong></div>
+                    <div><span>Score</span><strong>{form.jambScore || '—'}</strong></div>
+                    <div><span>Year</span><strong>{form.jambYear || '—'}</strong></div>
+                    <div><span>Sittings</span><strong>{form.sittings}</strong></div>
+                </div>
+            </div>
+
+            <div className="ck-review-block">
+                <div className="ck-review-label">JAMB Subjects</div>
+                <div className="ck-tag-list">
+                    {form.jambSubjects.map((j, i) => (
+                        <span key={i} className="ck-tag">{getSubjectName(j.subjectId)}{j.score ? ` · ${j.score}` : ''}</span>
+                    ))}
+                </div>
+            </div>
+
+            <div className="ck-review-block">
+                <div className="ck-review-label">O'Level Results</div>
+                <div className="ck-tag-list">
+                    {form.olevelResults.map((r, i) => (
+                        <span key={i} className="ck-tag">{getSubjectName(r.subjectId)} — {GRADE_MAP[r.grade]}{r.sitting === 2 ? ' (2nd)' : ''}</span>
+                    ))}
+                </div>
+            </div>
+
+            <div className="ck-review-block">
+                <div className="ck-review-label">Course & School</div>
+                <div className="ck-review-grid">
+                    <div><span>Course</span><strong>{course?.name ?? '—'}</strong></div>
+                    <div><span>School</span><strong>{school?.name ?? 'General cutoffs'}</strong></div>
+                </div>
+            </div>
+        </div>
+    )
+}
+
+// ─── Main CheckForm ───────────────────────────────────────────────────────────
+export function CheckForm({ onResult, onChecking }: CheckFormProps) {
+    const [step, setStep] = useState(1)
+    const [error, setError] = useState<string | null>(null)
+    const [submitting, setSubmitting] = useState(false)
+
+    const [form, setForm] = useState<FormState>({
+        fullName: '', jambScore: '', jambYear: '', sittings: '1',
+        olevelResults: [], jambSubjects: [], courseId: '', schoolId: '', admissionYearId: '',
+    })
+
+    const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
+    const { data: coursesData } = useCourses({ limit: 100 })
+    const { data: schoolsData } = useSchools({ limit: 100 })
+
+    function onChange(key: keyof FormState, value: any) {
+        setForm(f => ({ ...f, [key]: value }))
+    }
+
+    function handleNext() {
+        const err = validateStep(step, form)
+        if (err) { setError(err); return }
+        setError(null)
+        setStep(s => s + 1)
+    }
+
+    function handleBack() {
+        setError(null)
+        setStep(s => s - 1)
+    }
+
+    async function handleSubmit() {
+        setSubmitting(true)
+        setError(null)
+        onChecking(true)
+        try {
+            const profile = await crosscheckService.profiles.create({
+                fullName: form.fullName,
+                jambScore: Number(form.jambScore),
+                jambYear: Number(form.jambYear),
+                sittings: Number(form.sittings),
+                olevelResults: form.olevelResults.map(r => ({ subjectId: r.subjectId, grade: r.grade, sitting: r.sitting })),
+                jambSubjects: form.jambSubjects.map(j => ({ subjectId: j.subjectId, score: j.score ? Number(j.score) : undefined })),
+            })
+            const result = await crosscheckService.check.run({
+                profileId: profile.id,
+                courseId: form.courseId,
+                admissionYearId: form.admissionYearId,
+                schoolId: form.schoolId || undefined,
+            })
+            onResult(result as unknown as CheckResult)
+        } catch (e: any) {
+            setError(e?.response?.data?.message || 'Something went wrong. Please try again.')
+            onChecking(false)
+        } finally {
+            setSubmitting(false)
+        }
+    }
+
+    return (
+        <>
+            <style>{`
+        /* ── Shared tokens ── */
+        .ck-root { --ck-border: #e2e2dd; --ck-text: #1a1917; --ck-muted: #7a7772; --ck-accent: #2563eb; --ck-ok: #15803d; --ck-warn: #b45309; --ck-danger: #b91c1c; --ck-bg: #fafaf9; --ck-surface: #fff; font-family: 'DM Sans', sans-serif; }
+
+        /* Step tabs */
+        .ck-stepper { display: flex; border-bottom: 1px solid var(--ck-border); background: var(--ck-surface); overflow-x: auto; }
+        .ck-step-tab { flex: 1; min-width: 80px; padding: 12px 8px; font-size: 12px; font-weight: 500; color: var(--ck-muted); border: none; background: none; cursor: default; text-align: center; border-bottom: 2px solid transparent; transition: all 0.15s; white-space: nowrap; }
+        .ck-step-tab.active { color: var(--ck-accent); border-bottom-color: var(--ck-accent); }
+        .ck-step-tab.done   { color: var(--ck-ok); }
+        .ck-step-num { font-size: 10px; font-weight: 700; display: block; margin-bottom: 2px; letter-spacing: 0.06em; opacity: 0.5; }
+
+        /* Content area */
+        .ck-step-content { padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+        .ck-section { display: flex; flex-direction: column; gap: 10px; }
+        .ck-section-title { font-size: 13px; font-weight: 600; color: var(--ck-text); }
+        .ck-section-sub   { font-size: 12px; color: var(--ck-muted); line-height: 1.4; margin-top: -6px; }
+        .ck-section-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .ck-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        @media (max-width: 400px) { .ck-grid-2 { grid-template-columns: 1fr; } }
+
+        /* Fields */
+        .ck-field { display: flex; flex-direction: column; gap: 5px; }
+        .ck-label { font-size: 11px; font-weight: 500; color: var(--ck-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+        .ck-input, .ck-select {
+          width: 100%; height: 36px; padding: 0 10px;
+          border: 1px solid var(--ck-border); border-radius: 3px;
+          font-size: 13px; color: var(--ck-text); background: var(--ck-surface);
+          font-family: inherit; outline: none; transition: border-color 0.12s;
+          appearance: none; -webkit-appearance: none;
+        }
+        .ck-input:focus, .ck-select:focus { border-color: var(--ck-accent); }
+        .ck-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a7772' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 30px; cursor: pointer; }
+
+        /* Rows */
+        .ck-row { display: flex; align-items: center; gap: 6px; }
+        .ck-olevel-row .ck-select:first-child { flex: 1; }
+        .ck-olevel-row .ck-select:nth-child(2),
+        .ck-olevel-row .ck-select:nth-child(3) { width: 72px; flex-shrink: 0; }
+        .ck-row-num { font-size: 11px; font-weight: 700; color: var(--ck-muted); min-width: 16px; text-align: right; }
+
+        /* Buttons */
+        .ck-add-btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid var(--ck-border); border-radius: 3px; font-size: 12px; font-weight: 500; color: var(--ck-text); background: none; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
+        .ck-add-btn:hover:not(:disabled) { border-color: var(--ck-accent); color: var(--ck-accent); }
+        .ck-add-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .ck-remove-btn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--ck-border); border-radius: 3px; background: none; cursor: pointer; color: var(--ck-muted); flex-shrink: 0; transition: border-color 0.12s, color 0.12s; }
+        .ck-remove-btn:hover { border-color: var(--ck-danger); color: var(--ck-danger); }
+        .ck-ghost-btn { font-size: 11px; color: var(--ck-muted); background: none; border: none; cursor: pointer; padding: 2px 0; text-decoration: underline; }
+
+        /* Helpers */
+        .ck-empty { font-size: 12px; color: var(--ck-muted); padding: 12px; border: 1px dashed var(--ck-border); border-radius: 3px; text-align: center; }
+        .ck-tally { font-size: 11px; font-weight: 500; }
+        .ck-tally.ok   { color: var(--ck-ok); }
+        .ck-tally.warn { color: var(--ck-warn); }
+
+        /* Course list */
+        .ck-search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .ck-search-row .ck-select { width: 150px; flex-shrink: 0; }
+        .ck-course-list { display: flex; flex-direction: column; gap: 1px; max-height: 320px; overflow-y: auto; border: 1px solid var(--ck-border); border-radius: 3px; }
+        .ck-course-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: none; background: var(--ck-surface); text-align: left; cursor: pointer; transition: background 0.1s; border-bottom: 1px solid var(--ck-border); }
+        .ck-course-item:last-child { border-bottom: none; }
+        .ck-course-item:hover { background: #f5f4f0; }
+        .ck-course-item.selected { background: #eff6ff; }
+        .ck-course-info { flex: 1; min-width: 0; }
+        .ck-course-name { display: block; font-size: 13px; font-weight: 500; color: var(--ck-text); }
+        .ck-course-cat  { display: block; font-size: 11px; color: var(--ck-muted); margin-top: 1px; }
+        .ck-check-mark  { font-size: 13px; color: var(--ck-accent); font-weight: 700; flex-shrink: 0; }
+
+        /* Review blocks */
+        .ck-review-block { border: 1px solid var(--ck-border); border-radius: 3px; overflow: hidden; }
+        .ck-review-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ck-muted); padding: 8px 12px; border-bottom: 1px solid var(--ck-border); background: #f9f8f6; }
+        .ck-review-grid { display: grid; grid-template-columns: 1fr 1fr; padding: 10px 12px; gap: 10px; }
+        .ck-review-grid > div { display: flex; flex-direction: column; gap: 2px; }
+        .ck-review-grid span { font-size: 11px; color: var(--ck-muted); }
+        .ck-review-grid strong { font-size: 13px; font-weight: 500; color: var(--ck-text); }
+        .ck-tag-list { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 12px; }
+        .ck-tag { font-size: 12px; padding: 3px 8px; border: 1px solid var(--ck-border); border-radius: 2px; color: var(--ck-text); background: #f9f8f6; }
+
+        /* Error */
+        .ck-error { font-size: 12px; color: var(--ck-danger); padding: 10px 12px; border: 1px solid #fca5a5; border-radius: 3px; background: #fef2f2; margin: 0 20px; }
+
+        /* Footer nav */
+        .ck-footer { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-top: 1px solid var(--ck-border); background: var(--ck-surface); }
+        .ck-nav-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 14px; border: 1px solid var(--ck-border); border-radius: 3px; font-size: 13px; font-weight: 500; color: var(--ck-text); background: none; cursor: pointer; font-family: inherit; transition: border-color 0.12s; }
+        .ck-nav-btn:hover:not(:disabled) { border-color: #999; }
+        .ck-nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .ck-submit-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 16px; border: 1px solid var(--ck-accent); border-radius: 3px; font-size: 13px; font-weight: 600; color: #fff; background: var(--ck-accent); cursor: pointer; font-family: inherit; transition: background 0.12s; }
+        .ck-submit-btn:hover:not(:disabled) { background: #1d4ed8; }
+        .ck-submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .ck-primary-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 16px; border: 1px solid var(--ck-accent); border-radius: 3px; font-size: 13px; font-weight: 600; color: #fff; background: var(--ck-accent); cursor: pointer; font-family: inherit; transition: background 0.12s; }
+        .ck-primary-btn:hover { background: #1d4ed8; }
+      `}</style>
+
+            <div className="ck-root" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                {/* Step tabs */}
+                <div className="ck-stepper">
+                    {STEPS.map(s => (
+                        <div key={s.id} className={`ck-step-tab ${s.id === step ? 'active' : s.id < step ? 'done' : ''}`}>
+                            <span className="ck-step-num">0{s.id}</span>
+                            {s.label}
+                        </div>
+                    ))}
+                </div>
+
+                {/* Content (scrollable) */}
+                <div style={{ flex: 1, overflowY: 'auto' }}>
+                    {error && <div className="ck-error" style={{ margin: '16px 20px 0' }}>{error}</div>}
+                    {step === 1 && <Step1 form={form} onChange={onChange} />}
+                    {step === 2 && <Step2 form={form} onChange={onChange} />}
+                    {step === 3 && <Step3 form={form} onChange={onChange} />}
+                    {step === 4 && <Step4 form={form} subjects={subjectsData?.items ?? []} courses={coursesData?.items ?? []} schools={schoolsData?.items ?? []} />}
+                </div>
+
+                {/* Footer nav */}
+                <div className="ck-footer">
+                    <button className="ck-nav-btn" onClick={handleBack} disabled={step === 1 || submitting}>
+                        <ChevronLeft size={14} /> Back
+                    </button>
+                    {step < 4
+                        ? <button className="ck-primary-btn" onClick={handleNext}>Continue <ChevronRight size={14} /></button>
+                        : <button className="ck-submit-btn" onClick={handleSubmit} disabled={submitting}>
+                            {submitting ? 'Running check...' : <>Run Check <ChevronRight size={14} /></>}
+                        </button>
+                    }
+                </div>
+            </div>
+        </>
+    )
+}

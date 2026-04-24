@@ -1049,181 +1049,211 @@ export class PublicService {
 
   // /src/crosscheck/public/public.service.ts
 
-async getSystemSummary() {
-  const [
-    totalSchools,
-    activeSchools,
-    totalCourses,
-    activeCourses,
-    totalSubjects,
-    activeSubjects,
-    totalProfiles,
-    totalChecks,
-    eligibleChecks,
-    partialChecks,
-    notEligibleChecks,
-    coursesWithOlevel,
-    coursesWithJamb,
-    coursesWithCutoff,
-    schoolsWithCutoffs,
-    recentChecks,
-    topCourses,
-    topSchools,
-  ] = await Promise.all([
-    // School counts
-    this.prisma.school.count(),
-    this.prisma.school.count({ where: { status: true } }),
-    
-    // Course counts
-    this.prisma.crosscheckCourse.count(),
-    this.prisma.crosscheckCourse.count({ where: { status: true } }),
-    
-    // Subject counts
-    this.prisma.olevelSubject.count(),
-    this.prisma.olevelSubject.count({ where: { status: true } }),
-    
-    // Profile counts
-    this.prisma.academicProfile.count(),
-    
-    // Check statistics
-    this.prisma.crosscheckRequest.count(),
-    this.prisma.crosscheckRequest.count({ where: { eligibilityStatus: 'eligible' } }),
-    this.prisma.crosscheckRequest.count({ where: { eligibilityStatus: 'partial' } }),
-    this.prisma.crosscheckRequest.count({ where: { eligibilityStatus: 'not_eligible' } }),
-    
-    // Course configuration stats
-    this.prisma.crosscheckCourse.count({
-      where: { olevelRequirements: { some: {} } }
-    }),
-    this.prisma.crosscheckCourse.count({
-      where: { jambSubjects: { some: {} } }
-    }),
-    this.prisma.crosscheckCourse.count({
-      where: { cutoffs: { isNot: null } }
-    }),
-    
-    // Schools with cutoffs
-    this.prisma.schoolCourseCutoff.groupBy({
-      by: ['schoolId'],
-      _count: true,
-    }).then(result => result.length),
-    
-    // Recent checks (last 7 days)
-    this.prisma.crosscheckRequest.count({
-      where: {
-        createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
-      }
-    }),
-    
-    // Top 5 most checked courses
-    this.prisma.crosscheckRequest.groupBy({
-      by: ['courseId'],
-      _count: { courseId: true },
-      orderBy: { _count: { courseId: 'desc' } },
-      take: 5,
-    }).then(async (result) => {
-      const courseIds = result.map(r => r.courseId);
+  async getSystemSummary() {
+    try {
+      // School counts
+      const [totalSchools, activeSchools] = await Promise.all([
+        this.prisma.school.count(),
+        this.prisma.school.count({ where: { status: true } }),
+      ]);
+
+      // Course counts
+      const [totalCourses, activeCourses] = await Promise.all([
+        this.prisma.crosscheckCourse.count(),
+        this.prisma.crosscheckCourse.count({ where: { status: true } }),
+      ]);
+
+      // Subject counts
+      const [totalSubjects, activeSubjects] = await Promise.all([
+        this.prisma.olevelSubject.count(),
+        this.prisma.olevelSubject.count({ where: { status: true } }),
+      ]);
+
+      // Profile and check counts
+      const [
+        totalProfiles,
+        totalChecks,
+        eligibleChecks,
+        partialChecks,
+        notEligibleChecks,
+      ] = await Promise.all([
+        this.prisma.academicProfile.count(),
+        this.prisma.crosscheckRequest.count(),
+        this.prisma.crosscheckRequest.count({
+          where: { eligibilityStatus: 'eligible' }
+        }),
+        this.prisma.crosscheckRequest.count({
+          where: { eligibilityStatus: 'partial' }
+        }),
+        this.prisma.crosscheckRequest.count({
+          where: { eligibilityStatus: 'not_eligible' }
+        }),
+      ]);
+
+      // Course configuration stats
+      const [coursesWithOlevel, coursesWithJamb, coursesWithCutoff] = await Promise.all([
+        this.prisma.crosscheckCourse.count({
+          where: { olevelRequirements: { some: {} } }
+        }),
+        this.prisma.crosscheckCourse.count({
+          where: { jambSubjects: { some: {} } }
+        }),
+        this.prisma.crosscheckCourse.count({
+          where: { cutoffs: { isNot: null } }
+        }),
+      ]);
+
+      // Schools with cutoffs
+      const schoolsWithCutoffs = await this.prisma.schoolCourseCutoff.groupBy({
+        by: ['schoolId'],
+        _count: true,
+      }).then(result => result.length);
+
+      // Recent checks (last 7 days)
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const recentChecks = await this.prisma.crosscheckRequest.count({
+        where: {
+          createdAt: { gte: sevenDaysAgo }
+        }
+      });
+
+      // Top 5 most checked courses (using Prisma, no raw SQL)
+      const topCoursesRaw = await this.prisma.crosscheckRequest.groupBy({
+        by: ['courseId'],
+        _count: { courseId: true },
+        orderBy: { _count: { courseId: 'desc' } },
+        take: 5,
+      });
+
+      const courseIds = topCoursesRaw.map(r => r.courseId);
       const courses = await this.prisma.crosscheckCourse.findMany({
         where: { id: { in: courseIds } },
         select: { id: true, name: true, category: true },
       });
-      return result.map(r => ({
+
+      const topCourses = topCoursesRaw.map(r => ({
         ...courses.find(c => c.id === r.courseId),
         checkCount: r._count.courseId,
       }));
-    }),
-    
-    // Top 5 most checked schools
-    this.prisma.crosscheckRequest.groupBy({
-      by: ['schoolId'],
-      where: { schoolId: { not: null } },
-      _count: { schoolId: true },
-      orderBy: { _count: { schoolId: 'desc' } },
-      take: 5,
-    }).then(async (result) => {
-      const schoolIds = result.map(r => r.schoolId).filter(Boolean);
+
+      // Top 5 most checked schools
+      const topSchoolsRaw = await this.prisma.crosscheckRequest.groupBy({
+        by: ['schoolId'],
+        where: { schoolId: { not: null } },
+        _count: { schoolId: true },
+        orderBy: { _count: { schoolId: 'desc' } },
+        take: 5,
+      });
+
+      const schoolIds = topSchoolsRaw.map(r => r.schoolId).filter(Boolean);
       const schools = await this.prisma.school.findMany({
         where: { id: { in: schoolIds as string[] } },
         select: { id: true, name: true, category: true, ownership: true },
       });
-      return result.map(r => ({
+
+      const topSchools = topSchoolsRaw.map(r => ({
         ...schools.find(s => s.id === r.schoolId),
         checkCount: r._count.schoolId,
       })).filter(s => s.id);
-    }),
-  ]);
 
-  // Calculate completion rate
-  const completionRate = totalChecks > 0 
-    ? ((eligibleChecks + partialChecks) / totalChecks) * 100 
-    : 0;
+      // Calculate completion rate
+      const completionRate = totalChecks > 0
+        ? ((eligibleChecks + partialChecks) / totalChecks) * 100
+        : 0;
 
-  // Get checks by day (last 30 days for chart)
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const checksByDay = await this.prisma.$queryRaw`
-    SELECT 
-      DATE(createdAt) as date,
-      COUNT(*) as count,
-      SUM(CASE WHEN eligibilityStatus = 'eligible' THEN 1 ELSE 0 END) as eligible,
-      SUM(CASE WHEN eligibilityStatus = 'partial' THEN 1 ELSE 0 END) as partial,
-      SUM(CASE WHEN eligibilityStatus = 'not_eligible' THEN 1 ELSE 0 END) as notEligible
-    FROM CrosscheckRequest
-    WHERE createdAt >= ${thirtyDaysAgo}
-    GROUP BY DATE(createdAt)
-    ORDER BY date DESC
-    LIMIT 30
-  `;
+      // Get checks by day (last 30 days) - using Prisma findMany
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const recentRequests = await this.prisma.crosscheckRequest.findMany({
+        where: {
+          createdAt: { gte: thirtyDaysAgo }
+        },
+        select: {
+          createdAt: true,
+          eligibilityStatus: true
+        }
+      });
 
-  // Get checks by admission year
-  const checksByYear = await this.prisma.crosscheckRequest.groupBy({
-    by: ['admissionYearId'],
-    _count: { id: true },
-    orderBy: { _count: { id: 'desc' } },
-  }).then(async (result) => {
-    const yearIds = result.map(r => r.admissionYearId);
-    const years = await this.prisma.admissionYear.findMany({
-      where: { id: { in: yearIds } },
-      select: { id: true, year: true, isActive: true },
-    });
-    return result.map(r => ({
-      year: years.find(y => y.id === r.admissionYearId)?.year,
-      isActive: years.find(y => y.id === r.admissionYearId)?.isActive,
-      count: r._count.id,
-    }));
-  });
+      const checksByDayMap = new Map();
+      recentRequests.forEach(request => {
+        const date = request.createdAt.toISOString().split('T')[0];
+        if (!checksByDayMap.has(date)) {
+          checksByDayMap.set(date, {
+            date,
+            count: 0,
+            eligible: 0,
+            partial: 0,
+            notEligible: 0
+          });
+        }
+        const day = checksByDayMap.get(date);
+        day.count++;
+        if (request.eligibilityStatus === 'eligible') day.eligible++;
+        else if (request.eligibilityStatus === 'partial') day.partial++;
+        else if (request.eligibilityStatus === 'not_eligible') day.notEligible++;
+      });
 
-  return {
-    overview: {
-      totalSchools,
-      activeSchools,
-      totalCourses,
-      activeCourses,
-      totalSubjects,
-      activeSubjects,
-      totalProfiles,
-      totalChecks,
-      eligibleChecks,
-      partialChecks,
-      notEligibleChecks,
-      completionRate: Math.round(completionRate),
-      recentChecks7Days: recentChecks,
-    },
-    courseConfiguration: {
-      coursesWithOlevel,
-      coursesWithJamb,
-      coursesWithCutoff,
-      fullyConfigured: coursesWithOlevel && coursesWithJamb && coursesWithCutoff,
-      schoolsWithCutoffs,
-    },
-    topPerforming: {
-      courses: topCourses,
-      schools: topSchools,
-    },
-    trends: {
-      checksByDay: checksByDay,
-      checksByYear: checksByYear,
-    },
-    lastUpdated: new Date().toISOString(),
-  };
-}
+      const checksByDay = Array.from(checksByDayMap.values())
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 30);
+
+      // Get checks by admission year
+      const checksByYearRaw = await this.prisma.crosscheckRequest.groupBy({
+        by: ['admissionYearId'],
+        _count: { id: true },
+        orderBy: { _count: { id: 'desc' } },
+      });
+
+      const yearIdsList = checksByYearRaw.map(r => r.admissionYearId);
+      const yearsList = await this.prisma.admissionYear.findMany({
+        where: { id: { in: yearIdsList } },
+        select: { id: true, year: true, isActive: true },
+      });
+
+      const checksByYear = checksByYearRaw.map(r => ({
+        year: yearsList.find(y => y.id === r.admissionYearId)?.year,
+        isActive: yearsList.find(y => y.id === r.admissionYearId)?.isActive,
+        count: r._count.id,
+      }));
+
+      return {
+        overview: {
+          totalSchools,
+          activeSchools,
+          totalCourses,
+          activeCourses,
+          totalSubjects,
+          activeSubjects,
+          totalProfiles,
+          totalChecks,
+          eligibleChecks,
+          partialChecks,
+          notEligibleChecks,
+          completionRate: Math.round(completionRate),
+          recentChecks7Days: recentChecks,
+        },
+        courseConfiguration: {
+          coursesWithOlevel,
+          coursesWithJamb,
+          coursesWithCutoff,
+          fullyConfigured: !!(coursesWithOlevel && coursesWithJamb && coursesWithCutoff),
+          schoolsWithCutoffs,
+        },
+        topPerforming: {
+          courses: topCourses,
+          schools: topSchools,
+        },
+        trends: {
+          checksByDay,
+          checksByYear,
+        },
+        lastUpdated: new Date().toISOString(),
+      };
+    } catch (error) {
+      console.error('Error in getSystemSummary:', error);
+      if (error instanceof Error) {
+        throw new Error(`Failed to get system summary: ${error.message}`);
+      }
+      throw new Error('Failed to get system summary');
+    }
+  }
 }
