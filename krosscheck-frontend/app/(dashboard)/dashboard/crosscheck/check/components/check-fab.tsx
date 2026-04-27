@@ -3,12 +3,13 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ListChecks, X, GraduationCap, School, BookOpen } from 'lucide-react'
+import { ListChecks, X, GraduationCap, School, BookOpen, HistoryIcon } from 'lucide-react'
 
 const ITEMS = [
     { label: 'Eligibility Check', href: '/dashboard/crosscheck/check', icon: GraduationCap },
-    { label: 'School Cutoffs', href: '/dashboard/crosscheck/schools', icon: School },
-    { label: 'JAMB Subject Combo', href: '/dashboard/crosscheck/subjects', icon: BookOpen },
+    { label: 'School Cutoff Mark', href: '/dashboard/crosscheck/school-cutoffs', icon: School },
+    { label: 'Course Finder', href: '/dashboard/crosscheck/finder', icon: BookOpen },
+    { label: 'History', href: '/dashboard/crosscheck/history', icon: HistoryIcon },
 ]
 
 export function CheckFAB() {
