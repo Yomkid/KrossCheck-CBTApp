@@ -22,10 +22,10 @@ import { OlevelRequirementDto } from '../dto/olevel-requirement.dto';
 import { JambSubjectDto } from '../dto/jamb-subject.dto';
 
 @Controller('crosscheck/courses')
-@UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard)
 // @Permissions('manage_courses')
 export class CoursesController {
-  constructor(private readonly coursesService: CoursesService) {}
+  constructor(private readonly coursesService: CoursesService) { }
 
   @Get()
   async list(@Query() query: QueryCoursesDto) {
@@ -38,11 +38,13 @@ export class CoursesController {
   }
 
   @Post()
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async create(@Body() dto: CreateCourseDto) {
     return this.coursesService.create(dto);
   }
 
   @Put(':id')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateCourseDto,
@@ -51,6 +53,7 @@ export class CoursesController {
   }
 
   @Delete(':id')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async remove(@Param('id') id: string) {
     return this.coursesService.remove(id);
   }
@@ -74,6 +77,7 @@ export class CoursesController {
   }
 
   @Post(':id/jamb-subjects')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async updateJambSubjects(
     @Param('id') id: string,
     @Body() body: { subjects: JambSubjectDto[] },
@@ -87,6 +91,7 @@ export class CoursesController {
   }
 
   @Post(':id/cutoff')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async updateCutoff(
     @Param('id') id: string,
     @Body() body: { recommendedScore: number },

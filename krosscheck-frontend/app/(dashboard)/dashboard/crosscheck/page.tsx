@@ -95,7 +95,7 @@ export default function CrossCheckLanding() {
   const stats = [
     { label: 'Checks performed',  value: totalChecks.toLocaleString(),                           blue: true },
     { label: 'Eligibility rate',  value: `${eligibilityRate}%`,                                  blue: true },
-    { label: 'Universities',      value: summary?.overview.activeSchools.toString()  ?? '—' },
+    { label: 'institutions',      value: summary?.overview.activeSchools.toString()  ?? '—' },
     { label: 'Courses',           value: summary?.overview.activeCourses.toString()  ?? '—' },
     { label: 'Subjects tracked',  value: summary?.overview.totalSubjects.toString()  ?? '—' },
     { label: 'Checks this week',  value: summary?.overview.recentChecks7Days.toString() ?? '—' },
@@ -114,7 +114,7 @@ export default function CrossCheckLanding() {
 
   const snapshotRows = [
     { key: 'Active admission year', val: '2024/2025',                                             cls: 'blue',  dot: 'blue'  },
-    { key: 'Universities',          val: summary ? `${summary.overview.activeSchools} active` : null },
+    { key: 'institutions',          val: summary ? `${summary.overview.activeSchools} active` : null },
     { key: 'Courses available',     val: summary?.overview.activeCourses?.toString() ?? null       },
     { key: 'Profiles created',      val: summary?.overview.totalProfiles?.toLocaleString() ?? null },
     { key: 'Checks this week',      val: summary?.overview.recentChecks7Days?.toString() ?? null,  cls: 'green', dot: 'green' },
@@ -399,7 +399,7 @@ export default function CrossCheckLanding() {
             </h1>
             <p className="cc-hero-sub">
               CrossCheck verifies your O'Level grades, JAMB subject combination,
-              and score against real university cutoffs — in under 2 minutes.
+              and score against real institution cutoffs — in under 2 minutes.
             </p>
             <div className="cc-hero-actions">
               <Link href="/dashboard/crosscheck/check" className="cc-btn-primary">
@@ -581,7 +581,7 @@ export default function CrossCheckLanding() {
               <div className="cc-workflow">
                 {[
                   { num: '01', label: 'Create a profile',   desc: "Enter your O'Level results and JAMB details" },
-                  { num: '02', label: 'Choose a course',    desc: "Pick the course and university you're applying to" },
+                  { num: '02', label: 'Choose a course',    desc: "Pick the course and institution you're applying to" },
                   { num: '03', label: 'Run the check',      desc: 'See your eligibility across all 3 gates instantly' },
                   { num: '04', label: 'Review breakdown',   desc: 'Understand exactly where you passed or failed' },
                 ].map((w) => (
@@ -605,7 +605,7 @@ export default function CrossCheckLanding() {
                   { label: 'View check history', href: '/dashboard/crosscheck/history' },
                   { label: 'Manage profiles',    href: '/dashboard/crosscheck/profiles'},
                   { label: 'Browse courses',     href: '/dashboard/crosscheck/courses' },
-                  { label: 'Browse universities',href: '/dashboard/crosscheck/schools' },
+                  { label: 'Browse institutions',href: '/dashboard/crosscheck/schools' },
                 ].map((a) => (
                   <Link key={a.label} href={a.href} className="cc-quick-btn">
                     {a.label}

@@ -20,7 +20,7 @@ import { OrgContextGuard } from '../../auth/guards/org-context.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 
 @Controller('crosscheck/admission-years')
-@UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard)
 export class AdmissionYearsController {
     constructor(private readonly admissionYearsService: AdmissionYearsService) { }
 
@@ -35,12 +35,14 @@ export class AdmissionYearsController {
     }
 
     @Post()
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async create(@Body() dto: CreateAdmissionYearDto) {
         return this.admissionYearsService.create(dto);
     }
 
     // Add to admission-years.controller.ts
     @Put(':id')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async update(
         @Param('id') id: string,
         @Body() dto: UpdateAdmissionYearDto,
@@ -49,6 +51,7 @@ export class AdmissionYearsController {
     }
 
     @Patch(':id/activate')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async activate(@Param('id') id: string) {
         return this.admissionYearsService.activate(id);
     }
@@ -59,6 +62,7 @@ export class AdmissionYearsController {
     }
 
     @Post(':id/cutoffs')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async upsertGeneralCutoff(
         @Param('id') id: string,
         @Body() dto: CreateGeneralCutoffDto,

@@ -76,6 +76,7 @@ model User {
   // Relations for Academic Records Module
   classSubjects           ClassSubject[]           @relation("SubjectTeacher") // Classes a teacher teaches
   academicScores          AcademicScore[]          @relation("ScoreEnteredBy") // Scores entered by this teacher
+  hubCreatorProfile       HubCreatorProfile?
 }
 
 model EmailVerificationToken {
@@ -2217,20 +2218,26 @@ model SchoolCourseSubjectOverride {
 }
 
 model AcademicProfile {
-  id              String              @id @default(uuid())
+  id              String  @id @default(uuid())
   createdByUserId String
   fullName        String?
   jambScore       Int?
   jambYear        Int?
-  sittings        Int                 @default(1)
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
-  createdBy       User                @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
-  crosschecks     CrosscheckRequest[]
-  jambSubjects    JambSubject[]
-  olevelResults   OlevelResult[]
+  sittings        Int     @default(1)
+
+  // ✅ ADD THESE TWO FIELDS:
+  userId      String? // Links to User table if profile belongs to an authenticated user
+  isTemporary Boolean @default(false) // For one-off checks (sibling/friend)
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  createdBy     User                @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  crosschecks   CrosscheckRequest[]
+  jambSubjects  JambSubject[]
+  olevelResults OlevelResult[]
 
   @@index([createdByUserId])
+  @@index([userId]) // ✅ ADD THIS INDEX
 }
 
 model OlevelResult {
@@ -2284,6 +2291,7 @@ model CrosscheckRequest {
   @@index([userId])
   @@index([courseId])
   @@index([admissionYearId])
+  @@index([profileId]) // ✅ ADD THIS INDEX (optional but recommended)
 }
 
 model CrosscheckFailReason {
@@ -2295,9 +2303,6 @@ model CrosscheckFailReason {
   createdAt    DateTime          @default(now())
   crosscheck   CrosscheckRequest @relation(fields: [crosscheckId], references: [id], onDelete: Cascade)
 }
-
-
-
 
 // Feedback Section
 model Feedback {
@@ -3107,4 +3112,595 @@ enum ResultStatus {
   DRAFT
   APPROVED
   PUBLISHED
+}
+
+// ============================================
+// PROJECTHUB MODULE
+// Multi-tenant marketplace for academic &
+// practical project buying, selling & delivery
+// orgId is nullable — null = global marketplace
+// ============================================
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum ProjectType {
+  ACADEMIC // Final year writeup, thesis, reports
+  PRACTICAL // Built software, web apps, APIs
+  HYBRID // Build + full writeup together
+}
+
+enum ProjectHubStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum RequestStatus {
+  OPEN // Accepting bids
+  ASSIGNED // Creator selected, awaiting payment
+  IN_PROGRESS // Escrow paid, work started
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum OrderStatus {
+  PENDING // Created, payment not yet confirmed
+  IN_PROGRESS // Escrow held, creator working
+  SUBMITTED // Creator submitted deliverable
+  REVISION // Buyer requested changes
+  COMPLETED // Buyer approved
+  DISPUTED // Escalated to platform admin
+  CANCELLED
+  REFUNDED
+}
+
+enum EscrowStatus {
+  HELD // Funds locked in escrow
+  RELEASED // Paid out to creator
+  REFUNDED // Returned to buyer
+  PARTIALLY_RELEASED
+}
+
+enum DeliverableType {
+  PDF
+  DOCX
+  ZIP
+  GITHUB_LINK
+  EXTERNAL_LINK
+  OTHER
+}
+
+enum LicenseType {
+  EXCLUSIVE // One buyer only, never resold
+  NON_EXCLUSIVE // Can be resold to others
+  PORTFOLIO // Shown publicly but not sold again
+}
+
+enum CreatorTrack {
+  ACADEMIC // Submits writeups for verification
+  PRACTICAL // Submits built projects
+  BOTH
+}
+
+enum HubVerificationStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+// ============================================
+// 1. CREATOR PROFILE
+// Extends the existing User — one per user
+// ============================================
+
+model HubCreatorProfile {
+  id     String  @id @default(uuid())
+  userId String  @unique
+  orgId  String? // Optional org context
+
+  bio    String?
+  skills String[] // e.g. ["Python", "React", "Academic Writing"]
+  tracks CreatorTrack @default(BOTH)
+
+  isVerified      Boolean   @default(false)
+  verifiedAt      DateTime?
+  verificationFee Decimal? // Fee paid after approval
+
+  averageRating   Float   @default(0)
+  totalReviews    Int     @default(0)
+  totalEarnings   Decimal @default(0)
+  completedOrders Int     @default(0)
+
+  portfolioLinks String[] // External links to showcase work
+  socialLinks    Json? // { github, linkedin, website }
+
+  availableForHire Boolean @default(true)
+  responseTimeMins Int? // Average response time
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verification    HubCreatorVerification?
+  listings        HubProject[] // Projects they've listed for sale
+  bids            HubBid[]
+  ordersAsCreator HubOrder[]              @relation("OrderCreator")
+  reviewsReceived HubReview[]             @relation("ReviewTarget")
+
+  @@index([userId])
+  @@index([orgId])
+  @@index([isVerified])
+}
+
+// ============================================
+// 2. CREATOR VERIFICATION
+// Submit samples → review → approve → pay fee
+// ============================================
+
+model HubCreatorVerification {
+  id        String                @id @default(uuid())
+  creatorId String                @unique // HubCreatorProfile.id
+  status    HubVerificationStatus @default(PENDING)
+
+  submittedSamples HubVerificationSample[]
+
+  plagiarismScore Float? // 0–100, lower is better
+  reviewerNotes   String?
+  reviewedBy      String? // Admin User.id
+  reviewedAt      DateTime?
+
+  rejectionReason String?
+  resubmittedAt   DateTime?
+
+  feePaid   Boolean   @default(false)
+  feePaidAt DateTime?
+  feeAmount Decimal?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creator HubCreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+model HubVerificationSample {
+  id             String          @id @default(uuid())
+  verificationId String
+  fileUrl        String
+  type           DeliverableType
+  description    String?
+  createdAt      DateTime        @default(now())
+
+  verification HubCreatorVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  @@index([verificationId])
+}
+
+// ============================================
+// 3. PROJECT LISTINGS (MARKETPLACE STORE)
+// Ready-made items creators sell directly
+// ============================================
+
+model HubProject {
+  id    String  @id @default(uuid())
+  orgId String? // null = public marketplace
+
+  creatorId        String // HubCreatorProfile.id
+  title            String
+  slug             String
+  description      String
+  shortDescription String? // For cards
+  category         ProjectType
+  tags             String[]
+
+  price         Decimal
+  originalPrice Decimal? // For showing "discount"
+  licenseType   LicenseType @default(NON_EXCLUSIVE)
+
+  institutionLevel String? // "ND", "HND", "BSc", "MSc" etc.
+  techStack        String[] // ["React", "Node.js", "MySQL"]
+  chapters         Int? // For academic — number of chapters
+  pageCount        Int?
+  language         String   @default("en")
+
+  status     ProjectHubStatus @default(DRAFT)
+  isFeatured Boolean          @default(false)
+
+  totalSales    Int    @default(0)
+  averageRating Float?
+  totalReviews  Int    @default(0)
+  viewCount     Int    @default(0)
+
+  previewFileUrl String? // Sample pages / screenshots
+  thumbnailUrl   String?
+
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  creator      HubCreatorProfile @relation(fields: [creatorId], references: [id])
+  deliverables HubProjectFile[] // The actual files buyers download
+  orders       HubOrder[]        @relation("OrderProject")
+  reviews      HubReview[]       @relation("ProjectReview")
+  topics       HubProjectTopic[] // Links to topic ideas
+
+  @@unique([orgId, slug])
+  @@index([orgId])
+  @@index([creatorId])
+  @@index([category])
+  @@index([status])
+  @@index([isFeatured])
+}
+
+model HubProjectFile {
+  id        String          @id @default(uuid())
+  projectId String
+  label     String // e.g. "Chapter 1–5 PDF", "Source Code ZIP"
+  fileUrl   String
+  type      DeliverableType
+  sizeBytes Int?
+  isPreview Boolean         @default(false) // Freely viewable sample
+  createdAt DateTime        @default(now())
+
+  project HubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+// ============================================
+// 4. PROJECT TOPICS HUB
+// Ideas/titles — not completed work
+// Each topic can link to available projects
+// ============================================
+
+model HubTopic {
+  id    String  @id @default(uuid())
+  orgId String?
+
+  title       String
+  slug        String
+  description String?
+  category    ProjectType
+  tags        String[]
+
+  institutionLevel String?
+  techStack        String[]
+  difficulty       String? // BEGINNER, INTERMEDIATE, ADVANCED
+
+  isTrending   Boolean @default(false)
+  viewCount    Int     @default(0)
+  requestCount Int     @default(0) // How many times requested
+
+  createdBy String // Admin or verified creator
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projects HubProjectTopic[] // Done projects using this topic
+  requests HubRequest[] // Open requests on this topic
+
+  @@unique([orgId, slug])
+  @@index([orgId])
+  @@index([category])
+  @@index([isTrending])
+}
+
+model HubProjectTopic {
+  projectId String
+  topicId   String
+
+  project HubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  topic   HubTopic   @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, topicId])
+}
+
+// ============================================
+// 5. PROJECT REQUESTS (OPEN JOB BOARD)
+// Buyers post; verified creators bid
+// ============================================
+
+model HubRequest {
+  id    String  @id @default(uuid())
+  orgId String?
+
+  userId  String // Buyer (User.id)
+  topicId String? // Optional link to a HubTopic
+
+  title        String
+  description  String
+  requirements String?
+
+  budget   Decimal
+  deadline DateTime
+  category ProjectType
+
+  institutionLevel String?
+  techStack        String[]
+  deliverableTypes DeliverableType[] // What they expect
+
+  status    RequestStatus @default(OPEN)
+  isPrivate Boolean       @default(false) // Only direct invites
+
+  selectedBidId String? // The winning bid
+  assignedAt    DateTime?
+
+  expiresAt DateTime? // Auto-expire if no bid accepted
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  topic HubTopic? @relation(fields: [topicId], references: [id])
+  bids  HubBid[]
+  order HubOrder? @relation("OrderRequest")
+
+  @@index([orgId])
+  @@index([userId])
+  @@index([status])
+  @@index([category])
+  @@index([deadline])
+}
+
+// ============================================
+// 6. BIDS
+// Creators propose on open requests
+// ============================================
+
+model HubBid {
+  id        String @id @default(uuid())
+  requestId String
+  creatorId String // HubCreatorProfile.id
+
+  price        Decimal
+  deliveryDays Int
+  proposal     String // The creator's pitch
+  sampleUrl    String? // Optional sample work link
+
+  status    BidStatus @default(PENDING)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  request HubRequest        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  creator HubCreatorProfile @relation(fields: [creatorId], references: [id])
+
+  @@unique([requestId, creatorId]) // One bid per creator per request
+  @@index([requestId])
+  @@index([creatorId])
+  @@index([status])
+}
+
+// ============================================
+// 7. ORDERS (CORE TRANSACTION RECORD)
+// Covers both: store purchase + custom request
+// ============================================
+
+model HubOrder {
+  id    String  @id @default(uuid())
+  orgId String?
+
+  buyerId   String // User.id
+  creatorId String // HubCreatorProfile.id
+
+  // Source — one of these will be set
+  projectId String? // For store purchase
+  requestId String? @unique // For custom job
+
+  agreedPrice  Decimal
+  platformFee  Decimal // Amount platform takes
+  creatorShare Decimal // Amount creator receives
+
+  deadline DateTime
+  status   OrderStatus @default(PENDING)
+
+  // Revision tracking
+  revisionCount    Int     @default(0)
+  maxRevisions     Int     @default(3)
+  lastRevisionNote String?
+
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creator      HubCreatorProfile     @relation("OrderCreator", fields: [creatorId], references: [id])
+  project      HubProject?           @relation("OrderProject", fields: [projectId], references: [id])
+  request      HubRequest?           @relation("OrderRequest", fields: [requestId], references: [id])
+  payment      HubPayment?
+  deliverables HubOrderDeliverable[]
+  milestones   HubMilestone[]
+  reviews      HubReview[]           @relation("OrderReview")
+  dispute      HubDispute?
+
+  // Link to private discussion thread (reuses your existing system)
+  threadId String? // DiscussionThread.id — set when order is created
+
+  @@index([buyerId])
+  @@index([creatorId])
+  @@index([status])
+  @@index([projectId])
+  @@index([requestId])
+}
+
+// ============================================
+// 8. MILESTONES
+// Optional progress checkpoints per order
+// ============================================
+
+model HubMilestone {
+  id      String @id @default(uuid())
+  orderId String
+
+  title       String
+  description String?
+  dueDate     DateTime?
+  order       Int       @default(1)
+
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+  note        String?
+
+  createdAt DateTime @default(now())
+
+  orderRec HubOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+// ============================================
+// 9. ORDER DELIVERABLES
+// Files submitted by creator per order
+// Versioned — each revision is a new record
+// ============================================
+
+model HubOrderDeliverable {
+  id      String @id @default(uuid())
+  orderId String
+
+  label         String // e.g. "Chapter 1–5 Final Draft"
+  fileUrl       String
+  type          DeliverableType
+  sizeBytes     Int?
+  revisionRound Int             @default(1) // Which revision this belongs to
+  isFinal       Boolean         @default(false)
+  note          String? // Creator's note for this submission
+
+  submittedAt DateTime @default(now())
+
+  order HubOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+// ============================================
+// 10. PAYMENTS & ESCROW
+// One payment record per order
+// ============================================
+
+model HubPayment {
+  id      String @id @default(uuid())
+  orderId String @unique
+
+  amount       Decimal
+  platformFee  Decimal
+  creatorShare Decimal
+  currency     String  @default("NGN")
+
+  status EscrowStatus @default(HELD)
+
+  // Paystack / provider details
+  provider     String? // "PAYSTACK", "WALLET"
+  providerRef  String? @unique
+  providerMeta Json?
+
+  heldAt        DateTime  @default(now())
+  releasedAt    DateTime?
+  refundedAt    DateTime?
+  partialAmount Decimal? // For partial release in disputes
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order HubOrder @relation(fields: [orderId], references: [id])
+
+  @@index([status])
+  @@index([providerRef])
+}
+
+// ============================================
+// 11. REVIEWS
+// Post-completion rating from buyer
+// ============================================
+
+model HubReview {
+  id String @id @default(uuid())
+
+  orderId    String
+  reviewerId String // User.id (buyer)
+  targetId   String // HubCreatorProfile.id
+
+  rating   Int // 1–5
+  comment  String?
+  isPublic Boolean @default(true)
+
+  // Optional: project-level review (for store purchases)
+  projectId String?
+
+  createdAt DateTime @default(now())
+
+  order   HubOrder          @relation("OrderReview", fields: [orderId], references: [id])
+  target  HubCreatorProfile @relation("ReviewTarget", fields: [targetId], references: [id])
+  project HubProject?       @relation("ProjectReview", fields: [projectId], references: [id])
+
+  @@unique([orderId, reviewerId])
+  @@index([targetId])
+  @@index([projectId])
+}
+
+// ============================================
+// 12. DISPUTES
+// Raised when buyer/creator have unresolved issue
+// Admin reviews and resolves
+// ============================================
+
+model HubDispute {
+  id      String @id @default(uuid())
+  orderId String @unique
+
+  raisedBy    String // User.id
+  reason      String
+  description String
+  evidence    Json? // Array of file URLs
+
+  status     String    @default("OPEN") // OPEN, UNDER_REVIEW, RESOLVED, CLOSED
+  resolution String?
+  resolvedBy String? // Admin User.id
+  resolvedAt DateTime?
+
+  outcome String? // REFUND_BUYER, RELEASE_CREATOR, PARTIAL, NO_ACTION
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order HubOrder @relation(fields: [orderId], references: [id])
+
+  @@index([status])
+  @@index([raisedBy])
+}
+
+// ============================================
+// 13. PLATFORM SETTINGS
+// Commission rates, verification fee, etc.
+// Per-org or global (orgId nullable)
+// ============================================
+
+model HubSettings {
+  id    String  @id @default(uuid())
+  orgId String? @unique
+
+  platformFeePercent   Float   @default(20) // % taken from each order
+  verificationFee      Decimal @default(5000) // NGN fee after approval
+  autoReleaseAfterDays Int     @default(3) // Auto-release escrow after N days
+  maxRevisions         Int     @default(3)
+  maxBidsPerRequest    Int     @default(20)
+  requestExpiryDays    Int     @default(30)
+
+  allowPublicStore  Boolean @default(true)
+  allowOpenRequests Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orgId])
 }

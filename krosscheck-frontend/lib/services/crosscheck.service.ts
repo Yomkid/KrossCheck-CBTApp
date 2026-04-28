@@ -629,6 +629,11 @@ export const crosscheckService = {
                 .delete<{ success: boolean }>(`/crosscheck/profiles/${id}`)
                 .then((r) => r.data)
         },
+        getMyProfiles() {
+            return apiClient
+                .get<AcademicProfile[]>('/crosscheck/my-profiles')
+                .then((r) => r.data)
+        },
     },
 
     // ============================================================
@@ -639,6 +644,25 @@ export const crosscheckService = {
         run(dto: { profileId: string; courseId: string; admissionYearId: string; schoolId?: string }) {
             return apiClient
                 .post<EligibilityResponse>('/crosscheck/run', dto)
+                .then((r) => r.data)
+        },
+
+        // NEW: Run check with full details (creates/updates profile automatically)
+        runWithDetails(dto: {
+            checkForSelf?: boolean;
+            fullName?: string;
+            isTemporary?: boolean;
+            jambScore: number;
+            jambYear: number;
+            sittings: number;
+            olevelResults: { subjectId: string; grade: number; sitting: number }[];
+            jambSubjects: { subjectId: string; score?: number }[];
+            courseId: string;
+            admissionYearId: string;
+            schoolId?: string;
+        }) {
+            return apiClient
+                .post<EligibilityResponse>('/crosscheck/run-with-details', dto)
                 .then((r) => r.data)
         },
 
@@ -774,14 +798,13 @@ export const crosscheckService = {
 
 
     // ============================================================
-// SYSTEM SUMMARY
-// ============================================================
-summary: {
-  get() {
-    return apiClient
-      .get('/crosscheck/summary')
-      .then((r) => r.data);
-  },
-},
-
+    // SYSTEM SUMMARY
+    // ============================================================
+    summary: {
+        get() {
+            return apiClient
+                .get('/crosscheck/summary')
+                .then((r) => r.data);
+        },
+    },
 }

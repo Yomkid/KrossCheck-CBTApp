@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { crosscheckService } from '@/lib/services/crosscheck.service'
 import type {
     OlevelSubject, CrosscheckCourse, School, AdmissionYear,
@@ -362,4 +362,17 @@ export function useDeleteSubjectOverride() {
             queryClient.invalidateQueries({ queryKey: ['subject-overrides', variables.schoolId] })
         },
     })
+}
+
+// In /hooks/use-crosscheck.ts
+
+export function useUserProfiles() {
+    const { data, error, isLoading } = useQuery({
+        queryKey: ['user-profiles'],
+        queryFn: () => crosscheckService.profiles.getMyProfiles(),
+        staleTime: 5 * 60 * 1000, // 5 minutes
+        enabled: true, // Always enabled, will return empty array if not authenticated
+    })
+
+    return { data: data || [], error, isLoading }
 }

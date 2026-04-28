@@ -70,8 +70,112 @@ type SchoolWithCategory = School & {
 export class PublicService {
   constructor(private prisma: PrismaService) { }
 
-  async checkEligibility(dto: CheckEligibilityDto): Promise<EligibilityResponse> {
-    const { profileId, courseId, schoolId, admissionYearId } = dto;
+  // /src/crosscheck/public/public.service.ts
+
+  // /src/crosscheck/public/public.service.ts
+
+  async findOrCreateProfile(dto: {
+    createdByUserId: string;  // The authenticated user running the check
+    profileOwnerId?: string;   // If the profile belongs to an existing user
+    fullName?: string;
+    jambScore?: number;
+    jambYear?: number;
+    sittings?: number;
+    olevelResults?: { subjectId: string; grade: number; sitting?: number }[];
+    jambSubjects?: { subjectId: string; score?: number }[];
+    isTemporary?: boolean;  // Mark as temporary for one-off checks
+  }): Promise<ProfileWithRelations> {
+    const {
+      createdByUserId,
+      profileOwnerId,
+      fullName,
+      jambScore,
+      jambYear,
+      sittings,
+      olevelResults,
+      jambSubjects,
+      isTemporary = false
+    } = dto;
+
+    // Scenario 1: Checking for self (authenticated user has a profile)
+    if (profileOwnerId && !fullName) {
+      // Find the user's own profile for this JAMB year
+      const existingProfile = await this.prisma.academicProfile.findFirst({
+        where: {
+          createdByUserId: profileOwnerId,
+          jambYear: jambYear || undefined,
+          // Not temporary - this is their permanent profile
+          isTemporary: false,
+        },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          olevelResults: { include: { subject: true } },
+          jambSubjects: { include: { subject: true } },
+        },
+      });
+
+      if (existingProfile) {
+        // Optionally update with new data
+        return existingProfile as ProfileWithRelations;
+      }
+    }
+
+    // Scenario 2: Checking for someone else (sibling, friend, etc.)
+    // Check if we already have a profile for this person with same name and JAMB year
+    if (fullName && !profileOwnerId) {
+      const existingProfile = await this.prisma.academicProfile.findFirst({
+        where: {
+          createdByUserId,
+          fullName,
+          jambYear: jambYear || undefined,
+        },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          olevelResults: { include: { subject: true } },
+          jambSubjects: { include: { subject: true } },
+        },
+      });
+
+      if (existingProfile && !isTemporary) {
+        return existingProfile as ProfileWithRelations;
+      }
+    }
+
+    // Create new profile
+    const profile = await this.prisma.academicProfile.create({
+      data: {
+        createdByUserId,
+        userId: profileOwnerId || null,  // Link to user account if applicable
+        fullName: fullName || null,
+        jambScore: jambScore || null,
+        jambYear: jambYear || null,
+        sittings: sittings || 1,
+        isTemporary: isTemporary || (!fullName && !profileOwnerId), // Mark as temporary if no name provided
+        olevelResults: olevelResults ? {
+          create: olevelResults.map(r => ({
+            subjectId: r.subjectId,
+            grade: r.grade,
+            sitting: r.sitting || 1,
+          })),
+        } : undefined,
+        jambSubjects: jambSubjects ? {
+          create: jambSubjects.map(s => ({
+            subjectId: s.subjectId,
+            score: s.score || null,
+          })),
+        } : undefined,
+      },
+      include: {
+        olevelResults: { include: { subject: true } },
+        jambSubjects: { include: { subject: true } },
+      },
+    });
+
+    return profile as ProfileWithRelations;
+  }
+  // Update the checkEligibility method - Fix the school variable type
+  async checkEligibility(dto: CheckEligibilityDto & { userId?: string }): Promise<EligibilityResponse> {
+    const { profileId, courseId, schoolId, admissionYearId, userId } = dto;
 
     const [profile, course, admissionYear] = await Promise.all([
       this.prisma.academicProfile.findUnique({
@@ -96,36 +200,48 @@ export class PublicService {
     if (!course) throw new NotFoundException('Course not found');
     if (!admissionYear) throw new NotFoundException('Admission year not found');
 
+    // ✅ Use the profile's owner if userId not supplied
+    const resolvedUserId = userId || profile.createdByUserId;
+
+    // FIX: Properly type the school variable
     let school: SchoolWithCategory | null = null;
     if (schoolId) {
       school = await this.prisma.school.findUnique({
         where: { id: schoolId },
         include: { category: true },
-      }) as SchoolWithCategory | null;
+      }) as SchoolWithCategory;
+
       if (!school) throw new NotFoundException('School not found');
     }
 
-    // Fetch school overrides if school provided
-    const schoolOverrides: SchoolCourseSubjectOverride[] = schoolId
-      ? await this.prisma.schoolCourseSubjectOverride.findMany({
-        where: { schoolId, courseId },
-      })
+    const schoolOverrides = schoolId
+      ? await this.prisma.schoolCourseSubjectOverride.findMany({ where: { schoolId, courseId } })
       : [];
 
+    // ✅ Auto-calculate JAMB score from subjects if not set on profile
+    let jambScore = profile.jambScore || 0;
+    if (!profile.jambScore && profile.jambSubjects.length > 0) {
+      jambScore = profile.jambSubjects.reduce((sum, s) => sum + (s.score || 0), 0);
+    }
+
+    // Use auto-calculated score in checks
+    const profileWithScore = { ...profile, jambScore };
+
     const results = await this.performChecks(
-      profile,
+      profileWithScore as ProfileWithRelations,
       course,
       school,
       admissionYear,
       schoolOverrides,
     );
 
+    // FIX: Use optional chaining with proper null check
     const crosscheckRequest = await this.prisma.crosscheckRequest.create({
       data: {
-        userId: profile.createdByUserId,
+        userId: resolvedUserId,
         profileId: profile.id,
         courseId: course.id,
-        schoolId: school?.id,
+        schoolId: school?.id || null, // FIX: Provide null fallback
         admissionYearId: admissionYear.id,
         finalCutoff: results.finalCutoff,
         eligibilityStatus: results.isEligible ? 'eligible' : 'not_eligible',
@@ -137,7 +253,14 @@ export class PublicService {
           })),
         },
       },
-      include: { failReasons: true },
+      include: {
+        failReasons: true,
+        // ✅ Include profile, course, school details in result
+        profile: { include: { olevelResults: { include: { subject: true } }, jambSubjects: { include: { subject: true } } } },
+        course: true,
+        school: true,
+        year: true,
+      },
     });
 
     return {
@@ -278,12 +401,27 @@ export class PublicService {
   }
 
   // Update the checkJambSubjects method
+  // /src/crosscheck/public/public.service.ts
+
   private checkJambSubjects(
     studentSubjects: (UserJambSubject & { subject: SubjectType })[],
     courseSubjects: (CourseJambSubject & { subject: SubjectType })[],
     schoolOverrides?: SchoolCourseSubjectOverride[]
   ): JambCheckResult {
     const fails: string[] = [];
+
+    // If no course subjects configured, return appropriate message
+    if (courseSubjects.length === 0) {
+      return {
+        passed: false,
+        message: 'JAMB subjects not configured for this course',
+        details: {
+          fails: ['Course JAMB requirements not configured'],
+          totalRequired: 0,
+          metCount: 0,
+        },
+      };
+    }
 
     // If school has overrides, apply them on top of course requirements
     if (schoolOverrides && schoolOverrides.length > 0) {
@@ -301,8 +439,12 @@ export class PublicService {
       }
     }
 
-    // Check English (must be present and compulsory)
-    const englishSubject = courseSubjects.find(s => s.subject.isGlobalCompulsory);
+    // Separate compulsory vs optional
+    const compulsorySubjects = courseSubjects.filter(s => s.isCompulsory);
+    const optionalSubjects = courseSubjects.filter(s => !s.isCompulsory);
+
+    // Check English (if it's compulsory)
+    const englishSubject = compulsorySubjects.find(s => s.subject.isGlobalCompulsory);
     if (englishSubject) {
       const hasEnglish = studentSubjects.some(s => s.subjectId === englishSubject.subjectId);
       if (!hasEnglish) {
@@ -310,8 +452,8 @@ export class PublicService {
       }
     }
 
-    // Check other compulsory subjects
-    const otherCompulsory = courseSubjects.filter(s => s.isCompulsory && !s.subject.isGlobalCompulsory);
+    // Check all other compulsory subjects
+    const otherCompulsory = compulsorySubjects.filter(s => !s.subject.isGlobalCompulsory);
     for (const subject of otherCompulsory) {
       const hasSubject = studentSubjects.some(s => s.subjectId === subject.subjectId);
       if (!hasSubject) {
@@ -338,7 +480,7 @@ export class PublicService {
 
         if (matchingSubjects.length < requiredCount) {
           const subjectNames = subjects.map(s => s.subject.name).join(', ');
-          fails.push(`Need ${requiredCount} from: ${subjectNames}`);
+          fails.push(`Need ${requiredCount} from: ${subjectNames} (got ${matchingSubjects.length})`);
         }
       }
     }
@@ -349,8 +491,8 @@ export class PublicService {
       message: passed ? 'JAMB subjects requirements met' : 'Failed JAMB subjects requirements',
       details: {
         fails,
-        totalRequired: courseSubjects.length,
-        metCount: courseSubjects.length - fails.length,
+        totalRequired: compulsorySubjects.length,
+        metCount: compulsorySubjects.length - fails.length,
       },
     };
   }
@@ -478,7 +620,7 @@ export class PublicService {
     };
   }
 
-  async getCrosscheckResult(id: string) { // Changed from number to string
+  async getCrosscheckResult(id: string, userId?: string) {
     const result = await this.prisma.crosscheckRequest.findUnique({
       where: { id },
       include: {
@@ -486,12 +628,23 @@ export class PublicService {
         school: true,
         year: true,
         failReasons: true,
+        // ✅ Include full profile with subject names
+        profile: {
+          include: {
+            createdBy: {
+              select: { id: true, firstName: true, lastName: true, email: true },
+            },
+            olevelResults: { include: { subject: true } },
+            jambSubjects: { include: { subject: true } },
+          },
+        },
       },
     });
 
-    if (!result) {
-      throw new NotFoundException('Crosscheck result not found');
-    }
+    if (!result) throw new NotFoundException('Crosscheck result not found');
+
+    // Optional: ensure only the owner can see it
+    // if (userId && result.userId !== userId) throw new ForbiddenException();
 
     return result;
   }
@@ -500,56 +653,147 @@ export class PublicService {
   // Add these methods to your existing PublicService class
 
   // 1. JAMB Only Check - Find courses that match JAMB subject combination
+  // /src/crosscheck/public/public.service.ts
+
+  // /src/crosscheck/public/public.service.ts
+
+  // /src/crosscheck/public/public.service.ts
+
   async checkJambOnly(dto: JambOnlyCheckDto) {
     const { jambSubjects, jambScore, schoolId, admissionYearId } = dto;
+
+    console.log('=== JAMB Only Check Started ===');
+    console.log('Input JAMB Subjects:', jambSubjects);
+    console.log('JAMB Score:', jambScore);
+    console.log('School ID:', schoolId);
 
     // Get all active courses
     const courses = await this.prisma.crosscheckCourse.findMany({
       where: { status: true },
       include: {
-        jambSubjects: { include: { subject: true } },
+        jambSubjects: {
+          include: {
+            subject: true
+          }
+        },
         cutoffs: true,
       },
     });
 
+    console.log(`Found ${courses.length} active courses`);
+
     const results: {
       course: { id: string; name: string; category: string };
-      jambMatch: { matched: boolean; matchedSubjects: string[]; missingSubjects: string[]; extraSubjects: string[] };
+      jambMatch: {
+        matched: boolean;
+        matchedSubjects: string[];
+        missingSubjects: string[];
+        extraSubjects: string[];
+        details?: string;
+      };
       cutoff: { passed: boolean; required: number | null; hasScore: boolean };
       eligible: boolean;
+      notConfigured?: boolean;
     }[] = [];
 
     for (const course of courses) {
-      // Check if JAMB subjects match course requirements
+      console.log(`\n--- Checking course: ${course.name} (${course.id}) ---`);
+      console.log(`Course has ${course.jambSubjects.length} JAMB subjects configured`);
+
+      // Handle courses with no JAMB subjects configured
+      if (course.jambSubjects.length === 0) {
+        console.log(`⚠ Course has no JAMB subjects configured - marking as not configured`);
+        results.push({
+          course: {
+            id: course.id,
+            name: course.name,
+            category: course.category,
+          },
+          jambMatch: {
+            matched: false,
+            matchedSubjects: [],
+            missingSubjects: [],
+            extraSubjects: [],
+            details: 'Course JAMB requirements not configured',
+          },
+          cutoff: {
+            passed: false,
+            required: null,
+            hasScore: !!jambScore,
+          },
+          eligible: false,
+          notConfigured: true,
+        });
+        continue;
+      }
+
+      // Log course requirements
+      const compulsorySubjects = course.jambSubjects.filter(cs => cs.isCompulsory === true);
+      const optionalSubjects = course.jambSubjects.filter(cs => cs.isCompulsory === false || cs.isCompulsory === null);
+
+      console.log(`Course requires ${compulsorySubjects.length} compulsory subjects:`);
+      compulsorySubjects.forEach(cs => {
+        console.log(`  - ${cs.subject?.name} (compulsory)`);
+      });
+      console.log(`Course has ${optionalSubjects.length} optional subjects:`);
+      optionalSubjects.forEach(cs => {
+        console.log(`  - ${cs.subject?.name} (optional)`);
+      });
+
+      // Check JAMB subjects match course requirements
       const jambMatch = this.checkJambSubjectMatch(
         jambSubjects.map(s => ({ subjectId: s.subjectId })),
         course.jambSubjects
       );
 
-      if (!jambMatch.matched) continue;
+      console.log(`JAMB Match result: ${jambMatch.matched ? 'YES' : 'NO'}`);
+      if (!jambMatch.matched) {
+        console.log(`Missing subjects: ${jambMatch.missingSubjects.length}`);
+      }
 
       // Check cutoff if score provided
-      let cutoffPassed = true;
+      let cutoffPassed = false;
       let requiredCutoff: number | null = null;
 
-      if (jambScore) {
+      if (jambScore && jambScore > 0) {
+        console.log(`Checking cutoff for score: ${jambScore}`);
+
         // Get appropriate cutoff
         if (schoolId) {
           const schoolCutoff = await this.prisma.schoolCourseCutoff.findFirst({
             where: { schoolId, courseId: course.id, admissionYearId },
           });
-          if (schoolCutoff) {
+          if (schoolCutoff && schoolCutoff.cutoffScore !== null) {
             requiredCutoff = schoolCutoff.cutoffScore;
-            cutoffPassed = requiredCutoff !== null ? jambScore >= requiredCutoff : true;
+            cutoffPassed = jambScore >= requiredCutoff!;
+            console.log(`School cutoff: ${requiredCutoff} - ${cutoffPassed ? 'PASSED' : 'FAILED'}`);
           }
         }
 
         // If no school cutoff, check course benchmark
-        if (requiredCutoff === null && course.cutoffs?.[0]) {
+        if (requiredCutoff === null && course.cutoffs?.[0]?.recommendedScore) {
           requiredCutoff = course.cutoffs[0].recommendedScore;
-          cutoffPassed = requiredCutoff !== null ? jambScore >= requiredCutoff : true;
+          cutoffPassed = jambScore >= requiredCutoff!;
+          console.log(`Course benchmark: ${requiredCutoff} - ${cutoffPassed ? 'PASSED' : 'FAILED'}`);
         }
+
+        // If still no cutoff found, consider it passed (no restriction)
+        if (requiredCutoff === null) {
+          cutoffPassed = true;
+          console.log(`No cutoff found - automatically PASSED`);
+        }
+      } else {
+        // If no JAMB score provided, cutoff is considered passed (just show matching)
+        cutoffPassed = true;
+        console.log(`No JAMB score provided - cutoff automatically PASSED`);
       }
+
+      // Eligibility requires BOTH subject match AND cutoff pass
+      const eligible = jambMatch.matched && cutoffPassed;
+
+      console.log(`Final eligibility: ${eligible ? 'ELIGIBLE ✅' : 'NOT ELIGIBLE ❌'}`);
+      console.log(`  - Subjects matched: ${jambMatch.matched}`);
+      console.log(`  - Cutoff passed: ${cutoffPassed}`);
 
       results.push({
         course: {
@@ -562,23 +806,38 @@ export class PublicService {
           matchedSubjects: jambMatch.matchedSubjects,
           missingSubjects: jambMatch.missingSubjects,
           extraSubjects: jambMatch.extraSubjects,
+          details: jambMatch.details,
         },
         cutoff: {
           passed: cutoffPassed,
           required: requiredCutoff,
-          hasScore: !!jambScore,
+          hasScore: !!jambScore && jambScore > 0,
         },
-        eligible: jambMatch.matched && cutoffPassed,
+        eligible,
+        notConfigured: false,
       });
     }
 
-    // Sort by eligibility
-    results.sort((a, b) => (b.eligible ? 1 : 0) - (a.eligible ? 1 : 0));
+    // Sort with proper priority
+    results.sort((a, b) => {
+      // Eligible courses first
+      if (a.eligible && !b.eligible) return -1;
+      if (!a.eligible && b.eligible) return 1;
+      // Then configured but not eligible
+      if (!a.notConfigured && b.notConfigured) return -1;
+      if (a.notConfigured && !b.notConfigured) return 1;
+      return 0;
+    });
+
+    console.log(`\n=== JAMB Only Check Complete ===`);
+    console.log(`Total results: ${results.length}`);
+    console.log(`Eligible courses: ${results.filter(r => r.eligible).length}`);
 
     return results;
   }
-
   // 2. O'Level Only Check - Find courses where O'Level meets requirements
+  // /src/crosscheck/public/public.service.ts
+
   async checkOlevelOnly(dto: OlevelOnlyCheckDto) {
     const { olevelResults, sittings = 1 } = dto;
 
@@ -600,9 +859,31 @@ export class PublicService {
         totalRequirements: number;
       };
       eligible: boolean;
+      notConfigured?: boolean;
     }[] = [];
 
     for (const course of courses) {
+      // FIX: Skip courses with no O'Level requirements configured
+      if (course.olevelRequirements.length === 0) {
+        results.push({
+          course: {
+            id: course.id,
+            name: course.name,
+            category: course.category,
+          },
+          olevelCheck: {
+            passed: false,
+            fails: ['Course O\'Level requirements not configured'],
+            warnings: [],
+            metRequirements: 0,
+            totalRequirements: 0,
+          },
+          eligible: false,
+          notConfigured: true,
+        });
+        continue;
+      }
+
       // Check O'Level requirements
       const olevelCheck = this.checkOlevelRequirementsWithSittings(
         olevelResults,
@@ -624,10 +905,18 @@ export class PublicService {
           totalRequirements: olevelCheck.details.totalRequirements,
         },
         eligible: olevelCheck.passed,
+        notConfigured: false,
       });
     }
 
-    results.sort((a, b) => (b.eligible ? 1 : 0) - (a.eligible ? 1 : 0));
+    // Sort with priority
+    results.sort((a, b) => {
+      if (a.eligible && !b.eligible) return -1;
+      if (!a.eligible && b.eligible) return 1;
+      if (a.notConfigured && !b.notConfigured) return 1;
+      if (!a.notConfigured && b.notConfigured) return -1;
+      return 0;
+    });
 
     return results;
   }
@@ -774,6 +1063,12 @@ export class PublicService {
   }
 
   // Helper: Check JAMB subject match
+  // /src/crosscheck/public/public.service.ts
+
+  // FIXED: Proper JAMB subject matching logic
+  // /src/crosscheck/public/public.service.ts
+
+  // FIXED: More strict JAMB subject matching with better debugging
   private checkJambSubjectMatch(
     studentSubjects: { subjectId: string }[],
     courseSubjects: any[]
@@ -782,47 +1077,64 @@ export class PublicService {
     matchedSubjects: string[];
     missingSubjects: string[];
     extraSubjects: string[];
+    details?: string; // Added for debugging
   } {
     const studentSubjectIds = new Set(studentSubjects.map(s => s.subjectId));
-    const courseRequiredIds = new Set(
-      courseSubjects.filter(cs => cs.isCompulsory).map(cs => cs.subjectId)
-    );
-    const courseOptionalIds = new Set(
-      courseSubjects.filter(cs => !cs.isCompulsory).map(cs => cs.subjectId)
-    );
+
+    // Separate compulsory vs optional subjects
+    const compulsorySubjects = courseSubjects.filter(cs => cs.isCompulsory === true);
+    const optionalSubjects = courseSubjects.filter(cs => cs.isCompulsory === false || cs.isCompulsory === null);
 
     const missingSubjects: string[] = [];
     const matchedSubjects: string[] = [];
     const extraSubjects: string[] = [];
 
-    // Check required subjects
-    for (const reqId of courseRequiredIds) {
-      if (studentSubjectIds.has(reqId)) {
-        matchedSubjects.push(reqId);
+    // CRITICAL: Check ALL compulsory subjects must be present
+    for (const req of compulsorySubjects) {
+      const subjectId = req.subjectId;
+      const subjectName = req.subject?.name || 'Unknown';
+
+      if (studentSubjectIds.has(subjectId)) {
+        matchedSubjects.push(subjectId);
+        console.log(`✓ Found compulsory subject: ${subjectName}`);
       } else {
-        missingSubjects.push(reqId);
+        missingSubjects.push(subjectId);
+        console.log(`✗ Missing compulsory subject: ${subjectName}`);
       }
     }
 
-    // Check optional subjects
-    for (const optId of courseOptionalIds) {
-      if (studentSubjectIds.has(optId)) {
-        matchedSubjects.push(optId);
+    // Check optional subjects (these are nice-to-have but not required)
+    for (const opt of optionalSubjects) {
+      const subjectName = opt.subject?.name || 'Unknown';
+      if (studentSubjectIds.has(opt.subjectId)) {
+        matchedSubjects.push(opt.subjectId);
+        console.log(`✓ Found optional subject: ${subjectName}`);
+      } else {
+        console.log(`○ Missing optional subject: ${subjectName} (not required)`);
       }
     }
 
-    // Check for extra subjects not in requirements
+    // Check for extra subjects
     for (const studentId of studentSubjectIds) {
-      if (!courseRequiredIds.has(studentId) && !courseOptionalIds.has(studentId)) {
+      const isRequired = compulsorySubjects.some(cs => cs.subjectId === studentId);
+      const isOptional = optionalSubjects.some(os => os.subjectId === studentId);
+      if (!isRequired && !isOptional) {
         extraSubjects.push(studentId);
+        console.log(`! Extra subject not in course requirements: ${studentId}`);
       }
     }
+
+    // FIX: Only matched if NO missing compulsory subjects
+    const matched = missingSubjects.length === 0;
+
+    console.log(`Match result: ${matched ? 'ELIGIBLE' : 'NOT ELIGIBLE'} - Missing ${missingSubjects.length} compulsory subjects`);
 
     return {
-      matched: missingSubjects.length === 0,
+      matched,
       matchedSubjects,
       missingSubjects,
       extraSubjects,
+      details: matched ? 'All compulsory subjects matched' : `Missing ${missingSubjects.length} compulsory subject(s)`
     };
   }
 

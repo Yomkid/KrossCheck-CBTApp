@@ -20,10 +20,10 @@ import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { Permissions } from '../../auth/decorators/permissions.decorator';
 
 @Controller('crosscheck/subjects')
-@UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard)
 // @Permissions('MANAGE_SUBJECTS')
 export class SubjectsController {
-  constructor(private readonly subjectsService: SubjectsService) {}
+  constructor(private readonly subjectsService: SubjectsService) { }
 
   @Get()
   async list(@Query() query: QuerySubjectsDto) {
@@ -36,11 +36,13 @@ export class SubjectsController {
   }
 
   @Post()
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async create(@Body() dto: CreateSubjectDto) {
     return this.subjectsService.create(dto);
   }
 
   @Put(':id')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateSubjectDto,
@@ -49,6 +51,7 @@ export class SubjectsController {
   }
 
   @Delete(':id')
+  @UseGuards(OrgContextGuard, PermissionsGuard)
   async remove(@Param('id') id: string) {
     return this.subjectsService.remove(id);
   }

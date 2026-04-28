@@ -3,22 +3,32 @@
 import { useState } from 'react'
 import { Plus, Trash2, ChevronRight, ChevronLeft } from 'lucide-react'
 import { crosscheckService } from '@/lib/services/crosscheck.service'
-import { useSubjects, useCourses, useSchools, useAdmissionYears } from '@/hooks/use-crosscheck'
+import { useSubjects, useCourses, useSchools, useAdmissionYears, useUserProfiles } from '@/hooks/use-crosscheck'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface OlevelEntry { subjectId: string; grade: number; sitting: number }
 interface JambEntry { subjectId: string; score: string }
 
 export interface FormState {
-    fullName: string
-    jambScore: string
-    jambYear: string
-    sittings: string
-    olevelResults: OlevelEntry[]
-    jambSubjects: JambEntry[]
-    courseId: string
-    schoolId: string
-    admissionYearId: string
+    // Who are we checking for?
+    checkType: 'self' | 'other';
+    saveProfile: boolean;
+    savedProfileId?: string;  // For reusing saved profiles
+
+    // Personal details
+    fullName: string;
+
+    // Academic details
+    jambScore: string;
+    jambYear: string;
+    sittings: string;
+    olevelResults: OlevelEntry[];
+    jambSubjects: JambEntry[];
+
+    // Course and school
+    courseId: string;
+    schoolId: string;
+    admissionYearId: string;
 }
 
 export interface CheckResult {
@@ -116,40 +126,90 @@ function CkSelect({
 // ─── Step 1 ───────────────────────────────────────────────────────────────────
 function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
     const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
+    const { data: userProfiles } = useUserProfiles() // You'll need to create this hook
     const subjects = subjectsData?.items ?? []
-
-    const addOlevel = () => onChange('olevelResults', [...form.olevelResults, { subjectId: '', grade: 6, sitting: 1 }])
-    const addJamb = () => form.jambSubjects.length < 4 && onChange('jambSubjects', [...form.jambSubjects, { subjectId: '', score: '' }])
-
-    const removeOlevel = (i: number) => onChange('olevelResults', form.olevelResults.filter((_, idx) => idx !== i))
-    const removeJamb = (i: number) => onChange('jambSubjects', form.jambSubjects.filter((_, idx) => idx !== i))
-
-    const updateOlevel = (i: number, k: keyof OlevelEntry, v: any) => {
-        const r = [...form.olevelResults]; r[i] = { ...r[i], [k]: v }; onChange('olevelResults', r)
-    }
-    const updateJamb = (i: number, k: keyof JambEntry, v: any) => {
-        const r = [...form.jambSubjects]; r[i] = { ...r[i], [k]: v }; onChange('jambSubjects', r)
-    }
 
     return (
         <div className="ck-step-content">
-            {/* JAMB Details */}
+            {/* Who are you checking for? */}
             <div className="ck-section">
-                <div className="ck-section-title">JAMB Details</div>
+                <div className="ck-section-title">Who are you checking for?</div>
+                <div className="ck-grid-2">
+                    <label className="ck-radio-label">
+                        <input
+                            type="radio"
+                            checked={form.checkType === 'self'}
+                            onChange={() => onChange('checkType', 'self')}
+                        />
+                        <span>Myself</span>
+                    </label>
+                    <label className="ck-radio-label">
+                        <input
+                            type="radio"
+                            checked={form.checkType === 'other'}
+                            onChange={() => onChange('checkType', 'other')}
+                        />
+                        <span>Someone else</span>
+                    </label>
+                </div>
+            </div>
+
+            {/* For self-check: show saved profiles */}
+            {form.checkType === 'self' && userProfiles && userProfiles.length > 0 && (
+                <div className="ck-section">
+                    <div className="ck-section-title">Saved Profiles</div>
+                    <CkSelect
+                        value={form.savedProfileId || ''}
+                        onChange={v => onChange('savedProfileId', v)}
+                        placeholder="Select a saved profile or create new"
+                    >
+                        <option value="">+ Create new profile</option>
+                        {userProfiles.map(profile => (
+                            <option key={profile.id} value={profile.id}>
+                                {profile.fullName || 'Unnamed'} - JAMB {profile.jambYear}
+                            </option>
+                        ))}
+                    </CkSelect>
+                </div>
+            )}
+
+            {/* Basic info - always show */}
+            <div className="ck-section">
+                <div className="ck-section-title">Personal Information</div>
                 <div className="ck-grid-2">
                     <Field label="Full name">
-                        <CkInput placeholder="Adebayo John" value={form.fullName} onChange={e => onChange('fullName', e.target.value)} />
+                        <CkInput
+                            placeholder={form.checkType === 'self' ? "Your full name" : "Candidate's full name"}
+                            value={form.fullName}
+                            onChange={e => onChange('fullName', e.target.value)}
+                        />
                     </Field>
                     <Field label="JAMB score">
-                        <CkInput type="number" min={0} max={400} placeholder="280" value={form.jambScore} onChange={e => onChange('jambScore', e.target.value)} />
+                        <CkInput
+                            type="number"
+                            min={0}
+                            max={400}
+                            placeholder="280"
+                            value={form.jambScore}
+                            onChange={e => onChange('jambScore', e.target.value)}
+                        />
                     </Field>
                     <Field label="JAMB year">
-                        <CkSelect value={form.jambYear} onChange={v => onChange('jambYear', v)} placeholder="Select year">
-                            {[2025, 2024, 2023, 2022, 2021, 2020].map(y => <option key={y} value={String(y)}>{y}</option>)}
+                        <CkSelect
+                            value={form.jambYear}
+                            onChange={v => onChange('jambYear', v)}
+                            placeholder="Select year"
+                        >
+                            {[2025, 2024, 2023, 2022, 2021, 2020].map(y => (
+                                <option key={y} value={String(y)}>{y}</option>
+                            ))}
                         </CkSelect>
                     </Field>
                     <Field label="Sittings">
-                        <CkSelect value={form.sittings} onChange={v => onChange('sittings', v)}>
+                        <CkSelect
+                            value={form.sittings}
+                            onChange={v => onChange('sittings', v)}
+                        >
                             <option value="1">1 Sitting</option>
                             <option value="2">2 Sittings</option>
                         </CkSelect>
@@ -157,14 +217,39 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                 </div>
             </div>
 
-            {/* JAMB Subjects */}
+            {/* Save profile option (only for "other" checks) */}
+            {form.checkType === 'other' && (
+                <div className="ck-section">
+                    <label className="ck-checkbox-label">
+                        <input
+                            type="checkbox"
+                            checked={form.saveProfile}
+                            onChange={e => onChange('saveProfile', e.target.checked)}
+                        />
+                        <span>Save this profile for future checks</span>
+                    </label>
+                    <div className="ck-section-sub" style={{ marginTop: 4 }}>
+                        Saved profiles let you quickly check eligibility again without re-entering all details.
+                    </div>
+                </div>
+            )}
+
+            {/* JAMB Subjects Section - Same as before */}
             <div className="ck-section">
                 <div className="ck-section-header">
                     <div>
                         <div className="ck-section-title">JAMB Subjects</div>
                         <div className="ck-section-sub">Select exactly 4. English is compulsory.</div>
                     </div>
-                    <button className="ck-add-btn" onClick={addJamb} disabled={form.jambSubjects.length >= 4}>
+                    <button
+                        className="ck-add-btn"
+                        onClick={() => {
+                            if (form.jambSubjects.length < 4) {
+                                onChange('jambSubjects', [...form.jambSubjects, { subjectId: '', score: '' }])
+                            }
+                        }}
+                        disabled={form.jambSubjects.length >= 4}
+                    >
                         <Plus size={13} /> Add
                     </button>
                 </div>
@@ -173,15 +258,39 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                     : form.jambSubjects.map((j, i) => (
                         <div key={i} className="ck-row">
                             <span className="ck-row-num">{i + 1}</span>
-                            <CkSelect value={j.subjectId} onChange={v => updateJamb(i, 'subjectId', v)} placeholder="Subject">
+                            <CkSelect
+                                value={j.subjectId}
+                                onChange={v => {
+                                    const updated = [...form.jambSubjects];
+                                    updated[i] = { ...updated[i], subjectId: v };
+                                    onChange('jambSubjects', updated);
+                                }}
+                                placeholder="Subject"
+                            >
                                 {subjects.map(s => <option key={s.id} value={s.id}>{s.name}{s.isGlobalCompulsory ? ' ★' : ''}</option>)}
                             </CkSelect>
                             <CkInput
-                                type="number" min={0} max={100} placeholder="Score"
-                                style={{ width: 72 }} value={j.score}
-                                onChange={e => updateJamb(i, 'score', e.target.value)}
+                                type="number"
+                                min={0}
+                                max={100}
+                                placeholder="Score"
+                                style={{ width: 72 }}
+                                value={j.score}
+                                onChange={e => {
+                                    const updated = [...form.jambSubjects];
+                                    updated[i] = { ...updated[i], score: e.target.value };
+                                    onChange('jambSubjects', updated);
+                                }}
                             />
-                            <button className="ck-remove-btn" onClick={() => removeJamb(i)}><Trash2 size={13} /></button>
+                            <button
+                                className="ck-remove-btn"
+                                onClick={() => {
+                                    const updated = form.jambSubjects.filter((_, idx) => idx !== i);
+                                    onChange('jambSubjects', updated);
+                                }}
+                            >
+                                <Trash2 size={13} />
+                            </button>
                         </div>
                     ))
                 }
@@ -192,30 +301,67 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                 )}
             </div>
 
-            {/* O'Level */}
+            {/* O'Level Section - Same as before */}
             <div className="ck-section">
                 <div className="ck-section-header">
                     <div>
                         <div className="ck-section-title">O'Level Results</div>
                         <div className="ck-section-sub">Minimum 5 subjects required.</div>
                     </div>
-                    <button className="ck-add-btn" onClick={addOlevel}><Plus size={13} /> Add</button>
+                    <button
+                        className="ck-add-btn"
+                        onClick={() => {
+                            onChange('olevelResults', [...form.olevelResults, { subjectId: '', grade: 6, sitting: 1 }])
+                        }}
+                    >
+                        <Plus size={13} /> Add
+                    </button>
                 </div>
                 {form.olevelResults.length === 0
                     ? <div className="ck-empty">No results added yet</div>
                     : form.olevelResults.map((r, i) => (
                         <div key={i} className="ck-row ck-olevel-row">
-                            <CkSelect value={r.subjectId} onChange={v => updateOlevel(i, 'subjectId', v)} placeholder="Subject">
+                            <CkSelect
+                                value={r.subjectId}
+                                onChange={v => {
+                                    const updated = [...form.olevelResults];
+                                    updated[i] = { ...updated[i], subjectId: v };
+                                    onChange('olevelResults', updated);
+                                }}
+                                placeholder="Subject"
+                            >
                                 {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                             </CkSelect>
-                            <CkSelect value={String(r.grade)} onChange={v => updateOlevel(i, 'grade', Number(v))}>
+                            <CkSelect
+                                value={String(r.grade)}
+                                onChange={v => {
+                                    const updated = [...form.olevelResults];
+                                    updated[i] = { ...updated[i], grade: Number(v) };
+                                    onChange('olevelResults', updated);
+                                }}
+                            >
                                 {GRADE_OPTIONS.map(g => <option key={g.value} value={String(g.value)}>{g.label}</option>)}
                             </CkSelect>
-                            <CkSelect value={String(r.sitting)} onChange={v => updateOlevel(i, 'sitting', Number(v))}>
+                            <CkSelect
+                                value={String(r.sitting)}
+                                onChange={v => {
+                                    const updated = [...form.olevelResults];
+                                    updated[i] = { ...updated[i], sitting: Number(v) };
+                                    onChange('olevelResults', updated);
+                                }}
+                            >
                                 <option value="1">1st</option>
                                 <option value="2">2nd</option>
                             </CkSelect>
-                            <button className="ck-remove-btn" onClick={() => removeOlevel(i)}><Trash2 size={13} /></button>
+                            <button
+                                className="ck-remove-btn"
+                                onClick={() => {
+                                    const updated = form.olevelResults.filter((_, idx) => idx !== i);
+                                    onChange('olevelResults', updated);
+                                }}
+                            >
+                                <Trash2 size={13} />
+                            </button>
                         </div>
                     ))
                 }
@@ -388,9 +534,22 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
     const [submitting, setSubmitting] = useState(false)
 
     const [form, setForm] = useState<FormState>({
-        fullName: '', jambScore: '', jambYear: '', sittings: '1',
-        olevelResults: [], jambSubjects: [], courseId: '', schoolId: '', admissionYearId: '',
-    })
+        // New fields
+        checkType: 'self',
+        saveProfile: false,
+        savedProfileId: '',
+
+        // Existing fields
+        fullName: '',
+        jambScore: '',
+        jambYear: '',
+        sittings: '1',
+        olevelResults: [],
+        jambSubjects: [],
+        courseId: '',
+        schoolId: '',
+        admissionYearId: '',
+    });
 
     const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
     const { data: coursesData } = useCourses({ limit: 100 })
@@ -412,26 +571,52 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
         setStep(s => s - 1)
     }
 
+    // Updated handleSubmit function
     async function handleSubmit() {
         setSubmitting(true)
         setError(null)
         onChecking(true)
+
         try {
-            const profile = await crosscheckService.profiles.create({
-                fullName: form.fullName,
-                jambScore: Number(form.jambScore),
-                jambYear: Number(form.jambYear),
-                sittings: Number(form.sittings),
-                olevelResults: form.olevelResults.map(r => ({ subjectId: r.subjectId, grade: r.grade, sitting: r.sitting })),
-                jambSubjects: form.jambSubjects.map(j => ({ subjectId: j.subjectId, score: j.score ? Number(j.score) : undefined })),
-            })
-            const result = await crosscheckService.check.run({
-                profileId: profile.id,
-                courseId: form.courseId,
-                admissionYearId: form.admissionYearId,
-                schoolId: form.schoolId || undefined,
-            })
-            onResult(result as unknown as CheckResult)
+            // If checking self and have a saved profile ID, reuse it
+            if (form.checkType === 'self' && form.savedProfileId) {
+                const result = await crosscheckService.check.run({
+                    profileId: form.savedProfileId,
+                    courseId: form.courseId,
+                    admissionYearId: form.admissionYearId,
+                    schoolId: form.schoolId || undefined,
+                });
+                onResult(result as unknown as CheckResult);
+            }
+            // Otherwise, let backend find or create profile
+            else {
+                const result = await crosscheckService.check.runWithDetails({
+                    // Who is this for?
+                    checkForSelf: form.checkType === 'self',
+                    fullName: form.fullName,
+                    isTemporary: form.checkType === 'other' && !form.saveProfile,
+
+                    // Academic details
+                    jambScore: Number(form.jambScore),
+                    jambYear: Number(form.jambYear),
+                    sittings: Number(form.sittings),
+                    olevelResults: form.olevelResults.map(r => ({
+                        subjectId: r.subjectId,
+                        grade: r.grade,
+                        sitting: r.sitting
+                    })),
+                    jambSubjects: form.jambSubjects.map(j => ({
+                        subjectId: j.subjectId,
+                        score: j.score ? Number(j.score) : undefined
+                    })),
+
+                    // Course and school
+                    courseId: form.courseId,
+                    admissionYearId: form.admissionYearId,
+                    schoolId: form.schoolId || undefined,
+                });
+                onResult(result as unknown as CheckResult);
+            }
         } catch (e: any) {
             setError(e?.response?.data?.message || 'Something went wrong. Please try again.')
             onChecking(false)
@@ -532,6 +717,34 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
         .ck-submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
         .ck-primary-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 16px; border: 1px solid var(--ck-accent); border-radius: 3px; font-size: 13px; font-weight: 600; color: #fff; background: var(--ck-accent); cursor: pointer; font-family: inherit; transition: background 0.12s; }
         .ck-primary-btn:hover { background: #1d4ed8; }
+
+        /* Add to your existing styles */
+        .ck-radio-label, .ck-checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--ck-text);
+            cursor: pointer;
+            padding: 8px 12px;
+            border: 1px solid var(--ck-border);
+            border-radius: 3px;
+            background: var(--ck-surface);
+        }
+
+        .ck-radio-label:has(input:checked), 
+        .ck-checkbox-label:has(input:checked) {
+            border-color: var(--ck-accent);
+            background: #eff6ff;
+        }
+
+        .ck-radio-label input, 
+        .ck-checkbox-label input {
+            margin: 0;
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
       `}</style>
 
             <div className="ck-root" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

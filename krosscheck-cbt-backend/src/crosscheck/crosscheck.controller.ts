@@ -1,20 +1,46 @@
-// crosscheck.controller.ts
-import { Controller, Post, Body, Req, Get, Param, Query } from '@nestjs/common';
+// /src/crosscheck/crosscheck.controller.ts
+
+import { Controller, Post, Body, Req, Get, Param, Query, UseGuards, UnauthorizedException } from '@nestjs/common';
+import { Request } from 'express';
 import { RunCrosscheckDto } from './dto/run-crosscheck.dto';
 import { PublicService } from './public/public.service';
-import { EligibilityResponse } from './types/eligibility.types'; // ← named, exportable
+import { EligibilityResponse } from './types/eligibility.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { JambOlevelConsistencyDto } from './dto/jamb-olevel-consistency.dto';
 import { JambOnlyCheckDto } from './dto/jamb-only-check.dto';
 import { OlevelOnlyCheckDto } from './dto/olevel-only-check.dto';
 import { ScoreBasedSearchDto } from './dto/score-based-search.dto';
+import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
+import { CheckEligibilityDto } from './dto/check-eligibility.dto';
 
+// Add this interface
+interface AuthenticatedRequest extends Request {
+  user?: {
+    id: string;
+    email?: string;
+    sub?: string;
+    userId?: string;
+  };
+}
 
 @Controller('crosscheck')
+@UseGuards(JwtAuthGuard)
 export class CrosscheckController {
   constructor(
     private readonly publicService: PublicService,
-    private readonly prisma: PrismaService) { }
+    private readonly prisma: PrismaService,
+  ) {}
+
+  // Helper to get user ID from request - throws if not found
+  private getUserId(req: AuthenticatedRequest): string {
+    const userId = req.user?.id || req.user?.sub || req.user?.userId;
+    
+    if (!userId) {
+      throw new UnauthorizedException('User not authenticated');
+    }
+    
+    return userId;
+  }
 
   @Get('results/:id')
   getCrosscheckResult(@Param('id') id: string) {
@@ -22,24 +48,25 @@ export class CrosscheckController {
   }
 
   @Post('run')
-  run(@Req() req, @Body() dto: RunCrosscheckDto): Promise<EligibilityResponse> {
+  run(@Req() req: AuthenticatedRequest, @Body() dto: RunCrosscheckDto): Promise<EligibilityResponse> {
+    const userId = this.getUserId(req);
     return this.publicService.checkEligibility({
       profileId: dto.profileId,
       courseId: dto.courseId,
       schoolId: dto.schoolId,
       admissionYearId: dto.admissionYearId,
+      userId,
     });
   }
 
-  // Add this endpoint for history
   @Get('history')
   async getHistory(
-    @Req() req,
+    @Req() req: AuthenticatedRequest,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    const userId = req.user?.id || req.user?.sub || req.user?.userId;
+    const userId = this.getUserId(req);
     const pageNum = parseInt(page || '1');
     const limitNum = parseInt(limit || '10');
     const skip = (pageNum - 1) * limitNum;
@@ -80,7 +107,6 @@ export class CrosscheckController {
     };
   }
 
-
   @Post('check/jamb-only')
   async checkJambOnly(@Body() dto: JambOnlyCheckDto) {
     return this.publicService.checkJambOnly(dto);
@@ -101,9 +127,6 @@ export class CrosscheckController {
     return this.publicService.checkJambOlevelConsistency(dto);
   }
 
-  // /src/crosscheck/crosscheck.controller.ts
-
-  // Add this endpoint
   @Get('schools/:schoolId/cutoffs')
   async getSchoolCutoffs(
     @Param('schoolId') schoolId: string,
@@ -121,10 +144,82 @@ export class CrosscheckController {
     );
   }
 
+  @Get('summary')
+  async getSystemSummary() {
+    return this.publicService.getSystemSummary();
+  }
 
-  // Add this endpoint
-@Get('summary')
-async getSystemSummary() {
-  return this.publicService.getSystemSummary();
-}
+  @Post('run-with-details')
+  async runCheckWithDetails(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: CheckEligibilityDto,
+  ) {
+    const authenticatedUserId = this.getUserId(req);
+
+    // Determine if checking for self or someone else
+    let profileOwnerId: string | undefined;
+    let isTemporary = false;
+
+    if (dto.checkForSelf && dto.userId) {
+      profileOwnerId = dto.userId;
+    } else if (dto.fullName) {
+      isTemporary = dto.isTemporary || false;
+    }
+
+    // Find or create profile
+    const profile = await this.publicService.findOrCreateProfile({
+      createdByUserId: authenticatedUserId,
+      profileOwnerId,
+      fullName: dto.fullName,
+      jambScore: dto.jambScore,
+      jambYear: dto.jambYear,
+      sittings: dto.sittings,
+      olevelResults: dto.olevelResults,
+      jambSubjects: dto.jambSubjects,
+      isTemporary,
+    });
+
+    // Run eligibility check
+    const result = await this.publicService.checkEligibility({
+      profileId: profile.id,
+      courseId: dto.courseId,
+      schoolId: dto.schoolId,
+      admissionYearId: dto.admissionYearId,
+      userId: authenticatedUserId,
+    });
+
+    return {
+      ...result,
+      profile: {
+        id: profile.id,
+        fullName: profile.fullName,
+        isOwnProfile: profile.userId === authenticatedUserId,
+        isTemporary: profile.isTemporary || false,
+      },
+    };
+  }
+
+  @Get('my-profiles')
+  async getMyProfiles(@Req() req: AuthenticatedRequest) {
+    const userId = this.getUserId(req);
+
+    const profiles = await this.prisma.academicProfile.findMany({
+      where: {
+        createdByUserId: userId,
+        isTemporary: false,
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: {
+          select: {
+            crosschecks: true,
+            olevelResults: true,
+            jambSubjects: true,
+          },
+        },
+      },
+    });
+
+    return profiles;
+  }
 }

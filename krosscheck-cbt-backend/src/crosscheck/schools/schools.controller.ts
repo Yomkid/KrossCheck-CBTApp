@@ -21,7 +21,7 @@ import { UpdateSchoolCategoryDto } from '../dto/update-school-category.dto';
 import { CreateSchoolCategoryDto } from '../dto/create-school-category.dto';
 
 @Controller('crosscheck/schools')
-@UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard)
 export class SchoolsController {
     constructor(private readonly schoolsService: SchoolsService) { }
 
@@ -45,11 +45,13 @@ export class SchoolsController {
     }
 
     @Post('categories')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async createCategory(@Body() dto: CreateSchoolCategoryDto) {
         return this.schoolsService.createCategory(dto);
     }
 
     @Put('categories/:id')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async updateCategory(
         @Param('id') id: string,
         @Body() dto: UpdateSchoolCategoryDto,
@@ -58,6 +60,7 @@ export class SchoolsController {
     }
 
     @Delete('categories/:id')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async removeCategory(@Param('id') id: string) {
         return this.schoolsService.removeCategory(id);
     }
@@ -74,6 +77,7 @@ export class SchoolsController {
 
     // Upsert a course cutoff
     @Post(':id/cutoffs')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async upsertCourseCutoff(
         @Param('id') id: string,
         @Body() dto: { courseId: string; admissionYearId: string; cutoffScore: number },
@@ -83,6 +87,7 @@ export class SchoolsController {
 
     // Get subject overrides for a school course
     @Get(':id/courses/:courseId/overrides')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async getSubjectOverrides(
         @Param('id') id: string,
         @Param('courseId') courseId: string,
@@ -92,6 +97,7 @@ export class SchoolsController {
 
     // Upsert a subject override
     @Post(':id/courses/:courseId/overrides')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async upsertSubjectOverride(
         @Param('id') id: string,
         @Param('courseId') courseId: string,
@@ -102,6 +108,7 @@ export class SchoolsController {
 
     // Delete a subject override
     @Delete(':id/overrides/:overrideId')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async removeSubjectOverride(
         @Param('id') id: string,
         @Param('overrideId') overrideId: string,
@@ -115,16 +122,19 @@ export class SchoolsController {
     }
 
     @Post()
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async create(@Body() dto: CreateSchoolDto) {
         return this.schoolsService.create(dto);
     }
 
     @Put(':id')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async update(@Param('id') id: string, @Body() dto: UpdateSchoolDto) {
         return this.schoolsService.update(id, dto);
     }
 
     @Delete(':id')
+    @UseGuards(OrgContextGuard, PermissionsGuard)
     async remove(@Param('id') id: string) {
         return this.schoolsService.remove(id);
     }
