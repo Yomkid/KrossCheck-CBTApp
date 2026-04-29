@@ -140,17 +140,20 @@ export interface SchoolCourseSubjectOverride {
 }
 
 export interface AcademicProfile {
-    id: string
-    createdByUserId: string
-    fullName: string | null
-    jambScore: number | null
-    jambYear: number | null
-    sittings: number
-    olevelResults?: OlevelResult[]
-    jambSubjects?: ProfileJambSubject[]
-    createdAt: string
-    updatedAt: string
+    id: string;
+    createdByUserId: string;
+    userId?: string;  // Add this
+    fullName: string | null;
+    jambScore: number | null;
+    jambYear: number | null;
+    sittings: number;
+    isTemporary?: boolean;  // Add this
+    createdAt: string;
+    updatedAt: string;
+    olevelResults?: OlevelResult[];
+    jambSubjects?: ProfileJambSubject[];
 }
+
 
 export interface OlevelResult {
     id: string
@@ -634,6 +637,26 @@ export const crosscheckService = {
                 .get<AcademicProfile[]>('/crosscheck/my-profiles')
                 .then((r) => r.data)
         },
+
+        getMyProfile() {
+            return apiClient
+                .get<AcademicProfile>('/crosscheck/my-profile')
+                .then((r) => r.data)
+                .catch(() => null);
+        },
+
+        updateUserProfile(data: {
+            fullName?: string;
+            jambScore?: number;
+            jambYear?: number;
+            sittings?: number;
+            olevelResults?: { subjectId: string; grade: number; sitting?: number }[];
+            jambSubjects?: { subjectId: string; score?: number }[];
+        }) {
+            return apiClient
+                .put<AcademicProfile>('/crosscheck/my-profile', data)
+                .then((r) => r.data);
+        },
     },
 
     // ============================================================
@@ -805,6 +828,57 @@ export const crosscheckService = {
             return apiClient
                 .get('/crosscheck/summary')
                 .then((r) => r.data);
+        },
+    },
+
+
+    // /src/lib/api/services/crosscheck.service.ts
+
+    bulk: {
+        // Upload a file (CSV, XLSX, or JSON)
+        uploadSubjects(file: File) {
+            const form = new FormData();
+            form.append('file', file);
+            return apiClient.post('/crosscheck/bulk/subjects', form).then(r => r.data);
+        },
+
+        uploadCourses(file: File) {
+            const form = new FormData();
+            form.append('file', file);
+            return apiClient.post('/crosscheck/bulk/courses', form).then(r => r.data);
+        },
+
+        uploadSchools(file: File) {
+            const form = new FormData();
+            form.append('file', file);
+            return apiClient.post('/crosscheck/bulk/schools', form).then(r => r.data);
+        },
+
+        uploadCutoffs(file: File) {
+            const form = new FormData();
+            form.append('file', file);
+            return apiClient.post('/crosscheck/bulk/cutoffs', form).then(r => r.data);
+        },
+
+        // Post raw JSON array directly without a file
+        postJSON(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs', data: any[]) {
+            return apiClient
+                .post(`/crosscheck/bulk/${entity}`, { data: JSON.stringify(data) })
+                .then(r => r.data);
+        },
+
+        // Download a CSV template
+        getTemplate(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs') {
+            return apiClient
+                .get(`/crosscheck/bulk/template/${entity}`, { responseType: 'blob' })
+                .then(r => {
+                    const url = URL.createObjectURL(r.data);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${entity}-template.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                });
         },
     },
 }

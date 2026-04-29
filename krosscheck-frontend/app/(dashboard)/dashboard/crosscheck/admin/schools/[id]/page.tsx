@@ -2,507 +2,367 @@
 
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
-import {
-    useSchool,
-    useSchoolCourseCutoffs,
-    useSchoolSubjectOverrides,
-    useAdmissionYears,
-    useCourses,
-    useSubjects,
-    useUpsertSchoolCourseCutoff,
-    useUpsertSubjectOverride,
-    useDeleteSubjectOverride,
-} from '@/hooks/use-crosscheck'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/system/card'
-import { Button } from '@/components/system/button'
-import { Input } from '@/components/system/input'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/system/badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/system/tabs'
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/system/select'
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/system/dialog'
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/system/alert-dialog'
-import { Textarea } from '@/components/system/textarea'
-import { ArrowLeft, Plus, Pencil, Trash2, ShieldAlert } from 'lucide-react'
 import Link from 'next/link'
+import { Plus, Pencil, Trash2, ShieldAlert, ArrowLeft } from 'lucide-react'
+import {
+  useSchool, useSchoolCourseCutoffs, useSchoolSubjectOverrides,
+  useAdmissionYears, useCourses, useSubjects,
+  useUpsertSchoolCourseCutoff, useUpsertSubjectOverride, useDeleteSubjectOverride,
+} from '@/hooks/use-crosscheck'
+import {
+  AdminShell, RowList, Row, GhostBtn, EmptyState, StatGrid,
+  Field, Inp, Sel, PrimaryBtn, OutlineBtn, ErrBox, OkBox,
+  StatusPill, SlideOver, ConfirmDialog,
+} from '../../ui'
 import { toast } from 'sonner'
 
-export default function SchoolDetailPage() {
-    const params = useParams()
-    const schoolId = params.id as string
+const TABS = [
+  { id: 'cutoffs',   label: 'Course Cutoffs' },
+  { id: 'overrides', label: 'Subject Overrides' },
+]
 
-    const { data: school, loading: schoolLoading } = useSchool(schoolId)
-    const { data: years, loading: yearsLoading } = useAdmissionYears()
-    const { data: courses, loading: coursesLoading } = useCourses({ status: 'active', limit: 100 })
-    const { data: subjects } = useSubjects({ status: 'active', limit: 100 })
+// ── Cutoffs tab ───────────────────────────────────────────────
+function CutoffsTab({ schoolId }: { schoolId: string }) {
+  const { data: years,   loading: yl }  = useAdmissionYears()
+  const { data: courses, loading: cl }  = useCourses({ status: 'active', limit: 100 })
+  const upsertCutoff = useUpsertSchoolCourseCutoff()
 
-    // Initialize with undefined, and only set after data loads
-    const [selectedYearId, setSelectedYearId] = useState<string | undefined>(undefined)
-    const [selectedCourseId, setSelectedCourseId] = useState<string | undefined>(undefined)
+  const activeYear = years?.find(y => y.isActive)
+  const [yearId, setYearId] = useState<string>('')
 
-    // Cutoffs - uses selectedYearId
-    const { data: cutoffs, loading: cutoffsLoading, refetch: refetchCutoffs } = useSchoolCourseCutoffs(schoolId, selectedYearId)
-    const upsertCutoff = useUpsertSchoolCourseCutoff()
+  useEffect(() => {
+    if (!yl && years?.length && !yearId) {
+      setYearId(activeYear?.id ?? years[0]?.id ?? '')
+    }
+  }, [years, yl])
 
-    // Overrides - uses selectedCourseId
-    const { data: overrides, loading: overridesLoading, refetch: refetchOverrides } = useSchoolSubjectOverrides(
+  const { data: cutoffs, loading: cutoffsL, refetch } = useSchoolCourseCutoffs(schoolId, yearId)
+
+  const [slideOpen, setSlideOpen] = useState(false)
+  const [cutoffForm, setCutoffForm] = useState({ courseId: '', admissionYearId: '', cutoffScore: '' })
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function handleSave() {
+    const score = parseInt(cutoffForm.cutoffScore)
+    if (!cutoffForm.courseId || !cutoffForm.admissionYearId || isNaN(score) || score < 0 || score > 400) {
+      setErr('All fields required. Score must be 0–400.'); return
+    }
+    setBusy(true); setErr(null)
+    try {
+      await upsertCutoff.mutateAsync({
         schoolId,
-        selectedCourseId || '',
-    )
-    const upsertOverride = useUpsertSubjectOverride()
-    const removeOverride = useDeleteSubjectOverride()
+        dto: { courseId: cutoffForm.courseId, admissionYearId: cutoffForm.admissionYearId, cutoffScore: score },
+      })
+      toast.success('Cutoff saved')
+      setSlideOpen(false)
+      setCutoffForm({ courseId: '', admissionYearId: '', cutoffScore: '' })
+      refetch()
+    } catch (e: any) { setErr(e?.response?.data?.message ?? 'Failed') }
+    finally { setBusy(false) }
+  }
 
-    const [cutoffDialogOpen, setCutoffDialogOpen] = useState(false)
-    const [cutoffForm, setCutoffForm] = useState({ courseId: '', admissionYearId: '', cutoffScore: '' })
+  const avg = cutoffs?.length
+    ? Math.round(cutoffs.reduce((a, c) => a + c.cutoffScore, 0) / cutoffs.length)
+    : 0
 
-    const [overrideDialogOpen, setOverrideDialogOpen] = useState(false)
-    const [overrideForm, setOverrideForm] = useState({ subjectId: '', ruleType: 'required' as 'required' | 'forbidden', note: '' })
-    const [deleteOverrideTarget, setDeleteOverrideTarget] = useState<string | null>(null)
-
-    const activeYear = years?.find(y => y.isActive)
-
-    // Auto-select first year ONLY when years are loaded and no year is selected
-    useEffect(() => {
-        if (!yearsLoading && years && years.length > 0 && !selectedYearId) {
-            const defaultYear = activeYear?.id || years[0]?.id
-            if (defaultYear) {
-                setSelectedYearId(defaultYear)
-            }
-        }
-    }, [years, yearsLoading, activeYear, selectedYearId])
-
-    async function handleSaveCutoff() {
-        const score = parseInt(cutoffForm.cutoffScore)
-        if (!cutoffForm.courseId || !cutoffForm.admissionYearId || isNaN(score)) {
-            toast.error('All fields are required')
-            return
-        }
-        try {
-            await upsertCutoff.mutateAsync({
-                schoolId,
-                dto: { courseId: cutoffForm.courseId, admissionYearId: cutoffForm.admissionYearId, cutoffScore: score },
-            })
-            toast.success('Cutoff saved')
-            setCutoffDialogOpen(false)
-            setCutoffForm({ courseId: '', admissionYearId: '', cutoffScore: '' })
-            // Refetch cutoffs to show the new data
-            await refetchCutoffs()
-        } catch (e: any) {
-            toast.error(e?.response?.data?.message ?? 'Failed to save')
-        }
-    }
-
-    async function handleSaveOverride() {
-        if (!overrideForm.subjectId || !selectedCourseId) {
-            toast.error('Select a course and subject')
-            return
-        }
-        try {
-            await upsertOverride.mutateAsync({
-                schoolId,
-                courseId: selectedCourseId,
-                dto: {
-                    subjectId: overrideForm.subjectId,
-                    ruleType: overrideForm.ruleType,
-                    note: overrideForm.note || undefined,
-                },
-            })
-            toast.success('Override saved')
-            setOverrideDialogOpen(false)
-            setOverrideForm({ subjectId: '', ruleType: 'required', note: '' })
-            // Refetch overrides to show the new data
-            await refetchOverrides()
-        } catch (e: any) {
-            toast.error(e?.response?.data?.message ?? 'Failed to save')
-        }
-    }
-
-    async function handleDeleteOverride() {
-        if (!deleteOverrideTarget) return
-        try {
-            await removeOverride.mutateAsync({ schoolId, overrideId: deleteOverrideTarget })
-            toast.success('Override removed')
-            setDeleteOverrideTarget(null)
-            // Refetch overrides to show the updated data
-            await refetchOverrides()
-        } catch (e: any) {
-            toast.error(e?.response?.data?.message ?? 'Failed to remove')
-        }
-    }
-
-    if (schoolLoading) {
-        return (
-            <div className="p-6 space-y-4">
-                <Skeleton className="h-8 w-64" />
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-96 w-full rounded-xl" />
-            </div>
-        )
-    }
-
-    if (!school) {
-        return (
-            <div className="p-6 text-center">
-                <p className="text-muted-foreground">School not found</p>
-                <Button variant="outline" className="mt-4" asChild>
-                    <Link href="/dashboard/crosscheck/admin/schools">Back to Schools</Link>
-                </Button>
-            </div>
-        )
-    }
-
-    return (
-        <div className="space-y-6 p-6">
-            {/* Header */}
-            <div className="flex items-start gap-4">
-                <Button variant="ghost" size="icon" className="mt-0.5 shrink-0" asChild>
-                    <Link href="/dashboard/crosscheck/admin/schools"><ArrowLeft className="h-4 w-4" /></Link>
-                </Button>
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-2xl font-semibold tracking-tight">{school.name}</h1>
-                        <Badge variant={school.status ? 'default' : 'secondary'}>{school.status ? 'Active' : 'Inactive'}</Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        {school.category?.name} · {school.ownership}
-                    </p>
-                </div>
-            </div>
-
-            <Tabs defaultValue="cutoffs">
-                <TabsList>
-                    <TabsTrigger value="cutoffs">Course Cutoffs</TabsTrigger>
-                    <TabsTrigger value="overrides">Subject Overrides</TabsTrigger>
-                </TabsList>
-
-                {/* ── Course Cutoffs Tab ────────────────────────────── */}
-                <TabsContent value="cutoffs" className="mt-4">
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center justify-between flex-wrap gap-3">
-                                <div>
-                                    <CardTitle className="text-base">School-Specific Cutoffs</CardTitle>
-                                    <CardDescription className="mt-1">
-                                        Set per-course cutoff scores for specific admission years. These override course benchmarks.
-                                    </CardDescription>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    {/* FIXED: Use selectedYearId here, not selectedCourseId */}
-                                    <Select
-                                        value={selectedYearId}
-                                        onValueChange={setSelectedYearId}
-                                        disabled={yearsLoading}
-                                    >
-                                        <SelectTrigger className="w-40">
-                                            <SelectValue placeholder={yearsLoading ? "Loading years..." : "Select year"} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {years?.map(y => (
-                                                <SelectItem key={y.id} value={y.id}>
-                                                    {y.year}/{y.year + 1} {y.isActive && '(Active)'}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <Button
-                                        size="sm"
-                                        onClick={() => {
-                                            setCutoffForm({
-                                                courseId: '',
-                                                admissionYearId: selectedYearId || activeYear?.id || '',
-                                                cutoffScore: ''
-                                            })
-                                            setCutoffDialogOpen(true)
-                                        }}
-                                    >
-                                        <Plus className="h-3.5 w-3.5 mr-1.5" />
-                                        Set Cutoff
-                                    </Button>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            {cutoffsLoading ? (
-                                <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-                            ) : !cutoffs?.length ? (
-                                <div className="text-center py-8 text-sm text-muted-foreground border-2 border-dashed rounded-lg">
-                                    No cutoffs set for this school yet.
-                                </div>
-                            ) : (
-                                <div className="divide-y">
-                                    {cutoffs.map((c) => (
-                                        <div key={c.id} className="flex items-center justify-between py-3">
-                                            <div>
-                                                <p className="text-sm font-medium">{c.course?.name ?? 'Unknown Course'}</p>
-                                                <p className="text-xs text-muted-foreground">{c.year?.year}/{(c.year?.year ?? 0) + 1}</p>
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-sm font-bold tabular-nums">{c.cutoffScore} pts</span>
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => {
-                                                        setCutoffForm({
-                                                            courseId: c.courseId,
-                                                            admissionYearId: c.admissionYearId,
-                                                            cutoffScore: c.cutoffScore.toString(),
-                                                        })
-                                                        setCutoffDialogOpen(true)
-                                                    }}
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5" />
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-
-                {/* ── Subject Overrides Tab ─────────────────────────── */}
-                <TabsContent value="overrides" className="mt-4">
-                    <Card>
-                        <CardHeader>
-                            <div className="flex items-center justify-between flex-wrap gap-3">
-                                <div>
-                                    <CardTitle className="text-base">Subject Overrides</CardTitle>
-                                    <CardDescription className="mt-1">
-                                        School-specific JAMB subject rules — require or forbid certain subjects for specific courses.
-                                    </CardDescription>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Select
-                                        value={selectedCourseId}
-                                        onValueChange={setSelectedCourseId}
-                                        disabled={coursesLoading}
-                                    >
-                                        <SelectTrigger className="w-52">
-                                            <SelectValue placeholder={coursesLoading ? "Loading courses..." : "Select course"} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {courses?.items.map(c => (
-                                                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <Button
-                                        size="sm"
-                                        disabled={!selectedCourseId}
-                                        onClick={() => {
-                                            setOverrideForm({ subjectId: '', ruleType: 'required', note: '' })
-                                            setOverrideDialogOpen(true)
-                                        }}
-                                    >
-                                        <Plus className="h-3.5 w-3.5 mr-1.5" />
-                                        Add Override
-                                    </Button>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            {!selectedCourseId ? (
-                                <div className="text-center py-8 text-sm text-muted-foreground border-2 border-dashed rounded-lg">
-                                    Select a course above to view and manage subject overrides.
-                                </div>
-                            ) : overridesLoading ? (
-                                <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-                            ) : !overrides?.length ? (
-                                <div className="text-center py-8 text-sm text-muted-foreground border-2 border-dashed rounded-lg">
-                                    No overrides for this course at this school.
-                                </div>
-                            ) : (
-                                <div className="divide-y">
-                                    {overrides.map((o) => (
-                                        <div key={o.id} className="flex items-center justify-between py-3">
-                                            <div className="flex items-center gap-3">
-                                                <ShieldAlert className={`h-4 w-4 ${o.ruleType === 'required' ? 'text-blue-500' : 'text-red-500'}`} />
-                                                <div>
-                                                    <p className="text-sm font-medium">{o.subject?.name ?? 'Unknown Subject'}</p>
-                                                    <div className="flex items-center gap-2 mt-0.5">
-                                                        <Badge
-                                                            variant={o.ruleType === 'required' ? 'default' : 'destructive'}
-                                                            className="text-xs capitalize"
-                                                        >
-                                                            {o.ruleType}
-                                                        </Badge>
-                                                        {o.note && <span className="text-xs text-muted-foreground">{o.note}</span>}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <Button
-                                                size="icon"
-                                                variant="ghost"
-                                                className="h-8 w-8 text-destructive hover:text-destructive"
-                                                onClick={() => setDeleteOverrideTarget(o.id)}
-                                            >
-                                                <Trash2 className="h-3.5 w-3.5" />
-                                            </Button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </TabsContent>
-            </Tabs>
-
-            {/* Dialogs remain the same */}
-            <Dialog open={cutoffDialogOpen} onOpenChange={setCutoffDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Set Course Cutoff</DialogTitle>
-                        <DialogDescription>Set a specific JAMB cutoff score for a course at this school.</DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 mt-2">
-                        <div className="space-y-2">
-                            <Label>Course <span className="text-destructive">*</span></Label>
-                            <Select
-                                value={cutoffForm.courseId || undefined}
-                                onValueChange={(v) => setCutoffForm(f => ({ ...f, courseId: v }))}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder={coursesLoading ? "Loading..." : "Select course"} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {courses?.items.map(c => (
-                                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Admission Year <span className="text-destructive">*</span></Label>
-                            <Select
-                                value={cutoffForm.admissionYearId || undefined}
-                                onValueChange={(v) => setCutoffForm(f => ({ ...f, admissionYearId: v }))}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder={yearsLoading ? "Loading..." : "Select year"} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {years?.map(y => (
-                                        <SelectItem key={y.id} value={y.id}>{y.year}/{y.year + 1}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Cutoff Score (0–400) <span className="text-destructive">*</span></Label>
-                            <Input
-                                type="number"
-                                min={0}
-                                max={400}
-                                placeholder="e.g. 250"
-                                value={cutoffForm.cutoffScore}
-                                onChange={(e) => setCutoffForm(f => ({ ...f, cutoffScore: e.target.value }))}
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setCutoffDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={handleSaveCutoff} disabled={upsertCutoff.isPending}>
-                            {upsertCutoff.isPending ? 'Saving...' : 'Save Cutoff'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={overrideDialogOpen} onOpenChange={setOverrideDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Add Subject Override</DialogTitle>
-                        <DialogDescription>Require or forbid a JAMB subject for this school and course combination.</DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 mt-2">
-                        <div className="space-y-2">
-                            <Label>Subject <span className="text-destructive">*</span></Label>
-                            <Select
-                                value={overrideForm.subjectId || undefined}
-                                onValueChange={(v) => setOverrideForm(f => ({ ...f, subjectId: v }))}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Select subject" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {subjects?.items.map(s => (
-                                        <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Rule Type <span className="text-destructive">*</span></Label>
-                            <Select
-                                value={overrideForm.ruleType}
-                                onValueChange={(v: any) => setOverrideForm(f => ({ ...f, ruleType: v }))}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="required">Required — student must have this subject</SelectItem>
-                                    <SelectItem value="forbidden">Forbidden — student must NOT have this subject</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Note (optional)</Label>
-                            <Textarea
-                                placeholder="Reason for this override..."
-                                value={overrideForm.note}
-                                onChange={(e) => setOverrideForm(f => ({ ...f, note: e.target.value }))}
-                                rows={2}
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setOverrideDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={handleSaveOverride} disabled={upsertOverride.isPending}>
-                            {upsertOverride.isPending ? 'Saving...' : 'Save Override'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <AlertDialog open={!!deleteOverrideTarget} onOpenChange={(o) => !o && setDeleteOverrideTarget(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Remove Override</AlertDialogTitle>
-                        <AlertDialogDescription>Are you sure you want to remove this subject override?</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={handleDeleteOverride}>
-                            Remove
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <label className="text-[11px] text-stone-500">Year:</label>
+          <select
+            value={yearId} onChange={e => setYearId(e.target.value)}
+            disabled={yl}
+            className="h-8 border border-stone-200 rounded-sm px-2 text-[12px] text-stone-900 bg-white outline-none appearance-none"
+          >
+            {years?.map(y => (
+              <option key={y.id} value={y.id}>{y.year}/{y.year + 1}{y.isActive ? ' (Active)' : ''}</option>
+            ))}
+          </select>
         </div>
-    )
+        <button
+          onClick={() => {
+            setCutoffForm({ courseId: '', admissionYearId: yearId || activeYear?.id || '', cutoffScore: '' })
+            setSlideOpen(true)
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-medium rounded-sm transition-colors"
+        >
+          <Plus size={12} /> Set Cutoff
+        </button>
+      </div>
+
+      {cutoffsL
+        ? <div className="text-[12px] text-stone-400">Loading…</div>
+        : !cutoffs?.length
+        ? <EmptyState icon="◎" message="No cutoffs set for this school yet." />
+        : <>
+            <StatGrid cells={[
+              { label: 'Cutoffs set', val: cutoffs.length },
+              { label: 'Average',     val: avg },
+              { label: 'Highest',     val: Math.max(...cutoffs.map(c => c.cutoffScore)), color: 'text-green-700' },
+              { label: 'Lowest',      val: Math.min(...cutoffs.map(c => c.cutoffScore)), color: 'text-amber-700' },
+            ]} />
+            <RowList>
+              {cutoffs.map(c => (
+                <Row key={c.id}>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-medium text-stone-900">{c.course?.name ?? 'Unknown Course'}</div>
+                    <div className="text-[11px] text-stone-500 mt-0.5">{c.year?.year}/{(c.year?.year ?? 0) + 1}</div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <div className="text-[18px] font-medium text-stone-900 tabular-nums">{c.cutoffScore}</div>
+                      <div className="text-[10px] text-stone-400">cutoff</div>
+                    </div>
+                    <GhostBtn onClick={() => {
+                      setCutoffForm({ courseId: c.courseId, admissionYearId: c.admissionYearId, cutoffScore: String(c.cutoffScore) })
+                      setSlideOpen(true)
+                    }}>
+                      <Pencil size={12} />
+                    </GhostBtn>
+                  </div>
+                </Row>
+              ))}
+            </RowList>
+          </>
+      }
+
+      <SlideOver open={slideOpen} onClose={() => setSlideOpen(false)} title="Set course cutoff" sub="Override the default cutoff for a specific course and year.">
+        <ErrBox msg={err} />
+        <Field label="Course" required>
+          <Sel value={cutoffForm.courseId} onChange={v => setCutoffForm(f => ({ ...f, courseId: v }))} placeholder="Select course…" disabled={cl}>
+            {courses?.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Sel>
+        </Field>
+        <Field label="Admission year" required>
+          <Sel value={cutoffForm.admissionYearId} onChange={v => setCutoffForm(f => ({ ...f, admissionYearId: v }))} placeholder="Select year…" disabled={yl}>
+            {years?.map(y => <option key={y.id} value={y.id}>{y.year}/{y.year + 1}</option>)}
+          </Sel>
+        </Field>
+        <Field label="Cutoff score (0–400)" required>
+          <Inp
+            type="number" min={0} max={400} placeholder="e.g. 250"
+            value={cutoffForm.cutoffScore}
+            onChange={e => setCutoffForm(f => ({ ...f, cutoffScore: e.target.value }))}
+          />
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <OutlineBtn onClick={() => setSlideOpen(false)} disabled={busy}>Cancel</OutlineBtn>
+          <PrimaryBtn onClick={handleSave} disabled={busy}>{busy ? 'Saving…' : 'Save cutoff'}</PrimaryBtn>
+        </div>
+      </SlideOver>
+    </div>
+  )
+}
+
+// ── Overrides tab ─────────────────────────────────────────────
+function OverridesTab({ schoolId }: { schoolId: string }) {
+  const { data: courses, loading: cl }  = useCourses({ status: 'active', limit: 100 })
+  const { data: subjects }              = useSubjects({ status: 'active', limit: 100 })
+  const upsertOverride  = useUpsertSubjectOverride()
+  const removeOverride  = useDeleteSubjectOverride()
+
+  const [courseId, setCourseId]   = useState('')
+  const { data: overrides, loading: ol, refetch } = useSchoolSubjectOverrides(schoolId, courseId)
+
+  const [slideOpen, setSlideOpen] = useState(false)
+  const [delTarget, setDelTarget] = useState<string | null>(null)
+  const [delBusy,   setDelBusy]   = useState(false)
+  const [overrideForm, setOverrideForm] = useState({ subjectId: '', ruleType: 'required' as 'required' | 'forbidden', note: '' })
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function handleSave() {
+    if (!overrideForm.subjectId || !courseId) { setErr('Select a course and subject.'); return }
+    setBusy(true); setErr(null)
+    try {
+      await upsertOverride.mutateAsync({
+        schoolId, courseId,
+        dto: { subjectId: overrideForm.subjectId, ruleType: overrideForm.ruleType, note: overrideForm.note || undefined },
+      })
+      toast.success('Override saved')
+      setSlideOpen(false)
+      setOverrideForm({ subjectId: '', ruleType: 'required', note: '' })
+      refetch()
+    } catch (e: any) { setErr(e?.response?.data?.message ?? 'Failed') }
+    finally { setBusy(false) }
+  }
+
+  async function handleDelete() {
+    if (!delTarget) return
+    setDelBusy(true)
+    try {
+      await removeOverride.mutateAsync({ schoolId, overrideId: delTarget })
+      toast.success('Override removed'); setDelTarget(null); refetch()
+    } catch (e: any) { toast.error(e?.response?.data?.message ?? 'Failed to remove') }
+    finally { setDelBusy(false) }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Course selector + add */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <select
+          value={courseId} onChange={e => setCourseId(e.target.value)}
+          disabled={cl}
+          className="flex-1 min-w-[180px] h-9 border border-stone-200 rounded-sm px-2.5 text-[13px] text-stone-900 bg-white outline-none appearance-none"
+        >
+          <option value="">{cl ? 'Loading…' : 'Select a course…'}</option>
+          {courses?.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button
+          disabled={!courseId}
+          onClick={() => { setOverrideForm({ subjectId: '', ruleType: 'required', note: '' }); setSlideOpen(true) }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-[12px] font-medium rounded-sm transition-colors"
+        >
+          <Plus size={12} /> Add Override
+        </button>
+      </div>
+
+      {!courseId
+        ? <EmptyState icon="←" message="Select a course to view and manage subject overrides." />
+        : ol
+        ? <div className="text-[12px] text-stone-400">Loading…</div>
+        : !overrides?.length
+        ? <EmptyState icon="✓" message="No overrides for this course at this school." />
+        : <RowList>
+            {overrides.map(o => (
+              <Row key={o.id}>
+                <ShieldAlert
+                  size={14}
+                  className={`shrink-0 ${o.ruleType === 'required' ? 'text-blue-500' : 'text-red-500'}`}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-medium text-stone-900">{o.subject?.name ?? 'Unknown Subject'}</div>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className={`text-[11px] px-1.5 py-0.5 rounded-sm border font-medium capitalize ${
+                      o.ruleType === 'required'
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-red-50 text-red-700 border-red-200'
+                    }`}>
+                      {o.ruleType}
+                    </span>
+                    {o.note && <span className="text-[11px] text-stone-400">{o.note}</span>}
+                  </div>
+                </div>
+                <GhostBtn onClick={() => setDelTarget(o.id)} danger>
+                  <Trash2 size={12} />
+                </GhostBtn>
+              </Row>
+            ))}
+          </RowList>
+      }
+
+      <SlideOver open={slideOpen} onClose={() => setSlideOpen(false)} title="Add subject override" sub="Require or forbid a JAMB subject for this school and course.">
+        <ErrBox msg={err} />
+        <Field label="Subject" required>
+          <Sel value={overrideForm.subjectId} onChange={v => setOverrideForm(f => ({ ...f, subjectId: v }))} placeholder="Select subject…">
+            {subjects?.items.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Sel>
+        </Field>
+        <Field label="Rule type" required>
+          <Sel value={overrideForm.ruleType} onChange={v => setOverrideForm(f => ({ ...f, ruleType: v as any }))}>
+            <option value="required">Required — student must have this subject</option>
+            <option value="forbidden">Forbidden — student must NOT have this subject</option>
+          </Sel>
+        </Field>
+        <Field label="Note">
+          <textarea
+            value={overrideForm.note}
+            onChange={e => setOverrideForm(f => ({ ...f, note: e.target.value }))}
+            placeholder="Reason for this override…"
+            rows={2}
+            className="border border-stone-200 rounded-sm px-2.5 py-2 text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors w-full resize-none"
+          />
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <OutlineBtn onClick={() => setSlideOpen(false)} disabled={busy}>Cancel</OutlineBtn>
+          <PrimaryBtn onClick={handleSave} disabled={busy}>{busy ? 'Saving…' : 'Save override'}</PrimaryBtn>
+        </div>
+      </SlideOver>
+
+      <ConfirmDialog
+        open={!!delTarget} onClose={() => setDelTarget(null)} onConfirm={handleDelete}
+        title="Remove override?" danger busy={delBusy}
+        message="Are you sure you want to remove this subject override?"
+      />
+    </div>
+  )
+}
+
+// ── Main page ─────────────────────────────────────────────────
+export default function SchoolDetailPage() {
+  const params   = useParams()
+  const schoolId = params.id as string
+  const [tab, setTab] = useState<'cutoffs' | 'overrides'>('cutoffs')
+
+  const { data: school, loading } = useSchool(schoolId)
+
+  if (loading) return (
+    <AdminShell title="School" breadcrumbs={[
+      { label: 'Admin', href: '/dashboard/crosscheck/admin' },
+      { label: 'Schools', href: '/dashboard/crosscheck/admin/schools' },
+      { label: '…' },
+    ]}>
+      <div className="text-[12px] text-stone-400">Loading…</div>
+    </AdminShell>
+  )
+
+  if (!school) return (
+    <AdminShell title="School not found" breadcrumbs={[
+      { label: 'Admin', href: '/dashboard/crosscheck/admin' },
+      { label: 'Schools', href: '/dashboard/crosscheck/admin/schools' },
+    ]}>
+      <EmptyState icon="✕" message="School not found." action={
+        <Link href="/dashboard/crosscheck/admin/schools" className="text-[12px] text-blue-600 hover:underline">
+          ← Back to schools
+        </Link>
+      } />
+    </AdminShell>
+  )
+
+  return (
+    <AdminShell
+      title={school.name}
+      sub={`${school.category?.name ?? 'Unknown'} · ${school.ownership}`}
+      breadcrumbs={[
+        { label: 'Admin',   href: '/dashboard/crosscheck/admin' },
+        { label: 'Schools', href: '/dashboard/crosscheck/admin/schools' },
+        { label: school.name },
+      ]}
+      actions={<StatusPill active={school.status} />}
+    >
+      {/* Stats */}
+      <StatGrid cells={[
+        { label: 'Courses with cutoffs', val: school._count?.cutoffs  ?? 0 },
+        { label: 'Total courses',        val: school._count?.courses  ?? 0 },
+        { label: 'Status',               val: school.status ? 'Active' : 'Inactive',
+          color: school.status ? 'text-green-700' : 'text-stone-500' },
+      ]} />
+
+      {/* Tabs */}
+      <div className="flex border-b border-stone-200">
+        {TABS.map(t => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as any)}
+            className={[
+              'px-4 py-2.5 text-[12px] font-medium border-b-2 transition-colors',
+              tab === t.id
+                ? 'text-blue-600 border-blue-600'
+                : 'text-stone-500 border-transparent hover:text-stone-900',
+            ].join(' ')}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab content */}
+      {tab === 'cutoffs'   && <CutoffsTab   schoolId={schoolId} />}
+      {tab === 'overrides' && <OverridesTab schoolId={schoolId} />}
+    </AdminShell>
+  )
 }

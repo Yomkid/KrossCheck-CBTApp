@@ -2,67 +2,46 @@
 
 import Link from 'next/link'
 import {
-  CheckCircle2, AlertTriangle, XCircle, BookOpen,
-  GraduationCap, Target, TrendingUp, ArrowRight,
-  Clock, Users, ChevronRight,
+  BookOpen, GraduationCap, Target, TrendingUp,
+  ArrowRight, Clock, CheckCircle2, AlertTriangle, XCircle,
+  ChevronRight, Building2, Calendar,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useCrosscheckStatus, useAdminHistory } from '@/hooks/use-crosscheck'
+import { AdminShell, EligBadge, StatGrid } from './ui'
 import type { EligibilityStatus } from '@/lib/services/crosscheck.service'
 
-const statusIcon = (s: string) => {
-  if (s === 'complete') return <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-  if (s === 'warning') return <AlertTriangle className="h-5 w-5 text-amber-500" />
-  return <XCircle className="h-5 w-5 text-red-500" />
-}
-
-const statusBorder = (s: string) =>
-  s === 'complete'
-    ? 'border-emerald-200 bg-emerald-50 dark:bg-emerald-950/20 dark:border-emerald-900'
-    : s === 'warning'
-    ? 'border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900'
-    : 'border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-900'
-
-const statusBar = (s: string) =>
-  s === 'complete' ? 'bg-emerald-500' : s === 'warning' ? 'bg-amber-500' : 'bg-red-500'
-
-const eligibilityBadge = (status: EligibilityStatus) => {
-  if (status === 'eligible')
-    return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Eligible</Badge>
-  if (status === 'partial')
-    return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Partial</Badge>
-  return <Badge className="bg-red-100 text-red-700 border-red-200">Not Eligible</Badge>
-}
-
-function StatusCard({
-  title, icon, status, configured, total, href,
-}: {
-  title: string; icon: React.ReactNode; status: string
-  configured: number; total: number; href: string
+function StatusCard({ title, icon, status, configured, total, href }: {
+  title: string
+  icon: React.ReactNode
+  status: string
+  configured: number
+  total: number
+  href: string
 }) {
-  const pct = total > 0 ? Math.round((configured / total) * 100) : 0
+  const pct = total > 0 ? Math.round((configured / total) * 100) : 100
+
+  const styles = {
+    complete: { border: 'border-green-200',  bg: 'bg-green-50',  bar: 'bg-green-600',  icon: '✓', iconCls: 'text-green-600' },
+    warning:  { border: 'border-amber-200',  bg: 'bg-amber-50',  bar: 'bg-amber-500',  icon: '!', iconCls: 'text-amber-600' },
+    error:    { border: 'border-red-200',    bg: 'bg-red-50',    bar: 'bg-red-600',    icon: '✗', iconCls: 'text-red-600' },
+  }
+  const s = styles[status as keyof typeof styles] ?? styles.warning
+
   return (
-    <Link href={href}>
-      <Card className={`border transition-all hover:shadow-md cursor-pointer ${statusBorder(status)}`}>
-        <CardContent className="p-5">
-          <div className="flex items-start justify-between mb-3">
-            <div className="p-2 rounded-lg bg-white/60 dark:bg-black/20">{icon}</div>
-            {statusIcon(status)}
-          </div>
-          <p className="text-sm font-medium text-muted-foreground mb-1">{title}</p>
-          <p className="text-2xl font-bold tabular-nums">
-            {configured}
-            <span className="text-sm font-normal text-muted-foreground">/{total}</span>
-          </p>
-          <div className="mt-3 h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-            <div className={`h-full rounded-full ${statusBar(status)}`} style={{ width: `${pct}%` }} />
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">{pct}% configured</p>
-        </CardContent>
-      </Card>
+    <Link href={href} className={`block bg-white border rounded-sm p-4 hover:shadow-sm transition-shadow ${s.border}`}>
+      <div className="flex items-start justify-between mb-3">
+        <div className={`p-2 rounded-sm ${s.bg}`}>{icon}</div>
+        <span className={`text-[13px] font-bold ${s.iconCls}`}>{s.icon}</span>
+      </div>
+      <div className="text-[11px] text-stone-500 mb-1">{title}</div>
+      <div className="text-[22px] font-medium text-stone-900 tabular-nums">
+        {configured}
+        <span className="text-[13px] font-normal text-stone-400">/{total}</span>
+      </div>
+      <div className="mt-3 h-1 bg-stone-100 rounded-full overflow-hidden">
+        <div className={`h-full rounded-full ${s.bar} transition-all`} style={{ width: `${pct}%` }} />
+      </div>
+      <div className="text-[11px] text-stone-400 mt-1">{pct}% configured</div>
     </Link>
   )
 }
@@ -71,159 +50,174 @@ export default function CrosscheckDashboardPage() {
   const { data: s, loading: sLoading } = useCrosscheckStatus()
   const { data: history, loading: hLoading } = useAdminHistory({ limit: 8 })
 
-  if (sLoading) {
-    return (
-      <div className="p-6 space-y-6">
-        <Skeleton className="h-7 w-48" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <Card key={i}><CardContent className="p-5 space-y-3">
-              <Skeleton className="h-9 w-9 rounded-lg" /><Skeleton className="h-4 w-24" />
-              <Skeleton className="h-7 w-16" /><Skeleton className="h-1.5 w-full rounded-full" />
-            </CardContent></Card>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  const total = s!.summary.totalCourses
+  const NAV_LINKS = [
+    { href: '/dashboard/crosscheck/admin/subjects',        icon: <BookOpen size={14} />,      label: 'Subjects' },
+    { href: '/dashboard/crosscheck/admin/courses',         icon: <GraduationCap size={14} />, label: 'Courses' },
+    { href: '/dashboard/crosscheck/admin/schools',         icon: <Building2 size={14} />,     label: 'Schools' },
+    { href: '/dashboard/crosscheck/admin/school-categories', icon: <Target size={14} />,      label: 'Categories' },
+    { href: '/dashboard/crosscheck/admin/admission-years', icon: <Calendar size={14} />,      label: 'Admission Years' },
+    { href: '/dashboard/crosscheck/admin/history',         icon: <Clock size={14} />,         label: 'History' },
+  ]
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">CrossCheck</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Admission eligibility system — monitor configuration and activity
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/dashboard/crosscheck/admin/history">
-              <Clock className="h-4 w-4 mr-2" />History
-            </Link>
-          </Button>
-          <Button asChild>
-            <Link href="/dashboard/crosscheck/check">
-              Run Check <ArrowRight className="h-4 w-4 ml-2" />
-            </Link>
-          </Button>
-        </div>
-      </div>
-
-      {/* Alerts */}
-      <div className="space-y-2">
-        {s!.missing.englishSubject && (
-          <div className="flex items-center gap-3 p-3 rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/20 text-sm">
-            <XCircle className="h-4 w-4 text-red-500 shrink-0" />
-            <span className="text-red-700 dark:text-red-400 flex-1">
-              English subject is not configured as globally compulsory. Eligibility checks will fail.
-            </span>
-            <Link href="/dashboard/crosscheck/admin/subjects" className="text-red-600 underline underline-offset-2 font-medium shrink-0">Fix →</Link>
-          </div>
-        )}
-        {s!.missing.coursesWithoutOlevel > 0 && (
-          <div className="flex items-center gap-3 p-3 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 text-sm">
-            <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
-            <span className="text-amber-700 dark:text-amber-400 flex-1">
-              {s!.missing.coursesWithoutOlevel} course{s!.missing.coursesWithoutOlevel > 1 ? 's' : ''} missing O'Level requirements.
-            </span>
-            <Link href="/dashboard/crosscheck/admin/courses" className="text-amber-600 underline underline-offset-2 font-medium shrink-0">Review →</Link>
-          </div>
-        )}
-        {s!.missing.coursesWithoutCutoff > 0 && (
-          <div className="flex items-center gap-3 p-3 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 text-sm">
-            <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
-            <span className="text-amber-700 dark:text-amber-400 flex-1">
-              {s!.missing.coursesWithoutCutoff} course{s!.missing.coursesWithoutCutoff > 1 ? 's' : ''} missing cutoff scores.
-            </span>
-            <Link href="/dashboard/crosscheck/admin/courses" className="text-amber-600 underline underline-offset-2 font-medium shrink-0">Review →</Link>
-          </div>
-        )}
-      </div>
-
-      {/* Status Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatusCard title="Subjects" icon={<BookOpen className="h-5 w-5 text-blue-500" />}
-          status={s!.status.subjects} configured={s!.summary.totalSubjects} total={s!.summary.totalSubjects}
-          href="/dashboard/crosscheck/admin/subjects" />
-        <StatusCard title="O'Level Requirements" icon={<GraduationCap className="h-5 w-5 text-purple-500" />}
-          status={s!.status.courses} configured={s!.summary.coursesWithOlevel} total={total}
-          href="/dashboard/crosscheck/admin/courses" />
-        <StatusCard title="JAMB Subjects" icon={<Target className="h-5 w-5 text-orange-500" />}
-          status={s!.status.jamb} configured={s!.summary.coursesWithJamb} total={total}
-          href="/dashboard/crosscheck/admin/courses" />
-        <StatusCard title="Cutoff Scores" icon={<TrendingUp className="h-5 w-5 text-emerald-500" />}
-          status={s!.status.cutoffs} configured={s!.summary.coursesWithCutoff} total={total}
-          href="/dashboard/crosscheck/admin/courses" />
-      </div>
-
-      {/* Summary row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          { label: 'Total Subjects', value: s!.summary.totalSubjects, icon: <BookOpen className="h-5 w-5 text-blue-500" />, color: 'bg-blue-100 dark:bg-blue-900/30', href: '/dashboard/crosscheck/admin/subjects' },
-          { label: 'Total Courses', value: s!.summary.totalCourses, icon: <GraduationCap className="h-5 w-5 text-purple-500" />, color: 'bg-purple-100 dark:bg-purple-900/30', href: '/dashboard/crosscheck/admin/courses' },
-          { label: 'English Configured', value: s!.summary.englishSubjectConfigured ? 'Yes ✓' : 'No ✗', icon: <CheckCircle2 className="h-5 w-5 text-emerald-500" />, color: 'bg-emerald-100 dark:bg-emerald-900/30', href: '/dashboard/crosscheck/admin/subjects' },
-        ].map((item) => (
-          <Link key={item.label} href={item.href}>
-            <Card className="hover:shadow-md transition-all cursor-pointer">
-              <CardContent className="p-5 flex items-center gap-4">
-                <div className={`p-3 rounded-xl ${item.color}`}>{item.icon}</div>
-                <div>
-                  <p className="text-2xl font-bold">{item.value}</p>
-                  <p className="text-sm text-muted-foreground">{item.label}</p>
-                </div>
-                <ChevronRight className="h-5 w-5 text-muted-foreground ml-auto" />
-              </CardContent>
-            </Card>
+    <AdminShell
+      title="CrossCheck Admin"
+      sub="Monitor configuration health and recent activity."
+      breadcrumbs={[{ label: 'Admin' }]}
+      actions={
+        <Link
+          href="/dashboard/crosscheck/check"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-medium rounded-sm transition-colors"
+        >
+          Run Check <ArrowRight size={12} />
+        </Link>
+      }
+    >
+      {/* Quick nav */}
+      <div className="flex flex-wrap gap-1.5">
+        {NAV_LINKS.map(n => (
+          <Link
+            key={n.href}
+            href={n.href}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-stone-200 rounded-sm text-[12px] text-stone-600 hover:border-blue-500 hover:text-blue-600 transition-colors bg-white"
+          >
+            {n.icon}
+            {n.label}
           </Link>
         ))}
       </div>
 
-      {/* Recent Activity */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <CardTitle className="text-base font-semibold">Recent Crosscheck Activity</CardTitle>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/dashboard/crosscheck/admin/history">View all <ChevronRight className="h-4 w-4 ml-1" /></Link>
-          </Button>
-        </CardHeader>
-        <CardContent className="p-0">
-          {hLoading ? (
-            <div className="p-4 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-          ) : !history?.items?.length ? (
-            <div className="flex flex-col items-center py-12 text-center">
-              <Users className="h-10 w-10 text-muted-foreground/40 mb-3" />
-              <p className="text-muted-foreground text-sm">No crosscheck activity yet.</p>
+      {sLoading
+        ? <div className="text-[12px] text-stone-400">Loading system status…</div>
+        : s && <>
+            {/* Alerts */}
+            {(s.missing.englishSubject || s.missing.coursesWithoutOlevel > 0 || s.missing.coursesWithoutCutoff > 0) && (
+              <div className="flex flex-col gap-1.5">
+                {s.missing.englishSubject && (
+                  <Alert
+                    type="error"
+                    message="English subject is not configured as globally compulsory. Eligibility checks will fail."
+                    fix={{ label: 'Fix →', href: '/dashboard/crosscheck/admin/subjects' }}
+                  />
+                )}
+                {s.missing.coursesWithoutOlevel > 0 && (
+                  <Alert
+                    type="warning"
+                    message={`${s.missing.coursesWithoutOlevel} course${s.missing.coursesWithoutOlevel > 1 ? 's' : ''} missing O'Level requirements.`}
+                    fix={{ label: 'Review →', href: '/dashboard/crosscheck/admin/courses' }}
+                  />
+                )}
+                {s.missing.coursesWithoutCutoff > 0 && (
+                  <Alert
+                    type="warning"
+                    message={`${s.missing.coursesWithoutCutoff} course${s.missing.coursesWithoutCutoff > 1 ? 's' : ''} missing cutoff scores.`}
+                    fix={{ label: 'Review →', href: '/dashboard/crosscheck/admin/courses' }}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Status cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <StatusCard
+                title="O'Level Requirements" href="/dashboard/crosscheck/admin/courses"
+                icon={<GraduationCap size={16} className="text-purple-600" />}
+                status={s.status.courses}
+                configured={s.summary.coursesWithOlevel} total={s.summary.totalCourses}
+              />
+              <StatusCard
+                title="JAMB Subjects" href="/dashboard/crosscheck/admin/courses"
+                icon={<Target size={16} className="text-orange-600" />}
+                status={s.status.jamb}
+                configured={s.summary.coursesWithJamb} total={s.summary.totalCourses}
+              />
+              <StatusCard
+                title="Cutoff Scores" href="/dashboard/crosscheck/admin/courses"
+                icon={<TrendingUp size={16} className="text-blue-600" />}
+                status={s.status.cutoffs}
+                configured={s.summary.coursesWithCutoff} total={s.summary.totalCourses}
+              />
+              <StatusCard
+                title="Subjects" href="/dashboard/crosscheck/admin/subjects"
+                icon={<BookOpen size={16} className="text-stone-600" />}
+                status={s.status.subjects}
+                configured={s.summary.totalSubjects} total={s.summary.totalSubjects}
+              />
             </div>
-          ) : (
-            <div className="divide-y">
-              {history.items.map((item) => (
-                <div key={item.id} className="flex items-center gap-4 px-6 py-3 hover:bg-muted/30 transition-colors">
+
+            {/* Summary stat row */}
+            <StatGrid cells={[
+              { label: 'Total subjects',          val: s.summary.totalSubjects },
+              { label: 'Total courses',           val: s.summary.totalCourses },
+              { label: 'English configured',      val: s.summary.englishSubjectConfigured ? 'Yes' : 'No',
+                color: s.summary.englishSubjectConfigured ? 'text-green-700' : 'text-red-700' },
+            ]} />
+          </>
+      }
+
+      {/* Recent activity */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="text-[11px] font-bold uppercase tracking-widest text-stone-400">Recent Activity</div>
+          <Link
+            href="/dashboard/crosscheck/admin/history"
+            className="text-[12px] text-blue-600 hover:underline flex items-center gap-1"
+          >
+            View all <ChevronRight size={11} />
+          </Link>
+        </div>
+
+        {hLoading
+          ? <div className="text-[12px] text-stone-400">Loading…</div>
+          : !history?.items?.length
+          ? <div className="bg-white border border-stone-200 rounded-sm px-4 py-10 text-center text-[13px] text-stone-400">
+              No crosscheck activity yet.
+            </div>
+          : <div className="bg-white border border-stone-200 rounded-sm overflow-hidden divide-y divide-stone-100">
+              {history.items.map(item => (
+                <div key={item.id} className="flex items-center gap-4 px-4 py-3 hover:bg-stone-50 transition-colors">
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm truncate">{item.profile?.fullName ?? 'Unknown User'}</p>
-                    <p className="text-xs text-muted-foreground truncate">
+                    <div className="text-[13px] font-medium text-stone-900 truncate">
                       {item.course?.name ?? item.courseId}
-                      {item.school && <> &middot; {item.school.name}</>}
-                    </p>
+                    </div>
+                    <div className="text-[11px] text-stone-500 truncate mt-0.5">
+                      {item.school?.name ?? 'No school'}
+                      {item.finalCutoff && <span> · Cutoff: {item.finalCutoff}</span>}
+                    </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    {item.finalCutoff && (
-                      <span className="text-xs text-muted-foreground hidden sm:inline">Cutoff: {item.finalCutoff}</span>
-                    )}
-                    {eligibilityBadge(item.eligibilityStatus)}
-                    <span className="text-xs text-muted-foreground hidden md:inline">
-                      {new Date(item.createdAt).toLocaleDateString()}
+                    <EligBadge status={item.eligibilityStatus} />
+                    <span className="text-[11px] text-stone-400 hidden sm:inline">
+                      {new Date(item.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                     </span>
                   </div>
                 </div>
               ))}
             </div>
-          )}
-        </CardContent>
-      </Card>
+        }
+      </div>
+    </AdminShell>
+  )
+}
+
+function Alert({ type, message, fix }: {
+  type: 'error' | 'warning'
+  message: string
+  fix?: { label: string; href: string }
+}) {
+  const s = type === 'error'
+    ? { border: 'border-red-200',   bg: 'bg-red-50',   text: 'text-red-700',   icon: '✗' }
+    : { border: 'border-amber-200', bg: 'bg-amber-50', text: 'text-amber-700', icon: '!' }
+
+  return (
+    <div className={`flex items-center gap-3 px-3 py-2.5 border rounded-sm ${s.border} ${s.bg}`}>
+      <span className={`text-[12px] font-bold shrink-0 ${s.text}`}>{s.icon}</span>
+      <span className={`text-[12px] flex-1 ${s.text}`}>{message}</span>
+      {fix && (
+        <Link href={fix.href} className={`text-[12px] font-medium underline shrink-0 ${s.text}`}>
+          {fix.label}
+        </Link>
+      )}
     </div>
   )
 }

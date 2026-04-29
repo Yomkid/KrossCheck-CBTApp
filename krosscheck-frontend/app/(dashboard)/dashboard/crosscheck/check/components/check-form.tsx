@@ -1,9 +1,20 @@
+// In check-form.tsx - Complete updated component
+
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Plus, Trash2, ChevronRight, ChevronLeft } from 'lucide-react'
 import { crosscheckService } from '@/lib/services/crosscheck.service'
-import { useSubjects, useCourses, useSchools, useAdmissionYears, useUserProfiles } from '@/hooks/use-crosscheck'
+import {
+    useSubjects,
+    useCourses,
+    useSchools,
+    useAdmissionYears,
+    useUserProfiles,
+    useUserProfile,
+    useUpdateUserProfile
+} from '@/hooks/use-crosscheck'
+import { useAuth } from '@/contexts/AuthContext' // Adjust path as needed
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface OlevelEntry { subjectId: string; grade: number; sitting: number }
@@ -13,7 +24,7 @@ export interface FormState {
     // Who are we checking for?
     checkType: 'self' | 'other';
     saveProfile: boolean;
-    savedProfileId?: string;  // For reusing saved profiles
+    savedProfileId?: string;
 
     // Personal details
     fullName: string;
@@ -59,6 +70,7 @@ export interface CheckResult {
         }
     }
     createdAt: string
+    formData?: FormState // Add this to pass form data to result
 }
 
 interface CheckFormProps {
@@ -83,7 +95,7 @@ const STEPS = [
 // ─── Validation ───────────────────────────────────────────────────────────────
 function validateStep(step: number, form: FormState): string | null {
     if (step === 1) {
-        if (!form.jambScore) return 'Enter your JAMB score.'
+        if (!form.jambScore && !form.jambSubjects.some(j => j.score)) return 'Enter JAMB score or subject scores.'
         if (!form.jambYear) return 'Select your JAMB year.'
         if (form.jambSubjects.length !== 4) return `Add exactly 4 JAMB subjects (${form.jambSubjects.length} added).`
         if (form.jambSubjects.some(j => !j.subjectId)) return 'Select a subject for each JAMB row.'
@@ -123,10 +135,15 @@ function CkSelect({
     )
 }
 
-// ─── Step 1 ───────────────────────────────────────────────────────────────────
-function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
+// ─── Step Components (same as before, but update JAMB subjects to use auto-calc) ───
+function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
+    form: FormState;
+    onChange: (k: keyof FormState, v: any) => void;
+    onUpdateJambSubjects: (subjects: JambEntry[]) => void;
+    calculatedScore: number;
+}) {
     const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
-    const { data: userProfiles } = useUserProfiles() // You'll need to create this hook
+    const { data: userProfiles } = useUserProfiles()
     const subjects = subjectsData?.items ?? []
 
     return (
@@ -173,7 +190,7 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                 </div>
             )}
 
-            {/* Basic info - always show */}
+            {/* Basic info */}
             <div className="ck-section">
                 <div className="ck-section-title">Personal Information</div>
                 <div className="ck-grid-2">
@@ -189,10 +206,15 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                             type="number"
                             min={0}
                             max={400}
-                            placeholder="280"
+                            placeholder="Auto-calculated from subjects"
                             value={form.jambScore}
                             onChange={e => onChange('jambScore', e.target.value)}
                         />
+                        {calculatedScore > 0 && !form.jambScore && (
+                            <div className="ck-tally ok" style={{ marginTop: '4px', fontSize: '11px' }}>
+                                Auto-calculated: {calculatedScore}
+                            </div>
+                        )}
                     </Field>
                     <Field label="JAMB year">
                         <CkSelect
@@ -217,7 +239,7 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                 </div>
             </div>
 
-            {/* Save profile option (only for "other" checks) */}
+            {/* Save profile option */}
             {form.checkType === 'other' && (
                 <div className="ck-section">
                     <label className="ck-checkbox-label">
@@ -228,13 +250,10 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                         />
                         <span>Save this profile for future checks</span>
                     </label>
-                    <div className="ck-section-sub" style={{ marginTop: 4 }}>
-                        Saved profiles let you quickly check eligibility again without re-entering all details.
-                    </div>
                 </div>
             )}
 
-            {/* JAMB Subjects Section - Same as before */}
+            {/* JAMB Subjects */}
             <div className="ck-section">
                 <div className="ck-section-header">
                     <div>
@@ -245,7 +264,7 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                         className="ck-add-btn"
                         onClick={() => {
                             if (form.jambSubjects.length < 4) {
-                                onChange('jambSubjects', [...form.jambSubjects, { subjectId: '', score: '' }])
+                                onUpdateJambSubjects([...form.jambSubjects, { subjectId: '', score: '' }])
                             }
                         }}
                         disabled={form.jambSubjects.length >= 4}
@@ -263,7 +282,7 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                                 onChange={v => {
                                     const updated = [...form.jambSubjects];
                                     updated[i] = { ...updated[i], subjectId: v };
-                                    onChange('jambSubjects', updated);
+                                    onUpdateJambSubjects(updated);
                                 }}
                                 placeholder="Subject"
                             >
@@ -279,14 +298,14 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                                 onChange={e => {
                                     const updated = [...form.jambSubjects];
                                     updated[i] = { ...updated[i], score: e.target.value };
-                                    onChange('jambSubjects', updated);
+                                    onUpdateJambSubjects(updated);
                                 }}
                             />
                             <button
                                 className="ck-remove-btn"
                                 onClick={() => {
                                     const updated = form.jambSubjects.filter((_, idx) => idx !== i);
-                                    onChange('jambSubjects', updated);
+                                    onUpdateJambSubjects(updated);
                                 }}
                             >
                                 <Trash2 size={13} />
@@ -294,14 +313,9 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                         </div>
                     ))
                 }
-                {form.jambSubjects.length > 0 && (
-                    <div className={`ck-tally ${form.jambSubjects.length === 4 && form.jambSubjects.every(j => j.subjectId) ? 'ok' : 'warn'}`}>
-                        {form.jambSubjects.filter(j => j.subjectId).length} / 4 subjects selected
-                    </div>
-                )}
             </div>
 
-            {/* O'Level Section - Same as before */}
+            {/* O'Level Section */}
             <div className="ck-section">
                 <div className="ck-section-header">
                     <div>
@@ -365,29 +379,22 @@ function Step1({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
                         </div>
                     ))
                 }
-                {form.olevelResults.length > 0 && (
-                    <div className={`ck-tally ${form.olevelResults.length >= 5 && form.olevelResults.every(r => r.subjectId) ? 'ok' : 'warn'}`}>
-                        {form.olevelResults.filter(r => r.subjectId).length} / {form.olevelResults.length} subjects filled
-                    </div>
-                )}
             </div>
         </div>
     )
 }
 
-// ─── Step 2 ───────────────────────────────────────────────────────────────────
+// ─── Step 2 (same as before) ───────────────────────────────────────────────────
 function Step2({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
     const [search, setSearch] = useState('')
     const [category, setCategory] = useState('all')
     const { data } = useCourses({ search, category: category === 'all' ? undefined : category, status: 'active', limit: 20 })
-
     const CATS = ['Science', 'Engineering', 'Medicine', 'Arts', 'Social Sciences', 'Law', 'Education', 'Agriculture', 'Business', 'Pharmacy', 'Technology']
 
     return (
         <div className="ck-step-content">
             <div className="ck-section">
                 <div className="ck-section-title">Choose Your Course</div>
-                <div className="ck-section-sub" style={{ marginBottom: 12 }}>Select the university course you're applying for.</div>
                 <div className="ck-search-row">
                     <CkInput placeholder="Search courses..." value={search} onChange={e => setSearch(e.target.value)} style={{ flex: 1 }} />
                     <CkSelect value={category} onChange={setCategory}>
@@ -418,7 +425,7 @@ function Step2({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
     )
 }
 
-// ─── Step 3 ───────────────────────────────────────────────────────────────────
+// ─── Step 3 (same as before) ───────────────────────────────────────────────────
 function Step3({ form, onChange }: { form: FormState; onChange: (k: keyof FormState, v: any) => void }) {
     const [search, setSearch] = useState('')
     const { data: schoolsData } = useSchools({ search, limit: 15 })
@@ -428,16 +435,12 @@ function Step3({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
         <div className="ck-step-content">
             <div className="ck-section">
                 <div className="ck-section-title">School & Admission Year</div>
-                <div className="ck-section-sub" style={{ marginBottom: 16 }}>
-                    Optionally pick a school to check against their specific cutoff.
-                </div>
                 <Field label="Admission year *">
                     <CkSelect value={form.admissionYearId} onChange={v => onChange('admissionYearId', v)} placeholder="Select year">
                         {(years ?? []).map(y => <option key={y.id} value={y.id}>{y.year}{y.isActive ? ' (Current)' : ''}</option>)}
                     </CkSelect>
                 </Field>
             </div>
-
             <div className="ck-section">
                 <div className="ck-section-header">
                     <div className="ck-section-title">School <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span></div>
@@ -474,7 +477,7 @@ function Step3({ form, onChange }: { form: FormState; onChange: (k: keyof FormSt
     )
 }
 
-// ─── Step 4: Review ───────────────────────────────────────────────────────────
+// ─── Step 4 (same as before) ───────────────────────────────────────────────────
 function Step4({ form, subjects, courses, schools }: { form: FormState; subjects: any[]; courses: any[]; schools: any[] }) {
     const course = courses.find(c => c.id === form.courseId)
     const school = schools.find(s => s.id === form.schoolId)
@@ -487,7 +490,6 @@ function Step4({ form, subjects, courses, schools }: { form: FormState; subjects
                 <div className="ck-section-title">Review & Confirm</div>
                 <div className="ck-section-sub">Verify your details before running the check.</div>
             </div>
-
             <div className="ck-review-block">
                 <div className="ck-review-label">JAMB Details</div>
                 <div className="ck-review-grid">
@@ -497,7 +499,6 @@ function Step4({ form, subjects, courses, schools }: { form: FormState; subjects
                     <div><span>Sittings</span><strong>{form.sittings}</strong></div>
                 </div>
             </div>
-
             <div className="ck-review-block">
                 <div className="ck-review-label">JAMB Subjects</div>
                 <div className="ck-tag-list">
@@ -506,7 +507,6 @@ function Step4({ form, subjects, courses, schools }: { form: FormState; subjects
                     ))}
                 </div>
             </div>
-
             <div className="ck-review-block">
                 <div className="ck-review-label">O'Level Results</div>
                 <div className="ck-tag-list">
@@ -515,7 +515,6 @@ function Step4({ form, subjects, courses, schools }: { form: FormState; subjects
                     ))}
                 </div>
             </div>
-
             <div className="ck-review-block">
                 <div className="ck-review-label">Course & School</div>
                 <div className="ck-review-grid">
@@ -527,19 +526,20 @@ function Step4({ form, subjects, courses, schools }: { form: FormState; subjects
     )
 }
 
-// ─── Main CheckForm ───────────────────────────────────────────────────────────
+// ─── Main CheckForm Component ───────────────────────────────────────────────────
 export function CheckForm({ onResult, onChecking }: CheckFormProps) {
+    const { user } = useAuth() // Now used!
+    const { data: userProfile, isLoading: profileLoading } = useUserProfile() // Now used!
+    const updateProfile = useUpdateUserProfile() // Now used!
+
     const [step, setStep] = useState(1)
     const [error, setError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
 
     const [form, setForm] = useState<FormState>({
-        // New fields
         checkType: 'self',
         saveProfile: false,
         savedProfileId: '',
-
-        // Existing fields
         fullName: '',
         jambScore: '',
         jambYear: '',
@@ -554,10 +554,69 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
     const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
     const { data: coursesData } = useCourses({ limit: 100 })
     const { data: schoolsData } = useSchools({ limit: 100 })
+    const { data: years } = useAdmissionYears()
+
+    // Set default admission year to current active year
+    useEffect(() => {
+        if (years && !form.admissionYearId) {
+            const activeYear = years.find(y => y.isActive)
+            if (activeYear) {
+                setForm(prev => ({ ...prev, admissionYearId: activeYear.id }))
+            }
+        }
+    }, [years])
+
+    // Load user profile on mount
+    useEffect(() => {
+        if (user && userProfile) {
+            // Auto-calculate JAMB score from subjects
+            const calculatedScore = userProfile.jambSubjects?.reduce(
+                (sum: number, s: any) => sum + (s.score || 0), 0
+            ) || userProfile.jambScore;
+
+            setForm(prev => ({
+                ...prev,
+                fullName: userProfile.fullName || `${user.firstName || ''} ${user.lastName || ''}`.trim(),
+                jambScore: calculatedScore?.toString() || '',
+                jambYear: userProfile.jambYear?.toString() || '',
+                sittings: userProfile.sittings?.toString() || '1',
+                olevelResults: userProfile.olevelResults?.map((r: any) => ({
+                    subjectId: r.subjectId,
+                    grade: r.grade,
+                    sitting: r.sitting || 1,
+                })) || [],
+                jambSubjects: userProfile.jambSubjects?.map((s: any) => ({
+                    subjectId: s.subjectId,
+                    score: s.score?.toString() || '',
+                })) || [],
+            }));
+        } else if (user) {
+            setForm(prev => ({
+                ...prev,
+                fullName: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
+            }));
+        }
+    }, [user, userProfile]);
 
     function onChange(key: keyof FormState, value: any) {
         setForm(f => ({ ...f, [key]: value }))
     }
+
+    // Auto-calculate total JAMB score when subject scores change
+    const calculateTotalJambScore = (subjects: JambEntry[]) => {
+        return subjects.reduce((sum, s) => sum + (Number(s.score) || 0), 0);
+    };
+
+    const calculatedScore = calculateTotalJambScore(form.jambSubjects);
+
+    // Update jamb subjects and auto-set total score if not manually entered
+    const handleUpdateJambSubjects = (subjects: JambEntry[]) => {
+        setForm(prev => ({ ...prev, jambSubjects: subjects }));
+        const total = calculateTotalJambScore(subjects);
+        if (total > 0 && !form.jambScore) {
+            setForm(prev => ({ ...prev, jambScore: total.toString() }));
+        }
+    };
 
     function handleNext() {
         const err = validateStep(step, form)
@@ -571,52 +630,71 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
         setStep(s => s - 1)
     }
 
-    // Updated handleSubmit function
     async function handleSubmit() {
         setSubmitting(true)
         setError(null)
         onChecking(true)
 
         try {
-            // If checking self and have a saved profile ID, reuse it
+            const totalFromSubjects = calculateTotalJambScore(form.jambSubjects);
+            const finalJambScore = form.jambScore
+                ? Number(form.jambScore)
+                : totalFromSubjects > 0 ? totalFromSubjects : 0;
+
+            const requestData = {
+                checkForSelf: form.checkType === 'self',
+                fullName: form.fullName,
+                isTemporary: form.checkType === 'other' && !form.saveProfile,
+                jambScore: finalJambScore,
+                jambYear: Number(form.jambYear),
+                sittings: Number(form.sittings),
+                olevelResults: form.olevelResults.map(r => ({
+                    subjectId: r.subjectId,
+                    grade: r.grade,
+                    sitting: r.sitting,
+                })),
+                jambSubjects: form.jambSubjects.map(j => ({
+                    subjectId: j.subjectId,
+                    score: j.score ? Number(j.score) : undefined,
+                })),
+                courseId: form.courseId,
+                admissionYearId: form.admissionYearId,
+                schoolId: form.schoolId || undefined,
+            };
+
+            let result;
+
             if (form.checkType === 'self' && form.savedProfileId) {
-                const result = await crosscheckService.check.run({
+                result = await crosscheckService.check.run({
                     profileId: form.savedProfileId,
                     courseId: form.courseId,
                     admissionYearId: form.admissionYearId,
                     schoolId: form.schoolId || undefined,
                 });
-                onResult(result as unknown as CheckResult);
-            }
-            // Otherwise, let backend find or create profile
-            else {
-                const result = await crosscheckService.check.runWithDetails({
-                    // Who is this for?
-                    checkForSelf: form.checkType === 'self',
-                    fullName: form.fullName,
-                    isTemporary: form.checkType === 'other' && !form.saveProfile,
+            } else {
+                result = await crosscheckService.check.runWithDetails(requestData);
 
-                    // Academic details
-                    jambScore: Number(form.jambScore),
-                    jambYear: Number(form.jambYear),
-                    sittings: Number(form.sittings),
-                    olevelResults: form.olevelResults.map(r => ({
-                        subjectId: r.subjectId,
-                        grade: r.grade,
-                        sitting: r.sitting
-                    })),
-                    jambSubjects: form.jambSubjects.map(j => ({
-                        subjectId: j.subjectId,
-                        score: j.score ? Number(j.score) : undefined
-                    })),
-
-                    // Course and school
-                    courseId: form.courseId,
-                    admissionYearId: form.admissionYearId,
-                    schoolId: form.schoolId || undefined,
-                });
-                onResult(result as unknown as CheckResult);
+                // Save/update user profile if checking self
+                if (form.checkType === 'self' && user) {
+                    await updateProfile.mutateAsync({
+                        fullName: form.fullName,
+                        jambScore: finalJambScore,
+                        jambYear: Number(form.jambYear),
+                        sittings: Number(form.sittings),
+                        olevelResults: form.olevelResults.map(r => ({
+                            subjectId: r.subjectId,
+                            grade: r.grade,
+                            sitting: r.sitting,
+                        })),
+                        jambSubjects: form.jambSubjects.map(j => ({
+                            subjectId: j.subjectId,
+                            score: j.score ? Number(j.score) : undefined,
+                        })),
+                    });
+                }
             }
+
+            onResult({ ...result, formData: form } as CheckResult);
         } catch (e: any) {
             setError(e?.response?.data?.message || 'Something went wrong. Please try again.')
             onChecking(false)
@@ -625,11 +703,39 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
         }
     }
 
+    if (profileLoading && user) {
+        return (
+            <div className="ck-loading">
+                <div className="ck-loading-spinner"></div>
+                <div>Loading your profile...</div>
+            </div>
+        )
+    }
+
     return (
         <>
             <style>{`
-        /* ── Shared tokens ── */
-        .ck-root { --ck-border: #e2e2dd; --ck-text: #1a1917; --ck-muted: #7a7772; --ck-accent: #2563eb; --ck-ok: #15803d; --ck-warn: #b45309; --ck-danger: #b91c1c; --ck-bg: #fafaf9; --ck-surface: #fff; font-family: 'DM Sans', sans-serif; }
+                    .ck-root { --ck-border: #e2e2dd; --ck-text: #1a1917; --ck-muted: #7a7772; --ck-accent: #2563eb; --ck-ok: #15803d; --ck-warn: #b45309; --ck-danger: #b91c1c; --ck-bg: #fafaf9; --ck-surface: #fff; font-family: 'DM Sans', sans-serif; }
+
+                .ck-loading {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 16px;
+                    height: 100%;
+                    padding: 40px;
+                }
+                .ck-loading-spinner {
+                    width: 32px;
+                    height: 32px;
+                    border: 2px solid #e2e2dd;
+                    border-top-color: #2563eb;
+                    border-radius: 50%;
+                    animation: spin 0.8s linear infinite;
+                }
+                @keyframes spin { to { transform: rotate(360deg); } }
+                /* ── Shared tokens ── */
 
         /* Step tabs */
         .ck-stepper { display: flex; border-bottom: 1px solid var(--ck-border); background: var(--ck-surface); overflow-x: auto; }
@@ -745,10 +851,9 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
             height: 16px;
             cursor: pointer;
         }
-      `}</style>
+            `}</style>
 
             <div className="ck-root" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                {/* Step tabs */}
                 <div className="ck-stepper">
                     {STEPS.map(s => (
                         <div key={s.id} className={`ck-step-tab ${s.id === step ? 'active' : s.id < step ? 'done' : ''}`}>
@@ -758,16 +863,21 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
                     ))}
                 </div>
 
-                {/* Content (scrollable) */}
                 <div style={{ flex: 1, overflowY: 'auto' }}>
                     {error && <div className="ck-error" style={{ margin: '16px 20px 0' }}>{error}</div>}
-                    {step === 1 && <Step1 form={form} onChange={onChange} />}
+                    {step === 1 && (
+                        <Step1
+                            form={form}
+                            onChange={onChange}
+                            onUpdateJambSubjects={handleUpdateJambSubjects}
+                            calculatedScore={calculatedScore}
+                        />
+                    )}
                     {step === 2 && <Step2 form={form} onChange={onChange} />}
                     {step === 3 && <Step3 form={form} onChange={onChange} />}
                     {step === 4 && <Step4 form={form} subjects={subjectsData?.items ?? []} courses={coursesData?.items ?? []} schools={schoolsData?.items ?? []} />}
                 </div>
 
-                {/* Footer nav */}
                 <div className="ck-footer">
                     <button className="ck-nav-btn" onClick={handleBack} disabled={step === 1 || submitting}>
                         <ChevronLeft size={14} /> Back

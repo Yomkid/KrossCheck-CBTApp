@@ -19,9 +19,15 @@ import { StatusService } from './status/status.service';
 import { AdmissionYearsService } from './admission-years/admission-years.service';
 import { SchoolsService } from './schools/schools.service';
 import { ProfilesService } from './profiles/profiles.service';
+import { BulkUploadController } from './bulk/bulk-upload.controller';
+import { BulkUploadService } from './bulk/bulk-upload.service';
+import { MulterModule } from '@nestjs/platform-express';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    PrismaModule,
+    MulterModule.register({ limits: { fileSize: 5 * 1024 * 1024 } }), // 5MB max
+  ],
   controllers: [
     CrosscheckController,
     SubjectsController,
@@ -30,6 +36,7 @@ import { ProfilesService } from './profiles/profiles.service';
     AdmissionYearsController,
     SchoolsController,
     ProfilesController,
+    BulkUploadController,
   ],
   providers: [
     PublicService,
@@ -39,6 +46,7 @@ import { ProfilesService } from './profiles/profiles.service';
     AdmissionYearsService,
     SchoolsService,
     ProfilesService,
+    BulkUploadService,
   ],
   exports: [
     PublicService,
@@ -46,6 +54,7 @@ import { ProfilesService } from './profiles/profiles.service';
     CoursesService,
     AdmissionYearsService,
     SchoolsService,
+    BulkUploadService,
   ],
 })
 export class CrossCheckModule {}

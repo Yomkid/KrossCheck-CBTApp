@@ -1,373 +1,216 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import {
-  useSchools,
-  useSchoolCategories,
-  useCreateSchool,
-  useUpdateSchool,
-  useDeleteSchool,
-} from '@/hooks/use-crosscheck'
-import { School } from '@/lib/services/crosscheck.service'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/system/switch'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/system/sheet'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/system/alert-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Plus, Search, Pencil, Trash2, Settings2, Building2 } from 'lucide-react'
+import { useState } from 'react'
 import Link from 'next/link'
+import { Plus, Pencil, Trash2, Settings2, RefreshCw } from 'lucide-react'
+import { useSchools, useSchoolCategories, useCreateSchool, useUpdateSchool, useDeleteSchool } from '@/hooks/use-crosscheck'
+import { School } from '@/lib/services/crosscheck.service'
+import {
+  AdminShell, SearchBox, SlideOver, ConfirmDialog, StatusPill,
+  Field, Inp, Sel, Toggle, PrimaryBtn, OutlineBtn, ErrBox,
+  GhostBtn, EmptyState, Pagination,
+} from '../ui'
 import { toast } from 'sonner'
 
 const OWNERSHIPS = ['Federal', 'State', 'Private', 'Mission', 'Other']
 
-type SchoolForm = {
-  name: string
-  categoryId: string
-  ownership: string
-  status: boolean
-}
-
+type SchoolForm = { name: string; categoryId: string; ownership: string; status: boolean }
 const defaultForm: SchoolForm = { name: '', categoryId: '', ownership: '', status: true }
 
-export default function SchoolsPage() {
-  const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [page, setPage] = useState(1)
+function SchoolForm({ school, onSaved, onClose }: {
+  school: School | null
+  onSaved: () => void
+  onClose: () => void
+}) {
+  const [form, setForm] = useState<SchoolForm>(
+    school
+      ? { name: school.name, categoryId: school.categoryId, ownership: school.ownership, status: school.status }
+      : defaultForm
+  )
+  const [err,  setErr]  = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const [editTarget, setEditTarget] = useState<School | null>(null)
-  const [form, setForm] = useState<SchoolForm>(defaultForm)
-  const [deleteTarget, setDeleteTarget] = useState<School | null>(null)
-
-  // Get refetch from useSchools
-  const { data, loading, refetch } = useSchools({
-    search: search || undefined,
-    categoryId: categoryFilter || undefined,
-    page,
-    limit: 15,
-  })
   const { data: categories } = useSchoolCategories()
   const createMutation = useCreateSchool()
   const updateMutation = useUpdateSchool()
-  const deleteMutation = useDeleteSchool()
 
-  function openCreate() {
-    setEditTarget(null)
-    setForm(defaultForm)
-    setSheetOpen(true)
-  }
-
-  function openEdit(school: School) {
-    setEditTarget(school)
-    setForm({
-      name: school.name,
-      categoryId: school.categoryId,
-      ownership: school.ownership,
-      status: school.status,
-    })
-    setSheetOpen(true)
-  }
-
-  async function handleSubmit() {
-    // Validate
-    if (!form.name.trim()) {
-      toast.error('School name is required')
-      return
-    }
-    if (!form.categoryId) {
-      toast.error('Please select a category')
-      return
-    }
-    if (!form.ownership) {
-      toast.error('Please select ownership')
-      return
-    }
-
+  async function handleSave() {
+    if (!form.name.trim())    { setErr('School name is required.'); return }
+    if (!form.categoryId)     { setErr('Select a category.'); return }
+    if (!form.ownership)      { setErr('Select ownership.'); return }
+    setBusy(true); setErr(null)
     try {
-      if (editTarget) {
-        await updateMutation.mutateAsync({ id: editTarget.id, dto: form })
+      if (school) {
+        await updateMutation.mutateAsync({ id: school.id, dto: form })
         toast.success('School updated')
       } else {
         await createMutation.mutateAsync(form)
         toast.success('School created')
       }
-      setSheetOpen(false)
-      // Refresh the list after successful save
-      await refetch()
-    } catch (e: any) {
-      console.error('Save error:', e)
-      toast.error(e?.response?.data?.message ?? 'Something went wrong')
-    }
+      onSaved(); onClose()
+    } catch (e: any) { setErr(e?.response?.data?.message ?? 'Failed') }
+    finally { setBusy(false) }
   }
-
-  async function handleDelete() {
-    if (!deleteTarget) return
-    try {
-      await deleteMutation.mutateAsync(deleteTarget.id)
-      toast.success('School deleted')
-      setDeleteTarget(null)
-      // Refresh the list after successful delete
-      await refetch()
-    } catch (e: any) {
-      toast.error(e?.response?.data?.message ?? 'Cannot delete — school is in use')
-    }
-  }
-
-  const isSubmitting = createMutation.isPending || updateMutation.isPending
-
-  // Debug: Log form values when they change
-  useEffect(() => {
-    console.log('Form values:', { categoryId: form.categoryId, ownership: form.ownership })
-  }, [form.categoryId, form.ownership])
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Schools</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Manage universities and polytechnics with school-specific cutoffs and subject overrides
-          </p>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add School
-        </Button>
+    <>
+      <ErrBox msg={err} />
+      <Field label="School name" required>
+        <Inp
+          value={form.name}
+          onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+          placeholder="e.g. University of Lagos"
+        />
+      </Field>
+      <Field label="Category" required>
+        <Sel value={form.categoryId} onChange={v => setForm(f => ({ ...f, categoryId: v }))} placeholder="Select category…">
+          {categories?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Sel>
+      </Field>
+      <Field label="Ownership" required>
+        <Sel value={form.ownership} onChange={v => setForm(f => ({ ...f, ownership: v }))} placeholder="Select ownership…">
+          {OWNERSHIPS.map(o => <option key={o} value={o}>{o}</option>)}
+        </Sel>
+      </Field>
+      <Toggle
+        checked={form.status}
+        onChange={v => setForm(f => ({ ...f, status: v }))}
+        label="Active"
+        sub="Inactive schools won't appear in crosscheck"
+      />
+      <div className="flex justify-end gap-2 pt-2">
+        <OutlineBtn onClick={onClose} disabled={busy}>Cancel</OutlineBtn>
+        <PrimaryBtn onClick={handleSave} disabled={busy}>
+          {busy ? 'Saving…' : school ? 'Save changes' : 'Create school'}
+        </PrimaryBtn>
       </div>
+    </>
+  )
+}
 
+export default function SchoolsPage() {
+  const [search,   setSearch]   = useState('')
+  const [catFilter, setCatFilter] = useState('')
+  const [page,     setPage]     = useState(1)
+  const [slideOpen,  setSlideOpen]  = useState(false)
+  const [editTarget, setEditTarget] = useState<School | null>(null)
+  const [delTarget,  setDelTarget]  = useState<School | null>(null)
+  const [delBusy,    setDelBusy]    = useState(false)
+
+  const { data, loading, refetch } = useSchools({
+    search: search || undefined,
+    categoryId: catFilter || undefined,
+    page, limit: 15,
+  })
+  const { data: categories }  = useSchoolCategories()
+  const deleteMutation         = useDeleteSchool()
+
+  async function handleDelete() {
+    if (!delTarget) return
+    setDelBusy(true)
+    try {
+      await deleteMutation.mutateAsync(delTarget.id)
+      toast.success('School deleted'); setDelTarget(null); refetch()
+    } catch (e: any) { toast.error(e?.response?.data?.message ?? 'Cannot delete — school in use') }
+    finally { setDelBusy(false) }
+  }
+
+  return (
+    <AdminShell
+      title="Schools"
+      sub="Manage universities and polytechnics with school-specific cutoffs and subject overrides."
+      breadcrumbs={[{ label: 'Admin', href: '/dashboard/crosscheck/admin' }, { label: 'Schools' }]}
+      actions={
+        <>
+          <button onClick={() => refetch()} className="w-8 h-8 flex items-center justify-center border border-stone-200 rounded-sm text-stone-500 hover:border-stone-400 transition-colors">
+            <RefreshCw size={13} />
+          </button>
+          <button
+            onClick={() => { setEditTarget(null); setSlideOpen(true) }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-medium rounded-sm transition-colors"
+          >
+            <Plus size={12} /> Add School
+          </button>
+        </>
+      }
+    >
       {/* Filters */}
-      <div className="flex gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="pl-9"
-            placeholder="Search schools..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-          />
+      <div className="flex gap-2.5 flex-wrap">
+        <div className="flex-1 min-w-[200px] max-w-sm">
+          <SearchBox value={search} onChange={v => { setSearch(v); setPage(1) }} placeholder="Search schools…" />
         </div>
-        <Select value={categoryFilter || 'all'} onValueChange={(v) => { setCategoryFilter(v === 'all' ? '' : v); setPage(1) }}>
-          <SelectTrigger className="w-48">
-            <SelectValue placeholder="All Categories" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            {categories?.map((c) => (
-              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <select
+          value={catFilter} onChange={e => { setCatFilter(e.target.value); setPage(1) }}
+          className="h-9 border border-stone-200 rounded-sm px-2.5 text-[13px] text-stone-900 bg-white outline-none appearance-none"
+        >
+          <option value="">All categories</option>
+          {categories?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
       </div>
 
-      {/* Schools Grid */}
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {Array.from({ length: 9 }).map((_, i) => (
-            <Card key={i}>
-              <CardContent className="p-5 space-y-3">
-                <Skeleton className="h-5 w-3/4" />
-                <Skeleton className="h-4 w-1/2" />
-                <div className="flex gap-2 mt-3">
-                  <Skeleton className="h-8 w-20 rounded" />
-                  <Skeleton className="h-8 w-20 rounded" />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : !data?.items.length ? (
-        <div className="text-center py-20">
-          <Building2 className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-40" />
-          <p className="text-muted-foreground text-sm">No schools found</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={openCreate}>
-            Add your first school
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {data.items.map((school) => (
-            <Card key={school.id} className="hover:shadow-md transition-shadow">
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between mb-1">
-                  <p className="font-medium text-sm leading-snug flex-1 min-w-0 pr-2 truncate">{school.name}</p>
-                  <Badge variant={school.status ? 'default' : 'secondary'} className="text-xs shrink-0">
-                    {school.status ? 'Active' : 'Inactive'}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-2 mt-1 flex-wrap">
-                  <span className="text-xs text-muted-foreground">
-                    {school.category?.name ?? 'Unknown Category'}
-                  </span>
-                  <span className="text-muted-foreground">·</span>
-                  <span className="text-xs text-muted-foreground">{school.ownership}</span>
-                </div>
-
-                {/* Stats */}
-                <div className="flex gap-4 mt-3 py-3 border-t border-b text-xs text-muted-foreground">
-                  <span><strong className="text-foreground">{school._count?.courses ?? 0}</strong> courses</span>
-                  <span><strong className="text-foreground">{school._count?.cutoffs ?? 0}</strong> cutoffs</span>
-                </div>
-
-                <div className="flex gap-2 mt-3">
-                  <Button size="sm" variant="outline" className="flex-1" asChild>
-                    <Link href={`/dashboard/crosscheck/admin/schools/${school.id}`}>
-                      <Settings2 className="h-3.5 w-3.5 mr-1.5" />
-                      Manage
+      {loading
+        ? <div className="text-[12px] text-stone-400">Loading…</div>
+        : !data?.items?.length
+        ? <EmptyState icon="🏫" message="No schools found." action={
+            <button onClick={() => setSlideOpen(true)} className="text-[12px] text-blue-600 hover:underline">Add the first school</button>
+          } />
+        : <>
+            {/* School cards — grid for schools because they benefit from visual separation */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {data.items.map(school => (
+                <div key={school.id} className="bg-white border border-stone-200 rounded-sm overflow-hidden hover:shadow-sm transition-shadow">
+                  <div className="px-4 py-3 border-b border-stone-100 flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-medium text-stone-900 truncate">{school.name}</div>
+                      <div className="text-[11px] text-stone-500 mt-0.5">
+                        {school.category?.name ?? 'Unknown'} · {school.ownership}
+                      </div>
+                    </div>
+                    <StatusPill active={school.status} />
+                  </div>
+                  <div className="px-4 py-2 flex items-center gap-4 text-[11px] text-stone-500 border-b border-stone-100">
+                    <span><strong className="text-stone-900 font-medium">{school._count?.courses ?? 0}</strong> courses</span>
+                    <span><strong className="text-stone-900 font-medium">{school._count?.cutoffs ?? 0}</strong> cutoffs</span>
+                  </div>
+                  <div className="px-3 py-2.5 flex items-center gap-1.5">
+                    <Link
+                      href={`/dashboard/crosscheck/admin/schools/${school.id}`}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 border border-stone-200 rounded-sm text-[12px] text-stone-700 hover:border-blue-500 hover:text-blue-600 transition-colors"
+                    >
+                      <Settings2 size={12} /> Manage
                     </Link>
-                  </Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => openEdit(school)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
-                    onClick={() => setDeleteTarget(school)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                    <GhostBtn onClick={() => { setEditTarget(school); setSlideOpen(true) }}>
+                      <Pencil size={12} />
+                    </GhostBtn>
+                    <GhostBtn onClick={() => setDelTarget(school)} danger>
+                      <Trash2 size={12} />
+                    </GhostBtn>
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+              ))}
+            </div>
 
-      {/* Pagination */}
-      {data && data.pagination.pages > 1 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>Page {page} of {data.pagination.pages} · {data.pagination.total} schools</span>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
-            <Button variant="outline" size="sm" disabled={page >= data.pagination.pages} onClick={() => setPage(p => p + 1)}>Next</Button>
-          </div>
-        </div>
-      )}
+            <Pagination
+              page={page} pages={data.pagination.pages}
+              total={data.pagination.total} noun="schools"
+              onPrev={() => setPage(p => p - 1)} onNext={() => setPage(p => p + 1)}
+            />
+          </>
+      }
 
-      {/* Sheet */}
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>{editTarget ? 'Edit School' : 'Add School'}</SheetTitle>
-            <SheetDescription>
-              {editTarget ? 'Update school details.' : 'Add a university or polytechnic to the crosscheck system.'}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="space-y-5 mt-6">
-            <div className="space-y-2">
-              <Label>School Name <span className="text-destructive">*</span></Label>
-              <Input
-                placeholder="e.g. University of Lagos"
-                value={form.name}
-                onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Category <span className="text-destructive">*</span></Label>
-              <Select
-                value={form.categoryId || undefined}
-                onValueChange={(v) => {
-                  console.log('Category selected:', v)
-                  setForm(f => ({ ...f, categoryId: v }))
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories?.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {!form.categoryId && (
-                <p className="text-xs text-amber-600 mt-1">Please select a category</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label>Ownership <span className="text-destructive">*</span></Label>
-              <Select
-                value={form.ownership || undefined}
-                onValueChange={(v) => {
-                  console.log('Ownership selected:', v)
-                  setForm(f => ({ ...f, ownership: v }))
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select ownership" />
-                </SelectTrigger>
-                <SelectContent>
-                  {OWNERSHIPS.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              {!form.ownership && (
-                <p className="text-xs text-amber-600 mt-1">Please select ownership</p>
-              )}
-            </div>
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <div>
-                <p className="text-sm font-medium">Active</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Inactive schools won't appear in crosscheck</p>
-              </div>
-              <Switch
-                checked={form.status}
-                onCheckedChange={(v) => setForm(f => ({ ...f, status: v }))}
-              />
-            </div>
-          </div>
-          <SheetFooter className="mt-8">
-            <Button variant="outline" onClick={() => setSheetOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleSubmit} disabled={isSubmitting}>
-              {isSubmitting ? 'Saving...' : editTarget ? 'Update School' : 'Create School'}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+      <SlideOver
+        open={slideOpen} onClose={() => setSlideOpen(false)}
+        title={editTarget ? 'Edit school' : 'Add school'}
+        sub={editTarget ? 'Update school details.' : 'Add a university or polytechnic to the crosscheck system.'}
+      >
+        <SchoolForm school={editTarget} onSaved={refetch} onClose={() => setSlideOpen(false)} />
+      </SlideOver>
 
-      {/* Delete */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete School</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete <strong>{deleteTarget?.name}</strong>?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={handleDelete}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+      <ConfirmDialog
+        open={!!delTarget} onClose={() => setDelTarget(null)} onConfirm={handleDelete}
+        title="Delete school?" danger busy={delBusy}
+        message={<>Delete <strong>{delTarget?.name}</strong>? This cannot be undone.</>}
+      />
+    </AdminShell>
   )
 }

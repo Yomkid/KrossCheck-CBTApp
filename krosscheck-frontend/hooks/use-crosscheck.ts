@@ -8,6 +8,7 @@ import type {
     CrosscheckRequest, CrosscheckStatus, PaginatedResponse, SchoolCategory,
     JambGeneralCutoff, CourseOlevelRequirement, CourseJambSubject,
     CourseCutoff, SchoolCourseCutoff, SchoolCourseSubjectOverride,
+    AcademicProfile,
 } from '@/lib/services/crosscheck.service'
 
 function useFetch<T>(fetcher: () => Promise<T>, deps: any[] = []) {
@@ -364,15 +365,134 @@ export function useDeleteSubjectOverride() {
     })
 }
 
-// In /hooks/use-crosscheck.ts
+
+// ============================================================
+// PROFILE MUTATIONS (for authenticated user)
+// ============================================================
+
+export function useUserProfile() {
+    const { data, error, isLoading, refetch } = useQuery({
+        queryKey: ['user-profile'],
+        queryFn: () => crosscheckService.profiles.getMyProfile(),
+        staleTime: 5 * 60 * 1000,
+        retry: false,
+    });
+
+    return { data, error, isLoading, refetch };
+}
+
+export function useUpdateUserProfile() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (data: {
+            fullName?: string;
+            jambScore?: number;
+            jambYear?: number;
+            sittings?: number;
+            olevelResults?: { subjectId: string; grade: number; sitting?: number }[];
+            jambSubjects?: { subjectId: string; score?: number }[];
+        }) => crosscheckService.profiles.updateUserProfile(data),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+            queryClient.invalidateQueries({ queryKey: ['user-profiles'] });
+        },
+    });
+}
 
 export function useUserProfiles() {
     const { data, error, isLoading } = useQuery({
         queryKey: ['user-profiles'],
         queryFn: () => crosscheckService.profiles.getMyProfiles(),
-        staleTime: 5 * 60 * 1000, // 5 minutes
-        enabled: true, // Always enabled, will return empty array if not authenticated
-    })
+        staleTime: 5 * 60 * 1000,
+        enabled: true,
+    });
 
-    return { data: data || [], error, isLoading }
+    return { data: data || [], error, isLoading };
+}
+
+// ============================================================
+// ACADEMIC PROFILE MUTATIONS (for user's own profile)
+// ============================================================
+
+export function useCreateProfile() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (dto: {
+            fullName?: string;
+            jambScore?: number;
+            jambYear?: number;
+            sittings?: number;
+            olevelResults?: { subjectId: string; grade: number; sitting?: number }[];
+            jambSubjects?: { subjectId: string; score?: number }[];
+        }) => crosscheckService.profiles.create(dto),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+            queryClient.invalidateQueries({ queryKey: ['user-profiles'] });
+        },
+    });
+}
+
+export function useUpdateProfile() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ id, dto }: { id: string; dto: { fullName?: string; jambScore?: number; jambYear?: number; sittings?: number } }) =>
+            crosscheckService.profiles.update(id, dto),
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['profile', variables.id] });
+            queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+        },
+    });
+}
+
+export function useUpdateProfileOlevelResults() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ id, results }: { id: string; results: { subjectId: string; grade: number; sitting?: number }[] }) =>
+            crosscheckService.profiles.updateOlevelResults(id, results),
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['profile', variables.id] });
+            queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+        },
+    });
+}
+
+export function useUpdateProfileJambSubjects() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ id, subjects }: { id: string; subjects: { subjectId: string; score?: number }[] }) =>
+            crosscheckService.profiles.updateJambSubjects(id, subjects),
+        onSuccess: (_, variables) => {
+            queryClient.invalidateQueries({ queryKey: ['profile', variables.id] });
+            queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+        },
+    });
+}
+
+export function useDeleteProfile() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: string) => crosscheckService.profiles.remove(id),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+            queryClient.invalidateQueries({ queryKey: ['user-profiles'] });
+        },
+    });
+}
+
+// ============================================================
+// PROFILE QUERIES
+// ============================================================
+
+export function useProfile(id: string) {
+    return useFetch<AcademicProfile>(() => crosscheckService.profiles.getOne(id), [id]);
+}
+
+export function useProfiles(query: Parameters<typeof crosscheckService.profiles.list>[0] = {}) {
+    return useFetch<PaginatedResponse<AcademicProfile>>(() => crosscheckService.profiles.list(query), [query.search, query.page]);
 }
