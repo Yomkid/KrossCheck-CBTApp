@@ -1,6 +1,6 @@
 // /src/crosscheck/crosscheck.controller.ts
 
-import { Controller, Post, Body, Req, Get, Param, Query, UseGuards, UnauthorizedException } from '@nestjs/common';
+import { Controller, Post, Body, Req, Get, Param, Query, UseGuards, UnauthorizedException, NotFoundException } from '@nestjs/common';
 import { Request } from 'express';
 import { RunCrosscheckDto } from './dto/run-crosscheck.dto';
 import { PublicService } from './public/public.service';
@@ -29,16 +29,16 @@ export class CrosscheckController {
   constructor(
     private readonly publicService: PublicService,
     private readonly prisma: PrismaService,
-  ) {}
+  ) { }
 
   // Helper to get user ID from request - throws if not found
   private getUserId(req: AuthenticatedRequest): string {
     const userId = req.user?.id || req.user?.sub || req.user?.userId;
-    
+
     if (!userId) {
       throw new UnauthorizedException('User not authenticated');
     }
-    
+
     return userId;
   }
 
@@ -142,6 +142,14 @@ export class CrosscheckController {
       minScore ? parseInt(minScore) : undefined,
       maxScore ? parseInt(maxScore) : undefined,
     );
+  }
+
+  // /src/crosscheck/crosscheck.controller.ts
+
+  // Add this new endpoint for getting a single school with counts
+  @Get('schools/:id')
+  async getSchool(@Param('id') id: string) {
+    return this.publicService.getSchool(id);
   }
 
   @Get('summary')

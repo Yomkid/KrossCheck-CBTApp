@@ -22,9 +22,11 @@ const TABS = [
 ]
 
 // ── Cutoffs tab ───────────────────────────────────────────────
+// In your school detail page, update the CutoffsTab component
+
 function CutoffsTab({ schoolId }: { schoolId: string }) {
-  const { data: years,   loading: yl }  = useAdmissionYears()
-  const { data: courses, loading: cl }  = useCourses({ status: 'active', limit: 100 })
+  const { data: years, loading: yl } = useAdmissionYears()
+  const { data: courses, loading: cl } = useCourses({ status: 'active', limit: 100 })
   const upsertCutoff = useUpsertSchoolCourseCutoff()
 
   const activeYear = years?.find(y => y.isActive)
@@ -37,6 +39,9 @@ function CutoffsTab({ schoolId }: { schoolId: string }) {
   }, [years, yl])
 
   const { data: cutoffs, loading: cutoffsL, refetch } = useSchoolCourseCutoffs(schoolId, yearId)
+
+  // Type assertion to fix TypeScript errors
+  const typedCutoffs = (cutoffs as any[]) || []
 
   const [slideOpen, setSlideOpen] = useState(false)
   const [cutoffForm, setCutoffForm] = useState({ courseId: '', admissionYearId: '', cutoffScore: '' })
@@ -62,8 +67,8 @@ function CutoffsTab({ schoolId }: { schoolId: string }) {
     finally { setBusy(false) }
   }
 
-  const avg = cutoffs?.length
-    ? Math.round(cutoffs.reduce((a, c) => a + c.cutoffScore, 0) / cutoffs.length)
+  const avg = typedCutoffs.length
+    ? Math.round(typedCutoffs.reduce((a: any, c: any) => a + c.cutoffScore, 0) / typedCutoffs.length)
     : 0
 
   return (
@@ -95,21 +100,23 @@ function CutoffsTab({ schoolId }: { schoolId: string }) {
 
       {cutoffsL
         ? <div className="text-[12px] text-stone-400">Loading…</div>
-        : !cutoffs?.length
+        : !typedCutoffs?.length
         ? <EmptyState icon="◎" message="No cutoffs set for this school yet." />
         : <>
             <StatGrid cells={[
-              { label: 'Cutoffs set', val: cutoffs.length },
+              { label: 'Cutoffs set', val: typedCutoffs.length },
               { label: 'Average',     val: avg },
-              { label: 'Highest',     val: Math.max(...cutoffs.map(c => c.cutoffScore)), color: 'text-green-700' },
-              { label: 'Lowest',      val: Math.min(...cutoffs.map(c => c.cutoffScore)), color: 'text-amber-700' },
+              { label: 'Highest',     val: Math.max(...typedCutoffs.map((c: any) => c.cutoffScore)), color: 'text-green-700' },
+              { label: 'Lowest',      val: Math.min(...typedCutoffs.map((c: any) => c.cutoffScore)), color: 'text-amber-700' },
             ]} />
             <RowList>
-              {cutoffs.map(c => (
+              {typedCutoffs.map((c: any) => (
                 <Row key={c.id}>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[13px] font-medium text-stone-900">{c.course?.name ?? 'Unknown Course'}</div>
-                    <div className="text-[11px] text-stone-500 mt-0.5">{c.year?.year}/{(c.year?.year ?? 0) + 1}</div>
+                    <div className="text-[13px] font-medium text-stone-900">{c.course?.name ?? c.courseName ?? 'Unknown Course'}</div>
+                    <div className="text-[11px] text-stone-500 mt-0.5">
+                      {c.year?.year ?? c.admissionYear ? `${c.year?.year || c.admissionYear}/${(c.year?.year || c.admissionYear) + 1}` : 'Unknown Year'}
+                    </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
@@ -117,7 +124,11 @@ function CutoffsTab({ schoolId }: { schoolId: string }) {
                       <div className="text-[10px] text-stone-400">cutoff</div>
                     </div>
                     <GhostBtn onClick={() => {
-                      setCutoffForm({ courseId: c.courseId, admissionYearId: c.admissionYearId, cutoffScore: String(c.cutoffScore) })
+                      setCutoffForm({ 
+                        courseId: c.courseId, 
+                        admissionYearId: c.admissionYearId, 
+                        cutoffScore: String(c.cutoffScore) 
+                      })
                       setSlideOpen(true)
                     }}>
                       <Pencil size={12} />
@@ -129,6 +140,7 @@ function CutoffsTab({ schoolId }: { schoolId: string }) {
           </>
       }
 
+      {/* SlideOver remains the same */}
       <SlideOver open={slideOpen} onClose={() => setSlideOpen(false)} title="Set course cutoff" sub="Override the default cutoff for a specific course and year.">
         <ErrBox msg={err} />
         <Field label="Course" required>

@@ -834,50 +834,124 @@ export const crosscheckService = {
 
     // /src/lib/api/services/crosscheck.service.ts
 
+    // bulk: {
+    //     // Upload a file (CSV, XLSX, or JSON)
+    //     uploadSubjects(file: File) {
+    //         const form = new FormData();
+    //         form.append('file', file);
+    //         return apiClient.post('/crosscheck/bulk/subjects', form).then(r => r.data);
+    //     },
+
+    //     uploadCourses(file: File) {
+    //         const form = new FormData();
+    //         form.append('file', file);
+    //         return apiClient.post('/crosscheck/bulk/courses', form).then(r => r.data);
+    //     },
+
+    //     uploadSchools(file: File) {
+    //         const form = new FormData();
+    //         form.append('file', file);
+    //         return apiClient.post('/crosscheck/bulk/schools', form).then(r => r.data);
+    //     },
+
+    //     uploadCutoffs(file: File) {
+    //         const form = new FormData();
+    //         form.append('file', file);
+    //         return apiClient.post('/crosscheck/bulk/cutoffs', form).then(r => r.data);
+    //     },
+
+    //     // Post raw JSON array directly without a file
+    //     postJSON(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs', data: any[]) {
+    //         return apiClient
+    //             .post(`/crosscheck/bulk/${entity}`, { data: JSON.stringify(data) })
+    //             .then(r => r.data);
+    //     },
+
+    //     // Download a CSV template
+    //     getTemplate(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs') {
+    //         return apiClient
+    //             .get(`/crosscheck/bulk/template/${entity}`, { responseType: 'blob' })
+    //             .then(r => {
+    //                 const url = URL.createObjectURL(r.data);
+    //                 const a = document.createElement('a');
+    //                 a.href = url;
+    //                 a.download = `${entity}-template.csv`;
+    //                 a.click();
+    //                 URL.revokeObjectURL(url);
+    //             });
+    //     },
+    // },
+
     bulk: {
-        // Upload a file (CSV, XLSX, or JSON)
-        uploadSubjects(file: File) {
-            const form = new FormData();
-            form.append('file', file);
-            return apiClient.post('/crosscheck/bulk/subjects', form).then(r => r.data);
-        },
-
-        uploadCourses(file: File) {
-            const form = new FormData();
-            form.append('file', file);
-            return apiClient.post('/crosscheck/bulk/courses', form).then(r => r.data);
-        },
-
-        uploadSchools(file: File) {
-            const form = new FormData();
-            form.append('file', file);
-            return apiClient.post('/crosscheck/bulk/schools', form).then(r => r.data);
-        },
-
-        uploadCutoffs(file: File) {
-            const form = new FormData();
-            form.append('file', file);
-            return apiClient.post('/crosscheck/bulk/cutoffs', form).then(r => r.data);
-        },
-
-        // Post raw JSON array directly without a file
-        postJSON(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs', data: any[]) {
+        // Upload methods
+        uploadSubjects(file: File, jsonData?: any[]) {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (jsonData) {
+                formData.append('data', JSON.stringify(jsonData));
+            }
             return apiClient
-                .post(`/crosscheck/bulk/${entity}`, { data: JSON.stringify(data) })
+                .post('/crosscheck/bulk/subjects', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                })
                 .then(r => r.data);
         },
 
-        // Download a CSV template
-        getTemplate(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs') {
+        uploadCourses(file: File, jsonData?: any[]) {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (jsonData) {
+                formData.append('data', JSON.stringify(jsonData));
+            }
+            return apiClient
+                .post('/crosscheck/bulk/courses', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                })
+                .then(r => r.data);
+        },
+
+        uploadSchools(file: File, jsonData?: any[]) {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (jsonData) {
+                formData.append('data', JSON.stringify(jsonData));
+            }
+            return apiClient
+                .post('/crosscheck/bulk/schools', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                })
+                .then(r => r.data);
+        },
+
+        uploadCutoffs(file: File, admissionYearId?: string, jsonData?: any[]) {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (admissionYearId) {
+                formData.append('admissionYearId', admissionYearId);
+            }
+            if (jsonData) {
+                formData.append('data', JSON.stringify(jsonData));
+            }
+            return apiClient
+                .post('/crosscheck/bulk/cutoffs', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                })
+                .then(r => r.data);
+        },
+
+        // Download template
+        downloadTemplate(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs') {
             return apiClient
                 .get(`/crosscheck/bulk/template/${entity}`, { responseType: 'blob' })
                 .then(r => {
-                    const url = URL.createObjectURL(r.data);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `${entity}-template.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    const url = window.URL.createObjectURL(new Blob([r.data]));
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', `${entity}-template.csv`);
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    window.URL.revokeObjectURL(url);
                 });
         },
     },

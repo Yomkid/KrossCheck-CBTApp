@@ -1568,4 +1568,44 @@ export class PublicService {
       throw new Error('Failed to get system summary');
     }
   }
+
+
+  // In public.service.ts
+
+  async getSchool(id: string) {
+    // Fetch school with category
+    const school = await this.prisma.school.findUnique({
+      where: { id },
+      include: {
+        category: true,
+      },
+    });
+
+    if (!school) {
+      throw new NotFoundException('School not found');
+    }
+
+    // Get counts using separate queries
+    const [coursesCount, cutoffsCount, crosscheckRequestsCount] = await Promise.all([
+      this.prisma.schoolCourse.count({
+        where: { schoolId: id },
+      }),
+      this.prisma.schoolCourseCutoff.count({
+        where: { schoolId: id },
+      }),
+      this.prisma.crosscheckRequest.count({
+        where: { schoolId: id },
+      }),
+    ]);
+
+    // Return school with counts attached
+    return {
+      ...school,
+      _count: {
+        courses: coursesCount,
+        cutoffs: cutoffsCount,
+        crosscheckRequests: crosscheckRequestsCount,
+      }
+    };
+  }
 }

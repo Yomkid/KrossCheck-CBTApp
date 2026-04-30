@@ -115,8 +115,26 @@ export function useDeleteSchoolCategory() {
     })
 }
 
+// export function useSchoolCourseCutoffs(schoolId: string, admissionYearId?: string) {
+//     return useFetch<SchoolCourseCutoff[]>(() => crosscheckService.schools.getCourseCutoffs(schoolId, admissionYearId ? { admissionYearId } : {}), [schoolId, admissionYearId])
+// }
+// In use-crosscheck.ts - replace the existing useSchoolCourseCutoffs with this:
+
 export function useSchoolCourseCutoffs(schoolId: string, admissionYearId?: string) {
-    return useFetch<SchoolCourseCutoff[]>(() => crosscheckService.schools.getCourseCutoffs(schoolId, admissionYearId ? { admissionYearId } : {}), [schoolId, admissionYearId])
+    const { data, loading, error, refetch } = useFetch<any>(
+        () => crosscheckService.schools.getCourseCutoffs(schoolId, admissionYearId ? { admissionYearId } : {}),
+        [schoolId, admissionYearId]
+    );
+
+    // Extract and flatten the cutoffs array
+    const cutoffsData = data?.cutoffs ? Object.values(data.cutoffs).flat() : [];
+
+    return {
+        data: cutoffsData,
+        loading,
+        error,
+        refetch
+    };
 }
 
 export function useSchoolSubjectOverrides(schoolId: string, courseId: string) {

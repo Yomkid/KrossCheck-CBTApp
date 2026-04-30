@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Globe, Lock, Pencil, Trash2, RefreshCw } from 'lucide-react'
+import { Plus, Globe, Lock, Pencil, Trash2, RefreshCw, Upload } from 'lucide-react'
 import { useSubjects } from '@/hooks/use-crosscheck'
 import { crosscheckService, type OlevelSubject } from '@/lib/services/crosscheck.service'
 import {
@@ -10,6 +10,8 @@ import {
   ErrBox, StatusPill, EmptyState, GhostBtn, Pagination, ConfirmDialog,
 } from '../ui'
 import { toast } from 'sonner'
+import { BulkUploadModal } from '../components/BulkUploadModal';
+
 
 function SubjectForm({
   subject, onSaved, onClose,
@@ -18,12 +20,12 @@ function SubjectForm({
   onSaved: () => void
   onClose: () => void
 }) {
-  const [name,     setName]     = useState(subject?.name ?? '')
-  const [code,     setCode]     = useState(subject?.code ?? '')
+  const [name, setName] = useState(subject?.name ?? '')
+  const [code, setCode] = useState(subject?.code ?? '')
   const [isGlobal, setIsGlobal] = useState(subject?.isGlobalCompulsory ?? false)
-  const [active,   setActive]   = useState(subject?.status ?? true)
-  const [busy,     setBusy]     = useState(false)
-  const [err,      setErr]      = useState<string | null>(null)
+  const [active, setActive] = useState(subject?.status ?? true)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
 
   async function handleSave() {
     if (!name.trim() || !code.trim()) { setErr('Name and code are required.'); return }
@@ -78,18 +80,20 @@ function SubjectForm({
 }
 
 export default function SubjectsPage() {
-  const [search, setSearch]         = useState('')
-  const [status, setStatus]         = useState<'all' | 'active' | 'inactive'>('all')
-  const [page,   setPage]           = useState(1)
-  const [slideOpen, setSlideOpen]   = useState(false)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
+  const [page, setPage] = useState(1)
+  const [slideOpen, setSlideOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<OlevelSubject | null>(null)
-  const [delTarget,  setDelTarget]  = useState<OlevelSubject | null>(null)
-  const [delBusy,    setDelBusy]    = useState(false)
+  const [delTarget, setDelTarget] = useState<OlevelSubject | null>(null)
+  const [delBusy, setDelBusy] = useState(false)
+  const [showBulkUpload, setShowBulkUpload] = useState(false);
+
 
   const { data, loading, refetch } = useSubjects({ search, status, page, limit: 20 })
 
-  function openAdd()                    { setEditTarget(null);  setSlideOpen(true) }
-  function openEdit(s: OlevelSubject)   { setEditTarget(s);     setSlideOpen(true) }
+  function openAdd() { setEditTarget(null); setSlideOpen(true) }
+  function openEdit(s: OlevelSubject) { setEditTarget(s); setSlideOpen(true) }
 
   async function handleDelete() {
     if (!delTarget) return
@@ -117,9 +121,28 @@ export default function SubjectsPage() {
           >
             <Plus size={12} /> Add Subject
           </button>
+          <button
+            onClick={() => setShowBulkUpload(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-stone-200 rounded-sm text-[12px] text-stone-700 hover:border-blue-500 hover:text-blue-600 transition-colors"
+          >
+            <Upload size={12} />
+            Bulk Upload
+          </button>
         </>
       }
     >
+
+      {showBulkUpload && (
+        <BulkUploadModal
+          isOpen={true}
+          onClose={() => setShowBulkUpload(false)}
+          entity="subjects"
+          onSuccess={() => {
+            // Refetch subjects list
+            refetch();
+          }}
+        />
+      )}
       {/* Filters */}
       <div className="flex gap-2.5 flex-wrap">
         <div className="flex-1 min-w-[200px] max-w-sm">
@@ -139,16 +162,16 @@ export default function SubjectsPage() {
       {loading
         ? <div className="text-[12px] text-stone-400">Loading…</div>
         : !data?.items?.length
-        ? <EmptyState icon="📚" message="No subjects found." action={
+          ? <EmptyState icon="📚" message="No subjects found." action={
             <button onClick={openAdd} className="text-[12px] text-blue-600 hover:underline">Add the first subject</button>
           } />
-        : <>
+          : <>
             <AdminTable head={[
               { label: 'Subject', width: 'auto' },
-              { label: 'Code',   width: '80px' },
+              { label: 'Code', width: '80px' },
               { label: 'Status', width: '80px', align: 'center' },
-              { label: 'Usage',  width: '80px', align: 'center' },
-              { label: '',       width: '80px', align: 'right' },
+              { label: 'Usage', width: '80px', align: 'center' },
+              { label: '', width: '80px', align: 'right' },
             ]}>
               {data.items.map(s => (
                 <tr key={s.id} className="hover:bg-stone-50 transition-colors">
@@ -174,9 +197,9 @@ export default function SubjectsPage() {
                       {s.isGlobalCompulsory
                         ? <Lock size={13} className="text-stone-300" />
                         : <>
-                            <GhostBtn onClick={() => openEdit(s)}><Pencil size={12} /></GhostBtn>
-                            <GhostBtn onClick={() => setDelTarget(s)} danger><Trash2 size={12} /></GhostBtn>
-                          </>
+                          <GhostBtn onClick={() => openEdit(s)}><Pencil size={12} /></GhostBtn>
+                          <GhostBtn onClick={() => setDelTarget(s)} danger><Trash2 size={12} /></GhostBtn>
+                        </>
                       }
                     </div>
                   </TD>
@@ -206,5 +229,8 @@ export default function SubjectsPage() {
         message={<>Delete <strong>{delTarget?.name}</strong>? Subjects currently in use cannot be deleted.</>}
       />
     </AdminShell>
+
+
+
   )
 }

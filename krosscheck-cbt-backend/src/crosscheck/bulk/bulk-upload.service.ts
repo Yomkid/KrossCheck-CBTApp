@@ -6,7 +6,7 @@ import * as XLSX from 'xlsx';
 
 @Injectable()
 export class BulkUploadService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   // ─── Universal parser ───────────────────────────────────────────
   async parseFile(
@@ -241,8 +241,8 @@ export class BulkUploadService {
     for (const row of rows) {
       const schoolName = String(row.schoolName || '').trim();
       const courseName = String(row.courseName || '').trim();
-      const yearValue  = parseInt(String(row.admissionYear || ''));
-      const score      = parseInt(String(row.cutoffScore || ''));
+      const yearValue = parseInt(String(row.admissionYear || ''));
+      const score = parseInt(String(row.cutoffScore || ''));
 
       if (!schoolName || !courseName || isNaN(yearValue) || isNaN(score)) {
         result.errors.push(`Row skipped — missing or invalid fields: ${JSON.stringify(row)}`);
@@ -250,28 +250,108 @@ export class BulkUploadService {
         continue;
       }
 
-      const school = schoolByName.get(schoolName.toLowerCase());
-      const course = courseByName.get(courseName.toLowerCase());
-      const year   = yearByValue.get(yearValue);
+      const schoolItem = schoolByName.get(schoolName.toLowerCase());
+      const courseItem = courseByName.get(courseName.toLowerCase());
+      const yearItem = yearByValue.get(yearValue);
 
-      if (!school) { result.errors.push(`Unknown school: ${schoolName}`); result.skipped++; continue; }
-      if (!course) { result.errors.push(`Unknown course: ${courseName}`); result.skipped++; continue; }
-      if (!year)   { result.errors.push(`Unknown admission year: ${yearValue}`); result.skipped++; continue; }
+      if (!schoolItem) {
+        result.errors.push(`Unknown school: ${schoolName}`);
+        result.skipped++;
+        continue;
+      }
+      if (!courseItem) {
+        result.errors.push(`Unknown course: ${courseName}`);
+        result.skipped++;
+        continue;
+      }
+      if (!yearItem) {
+        result.errors.push(`Unknown admission year: ${yearValue}`);
+        result.skipped++;
+        continue;
+      }
 
       try {
         await this.prisma.schoolCourseCutoff.upsert({
           where: {
             admissionYearId_schoolId_courseId: {
-              admissionYearId: year.id,
-              schoolId: school.id,
-              courseId: course.id,
+              admissionYearId: yearItem.id,
+              schoolId: schoolItem.id,
+              courseId: courseItem.id,
             },
           },
           update: { cutoffScore: score },
           create: {
-            schoolId: school.id,
-            courseId: course.id,
-            admissionYearId: year.id,
+            schoolId: schoolItem.id,
+            courseId: courseItem.id,
+            admissionYearId: yearItem.id,
+            cutoffScore: score,
+          },
+        });
+        result.upserted++;
+      } catch (e: any) {
+        result.errors.push(`${schoolName}/${courseName}: ${e.message}`);
+        result.skipped++;
+      }
+    }
+
+    return result;
+  }
+
+  // Also fix the importCutoffsForYear method (if you keep it)
+  async importCutoffsForYear(
+    rows: Record<string, any>[],
+    admissionYearId: string,
+  ) {
+    const result = { total: rows.length, upserted: 0, skipped: 0, errors: [] as string[] };
+
+    // Pre-fetch lookup maps
+    const [schools, courses] = await Promise.all([
+      this.prisma.school.findMany({ select: { id: true, name: true } }),
+      this.prisma.crosscheckCourse.findMany({ select: { id: true, name: true } }),
+    ]);
+
+    const schoolByName = new Map(schools.map(s => [s.name.toLowerCase(), s]));
+    const courseByName = new Map(courses.map(c => [c.name.toLowerCase(), c]));
+
+    for (const row of rows) {
+      const schoolName = String(row.schoolName || '').trim();
+      const courseName = String(row.courseName || '').trim();
+      const score = parseInt(String(row.cutoffScore || ''));
+
+      if (!schoolName || !courseName || isNaN(score)) {
+        result.errors.push(`Row skipped — missing or invalid fields: ${JSON.stringify(row)}`);
+        result.skipped++;
+        continue;
+      }
+
+      const schoolItem = schoolByName.get(schoolName.toLowerCase());
+      const courseItem = courseByName.get(courseName.toLowerCase());
+
+      if (!schoolItem) {
+        result.errors.push(`Unknown school: ${schoolName}`);
+        result.skipped++;
+        continue;
+      }
+      if (!courseItem) {
+        result.errors.push(`Unknown course: ${courseName}`);
+        result.skipped++;
+        continue;
+      }
+
+      try {
+        await this.prisma.schoolCourseCutoff.upsert({
+          where: {
+            admissionYearId_schoolId_courseId: {
+              admissionYearId,
+              schoolId: schoolItem.id,
+              courseId: courseItem.id,
+            },
+          },
+          update: { cutoffScore: score },
+          create: {
+            schoolId: schoolItem.id,
+            courseId: courseItem.id,
+            admissionYearId,
             cutoffScore: score,
           },
         });
@@ -290,9 +370,9 @@ export class BulkUploadService {
   getTemplate(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs'): string {
     const templates: Record<string, string> = {
       subjects: 'name,code,isGlobalCompulsory,status\nMathematics,MTH,false,true\nEnglish Language,ENG,true,true',
-      courses:  'name,category,description,status\nMedicine,Health Sciences,MBBS programme,true\nLaw,Social Sciences,,true',
-      schools:  'name,categoryCode,ownership,status\nUniversity of Lagos,FEDERAL,Government,true\nCovenant University,PRIVATE,Private,true',
-      cutoffs:  'schoolName,courseName,admissionYear,cutoffScore\nUniversity of Lagos,Medicine,2024,280\nUniversity of Lagos,Law,2024,240',
+      courses: 'name,category,description,status\nMedicine,Health Sciences,MBBS programme,true\nLaw,Social Sciences,,true',
+      schools: 'name,categoryCode,ownership,status\nUniversity of Lagos,FEDERAL,Government,true\nCovenant University,PRIVATE,Private,true',
+      cutoffs: 'schoolName,courseName,admissionYear,cutoffScore\nUniversity of Lagos,Medicine,2024,280\nUniversity of Lagos,Law,2024,240',
     };
 
     return templates[entity] ?? '';
