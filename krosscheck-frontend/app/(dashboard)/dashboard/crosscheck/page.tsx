@@ -624,7 +624,7 @@ export default function CrossCheckLanding() {
             </div>
 
             {/* About Section */}
-            <div className="cc-about-section">
+            {/* <div className="cc-about-section">
               <div className="cc-about-header">
                 <div className="cc-about-title">
                   <FileCheck size={24} strokeWidth={1.5} />
@@ -655,6 +655,54 @@ export default function CrossCheckLanding() {
                 <p>
                   Follow updates: <strong>@krosscheckapp</strong>
                 </p>
+              </div>
+            </div> */}
+            {/* About Section */}
+            {/* About Section */}
+            <div className="bg-stone-50 rounded-lg p-6">
+              <div className="mb-5">
+                <div className="flex items-center gap-2 text-base font-semibold text-stone-900 mb-1">
+                  <FileCheck size={20} strokeWidth={1.5} />
+                  What is CrossCheck?
+                </div>
+                <p className="text-xs text-stone-500">
+                  Know if you qualify before you apply.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-[13px] leading-relaxed text-stone-700">
+                  Every year, thousands of students apply for courses they don't qualify for.
+                  CrossCheck is here to change that.
+                </p>
+
+                <p className="text-[13px] leading-relaxed text-stone-700">
+                  Just enter your JAMB score, O'Level results, and your chosen course.
+                  CrossCheck tells you if you meet the requirements, fast and simple.
+                </p>
+
+                <p className="text-[13px] leading-relaxed text-stone-700">
+                  It checks your grades, subjects, and school cutoffs for that year.
+                  No guesswork. No outdated info. Just a clear yes or no.
+                </p>
+
+                <p className="text-[13px] leading-relaxed text-stone-700">
+                  Students deserve to know where they stand before applying. That's why we built this.
+                </p>
+
+                <div className="pt-2 mt-2 border-t border-stone-200">
+                  <p className="text-[12px] text-stone-500">
+                    Follow us on{' '}
+                    <a
+                      href="https://x.com/krosscheckapp"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-stone-700 font-medium hover:text-blue-600 transition-colors"
+                    >
+                      X (Twitter)
+                    </a>
+                  </p>
+                </div>
               </div>
             </div>
 
