@@ -15,7 +15,7 @@ import {
   Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
   CheckCircle, ClipboardCheck, ClipboardSignature, Laptop, Tablet, Smartphone,
-  Watch, Cpu, Server, Cloud, Database, Check,
+  Watch, Cpu, Server, Cloud, Database, Check, Briefcase,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
@@ -37,7 +37,7 @@ const iconComponents = {
   Mail, Inbox, Send, Star, Heart, Calendar, Clock, Map, Compass, Flag,
   Trophy, Gift, Lightbulb, PenTool, School, Presentation, Notebook, Pencil, Edit3,
   CheckCircle, ClipboardCheck, ClipboardSignature, Laptop, Tablet, Smartphone,
-  Watch, Cpu, Server, Cloud, Database, Check,
+  Watch, Cpu, Server, Cloud, Database, Check, Briefcase,
 }
 
 interface MenuState { [key: string]: boolean }
