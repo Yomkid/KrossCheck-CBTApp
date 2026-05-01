@@ -59,7 +59,8 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
         </Button>
 
         <Link href="/dashboard" className="-m-2.5 p-2.5 lg:hidden transition-all duration-200">
-          <Icons.logoIcon />
+          {/* <Icons.logoIcon /> */}
+          <Icons.mobileLogo />
         </Link>
 
         {/* Breadcrumbs - Desktop */}

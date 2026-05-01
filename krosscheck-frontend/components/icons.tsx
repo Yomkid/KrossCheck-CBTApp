@@ -51,8 +51,27 @@ export const Icons = {
       </div>
       {/* Beta badge positioned at bottom right of logo */}
       <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
-      BETA
+        BETA
+      </div>
     </div>
+  ),
+  mobileLogo: () => (
+    <div className="relative inline-block">
+      <div className="flex items-center space-x-2 mb-4">
+        <Image
+          src="/assets/logos/logo.png"
+          alt="KrossCheck Logo"
+          width={16}
+          height={16}
+          className="h-6 w-auto"
+          priority
+          unoptimized
+        />
+      </div>
+      {/* Beta badge positioned at bottom right of logo */}
+      <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
+        BETA
+      </div>
     </div>
   ),
   eLearningLogo: () => (
@@ -70,8 +89,8 @@ export const Icons = {
       </div>
       {/* Beta badge positioned at bottom right of logo */}
       <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
-      E-Learning | BETA
-    </div>
+        E-Learning | BETA
+      </div>
     </div>
   ),
   logoIcon: () => (
