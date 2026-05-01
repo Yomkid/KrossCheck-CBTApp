@@ -522,7 +522,7 @@ export default function CrossCheckLanding() {
               src="/assets/img/eligibility-check.png"
               alt="CrossCheck eligibility result"
               style={{
-                width: 300, borderRadius: 14,
+                width: 400, borderRadius: 14,
                 boxShadow: '0 24px 64px rgba(37,99,235,0.13), 0 4px 16px rgba(0,0,0,0.06)',
               }}
             />
