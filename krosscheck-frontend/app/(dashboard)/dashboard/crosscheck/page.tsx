@@ -697,9 +697,17 @@ export default function CrossCheckLanding() {
                       href="https://x.com/krosscheckapp"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-stone-700 font-medium hover:text-blue-600 transition-colors"
+                      className="inline-flex items-center gap-1 text-stone-700 font-medium hover:text-blue-600 transition-colors"
                     >
-                      X (Twitter)
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="currentColor"
+                      >
+                        <path d="M18.244 2H21l-6.5 7.43L22 22h-6.828l-5.35-7.007L3.5 22H1l7.03-8.03L2 2h6.828l4.84 6.35L18.244 2Zm-2.396 18h1.885L7.05 4H5.06l10.788 16Z" />
+                      </svg>
+                      @krosscheckapp
                     </a>
                   </p>
                 </div>
