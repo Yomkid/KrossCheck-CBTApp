@@ -3,6 +3,25 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { crosscheckService } from '@/lib/services/crosscheck.service'
 import type { CrosscheckStatus } from '@/lib/services/crosscheck.service'
+import {
+  GraduationCap,
+  Target,
+  BarChart3,
+  ArrowRight,
+  Users,
+  BookOpen,
+  CheckCircle,
+  AlertCircle,
+  Clock,
+  Building,
+  Award,
+  ShieldCheck,
+  Zap,
+  FileCheck,
+  TrendingUp,
+  Calendar,
+  ChevronRight
+} from 'lucide-react'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface SummaryData {
@@ -30,19 +49,19 @@ interface SummaryData {
 // ─── Static config ────────────────────────────────────────────────────────────
 const STEPS = [
   {
-    num: '01', icon: '🎓',
+    num: '01', icon: GraduationCap,
     color: '#eff6ff', border: '#dbeafe',
     label: "O'Level Check",
     desc: 'Verifies your subject grades meet minimum course requirements',
   },
   {
-    num: '02', icon: '🎯',
+    num: '02', icon: Target,
     color: '#f0f9ff', border: '#bae6fd',
     label: 'JAMB Subjects',
     desc: 'Confirms your subject combination matches the course',
   },
   {
-    num: '03', icon: '📊',
+    num: '03', icon: BarChart3,
     color: '#eef2ff', border: '#c7d2fe',
     label: 'Cutoff Score',
     desc: "Compares your JAMB score against your school's actual cutoff",
@@ -83,28 +102,28 @@ export default function CrossCheckLanding() {
   }, [])
 
   // ── Derived stats ────────────────────────────────────────────────────────────
-  const totalChecks   = summary?.overview.totalChecks ?? 0
+  const totalChecks = summary?.overview.totalChecks ?? 0
   const eligibleChecks = summary?.overview.eligibleChecks ?? 0
-  const partialChecks  = summary?.overview.partialChecks ?? 0
-  const notEligChecks  = summary?.overview.notEligibleChecks ?? 0
+  const partialChecks = summary?.overview.partialChecks ?? 0
+  const notEligChecks = summary?.overview.notEligibleChecks ?? 0
 
   const eligibilityRate = totalChecks > 0
     ? Math.round((eligibleChecks / totalChecks) * 100)
     : 0
 
   const stats = [
-    { label: 'Checks performed',  value: totalChecks.toLocaleString(),                           blue: true },
-    { label: 'Eligibility rate',  value: `${eligibilityRate}%`,                                  blue: true },
-    { label: 'institutions',      value: summary?.overview.activeSchools.toString()  ?? '—' },
-    { label: 'Courses',           value: summary?.overview.activeCourses.toString()  ?? '—' },
-    { label: 'Subjects tracked',  value: summary?.overview.totalSubjects.toString()  ?? '—' },
-    { label: 'Checks this week',  value: summary?.overview.recentChecks7Days.toString() ?? '—' },
+    { label: 'Checks performed', value: totalChecks.toLocaleString(), blue: true },
+    { label: 'Eligibility rate', value: `${eligibilityRate}%`, blue: true },
+    { label: 'institutions', value: summary?.overview.activeSchools.toString() ?? '—' },
+    { label: 'Courses', value: summary?.overview.activeCourses.toString() ?? '—' },
+    { label: 'Subjects tracked', value: summary?.overview.totalSubjects.toString() ?? '—' },
+    { label: 'Checks this week', value: summary?.overview.recentChecks7Days.toString() ?? '—' },
   ]
 
   const breakdown = [
-    { label: 'Eligible',     color: '#2563eb', count: eligibleChecks  },
-    { label: 'Partial',      color: '#f59e0b', count: partialChecks   },
-    { label: 'Not eligible', color: '#cbd5e1', count: notEligChecks   },
+    { label: 'Eligible', color: '#2563eb', count: eligibleChecks },
+    { label: 'Partial', color: '#f59e0b', count: partialChecks },
+    { label: 'Not eligible', color: '#cbd5e1', count: notEligChecks },
   ].map((r) => ({
     ...r,
     pct: totalChecks > 0 ? Math.round((r.count / totalChecks) * 100) : 0,
@@ -113,11 +132,11 @@ export default function CrossCheckLanding() {
   const topCourses = summary?.topPerforming.courses ?? []
 
   const snapshotRows = [
-    { key: 'Active admission year', val: '2024/2025',                                             cls: 'blue',  dot: 'blue'  },
-    { key: 'institutions',          val: summary ? `${summary.overview.activeSchools} active` : null },
-    { key: 'Courses available',     val: summary?.overview.activeCourses?.toString() ?? null       },
-    { key: 'Profiles created',      val: summary?.overview.totalProfiles?.toLocaleString() ?? null },
-    { key: 'Checks this week',      val: summary?.overview.recentChecks7Days?.toString() ?? null,  cls: 'green', dot: 'green' },
+    { key: 'Active admission year', val: '2024/2025', cls: 'blue', dot: 'blue' },
+    { key: 'institutions', val: summary ? `${summary.overview.activeSchools} active` : null },
+    { key: 'Courses available', val: summary?.overview.activeCourses?.toString() ?? null },
+    { key: 'Profiles created', val: summary?.overview.totalProfiles?.toLocaleString() ?? null },
+    { key: 'Checks this week', val: summary?.overview.recentChecks7Days?.toString() ?? null, cls: 'green', dot: 'green' },
   ]
 
   return (
@@ -300,6 +319,7 @@ export default function CrossCheckLanding() {
           background: #1e3a8a; border-radius: 12px; padding: 2rem 2.5rem;
           display: flex; align-items: center; justify-content: space-between;
           gap: 16px; flex-wrap: wrap;
+          margin-bottom: 2rem;
         }
         .cc-cta-title {
           font-family: 'DM Serif Display', serif; font-size: 1.3rem;
@@ -314,6 +334,89 @@ export default function CrossCheckLanding() {
           text-decoration: none; white-space: nowrap; transition: background 0.15s;
         }
         .cc-btn-cta:hover { background: #eff6ff; }
+
+        /* ── About Section ── */
+        .cc-about-section {
+          background: #fff;
+          border: 1px solid #e5e3de;
+          border-radius: 16px;
+          overflow: hidden;
+          margin-bottom: 2rem;
+        }
+        .cc-about-header {
+          background: #f8fafc;
+          padding: 1.5rem 2rem;
+          border-bottom: 1px solid #e5e3de;
+        }
+        .cc-about-title {
+          font-family: 'DM Serif Display', serif;
+          font-size: 1.5rem;
+          color: #0f172a;
+          font-weight: 400;
+          margin-bottom: 8px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .cc-about-sub {
+          font-size: 14px;
+          color: #64748b;
+        }
+        .cc-about-content {
+          padding: 1.5rem 2rem;
+        }
+        .cc-about-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+          gap: 1.5rem;
+          margin-bottom: 1.5rem;
+        }
+        .cc-about-card {
+          background: #fafaf9;
+          border-radius: 10px;
+          padding: 1.25rem;
+          transition: all 0.2s;
+        }
+        .cc-about-card:hover {
+          background: #f0f6ff;
+          transform: translateY(-2px);
+        }
+        .cc-about-card-icon {
+          margin-bottom: 1rem;
+        }
+        .cc-about-card-title {
+          font-size: 1rem;
+          font-weight: 600;
+          color: #0f172a;
+          margin-bottom: 8px;
+        }
+        .cc-about-card-desc {
+          font-size: 13px;
+          color: #64748b;
+          line-height: 1.5;
+        }
+        .cc-about-stats {
+          display: flex;
+          gap: 2rem;
+          padding-top: 1rem;
+          border-top: 1px solid #e5e3de;
+          margin-top: 0.5rem;
+        }
+        .cc-about-stat {
+          flex: 1;
+        }
+        .cc-about-stat-value {
+          font-family: 'DM Serif Display', serif;
+          font-size: 1.5rem;
+          color: #2563eb;
+          font-weight: 600;
+        }
+        .cc-about-stat-label {
+          font-size: 11px;
+          color: #8a8780;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+        }
 
         /* ── Sidebar ── */
         .cc-sidebar { padding: 2rem 1.5rem; display: flex; flex-direction: column; gap: 2rem; }
@@ -384,6 +487,8 @@ export default function CrossCheckLanding() {
           .cc-hero-content { padding: 2.5rem 1rem 2rem; }
           .cc-main { padding: 1.5rem 1rem; }
           .cc-stat-item { padding: 1rem 1.25rem; min-width: 110px; }
+          .cc-about-grid { grid-template-columns: 1fr; }
+          .cc-about-stats { flex-direction: column; gap: 1rem; }
         }
       `}</style>
 
@@ -394,7 +499,7 @@ export default function CrossCheckLanding() {
           <div className="cc-hero-content">
             <p className="cc-hero-eyebrow">Eligibility Checker</p>
             <h1 className="cc-hero-title">
-              Crosscheck to know if you qualify
+              Know if you qualify
               <em> before you apply.</em>
             </h1>
             <p className="cc-hero-sub">
@@ -404,7 +509,7 @@ export default function CrossCheckLanding() {
             <div className="cc-hero-actions">
               <Link href="/dashboard/crosscheck/check" className="cc-btn-primary">
                 Start Eligibility Check
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                <ArrowRight size={14} />
               </Link>
               <Link href="/dashboard/crosscheck/history" className="cc-btn-outline">
                 View My History
@@ -451,16 +556,19 @@ export default function CrossCheckLanding() {
             {/* How it works */}
             <p className="cc-section-label">How CrossCheck Works</p>
             <div className="cc-steps-grid">
-              {STEPS.map((s) => (
-                <div key={s.label} className="cc-step-card">
-                  <div className="cc-step-icon-wrap" style={{ background: s.color, borderColor: s.border }}>
-                    {s.icon}
+              {STEPS.map((s) => {
+                const IconComponent = s.icon
+                return (
+                  <div key={s.label} className="cc-step-card">
+                    <div className="cc-step-icon-wrap" style={{ background: s.color, borderColor: s.border }}>
+                      <IconComponent size={18} strokeWidth={1.5} />
+                    </div>
+                    <span className="cc-step-num-badge">STEP {s.num}</span>
+                    <p className="cc-step-label">{s.label}</p>
+                    <p className="cc-step-desc">{s.desc}</p>
                   </div>
-                  <span className="cc-step-num-badge">STEP {s.num}</span>
-                  <p className="cc-step-label">{s.label}</p>
-                  <p className="cc-step-desc">{s.desc}</p>
-                </div>
-              ))}
+                )
+              })}
             </div>
 
             {/* Most checked courses */}
@@ -511,8 +619,43 @@ export default function CrossCheckLanding() {
               </div>
               <Link href="/dashboard/crosscheck/check" className="cc-btn-cta">
                 Get Started
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                <ArrowRight size={13} />
               </Link>
+            </div>
+
+            {/* About Section */}
+            <div className="cc-about-section">
+              <div className="cc-about-header">
+                <div className="cc-about-title">
+                  <FileCheck size={24} strokeWidth={1.5} />
+                  About KrossCheck Engine [CrossCheck]
+                </div>
+                <div className="cc-about-sub">
+                  Intelligent eligibility checking, powered by KrossCheck
+                </div>
+              </div>
+
+              <div className="cc-about-content">
+                <p>
+                  KrossCheck is an intelligent education platform helping students in Nigeria make smarter academic decisions, with a vision to scale across Africa.
+                </p>
+
+                <p>
+                  The KrossCheck Engine [CrossCheck] is a core feature of the platform built to eliminate the uncertainty students face during admission. It analyzes your JAMB score, subject combination, and preferred course or institution to determine your eligibility instantly.
+                </p>
+
+                <p>
+                  Instead of relying on assumptions or outdated information, CrossCheck gives you clear, data-driven insight into where you stand—so you can make informed decisions before applying.
+                </p>
+
+                <p>
+                  This is more than just a checker. It is a decision tool designed to guide students, reduce mistakes, and improve their chances of securing admission.
+                </p>
+
+                <p>
+                  Follow updates: <strong>@krosscheckapp</strong>
+                </p>
+              </div>
             </div>
 
           </main>
@@ -580,10 +723,10 @@ export default function CrossCheckLanding() {
               <p className="cc-sidebar-title">Getting Started</p>
               <div className="cc-workflow">
                 {[
-                  { num: '01', label: 'Create a profile',   desc: "Enter your O'Level results and JAMB details" },
-                  { num: '02', label: 'Choose a course',    desc: "Pick the course and institution you're applying to" },
-                  { num: '03', label: 'Run the check',      desc: 'See your eligibility across all 3 gates instantly' },
-                  { num: '04', label: 'Review breakdown',   desc: 'Understand exactly where you passed or failed' },
+                  { num: '01', label: 'Create a profile', desc: "Enter your O'Level results and JAMB details" },
+                  { num: '02', label: 'Choose a course', desc: "Pick the course and institution you're applying to" },
+                  { num: '03', label: 'Run the check', desc: 'See your eligibility across all 3 gates instantly' },
+                  { num: '04', label: 'Review breakdown', desc: 'Understand exactly where you passed or failed' },
                 ].map((w) => (
                   <div key={w.num} className="cc-wf-step">
                     <span className="cc-wf-num">{w.num}</span>
@@ -601,15 +744,15 @@ export default function CrossCheckLanding() {
               <p className="cc-sidebar-title">Quick Actions</p>
               <div className="cc-quick">
                 {[
-                  { label: 'Start new check',    href: '/dashboard/crosscheck/check'   },
+                  { label: 'Start new check', href: '/dashboard/crosscheck/check' },
                   { label: 'View check history', href: '/dashboard/crosscheck/history' },
-                  { label: 'Manage profiles',    href: '/dashboard/crosscheck/profiles'},
-                  { label: 'Browse courses',     href: '/dashboard/crosscheck/courses' },
-                  { label: 'Browse institutions',href: '/dashboard/crosscheck/schools' },
+                  { label: 'Manage profiles', href: '/dashboard/crosscheck/profiles' },
+                  { label: 'Browse courses', href: '/dashboard/crosscheck/courses' },
+                  { label: 'Browse institutions', href: '/dashboard/crosscheck/schools' },
                 ].map((a) => (
                   <Link key={a.label} href={a.href} className="cc-quick-btn">
                     {a.label}
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                    <ChevronRight size={13} />
                   </Link>
                 ))}
               </div>
