@@ -663,15 +663,33 @@ export default function CrossCheckLanding() {
               <div className="mb-5">
                 <div className="flex items-center gap-2 text-base font-semibold text-stone-900 mb-1">
                   <FileCheck size={20} strokeWidth={1.5} />
-                  What is CrossCheck?
+                  What is KrossCheck Engine [CrossCheck]?
                 </div>
                 <p className="text-xs text-stone-500">
-                  Know if you qualify before you apply.
+                  Intelligent eligibility checking, powered by KrossCheck <br />Know if you qualify before you apply.
                 </p>
               </div>
 
               <div className="space-y-3">
-                <p className="text-[13px] leading-relaxed text-stone-700">
+
+                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
+                  KrossCheck is an intelligent education platform helping students in Nigeria make smarter academic decisions, with a vision to scale across Africa.
+                </p>
+
+                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
+                  The KrossCheck Engine [CrossCheck] is a core feature of the platform built to eliminate the uncertainty students face during admission. It analyzes your JAMB score, subject combination, and preferred course or institution to determine your eligibility instantly.
+                </p>
+
+                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
+                  Instead of relying on assumptions or outdated information, CrossCheck gives you clear, data-driven insight into where you stand, so you can make informed decisions before applying.
+                </p>
+
+                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
+                  This is more than just a checker. It is a decision tool designed to guide students, reduce mistakes, and improve their chances of securing admission.
+                </p>
+
+
+                {/* <p className="text-[13px] leading-relaxed text-stone-700">
                   Every year, thousands of students apply for courses they don't qualify for.
                   CrossCheck is here to change that.
                 </p>
@@ -688,7 +706,7 @@ export default function CrossCheckLanding() {
 
                 <p className="text-[13px] leading-relaxed text-stone-700">
                   Students deserve to know where they stand before applying. That's why we built this.
-                </p>
+                </p> */}
 
                 <div className="pt-2 mt-2 border-t border-stone-200">
                   <p className="text-[12px] text-stone-500">
