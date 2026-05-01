@@ -1608,4 +1608,99 @@ export class PublicService {
       }
     };
   }
+
+
+  // ============================================
+  // SCHOOL CATEGORIES
+  // ============================================
+
+  async getSchoolCategories() {
+    const categories = await this.prisma.schoolCategory.findMany({
+      include: {
+        _count: {
+          select: { schools: true }
+        }
+      },
+      orderBy: { name: 'asc' }
+    });
+    return categories;
+  }
+
+  async getSchoolCategory(id: string) {
+    const category = await this.prisma.schoolCategory.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: { schools: true }
+        }
+      }
+    });
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
+    return category;
+  }
+
+  async createSchoolCategory(dto: { name: string; code: string }) {
+    // Check if code already exists
+    const existing = await this.prisma.schoolCategory.findUnique({
+      where: { code: dto.code.toUpperCase() }
+    });
+    if (existing) {
+      throw new BadRequestException(`Category with code ${dto.code} already exists`);
+    }
+
+    const category = await this.prisma.schoolCategory.create({
+      data: {
+        name: dto.name,
+        code: dto.code.toUpperCase(),
+      }
+    });
+    return category;
+  }
+
+  async updateSchoolCategory(id: string, dto: { name?: string; code?: string }) {
+    // If code is being updated, check for duplicates
+    if (dto.code) {
+      const existing = await this.prisma.schoolCategory.findFirst({
+        where: {
+          code: dto.code.toUpperCase(),
+          NOT: { id }
+        }
+      });
+      if (existing) {
+        throw new BadRequestException(`Category with code ${dto.code} already exists`);
+      }
+    }
+
+    const category = await this.prisma.schoolCategory.update({
+      where: { id },
+      data: {
+        name: dto.name,
+        code: dto.code ? dto.code.toUpperCase() : undefined,
+      }
+    });
+    return category;
+  }
+
+  async deleteSchoolCategory(id: string) {
+    // Check if category has schools
+    const category = await this.prisma.schoolCategory.findUnique({
+      where: { id },
+      include: {
+        _count: { select: { schools: true } }
+      }
+    });
+
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
+
+    if (category._count.schools > 0) {
+      throw new BadRequestException('Cannot delete category with existing schools');
+    }
+
+    await this.prisma.schoolCategory.delete({ where: { id } });
+    return { success: true };
+  }
 }

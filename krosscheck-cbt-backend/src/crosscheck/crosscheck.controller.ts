@@ -1,6 +1,6 @@
 // /src/crosscheck/crosscheck.controller.ts
 
-import { Controller, Post, Body, Req, Get, Param, Query, UseGuards, UnauthorizedException, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Body, Req, Get, Param, Query, UseGuards, UnauthorizedException, NotFoundException, Put, Delete } from '@nestjs/common';
 import { Request } from 'express';
 import { RunCrosscheckDto } from './dto/run-crosscheck.dto';
 import { PublicService } from './public/public.service';
@@ -42,21 +42,13 @@ export class CrosscheckController {
     return userId;
   }
 
+
+  // ============================================
+  // SECTION 1: EXACT STATIC ROUTES (most specific)
+  // ============================================
   @Get('results/:id')
   getCrosscheckResult(@Param('id') id: string) {
     return this.publicService.getCrosscheckResult(id);
-  }
-
-  @Post('run')
-  run(@Req() req: AuthenticatedRequest, @Body() dto: RunCrosscheckDto): Promise<EligibilityResponse> {
-    const userId = this.getUserId(req);
-    return this.publicService.checkEligibility({
-      profileId: dto.profileId,
-      courseId: dto.courseId,
-      schoolId: dto.schoolId,
-      admissionYearId: dto.admissionYearId,
-      userId,
-    });
   }
 
   @Get('history')
@@ -107,26 +99,73 @@ export class CrosscheckController {
     };
   }
 
-  @Post('check/jamb-only')
-  async checkJambOnly(@Body() dto: JambOnlyCheckDto) {
-    return this.publicService.checkJambOnly(dto);
+  @Get('summary')
+  async getSystemSummary() {
+    return this.publicService.getSystemSummary();
   }
 
-  @Post('check/olevel-only')
-  async checkOlevelOnly(@Body() dto: OlevelOnlyCheckDto) {
-    return this.publicService.checkOlevelOnly(dto);
+  @Get('my-profiles')
+  async getMyProfiles(@Req() req: AuthenticatedRequest) {
+    const userId = this.getUserId(req);
+
+    const profiles = await this.prisma.academicProfile.findMany({
+      where: {
+        createdByUserId: userId,
+        isTemporary: false,
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: {
+          select: {
+            crosschecks: true,
+            olevelResults: true,
+            jambSubjects: true,
+          },
+        },
+      },
+    });
+
+    return profiles;
   }
 
-  @Post('check/by-score')
-  async findCoursesByScore(@Body() dto: ScoreBasedSearchDto) {
-    return this.publicService.findCoursesByScore(dto);
+
+  // ============================================
+  // SECTION 2: SCHOOL CATEGORIES STATIC ROUTES
+  // (MUST come before schools/:id)
+  // ============================================
+
+  @Get('schools/categories')
+  async getSchoolCategories() {
+    return this.publicService.getSchoolCategories();
   }
 
-  @Post('check/consistency')
-  async checkJambOlevelConsistency(@Body() dto: JambOlevelConsistencyDto) {
-    return this.publicService.checkJambOlevelConsistency(dto);
+  @Post('schools/categories')
+  async createSchoolCategory(@Body() dto: { name: string; code: string }) {
+    return this.publicService.createSchoolCategory(dto);
   }
 
+  @Get('schools/categories/:id')
+  async getSchoolCategory(@Param('id') id: string) {
+    return this.publicService.getSchoolCategory(id);
+  }
+
+  @Put('schools/categories/:id')
+  async updateSchoolCategory(
+    @Param('id') id: string,
+    @Body() dto: { name?: string; code?: string }
+  ) {
+    return this.publicService.updateSchoolCategory(id, dto);
+  }
+
+  @Delete('schools/categories/:id')
+  async deleteSchoolCategory(@Param('id') id: string) {
+    return this.publicService.deleteSchoolCategory(id);
+  }
+
+
+  // ============================================
+  // SECTION 3: SCHOOL SUB-ROUTES (specific patterns)
+  // ============================================
   @Get('schools/:schoolId/cutoffs')
   async getSchoolCutoffs(
     @Param('schoolId') schoolId: string,
@@ -144,17 +183,29 @@ export class CrosscheckController {
     );
   }
 
-  // /src/crosscheck/crosscheck.controller.ts
-
-  // Add this new endpoint for getting a single school with counts
+  // ============================================
+  // SECTION 4: SCHOOL PARAMETERIZED ROUTES (least specific)
+  // These come LAST - catch-all for /schools/*
+  // ============================================
   @Get('schools/:id')
   async getSchool(@Param('id') id: string) {
     return this.publicService.getSchool(id);
   }
 
-  @Get('summary')
-  async getSystemSummary() {
-    return this.publicService.getSystemSummary();
+
+  // ============================================
+  // SECTION 5: CHECK ROUTES
+  // ============================================
+  @Post('run')
+  run(@Req() req: AuthenticatedRequest, @Body() dto: RunCrosscheckDto): Promise<EligibilityResponse> {
+    const userId = this.getUserId(req);
+    return this.publicService.checkEligibility({
+      profileId: dto.profileId,
+      courseId: dto.courseId,
+      schoolId: dto.schoolId,
+      admissionYearId: dto.admissionYearId,
+      userId,
+    });
   }
 
   @Post('run-with-details')
@@ -207,27 +258,24 @@ export class CrosscheckController {
     };
   }
 
-  @Get('my-profiles')
-  async getMyProfiles(@Req() req: AuthenticatedRequest) {
-    const userId = this.getUserId(req);
-
-    const profiles = await this.prisma.academicProfile.findMany({
-      where: {
-        createdByUserId: userId,
-        isTemporary: false,
-      },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: {
-          select: {
-            crosschecks: true,
-            olevelResults: true,
-            jambSubjects: true,
-          },
-        },
-      },
-    });
-
-    return profiles;
+  @Post('check/jamb-only')
+  async checkJambOnly(@Body() dto: JambOnlyCheckDto) {
+    return this.publicService.checkJambOnly(dto);
   }
+
+  @Post('check/olevel-only')
+  async checkOlevelOnly(@Body() dto: OlevelOnlyCheckDto) {
+    return this.publicService.checkOlevelOnly(dto);
+  }
+
+  @Post('check/by-score')
+  async findCoursesByScore(@Body() dto: ScoreBasedSearchDto) {
+    return this.publicService.findCoursesByScore(dto);
+  }
+
+  @Post('check/consistency')
+  async checkJambOlevelConsistency(@Body() dto: JambOlevelConsistencyDto) {
+    return this.publicService.checkJambOlevelConsistency(dto);
+  }
+
 }

@@ -834,54 +834,6 @@ export const crosscheckService = {
 
     // /src/lib/api/services/crosscheck.service.ts
 
-    // bulk: {
-    //     // Upload a file (CSV, XLSX, or JSON)
-    //     uploadSubjects(file: File) {
-    //         const form = new FormData();
-    //         form.append('file', file);
-    //         return apiClient.post('/crosscheck/bulk/subjects', form).then(r => r.data);
-    //     },
-
-    //     uploadCourses(file: File) {
-    //         const form = new FormData();
-    //         form.append('file', file);
-    //         return apiClient.post('/crosscheck/bulk/courses', form).then(r => r.data);
-    //     },
-
-    //     uploadSchools(file: File) {
-    //         const form = new FormData();
-    //         form.append('file', file);
-    //         return apiClient.post('/crosscheck/bulk/schools', form).then(r => r.data);
-    //     },
-
-    //     uploadCutoffs(file: File) {
-    //         const form = new FormData();
-    //         form.append('file', file);
-    //         return apiClient.post('/crosscheck/bulk/cutoffs', form).then(r => r.data);
-    //     },
-
-    //     // Post raw JSON array directly without a file
-    //     postJSON(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs', data: any[]) {
-    //         return apiClient
-    //             .post(`/crosscheck/bulk/${entity}`, { data: JSON.stringify(data) })
-    //             .then(r => r.data);
-    //     },
-
-    //     // Download a CSV template
-    //     getTemplate(entity: 'subjects' | 'courses' | 'schools' | 'cutoffs') {
-    //         return apiClient
-    //             .get(`/crosscheck/bulk/template/${entity}`, { responseType: 'blob' })
-    //             .then(r => {
-    //                 const url = URL.createObjectURL(r.data);
-    //                 const a = document.createElement('a');
-    //                 a.href = url;
-    //                 a.download = `${entity}-template.csv`;
-    //                 a.click();
-    //                 URL.revokeObjectURL(url);
-    //             });
-    //     },
-    // },
-
     bulk: {
         // Upload methods
         uploadSubjects(file: File, jsonData?: any[]) {
