@@ -104,6 +104,30 @@ export class CrosscheckController {
     return this.publicService.getSystemSummary();
   }
 
+  @Get('my-profile')
+  async getMyProfile(@Req() req: AuthenticatedRequest) {
+    const userId = this.getUserId(req);
+    const profile = await this.publicService.getOrCreateUserProfile(userId);
+    return profile;
+  }
+
+  @Put('my-profile')
+  async updateMyProfile(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: {
+      fullName?: string;
+      jambScore?: number;
+      jambYear?: number;
+      sittings?: number;
+      olevelResults?: { subjectId: string; grade: number; sitting?: number }[];
+      jambSubjects?: { subjectId: string; score?: number }[];
+    }
+  ) {
+    const userId = this.getUserId(req);
+    const profile = await this.publicService.updateUserProfile(userId, dto);
+    return profile;
+  }
+
   @Get('my-profiles')
   async getMyProfiles(@Req() req: AuthenticatedRequest) {
     const userId = this.getUserId(req);

@@ -145,6 +145,19 @@ function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
     const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
     const { data: userProfiles } = useUserProfiles()
     const subjects = subjectsData?.items ?? []
+    // At the top of your component or in a utils file
+    const generateYearOptions = (yearsBack = 5, yearsForward = 0) => {
+        const currentYear = new Date().getFullYear();
+        const startYear = currentYear - yearsBack;
+        const endYear = currentYear + yearsForward;
+        const years = [];
+
+        for (let year = startYear; year <= endYear; year++) {
+            years.push(year);
+        }
+
+        return years.reverse(); // Show latest first
+    };
 
     return (
         <div className="ck-step-content">
@@ -216,14 +229,18 @@ function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
                             </div>
                         )}
                     </Field>
+
+
                     <Field label="JAMB year">
                         <CkSelect
                             value={form.jambYear}
                             onChange={v => onChange('jambYear', v)}
                             placeholder="Select year"
                         >
-                            {[2025, 2024, 2023, 2022, 2021, 2020].map(y => (
-                                <option key={y} value={String(y)}>{y}</option>
+                            {generateYearOptions(5, 0).map(year => (
+                                <option key={year} value={String(year)}>
+                                    {year} {year === new Date().getFullYear() ? '(Current)' : ''}
+                                </option>
                             ))}
                         </CkSelect>
                     </Field>
@@ -556,6 +573,7 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
     const { data: schoolsData } = useSchools({ limit: 100 })
     const { data: years } = useAdmissionYears()
 
+
     // Set default admission year to current active year
     useEffect(() => {
         if (years && !form.admissionYearId) {
@@ -617,6 +635,8 @@ export function CheckForm({ onResult, onChecking }: CheckFormProps) {
             setForm(prev => ({ ...prev, jambScore: total.toString() }));
         }
     };
+
+
 
     function handleNext() {
         const err = validateStep(step, form)

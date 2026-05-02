@@ -1703,4 +1703,104 @@ export class PublicService {
     await this.prisma.schoolCategory.delete({ where: { id } });
     return { success: true };
   }
+
+
+  // ============================================
+  // USER PROFILE METHODS
+  // ============================================
+
+  async getOrCreateUserProfile(userId: string) {
+    // Try to find existing profile
+    let profile = await this.prisma.academicProfile.findFirst({
+      where: {
+        createdByUserId: userId,
+        userId: userId,
+        isTemporary: false,
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        olevelResults: { include: { subject: true } },
+        jambSubjects: { include: { subject: true } },
+      },
+    });
+
+    // If no profile exists, create one
+    if (!profile) {
+      // Get user details
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { firstName: true, lastName: true, email: true },
+      });
+
+      profile = await this.prisma.academicProfile.create({
+        data: {
+          createdByUserId: userId,
+          userId: userId,
+          fullName: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
+          isTemporary: false,
+        },
+        include: {
+          olevelResults: { include: { subject: true } },
+          jambSubjects: { include: { subject: true } },
+        },
+      });
+    }
+
+    return profile;
+  }
+
+  async updateUserProfile(
+    userId: string,
+    dto: {
+      fullName?: string;
+      jambScore?: number;
+      jambYear?: number;
+      sittings?: number;
+      olevelResults?: { subjectId: string; grade: number; sitting?: number }[];
+      jambSubjects?: { subjectId: string; score?: number }[];
+    }
+  ) {
+    // First get or create the profile
+    const existingProfile = await this.getOrCreateUserProfile(userId);
+
+    // Auto-calculate JAMB score from subjects if provided and no manual score
+    let jambScore = dto.jambScore;
+    if (!jambScore && dto.jambSubjects && dto.jambSubjects.length > 0) {
+      jambScore = dto.jambSubjects.reduce((sum, s) => sum + (s.score || 0), 0);
+    }
+
+    // Update the profile
+    const updatedProfile = await this.prisma.academicProfile.update({
+      where: { id: existingProfile.id },
+      data: {
+        fullName: dto.fullName,
+        jambScore: jambScore,
+        jambYear: dto.jambYear,
+        sittings: dto.sittings,
+        // Update O'Level results (replace all)
+        olevelResults: dto.olevelResults ? {
+          deleteMany: {},
+          create: dto.olevelResults.map(r => ({
+            subjectId: r.subjectId,
+            grade: r.grade,
+            sitting: r.sitting || 1,
+          })),
+        } : undefined,
+        // Update JAMB subjects (replace all)
+        jambSubjects: dto.jambSubjects ? {
+          deleteMany: {},
+          create: dto.jambSubjects.map(s => ({
+            subjectId: s.subjectId,
+            score: s.score || null,
+          })),
+        } : undefined,
+      },
+      include: {
+        olevelResults: { include: { subject: true } },
+        jambSubjects: { include: { subject: true } },
+      },
+    });
+
+    return updatedProfile;
+  }
 }
