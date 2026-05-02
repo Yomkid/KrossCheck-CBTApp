@@ -6,7 +6,7 @@ import type { CheckResult } from './check-form'
 // ─── Typing hook ──────────────────────────────────────────────────────────────
 function useTyping(text: string, speed = 18, active = true) {
   const [displayed, setDisplayed] = useState('')
-  const [done, setDone]           = useState(false)
+  const [done, setDone] = useState(false)
   const idx = useRef(0)
 
   useEffect(() => {
@@ -104,41 +104,83 @@ function IdlePlaceholder() {
 }
 
 // ─── Gate row ─────────────────────────────────────────────────────────────────
-function GateRow({ label, passed, message, fails = [], warnings = [], delay }: {
-  label: string; passed: boolean; message: string; fails?: string[]; warnings?: string[]; delay: number
+// Update GateRow component in result-panel.tsx
+function GateRow({
+  label,
+  passed,
+  message,
+  fails = [],
+  warnings = [],
+  subjectDetails,
+  studentSubjects,
+  subjectNames,
+  type,
+  delay
+}: {
+  label: string;
+  passed: boolean;
+  message: string;
+  fails?: string[];
+  warnings?: string[];
+  subjectDetails?: any[];
+  studentSubjects?: any[];
+  subjectNames?: Record<string, string>;
+  type?: 'jamb' | 'olevel';
+  delay: number;
 }) {
-  const [visible, setVisible]   = useState(false)
-  const [expanded, setExpanded] = useState(!passed)
+  const [visible, setVisible] = useState(false);
+  const [expanded, setExpanded] = useState(!passed);
 
   useEffect(() => {
-    const t = setTimeout(() => setVisible(true), delay)
-    return () => clearTimeout(t)
-  }, [delay])
+    const t = setTimeout(() => setVisible(true), delay);
+    return () => clearTimeout(t);
+  }, [delay]);
 
-  if (!visible) return null
+  if (!visible) return null;
+
+  const hasSubjectDetails = subjectDetails && subjectDetails.length > 0;
 
   return (
     <div className={`rp-gate-row ${passed ? 'pass' : 'fail'}`}
       style={{ animation: 'rp-slideup 0.3s ease forwards' }}>
       <button className="rp-gate-header" onClick={() => setExpanded(e => !e)}>
-        <span className={`rp-gate-badge ${passed ? 'pass' : 'fail'}`}>{passed ? '✓' : '✗'}</span>
+        <span className={`rp-gate-badge ${passed ? 'pass' : 'fail'}`}>
+          {passed ? '✓' : '✗'}
+        </span>
         <div className="rp-gate-header-text">
           <span className="rp-gate-label">{label}</span>
           <span className="rp-gate-msg">{message}</span>
         </div>
         <span className="rp-gate-toggle">{expanded ? '−' : '+'}</span>
       </button>
+
       {expanded && (
         <div className="rp-gate-body">
-          {fails.map((f, i) => <div key={i} className="rp-gate-item fail">✗ {f}</div>)}
-          {warnings.map((w, i) => <div key={i} className="rp-gate-item warn">⚠ {w}</div>)}
-          {passed && !fails.length && !warnings.length && (
+          {/* Show detailed subject table if available */}
+          {hasSubjectDetails && studentSubjects && type && (
+            <SubjectComparisonTable
+              title={label}
+              requiredSubjects={subjectDetails}
+              studentSubjects={studentSubjects}
+              subjectNames={subjectNames || {}}
+              type={type}
+            />
+          )}
+
+          {/* Show text fails/warnings as fallback */}
+          {!hasSubjectDetails && fails.map((f, i) => (
+            <div key={i} className="rp-gate-item fail">✗ {f}</div>
+          ))}
+          {!hasSubjectDetails && warnings.map((w, i) => (
+            <div key={i} className="rp-gate-item warn">⚠ {w}</div>
+          ))}
+          {passed && !hasSubjectDetails && !fails.length && !warnings.length && (
             <div className="rp-gate-item pass">✓ All requirements met</div>
           )}
         </div>
       )}
     </div>
-  )
+  );
 }
 
 // ─── Score bar ────────────────────────────────────────────────────────────────
@@ -147,10 +189,10 @@ function ScoreBar({ score, cutoff }: { score: number; cutoff: number | null }) {
   useEffect(() => { setTimeout(() => setAnimated(true), 200) }, [])
   if (!cutoff) return null
 
-  const pct        = Math.min(100, Math.round((score / 400) * 100))
-  const cutoffPct  = Math.min(100, Math.round((cutoff / 400) * 100))
-  const above      = score >= cutoff
-  const barColor   = above ? '#15803d' : score >= cutoff - 20 ? '#b45309' : '#b91c1c'
+  const pct = Math.min(100, Math.round((score / 400) * 100))
+  const cutoffPct = Math.min(100, Math.round((cutoff / 400) * 100))
+  const above = score >= cutoff
+  const barColor = above ? '#15803d' : score >= cutoff - 20 ? '#b45309' : '#b91c1c'
 
   return (
     <div className="rp-scorebar">
@@ -171,30 +213,121 @@ function ScoreBar({ score, cutoff }: { score: number; cutoff: number | null }) {
   )
 }
 
+// Subject Comparison Table Component
+// Add this helper function at the top of result-panel.tsx
+function gradeToText(grade: number): string {
+  const grades: Record<number, string> = {
+    1: 'A1', 2: 'B2', 3: 'B3', 4: 'C4', 5: 'C5', 6: 'C6',
+    7: 'D7', 8: 'E8', 9: 'F9'
+  };
+  return grades[grade] || String(grade);
+}
+
+// Subject Comparison Table Component
+function SubjectComparisonTable({
+  title,
+  requiredSubjects,
+  studentSubjects,
+  subjectNames,
+  type
+}: {
+  title: string;
+  requiredSubjects: any[];
+  studentSubjects: any[];
+  subjectNames: Record<string, string>;
+  type: 'jamb' | 'olevel';
+}) {
+  // Build the comparison data
+  const comparisonData = requiredSubjects.map(req => {
+    const studentMatch = studentSubjects.find(s => s.subjectId === req.subjectId);
+    const subjectName = subjectNames[req.subjectId] || req.subjectId;
+
+    let isMet = false;
+    let studentDisplay = 'Not present';
+
+    if (type === 'jamb') {
+      isMet = !!studentMatch;
+      studentDisplay = studentMatch ? '✓ Selected' : '✗ Not selected';
+    } else {
+      const studentGrade = studentMatch?.grade;
+      const requiredMinGrade = req.minGrade || 6;
+      isMet = studentMatch && studentGrade <= requiredMinGrade;
+      studentDisplay = studentMatch
+        ? `${gradeToText(studentGrade)} (${studentGrade})`
+        : 'Not present';
+    }
+
+    return {
+      subject: subjectName,
+      isCompulsory: req.isCompulsory || false,
+      required: type === 'jamb'
+        ? (req.isCompulsory ? 'Compulsory' : 'Optional')
+        : `Min ${gradeToText(req.minGrade || 6)}`,
+      studentResult: studentDisplay,
+      isMet,
+    };
+  });
+
+  // Separate compulsory and optional for JAMB
+  const compulsorySubjects = comparisonData.filter(s => s.isCompulsory);
+  const optionalSubjects = comparisonData.filter(s => !s.isCompulsory);
+
+  const displayData = type === 'jamb'
+    ? [...compulsorySubjects, ...optionalSubjects]
+    : comparisonData;
+
+  return (
+    <div className="rp-subject-table">
+      <div className="rp-subject-table-title">{title}</div>
+      <div className="rp-subject-table-header">
+        <div>Subject</div>
+        <div>Requirement</div>
+        <div>Your Result</div>
+        <div>Status</div>
+      </div>
+      {displayData.map((item, idx) => (
+        <div key={idx} className={`rp-subject-table-row ${item.isMet ? 'met-row' : 'missed-row'}`}>
+          <div className="rp-subject-name">
+            {item.isCompulsory && type === 'jamb' && (
+              <span className="required-badge" title="Compulsory">*</span>
+            )}
+            {item.subject}
+          </div>
+          <div className="rp-subject-required">{item.required}</div>
+          <div className="rp-subject-student">{item.studentResult}</div>
+          <div className={`rp-subject-status ${item.isMet ? 'met' : 'missed'}`}>
+            {item.isMet ? '✓' : '✗'}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ─── ResultPanel ──────────────────────────────────────────────────────────────
 interface ResultPanelProps {
-  result:    CheckResult | null
-  checking:  boolean
+  result: CheckResult | null
+  checking: boolean
   onRecheck: () => void
 }
 
 export function ResultPanel({ result, checking, onRecheck }: ResultPanelProps) {
   const STATUS = {
-    eligible:     { label: 'Eligible',         symbol: '✓', color: '#15803d', bg: '#f0fdf4', border: '#d1fae5' },
-    partial:      { label: 'Partially Eligible', symbol: '~', color: '#b45309', bg: '#fffbeb', border: '#fde68a' },
-    not_eligible: { label: 'Not Eligible',      symbol: '✗', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
+    eligible: { label: 'Eligible', symbol: '✓', color: '#15803d', bg: '#f0fdf4', border: '#d1fae5' },
+    partial: { label: 'Partially Eligible', symbol: '~', color: '#b45309', bg: '#fffbeb', border: '#fde68a' },
+    not_eligible: { label: 'Not Eligible', symbol: '✗', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
   }
 
-  const cfg        = result ? STATUS[result.eligibilityStatus] : null
-  const jambScore  = result?.checks?.cutoff?.details?.jambScore ?? 0
+  const cfg = result ? STATUS[result.eligibilityStatus] : null
+  const jambScore = result?.checks?.cutoff?.details?.jambScore ?? 0
 
   // Build a plain-text summary for typing animation
   const summaryText = result
     ? result.eligibilityStatus === 'eligible'
       ? `Based on the information provided, you meet the eligibility requirements for ${result.course?.name ?? 'this course'}${result.school ? ' at ' + result.school.name : ''}. Your JAMB score of ${jambScore} meets the cutoff${result.finalCutoff ? ' of ' + result.finalCutoff : ''}, your subject combination matches, and your O'Level results satisfy the minimum requirements.`
       : result.eligibilityStatus === 'partial'
-      ? `You partially meet the requirements for ${result.course?.name ?? 'this course'}. Some conditions are satisfied, but there are areas that need attention. Review the breakdown below to understand exactly what failed and consider addressing those gaps before applying.`
-      : `Unfortunately, you do not currently meet the eligibility requirements for ${result.course?.name ?? 'this course'}${result.school ? ' at ' + result.school.name : ''}. Review the breakdown below to see which specific requirements were not met.`
+        ? `You partially meet the requirements for ${result.course?.name ?? 'this course'}. Some conditions are satisfied, but there are areas that need attention. Review the breakdown below to understand exactly what failed and consider addressing those gaps before applying.`
+        : `Unfortunately, you do not currently meet the eligibility requirements for ${result.course?.name ?? 'this course'}${result.school ? ' at ' + result.school.name : ''}. Review the breakdown below to see which specific requirements were not met.`
     : ''
 
   const { displayed, done } = useTyping(summaryText, 16, !!result)
@@ -278,6 +411,62 @@ export function ResultPanel({ result, checking, onRecheck }: ResultPanelProps) {
         .rp-action-btn:hover { border-color:#2563eb; color:#2563eb; }
         .rp-action-btn.primary { background:#2563eb; color:#fff; border-color:#2563eb; }
         .rp-action-btn.primary:hover { background:#1d4ed8; border-color:#1d4ed8; }
+
+
+        /* Add to your styles in ResultPanel */
+        .rp-subject-table {
+          border: 1px solid #e2e2dd;
+          border-radius: 4px;
+          overflow: hidden;
+          margin-bottom: 16px;
+        }
+
+        .rp-subject-table-title {
+          padding: 10px 12px;
+          background: #f5f4f0;
+          font-size: 12px;
+          font-weight: 600;
+          border-bottom: 1px solid #e2e2dd;
+        }
+
+        .rp-subject-table-header {
+          display: grid;
+          grid-template-columns: 2fr 1.5fr 2fr 0.8fr;
+          background: #fafaf9;
+          padding: 8px 12px;
+          font-size: 11px;
+          font-weight: 600;
+          color: #7a7772;
+          border-bottom: 1px solid #e2e2dd;
+        }
+
+        .rp-subject-table-row {
+          display: grid;
+          grid-template-columns: 2fr 1.5fr 2fr 0.8fr;
+          padding: 8px 12px;
+          font-size: 12px;
+          border-bottom: 1px solid #f0ede8;
+        }
+
+        .rp-subject-table-row:last-child {
+          border-bottom: none;
+        }
+
+        .required-badge {
+          color: #e53e3e;
+          font-weight: bold;
+          margin-right: 4px;
+        }
+
+        .rp-subject-status.met {
+          color: #15803d;
+          font-weight: bold;
+        }
+
+        .rp-subject-status.missed {
+          color: #b91c1c;
+          font-weight: bold;
+        }
       `}</style>
 
       <div className="rp-root">
@@ -341,6 +530,7 @@ export function ResultPanel({ result, checking, onRecheck }: ResultPanelProps) {
               {result.checks && (
                 <div className="rp-gates">
                   <div className="rp-gates-label">Check Breakdown</div>
+
                   {result.checks.olevel && (
                     <GateRow
                       label="O'Level Requirements"
@@ -348,15 +538,28 @@ export function ResultPanel({ result, checking, onRecheck }: ResultPanelProps) {
                       message={result.checks.olevel.message}
                       fails={result.checks.olevel.details?.fails}
                       warnings={result.checks.olevel.details?.warnings}
+                      subjectDetails={result.courseRequirements?.olevel}
+                      studentSubjects={result.studentData?.olevel}
+                      subjectNames={Object.fromEntries(
+                        result.courseRequirements?.olevel?.map(r => [r.subjectId, r.subjectName]) || []
+                      )}
+                      type="olevel"
                       delay={0}
                     />
                   )}
+
                   {result.checks.jamb && (
                     <GateRow
                       label="JAMB Subject Combination"
                       passed={result.checks.jamb.passed}
                       message={result.checks.jamb.message}
                       fails={result.checks.jamb.details?.fails}
+                      subjectDetails={result.courseRequirements?.jamb}
+                      studentSubjects={result.studentData?.jamb}
+                      subjectNames={Object.fromEntries(
+                        result.courseRequirements?.jamb?.map(r => [r.subjectId, r.subjectName]) || []
+                      )}
+                      type="jamb"
                       delay={180}
                     />
                   )}

@@ -20,6 +20,7 @@ export interface JambCheckResult {
     fails: string[];
     totalRequired: number;
     metCount: number;
+    optionalMatches?: string[];
   };
 }
 
@@ -55,6 +56,8 @@ export interface EligibilityResults {
   cutoff: CutoffCheckResult;
 }
 
+// /src/crosscheck/types/eligibility.types.ts
+
 export interface EligibilityResponse {
   id: string;
   userId: string;
@@ -74,4 +77,30 @@ export interface EligibilityResponse {
     crosscheckId: string;
   }[];
   checks: EligibilityResults;
+  // ✅ ADD THESE OPTIONAL FIELDS for frontend display
+  courseRequirements?: {
+    olevel: {
+      subjectId: string;
+      subjectName: string;
+      isCompulsory: boolean;
+      minGrade: number;
+    }[];
+    jamb: {
+      subjectId: string;
+      subjectName: string;
+      isCompulsory: boolean;
+    }[];
+  };
+  studentData?: {
+    olevel: {
+      subjectId: string;
+      subjectName: string;
+      grade: number;
+    }[];
+    jamb: {
+      subjectId: string;
+      subjectName: string;
+      score: number | null;
+    }[];
+  };
 }

@@ -267,6 +267,32 @@ export class PublicService {
       ...crosscheckRequest,
       eligibilityStatus: crosscheckRequest.eligibilityStatus as EligibilityStatus,
       checks: results,
+      // Add these for frontend display
+      courseRequirements: {
+        olevel: course.olevelRequirements.map(r => ({
+          subjectId: r.subjectId,
+          subjectName: r.subject.name,
+          isCompulsory: r.isCompulsory,
+          minGrade: r.minGrade,
+        })),
+        jamb: course.jambSubjects.map(s => ({
+          subjectId: s.subjectId,
+          subjectName: s.subject.name,
+          isCompulsory: s.isCompulsory,
+        })),
+      },
+      studentData: {
+        olevel: profile.olevelResults.map(r => ({
+          subjectId: r.subjectId,
+          subjectName: r.subject.name,
+          grade: r.grade,
+        })),
+        jamb: profile.jambSubjects.map(s => ({
+          subjectId: s.subjectId,
+          subjectName: s.subject.name,
+          score: s.score,
+        })),
+      },
     };
   }
 
@@ -337,6 +363,19 @@ export class PublicService {
     studentResults: (OlevelResult & { subject: { id: string; name: string } })[],
     courseRequirements: (CourseOlevelRequirement & { subject: { id: string; name: string } })[]
   ): OlevelCheckResult {
+    // ✅ ADD THIS CHECK AT THE BEGINNING
+    if (courseRequirements.length === 0) {
+      return {
+        passed: false,
+        message: 'O\'Level requirements not configured for this course',
+        details: {
+          fails: ['Course O\'Level requirements have not been set up yet'],
+          warnings: [],
+          totalRequirements: 0,
+          metRequirements: 0,
+        },
+      };
+    }
     const fails: string[] = [];
     const warnings: string[] = [];
 
@@ -390,7 +429,7 @@ export class PublicService {
     const passed = fails.length === 0;
     return {
       passed,
-      message: passed ? 'O\'Level requirements met' : 'Failed O\'Level requirements',
+      message: passed ? 'Congrats! O\'Level requirements met' : 'Sorry, O\'Level requirements not met',
       details: {
         fails,
         warnings,
@@ -403,20 +442,115 @@ export class PublicService {
   // Update the checkJambSubjects method
   // /src/crosscheck/public/public.service.ts
 
+  // private checkJambSubjects(
+  //   studentSubjects: (UserJambSubject & { subject: SubjectType })[],
+  //   courseSubjects: (CourseJambSubject & { subject: SubjectType })[],
+  //   schoolOverrides?: SchoolCourseSubjectOverride[]
+  // ): JambCheckResult {
+  //   const fails: string[] = [];
+
+  //   // If no course subjects configured, return appropriate message
+  //   if (courseSubjects.length === 0) {
+  //     return {
+  //       passed: false,
+  //       message: 'JAMB subject requirements not configured for this course',
+  //       details: {
+  //         fails: ['Course JAMB subject requirements have not been set up yet'],
+  //         totalRequired: 0,
+  //         metCount: 0,
+  //       },
+  //     };
+  //   }
+
+  //   // If school has overrides, apply them on top of course requirements
+  //   if (schoolOverrides && schoolOverrides.length > 0) {
+  //     for (const override of schoolOverrides) {
+  //       const studentHasSubject = studentSubjects.some(
+  //         s => s.subjectId === override.subjectId
+  //       );
+
+  //       if (override.ruleType === 'required' && !studentHasSubject) {
+  //         fails.push(`Required by school: subject not in your JAMB combination`);
+  //       }
+  //       if (override.ruleType === 'forbidden' && studentHasSubject) {
+  //         fails.push(`Forbidden by school: remove this subject from your combination`);
+  //       }
+  //     }
+  //   }
+
+  //   // Separate compulsory vs optional
+  //   const compulsorySubjects = courseSubjects.filter(s => s.isCompulsory);
+  //   const optionalSubjects = courseSubjects.filter(s => !s.isCompulsory);
+
+  //   // Check English (if it's compulsory)
+  //   const englishSubject = compulsorySubjects.find(s => s.subject.isGlobalCompulsory);
+  //   if (englishSubject) {
+  //     const hasEnglish = studentSubjects.some(s => s.subjectId === englishSubject.subjectId);
+  //     if (!hasEnglish) {
+  //       fails.push('Missing English subject in JAMB');
+  //     }
+  //   }
+
+  //   // Check all other compulsory subjects
+  //   const otherCompulsory = compulsorySubjects.filter(s => !s.subject.isGlobalCompulsory);
+  //   for (const subject of otherCompulsory) {
+  //     const hasSubject = studentSubjects.some(s => s.subjectId === subject.subjectId);
+  //     if (!hasSubject) {
+  //       fails.push(`Missing compulsory subject: ${subject.subject.name}`);
+  //     }
+  //   }
+
+  //   // Check group requirements
+  //   const groupedSubjects = courseSubjects.reduce((acc: Record<string, typeof courseSubjects>, sub) => {
+  //     const groupKey = sub.groupKey || 'individual';
+  //     if (!acc[groupKey]) acc[groupKey] = [];
+  //     acc[groupKey].push(sub);
+  //     return acc;
+  //   }, {});
+
+  //   for (const [groupKey, subjects] of Object.entries(groupedSubjects)) {
+  //     if (groupKey !== 'individual') {
+  //       const match = groupKey.match(/ANY_(\d+)/);
+  //       const requiredCount = match ? parseInt(match[1]) : 1;
+
+  //       const matchingSubjects = subjects.filter(sub =>
+  //         studentSubjects.some(s => s.subjectId === sub.subjectId)
+  //       );
+
+  //       if (matchingSubjects.length < requiredCount) {
+  //         const subjectNames = subjects.map(s => s.subject.name).join(', ');
+  //         fails.push(`Need ${requiredCount} from: ${subjectNames} (got ${matchingSubjects.length})`);
+  //       }
+  //     }
+  //   }
+
+  //   const passed = fails.length === 0;
+  //   return {
+  //     passed,
+  //     message: passed ? 'JAMB subjects requirements met' : 'Failed JAMB subjects requirements',
+  //     details: {
+  //       fails,
+  //       totalRequired: compulsorySubjects.length,
+  //       metCount: compulsorySubjects.length - fails.length,
+  //     },
+  //   };
+  // }
+
   private checkJambSubjects(
     studentSubjects: (UserJambSubject & { subject: SubjectType })[],
     courseSubjects: (CourseJambSubject & { subject: SubjectType })[],
     schoolOverrides?: SchoolCourseSubjectOverride[]
   ): JambCheckResult {
     const fails: string[] = [];
+    const optionalMatches: string[] = []; // Track optional subjects that were matched
 
     // If no course subjects configured, return appropriate message
     if (courseSubjects.length === 0) {
       return {
         passed: false,
-        message: 'JAMB subjects not configured for this course',
+        message: 'JAMB subject requirements not configured for this course',
         details: {
-          fails: ['Course JAMB requirements not configured'],
+          fails: ['Course JAMB subject requirements have not been set up yet'],
           totalRequired: 0,
           metCount: 0,
         },
@@ -442,6 +576,14 @@ export class PublicService {
     // Separate compulsory vs optional
     const compulsorySubjects = courseSubjects.filter(s => s.isCompulsory);
     const optionalSubjects = courseSubjects.filter(s => !s.isCompulsory);
+
+    // Check optional subjects (for display purposes - doesn't affect eligibility)
+    for (const opt of optionalSubjects) {
+      const hasSubject = studentSubjects.some(s => s.subjectId === opt.subjectId);
+      if (hasSubject) {
+        optionalMatches.push(opt.subject.name);
+      }
+    }
 
     // Check English (if it's compulsory)
     const englishSubject = compulsorySubjects.find(s => s.subject.isGlobalCompulsory);
@@ -493,6 +635,7 @@ export class PublicService {
         fails,
         totalRequired: compulsorySubjects.length,
         metCount: compulsorySubjects.length - fails.length,
+        optionalMatches, // Add this for UI
       },
     };
   }
@@ -1096,10 +1239,10 @@ export class PublicService {
 
       if (studentSubjectIds.has(subjectId)) {
         matchedSubjects.push(subjectId);
-        console.log(`✓ Found compulsory subject: ${subjectName}`);
+        console.log(`Found compulsory subject: ${subjectName}`);
       } else {
         missingSubjects.push(subjectId);
-        console.log(`✗ Missing compulsory subject: ${subjectName}`);
+        console.log(`Missing compulsory subject: ${subjectName}`);
       }
     }
 
@@ -1108,9 +1251,9 @@ export class PublicService {
       const subjectName = opt.subject?.name || 'Unknown';
       if (studentSubjectIds.has(opt.subjectId)) {
         matchedSubjects.push(opt.subjectId);
-        console.log(`✓ Found optional subject: ${subjectName}`);
+        console.log(`Found optional subject: ${subjectName}`);
       } else {
-        console.log(`○ Missing optional subject: ${subjectName} (not required)`);
+        console.log(`Missing optional subject: ${subjectName} (not required)`);
       }
     }
 

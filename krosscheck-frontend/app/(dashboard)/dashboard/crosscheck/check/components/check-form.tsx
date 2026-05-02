@@ -60,7 +60,7 @@ export interface CheckResult {
         jamb: {
             passed: boolean
             message: string
-            details: { fails: string[]; totalRequired: number; metCount: number }
+            details: { fails: string[]; totalRequired: number; metCount: number; optionalMatches?: string[] }
         }
         cutoff: {
             passed: boolean
@@ -71,6 +71,31 @@ export interface CheckResult {
     }
     createdAt: string
     formData?: FormState // Add this to pass form data to result
+    courseRequirements?: {
+        olevel: {
+            subjectId: string;
+            subjectName: string;
+            isCompulsory: boolean;
+            minGrade: number;
+        }[];
+        jamb: {
+            subjectId: string;
+            subjectName: string;
+            isCompulsory: boolean;
+        }[];
+    };
+    studentData?: {
+        olevel: {
+            subjectId: string;
+            subjectName: string;
+            grade: number;
+        }[];
+        jamb: {
+            subjectId: string;
+            subjectName: string;
+            score: number | null;
+        }[];
+    };
 }
 
 interface CheckFormProps {
