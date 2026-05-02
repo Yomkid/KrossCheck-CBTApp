@@ -64,18 +64,18 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
         </Link>
 
         {/* Breadcrumbs - Desktop */}
-        <div className="hidden lg:flex items-center gap-x-2 text-sm">
+        {/* <div className="hidden lg:flex items-center gap-x-2 text-sm">
           <Home className="h-4 w-4 text-slate-400" />
           <span className="text-slate-400">/</span>
           <span className="text-slate-600 font-medium capitalize">{getPageTitle()}</span>
-        </div>
+        </div> */}
 
         {/* Mobile Title */}
-        <div className="lg:hidden">
+        {/* <div className="lg:hidden">
           <h1 className="text-lg font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
             {getPageTitle()}
           </h1>
-        </div>
+        </div> */}
 
         {/* Search - Desktop */}
         <div className="hidden lg:flex flex-1 justify-center max-w-md">

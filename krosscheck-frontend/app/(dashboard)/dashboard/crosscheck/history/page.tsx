@@ -4,281 +4,293 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import {
-    History, CheckCircle2, AlertTriangle, XCircle,
-    ArrowRight, Plus, Search, RefreshCw, TrendingUp,
-    GraduationCap, School, CalendarDays,
+import { 
+  Clock, CheckCircle2, AlertTriangle, XCircle, 
+  ArrowRight, Plus, Search, RefreshCw, Calendar,
+  GraduationCap, Building2, TrendingUp
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
-import {
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
 import { useAdminHistory } from '@/hooks/use-crosscheck'
 import type { EligibilityStatus, CrosscheckRequest } from '@/lib/services/crosscheck.service'
 
-// ── Status helpers ────────────────────────────────────────────
-const STATUS_CONFIG = {
-    eligible: {
-        icon: CheckCircle2,
-        badge: (
-            <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1 hover:bg-emerald-100 shrink-0">
-                <CheckCircle2 className="h-3 w-3" />Eligible
-            </Badge>
-        ),
-        border: 'border-l-emerald-400',
-    },
-    partial: {
-        icon: AlertTriangle,
-        badge: (
-            <Badge className="bg-amber-100 text-amber-700 border-amber-200 gap-1 hover:bg-amber-100 shrink-0">
-                <AlertTriangle className="h-3 w-3" />Partial
-            </Badge>
-        ),
-        border: 'border-l-amber-400',
-    },
-    not_eligible: {
-        icon: XCircle,
-        badge: (
-            <Badge className="bg-red-100 text-red-700 border-red-200 gap-1 hover:bg-red-100 shrink-0">
-                <XCircle className="h-3 w-3" />Not Eligible
-            </Badge>
-        ),
-        border: 'border-l-red-400',
-    },
+// ── Status configuration ──────────────────────────────────────
+const STATUS_CONFIG: Record<EligibilityStatus, { icon: any; label: string; color: string; bg: string }> = {
+  eligible: {
+    icon: CheckCircle2,
+    label: 'Eligible',
+    color: 'text-green-700',
+    bg: 'bg-green-50 border-green-200',
+  },
+  partial: {
+    icon: AlertTriangle,
+    label: 'Partial',
+    color: 'text-amber-700',
+    bg: 'bg-amber-50 border-amber-200',
+  },
+  not_eligible: {
+    icon: XCircle,
+    label: 'Not Eligible',
+    color: 'text-red-700',
+    bg: 'bg-red-50 border-red-200',
+  },
 }
 
-// ── History Card ──────────────────────────────────────────────
+// ─── History Card Component ───────────────────────────────────
 function HistoryCard({ item }: { item: CrosscheckRequest }) {
-    const status = item.eligibilityStatus as EligibilityStatus
-    const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.not_eligible
+  const status = item.eligibilityStatus as EligibilityStatus
+  const cfg = STATUS_CONFIG[status]
 
-    return (
-        <Link href={`/dashboard/crosscheck/result/${item.id}`}>
-            <Card className={`border-l-4 hover:shadow-md transition-all cursor-pointer ${cfg.border}`}>
-                <CardContent className="p-5">
-                    <div className="flex items-start gap-4">
-                        {/* Left content */}
-                        <div className="flex-1 min-w-0 space-y-2">
-                            {/* Course */}
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <GraduationCap className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <p className="font-semibold text-sm truncate">
-                                    {item.course?.name ?? item.courseId}
-                                </p>
-                                {item.course?.category && (
-                                    <Badge variant="outline" className="text-xs">{item.course.category}</Badge>
-                                )}
-                            </div>
+  return (
+    <Link href={`/dashboard/crosscheck/result/${item.id}`}>
+      <div className="group bg-white border border-stone-200 rounded-sm hover:border-stone-300 hover:shadow-sm transition-all cursor-pointer">
+        <div className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            {/* Left content */}
+            <div className="flex-1 min-w-0 space-y-2">
+              {/* Course */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <GraduationCap size={14} className="text-stone-400 shrink-0" />
+                <span className="text-[13px] font-medium text-stone-900 truncate">
+                  {item.course?.name ?? 'Unknown Course'}
+                </span>
+                {item.course?.category && (
+                  <span className="text-[10px] px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded-sm">
+                    {item.course.category}
+                  </span>
+                )}
+              </div>
 
-                            {/* School */}
-                            <div className="flex items-center gap-2">
-                                <School className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <p className="text-sm text-muted-foreground">
-                                    {item.school?.name ?? 'General cutoffs only'}
-                                </p>
-                            </div>
+              {/* School */}
+              <div className="flex items-center gap-2">
+                <Building2 size={13} className="text-stone-400 shrink-0" />
+                <span className="text-[12px] text-stone-500 truncate">
+                  {item.school?.name ?? 'General cutoffs'}
+                </span>
+              </div>
 
-                            {/* Bottom row */}
-                            <div className="flex items-center gap-4 flex-wrap">
-                                {item.finalCutoff !== null && (
-                                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                        <TrendingUp className="h-3.5 w-3.5" />
-                                        Cutoff: <span className="font-medium text-foreground ml-1">{item.finalCutoff}</span>
-                                    </div>
-                                )}
-                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                    <CalendarDays className="h-3.5 w-3.5" />
-                                    {new Date(item.createdAt).toLocaleDateString('en-NG', {
-                                        day: 'numeric', month: 'short', year: 'numeric',
-                                    })}
-                                </div>
-                            </div>
-                        </div>
+              {/* Meta info */}
+              <div className="flex items-center gap-3">
+                {item.finalCutoff !== null && (
+                  <div className="flex items-center gap-1">
+                    <TrendingUp size={11} className="text-stone-400" />
+                    <span className="text-[11px] text-stone-500">
+                      Cutoff: <span className="text-stone-700 font-medium">{item.finalCutoff}</span>
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center gap-1">
+                  <Calendar size={11} className="text-stone-400" />
+                  <span className="text-[11px] text-stone-500">
+                    {new Date(item.createdAt).toLocaleDateString('en-NG', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
+                </div>
+              </div>
+            </div>
 
-                        {/* Right — status + arrow */}
-                        <div className="flex flex-col items-end gap-2 shrink-0">
-                            {cfg.badge}
-                            <ArrowRight className="h-4 w-4 text-muted-foreground mt-1" />
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-        </Link>
-    )
+            {/* Right - Status badge */}
+            <div className="shrink-0 flex items-center gap-3">
+              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm border ${cfg.bg}`}>
+                <cfg.icon size={12} className={cfg.color} />
+                <span className={`text-[11px] font-medium ${cfg.color}`}>{cfg.label}</span>
+              </div>
+              <ArrowRight size={14} className="text-stone-300 group-hover:text-stone-400 transition-colors" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </Link>
+  )
 }
 
-// ── Empty state ───────────────────────────────────────────────
+// ─── Empty State Component ────────────────────────────────────
 function EmptyState() {
-    return (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="p-4 rounded-2xl bg-muted mb-4">
-                <History className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <h3 className="font-semibold mb-1">No checks yet</h3>
-            <p className="text-sm text-muted-foreground mb-6 max-w-xs">
-                You haven't run any eligibility checks yet. Start now to see if you qualify.
-            </p>
-            <Button asChild>
-                <Link href="/dashboard/crosscheck/check">
-                    <Plus className="h-4 w-4 mr-2" />Start Your First Check
-                </Link>
-            </Button>
-        </div>
-    )
+  return (
+    <div className="flex flex-col items-center justify-center py-16 text-center">
+      <div className="w-12 h-12 border border-stone-200 rounded-sm flex items-center justify-center mb-4">
+        <Clock size={22} className="text-stone-300" />
+      </div>
+      <h3 className="text-[14px] font-medium text-stone-900 mb-1">No checks yet</h3>
+      <p className="text-[12px] text-stone-400 max-w-[220px]">
+        You haven't run any eligibility checks. Start now to see if you qualify.
+      </p>
+      <Link
+        href="/dashboard/crosscheck/check"
+        className="inline-flex items-center gap-1.5 mt-5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-medium rounded-sm transition-colors"
+      >
+        <Plus size={12} />
+        Start your first check
+      </Link>
+    </div>
+  )
 }
 
-// ── Main Page ─────────────────────────────────────────────────
-export default function UserHistoryPage() {
-    const [search, setSearch] = useState('')
-    const [statusFilter, setStatusFilter] = useState('all')
-    const [page, setPage] = useState(1)
-
-    // NOTE: In production, use a user-scoped endpoint.
-    // This hook uses the admin history endpoint — swap for
-    // a user-specific one (e.g. /dashboard/crosscheck/my-history) if available.
-    const { data, loading, refetch } = useAdminHistory({
-        search,
-        status: statusFilter === 'all' ? undefined : statusFilter,
-        page,
-        limit: 10,
-    })
-
-    const total = data?.pagination.total ?? 0
-    const pages = data?.pagination.pages ?? 1
-
-    // Stats from current data
-    const items = data?.items ?? []
-    const eligibleCount = items.filter(i => i.eligibilityStatus === 'eligible').length
-    const partialCount = items.filter(i => i.eligibilityStatus === 'partial').length
-    const failedCount = items.filter(i => i.eligibilityStatus === 'not_eligible').length
-
-    return (
-        <div className="min-h-screen py-10 px-4">
-            <div className="max-w-2xl mx-auto space-y-6">
-
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">My Checks</h1>
-                        <p className="text-muted-foreground text-sm mt-0.5">
-                            All your eligibility checks in one place
-                        </p>
-                    </div>
-                    <Button asChild>
-                        <Link href="/dashboard/crosscheck/check">
-                            <Plus className="h-4 w-4 mr-2" />New Check
-                        </Link>
-                    </Button>
-                </div>
-
-                {/* Quick stats (only when data loaded) */}
-                {!loading && items.length > 0 && (
-                    <div className="grid grid-cols-3 gap-3">
-                        {[
-                            { label: 'Eligible', count: eligibleCount, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200' },
-                            { label: 'Partial', count: partialCount, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-950/20 border-amber-200' },
-                            { label: 'Not Eligible', count: failedCount, color: 'text-red-600', bg: 'bg-red-50 dark:bg-red-950/20 border-red-200' },
-                        ].map(s => (
-                            <div key={s.label} className={`rounded-xl border p-3 text-center ${s.bg}`}>
-                                <p className={`text-2xl font-bold tabular-nums ${s.color}`}>{s.count}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">{s.label}</p>
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                {/* Filters */}
-                <div className="flex gap-3">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input
-                            placeholder="Search by course or school..."
-                            className="pl-9"
-                            value={search}
-                            onChange={e => { setSearch(e.target.value); setPage(1) }}
-                        />
-                    </div>
-                    <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(1) }}>
-                        <SelectTrigger className="w-40">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Status</SelectItem>
-                            <SelectItem value="eligible">Eligible</SelectItem>
-                            <SelectItem value="partial">Partial</SelectItem>
-                            <SelectItem value="not_eligible">Not Eligible</SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <Button variant="outline" size="icon" onClick={() => refetch()}>
-                        <RefreshCw className="h-4 w-4" />
-                    </Button>
-                </div>
-
-                {/* Results */}
-                {loading ? (
-                    <div className="space-y-3">
-                        {[...Array(4)].map((_, i) => (
-                            <Card key={i} className="border-l-4 border-l-muted">
-                                <CardContent className="p-5">
-                                    <div className="flex items-start gap-4">
-                                        <div className="flex-1 space-y-2">
-                                            <Skeleton className="h-4 w-48" />
-                                            <Skeleton className="h-4 w-32" />
-                                            <Skeleton className="h-3 w-40" />
-                                        </div>
-                                        <div className="flex flex-col items-end gap-2">
-                                            <Skeleton className="h-6 w-20 rounded-full" />
-                                            <Skeleton className="h-4 w-4 rounded" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
-                ) : !items.length ? (
-                    <EmptyState />
-                ) : (
-                    <div className="space-y-3">
-                        {items.map(item => (
-                            <HistoryCard key={item.id} item={item} />
-                        ))}
-                    </div>
-                )}
-
-                {/* Pagination */}
-                {pages > 1 && (
-                    <div className="flex items-center justify-center gap-2 pt-2">
-                        <Button
-                            variant="outline" size="sm"
-                            disabled={page === 1}
-                            onClick={() => setPage(p => p - 1)}
-                        >
-                            Previous
-                        </Button>
-                        <span className="text-sm text-muted-foreground px-2">
-                            {page} / {pages}
-                        </span>
-                        <Button
-                            variant="outline" size="sm"
-                            disabled={page === pages}
-                            onClick={() => setPage(p => p + 1)}
-                        >
-                            Next
-                        </Button>
-                    </div>
-                )}
-
-                {/* Footer note */}
-                {!loading && total > 0 && (
-                    <p className="text-center text-xs text-muted-foreground">
-                        {total} total check{total !== 1 ? 's' : ''}
-                    </p>
-                )}
+// ─── Loading Skeleton ─────────────────────────────────────────
+function LoadingSkeleton() {
+  return (
+    <div className="space-y-2.5">
+      {[...Array(4)].map((_, i) => (
+        <div key={i} className="bg-white border border-stone-200 rounded-sm p-4">
+          <div className="flex items-start justify-between">
+            <div className="flex-1 space-y-2">
+              <div className="h-4 bg-stone-100 rounded-sm w-48 animate-pulse" />
+              <div className="h-3.5 bg-stone-100 rounded-sm w-36 animate-pulse" />
+              <div className="flex gap-3">
+                <div className="h-3 bg-stone-100 rounded-sm w-24 animate-pulse" />
+                <div className="h-3 bg-stone-100 rounded-sm w-28 animate-pulse" />
+              </div>
             </div>
+            <div className="h-6 w-20 bg-stone-100 rounded-sm animate-pulse" />
+          </div>
         </div>
-    )
+      ))}
+    </div>
+  )
+}
+
+// ─── Main Page ────────────────────────────────────────────────
+export default function UserHistoryPage() {
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [page, setPage] = useState(1)
+
+  const { data, loading, refetch } = useAdminHistory({
+    search: search || undefined,
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    page,
+    limit: 10,
+  })
+
+  const items = data?.items ?? []
+  const total = data?.pagination.total ?? 0
+  const pages = data?.pagination.pages ?? 1
+
+  // Stats
+  const eligibleCount = items.filter(i => i.eligibilityStatus === 'eligible').length
+  const partialCount = items.filter(i => i.eligibilityStatus === 'partial').length
+  const notEligibleCount = items.filter(i => i.eligibilityStatus === 'not_eligible').length
+
+  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearch(e.target.value)
+    setPage(1)
+  }
+
+  const handleStatusChange = (value: string) => {
+    setStatusFilter(value)
+    setPage(1)
+  }
+
+  return (
+    <div className="min-h-screen bg-stone-50 py-8 px-4">
+      <div className="max-w-2xl mx-auto">
+        {/* Header */}
+        <div className="mb-6">
+          <div className="flex items-center justify-between mb-1">
+            <h1 className="text-[18px] font-semibold text-stone-900">History</h1>
+            <Link
+              href="/dashboard/crosscheck/check"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-medium rounded-sm transition-colors"
+            >
+              <Plus size={12} />
+              New Check
+            </Link>
+          </div>
+          <p className="text-[12px] text-stone-500">View all your past eligibility checks</p>
+        </div>
+
+        {/* Quick Stats */}
+        {!loading && items.length > 0 && (
+          <div className="grid grid-cols-3 gap-2 mb-5">
+            <div className="bg-white border border-stone-200 rounded-sm p-2.5 text-center">
+              <div className="text-[18px] font-semibold text-green-700">{eligibleCount}</div>
+              <div className="text-[10px] text-stone-500 uppercase tracking-wide">Eligible</div>
+            </div>
+            <div className="bg-white border border-stone-200 rounded-sm p-2.5 text-center">
+              <div className="text-[18px] font-semibold text-amber-700">{partialCount}</div>
+              <div className="text-[10px] text-stone-500 uppercase tracking-wide">Partial</div>
+            </div>
+            <div className="bg-white border border-stone-200 rounded-sm p-2.5 text-center">
+              <div className="text-[18px] font-semibold text-red-700">{notEligibleCount}</div>
+              <div className="text-[10px] text-stone-500 uppercase tracking-wide">Not Eligible</div>
+            </div>
+          </div>
+        )}
+
+        {/* Filters */}
+        <div className="flex gap-2 mb-5">
+          <div className="flex-1 relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+            <input
+              type="text"
+              placeholder="Search course or school..."
+              value={search}
+              onChange={handleSearch}
+              className="w-full h-9 border border-stone-200 rounded-sm pl-9 pr-3 text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors placeholder:text-stone-400"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => handleStatusChange(e.target.value)}
+            className="h-9 px-3 border border-stone-200 rounded-sm text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors"
+          >
+            <option value="all">All status</option>
+            <option value="eligible">Eligible</option>
+            <option value="partial">Partial</option>
+            <option value="not_eligible">Not eligible</option>
+          </select>
+          <button
+            onClick={() => refetch()}
+            className="h-9 w-9 border border-stone-200 rounded-sm flex items-center justify-center text-stone-500 hover:border-stone-400 hover:text-stone-700 transition-colors"
+          >
+            <RefreshCw size={14} />
+          </button>
+        </div>
+
+        {/* Results */}
+        {loading ? (
+          <LoadingSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <div className="space-y-2.5">
+            {items.map((item) => (
+              <HistoryCard key={item.id} item={item} />
+            ))}
+          </div>
+        )}
+
+        {/* Pagination */}
+        {pages > 1 && (
+          <div className="flex items-center justify-center gap-2 mt-6">
+            <button
+              onClick={() => setPage(p => p - 1)}
+              disabled={page === 1}
+              className="px-3 py-1.5 border border-stone-200 rounded-sm text-[12px] text-stone-600 hover:border-stone-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Previous
+            </button>
+            <span className="text-[12px] text-stone-500 px-2">
+              Page {page} of {pages}
+            </span>
+            <button
+              onClick={() => setPage(p => p + 1)}
+              disabled={page === pages}
+              className="px-3 py-1.5 border border-stone-200 rounded-sm text-[12px] text-stone-600 hover:border-stone-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Next
+            </button>
+          </div>
+        )}
+
+        {/* Total count */}
+        {!loading && total > 0 && (
+          <p className="text-center text-[11px] text-stone-400 mt-5">
+            {total} check{total !== 1 ? 's' : ''} total
+          </p>
+        )}
+      </div>
+    </div>
+  )
 }
