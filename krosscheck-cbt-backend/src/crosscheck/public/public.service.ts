@@ -1299,7 +1299,7 @@ export class PublicService {
     return Array.from(grouped.values());
   }
 
-  // Helper: Group results by category
+  //:::::::: Helper: Group results by category
   private groupResultsByCategory(results: any[]): any[] {
     const grouped = new Map<string, { category: string; courses: any[] }>();
 
