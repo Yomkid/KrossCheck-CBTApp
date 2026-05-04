@@ -906,5 +906,69 @@ export const crosscheckService = {
                     window.URL.revokeObjectURL(url);
                 });
         },
+
+
+        // NEW: Upload Course Requirements
+        uploadCourseRequirements(file: File, jsonData?: any[]) {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (jsonData) {
+                formData.append('data', JSON.stringify(jsonData));
+            }
+            return apiClient
+                .post('/crosscheck/bulk/course-requirements', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                })
+                .then(r => r.data);
+        },
+
+        // NEW: Download Course Requirements Template
+        downloadCourseRequirementsTemplate() {
+            return apiClient
+                .get('/crosscheck/bulk/template/course-requirements', {
+                    responseType: 'blob'
+                })
+                .then(r => {
+                    const url = window.URL.createObjectURL(new Blob([r.data], { type: 'text/csv' }));
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', 'course-requirements-template.csv');
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    window.URL.revokeObjectURL(url);
+                });
+        },
+
+        // In crosscheck.service.ts, add to bulk object:
+
+        uploadCourseCutoffs(file: File, jsonData?: any[]) {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (jsonData) {
+                formData.append('data', JSON.stringify(jsonData));
+            }
+            return apiClient
+                .post('/crosscheck/bulk/course-cutoffs', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' }
+                })
+                .then(r => r.data);
+        },
+
+        downloadCourseCutoffsTemplate() {
+            return apiClient
+                .get('/crosscheck/bulk/template/course-cutoffs', { responseType: 'blob' })
+                .then(r => {
+                    const url = window.URL.createObjectURL(new Blob([r.data]));
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', 'course-cutoffs-template.csv');
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    window.URL.revokeObjectURL(url);
+                });
+        },
+
     },
 }

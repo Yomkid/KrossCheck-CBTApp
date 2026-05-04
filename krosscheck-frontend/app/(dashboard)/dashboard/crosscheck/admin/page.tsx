@@ -10,6 +10,8 @@ import { useCrosscheckStatus, useAdminHistory } from '@/hooks/use-crosscheck'
 import { AdminShell, EligBadge, StatGrid } from './ui'
 import type { EligibilityStatus } from '@/lib/services/crosscheck.service'
 import { BulkUploadModal } from './components/BulkUploadModal';
+import { BulkCourseRequirementsModal } from './components/BulkCourseRequirementsModal';
+import { BulkCourseCutoffsModal } from './components/BulkCourseCutoffsModal'; // NEW
 import { useState } from 'react'
 
 function StatusCard({ title, icon, status, configured, total, href }: {
@@ -52,6 +54,8 @@ export default function CrosscheckDashboardPage() {
   const { data: s, loading: sLoading } = useCrosscheckStatus()
   const { data: history, loading: hLoading } = useAdminHistory({ limit: 8 })
   const [bulkEntity, setBulkEntity] = useState<'subjects' | 'courses' | 'schools' | 'cutoffs' | null>(null);
+  const [showCourseRequirementsModal, setShowCourseRequirementsModal] = useState(false);
+  const [showCourseCutoffsModal, setShowCourseCutoffsModal] = useState(false); // NEW
 
   const NAV_LINKS = [
     { href: '/dashboard/crosscheck/admin/subjects', icon: <BookOpen size={14} />, label: 'Subjects' },
@@ -167,7 +171,7 @@ export default function CrosscheckDashboardPage() {
         </>
       }
 
-       {/* Bulk Upload Section */}
+      {/* Bulk Upload Section */}
       <div className="bg-white border border-stone-200 rounded-sm">
         <div className="px-5 py-4 border-b border-stone-200">
           <h2 className="text-[13px] font-semibold text-stone-900">Bulk Upload</h2>
@@ -186,7 +190,32 @@ export default function CrosscheckDashboardPage() {
                 Upload {label}
               </button>
             ))}
+
+
+            {/* NEW: Course Requirements Button */}
+            <button
+              onClick={() => setShowCourseRequirementsModal(true)}
+              className="inline-flex items-center gap-2 px-3 py-2 border border-green-200 bg-green-50 rounded-sm text-[12px] text-green-700 hover:border-green-500 hover:bg-green-100 transition-colors"
+            >
+              <span>📋</span>
+              <Upload size={12} />
+              Upload Course Requirements
+            </button>
+
+            {/* NEW: Course Cutoffs Button */}
+            <button
+              onClick={() => setShowCourseCutoffsModal(true)}
+              className="inline-flex items-center gap-2 px-3 py-2 border border-purple-200 bg-purple-50 rounded-sm text-[12px] text-purple-700 hover:border-purple-500 hover:bg-purple-100 transition-colors"
+            >
+              <span>🎯</span>
+              <Upload size={12} />
+              Upload Course Cutoffs
+            </button>
           </div>
+
+          <p className="text-[10px] text-stone-400 mt-3">
+            💡 Tip: Use "Upload Course Requirements" to bulk configure O'Level and UTME requirements. Use "Upload Course Cutoffs" to set general cutoff scores for each course.
+          </p>
         </div>
       </div>
 
@@ -199,6 +228,29 @@ export default function CrosscheckDashboardPage() {
           onSuccess={() => {
             // Refetch data or show success
             console.log('Upload successful');
+          }}
+        />
+      )}
+
+      {/* NEW: Course Requirements Modal */}
+      {showCourseRequirementsModal && (
+        <BulkCourseRequirementsModal
+          isOpen={true}
+          onClose={() => setShowCourseRequirementsModal(false)}
+          onSuccess={() => {
+            // Refresh data
+            console.log('Course requirements uploaded');
+          }}
+        />
+      )}
+
+      {/* NEW: Course Cutoffs Modal */}
+      {showCourseCutoffsModal && (
+        <BulkCourseCutoffsModal
+          isOpen={true}
+          onClose={() => setShowCourseCutoffsModal(false)}
+          onSuccess={() => {
+            console.log('Course cutoffs uploaded');
           }}
         />
       )}

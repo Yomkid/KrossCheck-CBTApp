@@ -3,6 +3,27 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parse as csvParse } from 'csv-parse/sync';
 import * as XLSX from 'xlsx';
+import {
+  CourseOlevelRequirement,
+  CourseJambSubject
+} from '@prisma/client';
+
+// Define types for the requirement objects
+type OlevelRequirementInput = {
+  courseId: string;
+  subjectId: string;
+  minGrade: number;
+  isCompulsory: boolean;
+  groupKey: string | null;
+};
+
+type JambRequirementInput = {
+  courseId: string;
+  subjectId: string;
+  isCompulsory: boolean;
+  groupKey: string | null;
+  order: number;
+};
 
 @Injectable()
 export class BulkUploadService {
@@ -387,4 +408,505 @@ export class BulkUploadService {
     if (s === 'false' || s === 'no' || s === '0') return false;
     return defaultVal;
   }
+
+
+
+
+
+
+
+
+  // ============================================
+  // NEW: COURSE REQUIREMENTS BULK IMPORT
+  // ============================================
+
+  /**
+   * Import course requirements from CSV/Excel/JSON
+   * Expected columns:
+   * - courseName (required)
+   * - courseCategory (optional)
+   * - olevelCompulsory: comma-separated subject names (e.g., "English Language, Mathematics")
+   * - olevelElective: comma-separated subject names
+   * - olevelElectiveCount: number required from elective list (default: 3)
+   * - olevelMinGrade: e.g., "C6" (default: C6)
+   * - olevelGroups: JSON array for slashed subjects (optional)
+   * - utmeCompulsory: comma-separated subject names
+   * - utmeElective: comma-separated subject names
+   * - utmeElectiveCount: number required from elective list (default: 2)
+   */
+  // ============================================
+  // COURSE REQUIREMENTS BULK IMPORT
+  // ============================================
+
+  async importCourseRequirements(rows: Record<string, any>[]) {
+    const result = {
+      total: rows.length,
+      processed: 0,
+      skipped: 0,
+      errors: [] as string[],
+      details: [] as { courseName: string; action: string; warnings?: string[] }[]
+    };
+
+    // Pre-fetch all subjects for fast lookup
+    const subjects = await this.prisma.olevelSubject.findMany({
+      where: { status: true },
+      select: { id: true, name: true, code: true }
+    });
+
+    const subjectByName = new Map(
+      subjects.map(s => [this.normalizeSubjectName(s.name), s])
+    );
+
+    // Fixed: Handle null codes safely
+    const subjectByCode = new Map(
+      subjects.filter(s => s.code !== null).map(s => [s.code!.toLowerCase(), s])
+    );
+
+    for (const row of rows) {
+      try {
+        const courseName = this.normalizeString(row.courseName || row.course || '');
+        if (!courseName) {
+          result.errors.push(`Row ${result.processed + 1}: Missing courseName`);
+          result.skipped++;
+          continue;
+        }
+
+        // Find or create course
+        let course = await this.prisma.crosscheckCourse.findFirst({
+          where: { name: { mode: 'insensitive', equals: courseName } }
+        });
+
+        let action = 'updated';
+        if (!course) {
+          // Normalize to Title Case before creating
+          const normalizedName = this.normalizeCourseName(courseName);
+          course = await this.prisma.crosscheckCourse.create({
+            data: {
+              name: normalizedName,
+              category: row.courseCategory || 'General',
+              status: true,
+            }
+          });
+          action = 'created';
+        }
+
+        const warnings: string[] = [];
+
+        // Process O'Level Requirements
+        await this.processOlevelRequirementsBulk(
+          course.id,
+          row,
+          subjectByName,
+          subjectByCode,
+          warnings
+        );
+
+        // Process UTME Requirements
+        await this.processUtmeRequirementsBulk(
+          course.id,
+          row,
+          subjectByName,
+          subjectByCode,
+          warnings
+        );
+
+        result.processed++;
+        result.details.push({ courseName, action, warnings: warnings.length ? warnings : undefined });
+
+      } catch (e: any) {
+        result.errors.push(`${row.courseName || 'Unknown'}: ${e.message}`);
+        result.skipped++;
+      }
+    }
+
+    return result;
+  }
+
+  private async processOlevelRequirementsBulk(
+    courseId: string,
+    row: Record<string, any>,
+    subjectByName: Map<string, any>,
+    subjectByCode: Map<string, any>,
+    warnings: string[]
+  ) {
+    // Delete existing O'Level requirements
+    await this.prisma.courseOlevelRequirement.deleteMany({
+      where: { courseId }
+    });
+
+    const requirementsMap = new Map<string, OlevelRequirementInput>(); // Use Map to deduplicate by subjectId
+    const minGrade = this.gradeToNumber(row.olevelMinGrade || 'C6');
+
+    // 1. Process compulsory subjects
+    const compulsorySubjects = this.parseCommaList(row.olevelCompulsory);
+    for (const subjectName of compulsorySubjects) {
+      const subject = this.findSubject(subjectName, subjectByName, subjectByCode);
+      if (!subject) {
+        warnings.push(`O'Level subject not found: ${subjectName}`);
+        continue;
+      }
+      // Only add if not already present
+      if (!requirementsMap.has(subject.id)) {
+        requirementsMap.set(subject.id, {
+          courseId,
+          subjectId: subject.id,
+          minGrade,
+          isCompulsory: true,
+          groupKey: null,
+        });
+      }
+    }
+
+    // 2. Process elective subjects with group
+    const electiveSubjects = this.parseCommaList(row.olevelElective);
+    const electiveCount = parseInt(row.olevelElectiveCount) || 3;
+    const electiveGroupKey = row.olevelElectiveGroupKey || `ANY_${electiveCount}_ELECTIVE`;
+
+    for (const subjectName of electiveSubjects) {
+      const subject = this.findSubject(subjectName, subjectByName, subjectByCode);
+      if (!subject) {
+        warnings.push(`O'Level elective subject not found: ${subjectName}`);
+        continue;
+      }
+      // Only add if not already present (and not already compulsory)
+      if (!requirementsMap.has(subject.id)) {
+        requirementsMap.set(subject.id, {
+          courseId,
+          subjectId: subject.id,
+          minGrade,
+          isCompulsory: false,
+          groupKey: electiveGroupKey,
+        });
+      }
+    }
+
+    // 3. Process custom groups
+    let customGroups = row.olevelGroups;
+    if (customGroups) {
+      if (typeof customGroups === 'string') {
+        try {
+          customGroups = JSON.parse(customGroups);
+        } catch {
+          warnings.push('Invalid JSON in olevelGroups');
+          customGroups = null;
+        }
+      }
+
+      if (customGroups && Array.isArray(customGroups)) {
+        for (const group of customGroups) {
+          const groupKey = group.groupKey;
+          const groupMinGrade = this.gradeToNumber(group.minGrade || 'C6');
+          const requiredCount = this.extractRequiredCount(groupKey) || 1;
+
+          const finalGroupKey = groupKey.startsWith('ANY_')
+            ? groupKey
+            : `ANY_${requiredCount}_${groupKey.toUpperCase()}`;
+
+          for (const subjectName of group.subjects) {
+            const subject = this.findSubject(subjectName, subjectByName, subjectByCode);
+            if (!subject) {
+              warnings.push(`Subject not found for group ${groupKey}: ${subjectName}`);
+              continue;
+            }
+            // Only add if not already present
+            if (!requirementsMap.has(subject.id)) {
+              requirementsMap.set(subject.id, {
+                courseId,
+                subjectId: subject.id,
+                minGrade: groupMinGrade,
+                isCompulsory: false,
+                groupKey: finalGroupKey,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const requirements = Array.from(requirementsMap.values());
+
+    if (requirements.length > 0) {
+      // Use createMany with skipDuplicates option (Prisma 5.0+)
+      await this.prisma.courseOlevelRequirement.createMany({
+        data: requirements,
+        skipDuplicates: true, // This prevents unique constraint errors
+      });
+    }
+  }
+
+  private async processUtmeRequirementsBulk(
+    courseId: string,
+    row: Record<string, any>,
+    subjectByName: Map<string, any>,
+    subjectByCode: Map<string, any>,
+    warnings: string[]
+  ) {
+    // Delete existing UTME requirements
+    await this.prisma.courseJambSubject.deleteMany({
+      where: { courseId }
+    });
+
+    const requirementsMap = new Map<string, JambRequirementInput>();
+    let order = 1;
+
+    // 1. Process compulsory subjects
+    const compulsorySubjects = this.parseCommaList(row.utmeCompulsory);
+    for (const subjectName of compulsorySubjects) {
+      const subject = this.findSubject(subjectName, subjectByName, subjectByCode);
+      if (!subject) {
+        warnings.push(`UTME subject not found: ${subjectName}`);
+        continue;
+      }
+      if (!requirementsMap.has(subject.id)) {
+        requirementsMap.set(subject.id, {
+          courseId,
+          subjectId: subject.id,
+          isCompulsory: true,
+          groupKey: null,
+          order: order++,
+        });
+      }
+    }
+
+    // 2. Process elective subjects with group
+    const electiveSubjects = this.parseCommaList(row.utmeElective);
+    const electiveCount = parseInt(row.utmeElectiveCount) || 2;
+    const electiveGroupKey = row.utmeElectiveGroupKey || `ANY_${electiveCount}_UTME`;
+
+    for (const subjectName of electiveSubjects) {
+      const subject = this.findSubject(subjectName, subjectByName, subjectByCode);
+      if (!subject) {
+        warnings.push(`UTME elective subject not found: ${subjectName}`);
+        continue;
+      }
+      if (!requirementsMap.has(subject.id)) {
+        requirementsMap.set(subject.id, {
+          courseId,
+          subjectId: subject.id,
+          isCompulsory: false,
+          groupKey: electiveGroupKey,
+          order: order++,
+        });
+      }
+    }
+
+    // 3. Process custom UTME groups
+    let customGroups = row.utmeGroups;
+    if (customGroups) {
+      if (typeof customGroups === 'string') {
+        try {
+          customGroups = JSON.parse(customGroups);
+        } catch {
+          warnings.push('Invalid JSON in utmeGroups');
+          customGroups = null;
+        }
+      }
+
+      if (customGroups && Array.isArray(customGroups)) {
+        for (const group of customGroups) {
+          const groupKey = group.groupKey;
+          const requiredCount = this.extractRequiredCount(groupKey) || 1;
+
+          const finalGroupKey = groupKey.startsWith('ANY_')
+            ? groupKey
+            : `ANY_${requiredCount}_${groupKey.toUpperCase()}`;
+
+          for (const subjectName of group.subjects) {
+            const subject = this.findSubject(subjectName, subjectByName, subjectByCode);
+            if (!subject) {
+              warnings.push(`UTME subject not found for group ${groupKey}: ${subjectName}`);
+              continue;
+            }
+            if (!requirementsMap.has(subject.id)) {
+              requirementsMap.set(subject.id, {
+                courseId,
+                subjectId: subject.id,
+                isCompulsory: false,
+                groupKey: finalGroupKey,
+                order: order++,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const requirements = Array.from(requirementsMap.values());
+
+    if (requirements.length > 0) {
+      await this.prisma.courseJambSubject.createMany({
+        data: requirements,
+        skipDuplicates: true,
+      });
+    }
+  }
+
+
+
+  // Add this method with other helpers (around line 700)
+  private normalizeCourseName(name: string): string {
+    if (!name) return '';
+    return name
+      .toLowerCase()
+      .split(' ')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+
+
+  // ============================================
+  // TEMPLATE GENERATORS
+  // ============================================
+
+
+  getCourseRequirementsTemplate(): string {
+    const headers = [
+      'courseName',
+      'courseCategory',
+      'olevelCompulsory',
+      'olevelElective',
+      'olevelElectiveCount',
+      'olevelMinGrade',
+      'olevelGroups',
+      'utmeCompulsory',
+      'utmeElective',
+      'utmeElectiveCount',
+      'utmeGroups'
+    ];
+
+    const exampleRow = [
+      'ACCOUNTANCY',
+      'Management',
+      '"English Language, Mathematics"',
+      '"Economics, Business Methods, Business Studies, Principles of Accounts, Book Keeping"',
+      '3',
+      'C6',
+      '[{"groupKey":"ANY_1_SCIENCE","subjects":["Biology","Agricultural Science"],"minGrade":"C6"}]',
+      '"English Language, Mathematics"',
+      '"Principal of Account, Economics, Commerce, Government, Geography"',
+      '2',
+      ''
+    ];
+
+    return [headers.join(','), exampleRow.join(',')].join('\n');
+  }
+
+  // ============================================
+  // HELPER METHODS
+  // ============================================
+
+  private normalizeString(str: string): string {
+    return str?.trim().replace(/\s+/g, ' ') || '';
+  }
+
+  private normalizeSubjectName(name: string): string {
+    return name
+      .toLowerCase()
+      .trim()
+      .replace(/[\/\-\(\)]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private findSubject(name: string, byName: Map<string, any>, byCode: Map<string, any>): any {
+    const normalized = this.normalizeSubjectName(name);
+
+    let subject = byName.get(normalized);
+    if (subject) return subject;
+
+    subject = byCode.get(normalized);
+    if (subject) return subject;
+
+    for (const [key, value] of byName) {
+      if (key.includes(normalized) || normalized.includes(key)) {
+        return value;
+      }
+    }
+
+    return null;
+  }
+
+  private parseCommaList(value: any): string[] {
+    if (!value) return [];
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') {
+      return value.split(',').map(s => s.trim()).filter(s => s);
+    }
+    return [];
+  }
+
+  private gradeToNumber(grade: string): number {
+    const gradeMap: Record<string, number> = {
+      'A1': 1, 'A': 1,
+      'B2': 2, 'B': 2,
+      'B3': 3,
+      'C4': 4,
+      'C5': 5,
+      'C6': 6, 'C': 6,
+      'D7': 7, 'D': 7, 'P7': 7,
+      'E8': 8, 'E': 8, 'P8': 8,
+      'F9': 9, 'F': 9,
+    };
+    return gradeMap[grade.toUpperCase()] || 6;
+  }
+
+  private extractRequiredCount(groupKey: string): number | null {
+    const match = groupKey.match(/ANY_(\d+)/);
+    return match ? parseInt(match[1]) : null;
+  }
+
+
+  async importCourseCutoffs(rows: Record<string, any>[]) {
+    const result = {
+      total: rows.length,
+      upserted: 0,
+      skipped: 0,
+      errors: [] as string[]
+    };
+
+    // Pre-fetch all courses for lookup
+    const courses = await this.prisma.crosscheckCourse.findMany({
+      select: { id: true, name: true }
+    });
+
+    const courseByName = new Map(
+      courses.map(c => [c.name.toLowerCase().trim(), c])
+    );
+
+    for (const row of rows) {
+      const courseName = String(row.courseName || row.course || '').trim();
+      const score = parseInt(String(row.recommendedScore || row.cutoffScore || ''));
+
+      if (!courseName || isNaN(score)) {
+        result.errors.push(`Row skipped — missing courseName or score: ${JSON.stringify(row)}`);
+        result.skipped++;
+        continue;
+      }
+
+      const course = courseByName.get(courseName.toLowerCase().trim());
+      if (!course) {
+        result.errors.push(`Unknown course: ${courseName}`);
+        result.skipped++;
+        continue;
+      }
+
+      try {
+        await this.prisma.courseCutoff.upsert({
+          where: { courseId: course.id },
+          update: { recommendedScore: score },
+          create: {
+            courseId: course.id,
+            recommendedScore: score,
+          },
+        });
+        result.upserted++;
+      } catch (e: any) {
+        result.errors.push(`${courseName}: ${e.message}`);
+        result.skipped++;
+      }
+    }
+
+    return result;
+  }
+
 }
