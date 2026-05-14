@@ -46,10 +46,12 @@ export function EditorContentDisplay({
       }
 
       const sanitizedHtml = DOMPurify.sanitize(html, {
-        ALLOWED_TAGS: allowBasicFormatting 
-          ? ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'code', 'pre', 'span', 'div']
+        ALLOWED_TAGS: allowBasicFormatting
+          ? ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li',
+            'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'code', 'pre',
+            'span', 'div', 'sup', 'sub']   // ← add these
           : [],
-        ALLOWED_ATTR: allowBasicFormatting 
+        ALLOWED_ATTR: allowBasicFormatting
           ? ['class', 'style', 'href', 'target', 'rel']
           : [],
         FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
@@ -139,7 +141,7 @@ function getTextFromValue(value: any): string {
     if (value.text) return getTextFromValue(value.text);
     if (value.content) return getTextFromValue(value.content);
     if (value.items) return getTextFromValue(value.items);
-    
+
     const strings: string[] = [];
     for (const key in value) {
       if (typeof value[key] === 'string') {
@@ -225,16 +227,16 @@ function extractTextFromEditorJs(data: any): string {
 function convertEditorJsToHtml(data: any, allowFormatting: boolean): string {
   try {
     if (!data || !data.blocks || !Array.isArray(data.blocks)) return ''
-    
+
     return data.blocks
       .map((block: any) => {
         switch (block.type) {
           case 'paragraph':
             const paragraphText = getTextFromValue(block.data?.text || '');
-            return allowFormatting 
+            return allowFormatting
               ? `<p class="mb-4">${escapeHtml(paragraphText)}</p>`
               : escapeHtml(paragraphText)
-          
+
           case 'header':
             const headerText = getTextFromValue(block.data?.text || '');
             const level = Math.min(Math.max(block.data?.level || 2, 1), 6);
@@ -242,12 +244,12 @@ function convertEditorJsToHtml(data: any, allowFormatting: boolean): string {
             return allowFormatting
               ? `<h${level} class="${headerClass}">${escapeHtml(headerText)}</h${level}>`
               : escapeHtml(headerText)
-          
+
           case 'list':
             const items = block.data?.items || [];
             const tag = block.data?.style === 'ordered' ? 'ol' : 'ul';
             const listClass = block.data?.style === 'ordered' ? 'list-decimal' : 'list-disc';
-            
+
             // ✅ Fix: Properly render list items with content
             const listItems = items
               .map((item: any) => {
@@ -255,11 +257,11 @@ function convertEditorJsToHtml(data: any, allowFormatting: boolean): string {
                 return `<li class="mb-1 ml-4">${escapeHtml(itemText)}</li>`;
               })
               .join('');
-            
+
             return allowFormatting
               ? `<${tag} class="${listClass} pl-6 mb-4">${listItems}</${tag}>`
               : items.map((item: any) => `• ${getTextFromValue(item)}`).join(' ')
-          
+
           case 'checklist':
             const checklistItems = block.data?.items || [];
             const checklistHtml = checklistItems
@@ -272,13 +274,13 @@ function convertEditorJsToHtml(data: any, allowFormatting: boolean): string {
               })
               .join('');
             return allowFormatting ? checklistHtml : checklistHtml;
-          
+
           case 'table':
             const tableContent = block.data?.content || [];
             if (!allowFormatting) {
               return tableContent.flat().map((cell: any) => getTextFromValue(cell)).join(' ');
             }
-            
+
             const tableRows = tableContent
               .map((row: any[]) => {
                 const cells = row
@@ -288,24 +290,24 @@ function convertEditorJsToHtml(data: any, allowFormatting: boolean): string {
               })
               .join('');
             return `<div class="overflow-x-auto mb-4"><table class="min-w-full border-collapse border border-gray-300">${tableRows}</table></div>`;
-          
+
           case 'code':
             const codeText = getTextFromValue(block.data?.code || '');
             const language = block.data?.lang || 'javascript';
             return allowFormatting
               ? `<div class="relative mb-4 group"><pre class="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto"><code class="language-${language}">${escapeHtml(codeText)}</code></pre><button class="absolute top-2 right-2 bg-gray-700 hover:bg-gray-600 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity copy-btn" data-code="${escapeHtml(codeText)}">Copy</button></div>`
               : escapeHtml(codeText)
-          
+
           case 'quote':
             const quoteText = getTextFromValue(block.data?.text || '');
             const quoteCaption = getTextFromValue(block.data?.caption || '');
             return allowFormatting
               ? `<blockquote class="border-l-4 border-blue-500 pl-4 my-4 italic text-gray-700"><p>${escapeHtml(quoteText)}</p>${quoteCaption ? `<footer class="text-sm text-gray-500 mt-2">— ${escapeHtml(quoteCaption)}</footer>` : ''}</blockquote>`
               : `"${escapeHtml(quoteText)}"${quoteCaption ? ` — ${escapeHtml(quoteCaption)}` : ''}`
-          
+
           case 'delimiter':
             return allowFormatting ? '<hr class="my-6 border-t border-gray-300" />' : '---';
-          
+
           default:
             if (block.data?.text) {
               const extracted = getTextFromValue(block.data.text);

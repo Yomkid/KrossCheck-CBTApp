@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { Plus, Trash2, ChevronRight } from 'lucide-react'
-import { useSubjects } from '@/hooks/use-crosscheck'
+// import { useSubjects } from '@/hooks/use-crosscheck'
 import { crosscheckService } from '@/lib/services/crosscheck.service'
 import type { FinderResult } from '../page'
+import { SubjectSearchSelect } from '@/components/crosscheck/subject-search-select'
 
 const GRADES = [
   { value: 1, label: 'A1' }, { value: 2, label: 'B2' }, { value: 3, label: 'B3' },
@@ -26,9 +27,9 @@ export function ConsistencyChecker({ onResult, onLoading }: Props) {
     { subjectId: '', grade: 6 }, { subjectId: '', grade: 6 },
   ])
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy]   = useState(false)
+  const [busy, setBusy] = useState(false)
 
-  const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
+  // const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
 
   function updateJamb(i: number, v: string) {
     const r = [...jambSubjects]; r[i] = { subjectId: v }; setJambSubjects(r)
@@ -36,18 +37,18 @@ export function ConsistencyChecker({ onResult, onLoading }: Props) {
   function updateOlevel(i: number, k: 'subjectId' | 'grade', v: any) {
     const r = [...olevelSubjects]; r[i] = { ...r[i], [k]: v }; setOlevelSubjects(r)
   }
-  function addOlevel()         { setOlevelSubjects(s => [...s, { subjectId: '', grade: 6 }]) }
+  function addOlevel() { setOlevelSubjects(s => [...s, { subjectId: '', grade: 6 }]) }
   function removeOlevel(i: number) { if (olevelSubjects.length > 5) setOlevelSubjects(s => s.filter((_, idx) => idx !== i)) }
 
   async function handleSubmit() {
-    const validJamb   = jambSubjects.filter(s => s.subjectId)
+    const validJamb = jambSubjects.filter(s => s.subjectId)
     const validOlevel = olevelSubjects.filter(s => s.subjectId)
-    if (validJamb.length !== 4)  { setError('Select exactly 4 JAMB subjects.'); return }
-    if (validOlevel.length < 5)  { setError("Add at least 5 O'Level subjects."); return }
+    if (validJamb.length !== 4) { setError('Select exactly 4 JAMB subjects.'); return }
+    if (validOlevel.length < 5) { setError("Add at least 5 O'Level subjects."); return }
     setError(null); setBusy(true); onLoading(true)
     try {
       const data = await crosscheckService.consistency.check({
-        jambSubjects:  validJamb.map(s => ({ subjectId: s.subjectId })),
+        jambSubjects: validJamb.map(s => ({ subjectId: s.subjectId })),
         olevelResults: validOlevel.map(s => ({ subjectId: s.subjectId, grade: s.grade })),
       })
       onResult({ tab: 'consistency', data: [data] })
@@ -69,14 +70,21 @@ export function ConsistencyChecker({ onResult, onLoading }: Props) {
             {jambSubjects.map((s, i) => (
               <div key={i} className="flex items-center gap-1.5">
                 <span className="text-[11px] font-bold text-stone-400 min-w-[16px] text-right">{i + 1}</span>
-                <select value={s.subjectId} onChange={e => updateJamb(i, e.target.value)}
+                {/* <select value={s.subjectId} onChange={e => updateJamb(i, e.target.value)}
                   className="flex-1 h-9 border border-stone-200 rounded-sm px-2.5 text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors appearance-none">
                   <option value="">Subject</option>
                   {subjectsData?.items.map(sub => (
                     <option key={sub.id} value={sub.id}>{sub.name}</option>
                   ))}
-                </select>
+                </select> */}
+                <SubjectSearchSelect
+                  value={s.subjectId}
+                  onChange={(id) => updateJamb(i, id)}
+                  placeholder="Subject"
+                  showRequiredStar
+                />
               </div>
+
             ))}
           </div>
         </div>
@@ -96,11 +104,16 @@ export function ConsistencyChecker({ onResult, onLoading }: Props) {
           <div className="flex flex-col gap-1.5">
             {olevelSubjects.map((s, i) => (
               <div key={i} className="flex items-center gap-1.5">
-                <select value={s.subjectId} onChange={e => updateOlevel(i, 'subjectId', e.target.value)}
+                {/* <select value={s.subjectId} onChange={e => updateOlevel(i, 'subjectId', e.target.value)}
                   className="flex-1 h-9 border border-stone-200 rounded-sm px-2.5 text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors appearance-none">
                   <option value="">Subject</option>
                   {subjectsData?.items.map(sub => <option key={sub.id} value={sub.id}>{sub.name}</option>)}
-                </select>
+                </select> */}
+                <SubjectSearchSelect
+                  value={s.subjectId}
+                  onChange={(id) => updateOlevel(i, 'subjectId', id)}
+                  placeholder="Subject"
+                />
                 <select value={String(s.grade)} onChange={e => updateOlevel(i, 'grade', Number(e.target.value))}
                   className="w-16 h-9 border border-stone-200 rounded-sm px-2 text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors appearance-none">
                   {GRADES.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}

@@ -15,6 +15,7 @@ import {
     useUpdateUserProfile
 } from '@/hooks/use-crosscheck'
 import { useAuth } from '@/contexts/AuthContext' // Adjust path as needed
+import { SubjectSearchSelect } from '@/components/crosscheck/subject-search-select'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface OlevelEntry { subjectId: string; grade: number; sitting: number }
@@ -319,7 +320,7 @@ function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
                     : form.jambSubjects.map((j, i) => (
                         <div key={i} className="ck-row">
                             <span className="ck-row-num">{i + 1}</span>
-                            <CkSelect
+                            {/* <CkSelect
                                 value={j.subjectId}
                                 onChange={v => {
                                     const updated = [...form.jambSubjects];
@@ -329,7 +330,17 @@ function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
                                 placeholder="Subject"
                             >
                                 {subjects.map(s => <option key={s.id} value={s.id}>{s.name}{s.isGlobalCompulsory ? ' ★' : ''}</option>)}
-                            </CkSelect>
+                            </CkSelect> */}
+                            <SubjectSearchSelect
+                                value={j.subjectId}
+                                onChange={(id) => {
+                                    const updated = [...form.jambSubjects];
+                                    updated[i] = { ...updated[i], subjectId: id };
+                                    onUpdateJambSubjects(updated);
+                                }}
+                                placeholder="Subject"
+                                showRequiredStar
+                            />
                             <CkInput
                                 type="number"
                                 min={0}
@@ -377,7 +388,7 @@ function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
                     ? <div className="ck-empty">No results added yet</div>
                     : form.olevelResults.map((r, i) => (
                         <div key={i} className="ck-row ck-olevel-row">
-                            <CkSelect
+                            {/* <CkSelect
                                 value={r.subjectId}
                                 onChange={v => {
                                     const updated = [...form.olevelResults];
@@ -387,7 +398,16 @@ function Step1({ form, onChange, onUpdateJambSubjects, calculatedScore }: {
                                 placeholder="Subject"
                             >
                                 {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            </CkSelect>
+                            </CkSelect> */}
+                            <SubjectSearchSelect
+  value={r.subjectId}
+  onChange={(id) => {
+    const updated = [...form.olevelResults];
+    updated[i] = { ...updated[i], subjectId: id };
+    onChange('olevelResults', updated);
+  }}
+  placeholder="Subject"
+/>
                             <CkSelect
                                 value={String(r.grade)}
                                 onChange={v => {

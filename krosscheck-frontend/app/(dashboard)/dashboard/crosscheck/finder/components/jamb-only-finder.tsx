@@ -2,9 +2,14 @@
 
 import { useState } from 'react'
 import { Plus, Trash2, ChevronRight } from 'lucide-react'
-import { useSubjects, useSchools, useAdmissionYears } from '@/hooks/use-crosscheck'
+import { 
+    // useSubjects, 
+    useSchools, 
+    useAdmissionYears 
+} from '@/hooks/use-crosscheck'
 import { crosscheckService } from '@/lib/services/crosscheck.service'
 import type { FinderResult } from '../page'
+import { SubjectSearchSelect } from '@/components/crosscheck/subject-search-select'
 
 interface JambSubject { subjectId: string; score: string }
 
@@ -24,7 +29,7 @@ export function JambOnlyFinder({ onResult, onLoading }: Props) {
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
 
-    const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
+    // const { data: subjectsData } = useSubjects({ status: 'active', limit: 100 })
     const { data: schools } = useSchools({ limit: 100 })
     const { data: years } = useAdmissionYears()
     const activeYear = years?.find(y => y.isActive)
@@ -68,7 +73,7 @@ export function JambOnlyFinder({ onResult, onLoading }: Props) {
                         {subjects.map((s, i) => (
                             <div key={i} className="flex items-center gap-1.5">
                                 <span className="text-[11px] font-bold text-stone-400 min-w-[16px] text-right">{i + 1}</span>
-                                <select
+                                {/* <select
                                     value={s.subjectId} onChange={e => update(i, 'subjectId', e.target.value)}
                                     className="flex-1 h-9 border border-stone-200 rounded-sm px-2.5 text-[13px] text-stone-900 bg-white outline-none focus:border-blue-500 transition-colors appearance-none"
                                 >
@@ -76,7 +81,13 @@ export function JambOnlyFinder({ onResult, onLoading }: Props) {
                                     {subjectsData?.items.map(sub => (
                                         <option key={sub.id} value={sub.id}>{sub.name}{sub.isGlobalCompulsory ? ' ★' : ''}</option>
                                     ))}
-                                </select>
+                                </select> */}
+                                <SubjectSearchSelect
+                                    value={s.subjectId}
+                                    onChange={(id) => update(i, 'subjectId', id)}
+                                    placeholder="Subject"
+                                    showRequiredStar
+                                />
                                 <input
                                     type="number" min={0} max={100} placeholder="Score"
                                     value={s.score} onChange={e => update(i, 'score', e.target.value)}
