@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
   Req,
+  BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CourseService } from './courses.service';
@@ -32,6 +34,10 @@ import {
   ReviewStatisticsDto,
 } from './dto/review.dto';
 import { OrgContextGuard } from '../../auth/guards/org-context.guard';
+import { WalletService } from '../../wallet/wallet.service';
+import { TransactionCategory } from '@prisma/client';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { PaystackService } from 'src/wallet/payment-gateways/paystack.service';
 
 // ============================================
 // ORGANIZATION-SCOPED COURSE CONTROLLER
@@ -72,6 +78,20 @@ export class CourseController {
   ) {
     const userId = req.user.id;
     return this.courseService.getCourses(filter, userId, orgId);
+  }
+
+
+  @Get('slug/:slug')
+  @ApiOperation({ summary: 'Get published content by slug' })
+  @ApiResponse({ status: 200, type: CourseResponseDto })
+  async getCourseBySlug(
+    @Param('orgId') orgId: string,
+    @Param('slug') slug: string,
+    @Req() req: any,
+
+  ) {
+    const userId = req.user.id;
+    return this.courseService.getCourseBySlug(slug, userId, orgId);
   }
 
   @Get(':id')
@@ -283,18 +303,6 @@ export class CourseController {
     return this.courseService.updateCourse(id, { isPublic: data.isPublic }, req.user.id, orgId);
   }
 
-  @Get('slug/:slug')
-  @ApiOperation({ summary: 'Get published content by slug' })
-  @ApiResponse({ status: 200, type: CourseResponseDto })
-  async getCourseBySlug(
-    @Param('orgId') orgId: string,
-    @Param('slug') slug: string,
-    @Req() req: any,
-
-  ) {
-    const userId = req.user.id;
-    return this.courseService.getCourseBySlug(slug, userId, orgId);
-  }
 }
 
 // ============================================
@@ -303,12 +311,24 @@ export class CourseController {
 @ApiTags('public-courses')
 @Controller('courses')
 export class PublicCoursesController {
-  constructor(private readonly courseService: CourseService) { }
+  constructor(
+    private readonly courseService: CourseService,
+    private prisma: PrismaService,
+    private paystackService: PaystackService,
+    private walletService: WalletService
+  ) { }
+
 
   @Get('public')
   @ApiOperation({ summary: 'Get all public courses (marketplace)' })
   async getPublicCourses(@Query() filter: CourseFilterDto) {
     return this.courseService.getPublicCourses(filter);
+  }
+
+  @Get('public/:slug')
+  async getPublicCourseBySlug(@Param('slug') slug: string, @Req() req: any) {
+    const userId = req.user?.id;   // use optional chaining
+    return this.courseService.getPublicCourseBySlug(slug, userId);
   }
 
   @Get('public/:id')
@@ -317,17 +337,7 @@ export class PublicCoursesController {
     const userId = req.user?.id;
     return this.courseService.getPublicCourse(id, userId);
   }
-  @Get('public/:slug')
-  @ApiOperation({ summary: 'Get published content by slug' })
-  @ApiResponse({ status: 200, type: CourseResponseDto })
-  async getPublicCourseBySlug(
-    @Param('slug') slug: string,
-    @Req() req: any,
 
-  ) {
-    const userId = req.user.id;
-    return this.courseService.getPublicCourseBySlug(slug, userId);
-  }
 
   @Post('public/:id/enroll')
   @UseGuards(JwtAuthGuard)
@@ -344,4 +354,108 @@ export class PublicCoursesController {
   async getPublicCourseProgress(@Param('id') id: string, @Req() req: any) {
     return this.courseService.getCourseProgress(id, req.user.id);
   }
+
+
+
+  // Add these methods to the existing PublicCoursesController
+  /* The above TypeScript code is defining a method `enrollWithWallet` that is used to enroll a user in
+  a public course using their wallet balance. Here's a breakdown of what the code is doing: */
+ /* The above code is a TypeScript function that handles enrolling a user in a public course using
+ their wallet balance. Here is a breakdown of what the code is doing: */
+  // @Post('public/:courseId/enroll/wallet')
+  // @UseGuards(JwtAuthGuard)
+  // async enrollWithWallet(@Param('courseId') courseId: string, @Req() req: any) {
+  //   const userId = req.user.id;
+  //   const course = await this.courseService.getPublicCourse(courseId, userId);
+  //   if (!course) throw new NotFoundException('Course not found');
+  //   if (course.price <= 0) throw new BadRequestException('Course is free');
+
+  //   // Debit wallet
+  //   await this.walletService.debit({
+  //     userId,
+  //     amount: course.price,
+  //     reference: `enroll_${courseId}_${userId}_${Date.now()}`,
+  //     category: TransactionCategory.COURSE_PURCHASE,
+  //     narration: `Enrollment in ${course.title}`,
+  //   });
+
+  //   // Create enrollment (no org needed)
+  //   return this.courseService.enrollInPublicCourse(courseId, userId);
+  // }
+
+  @Post('public/:courseId/enroll/wallet')
+  @UseGuards(JwtAuthGuard)
+  async enrollWithWallet(@Param('courseId') courseId: string, @Req() req: any) {
+    const userId = req.user.id;
+
+    // First, verify the course is enrollable (without debiting)
+    const course = await this.courseService.getPublicCourse(courseId, userId);
+    if (!course) throw new NotFoundException('Course not found');
+    if (course.price <= 0) throw new BadRequestException('Course is free');
+
+    // Check if already enrolled
+    const existing = await this.prisma.courseEnrollment.findFirst({
+      where: { courseId, userId }
+    });
+    if (existing) throw new BadRequestException('Already enrolled');
+
+    // Now perform debit and enrollment in a transaction
+    const reference = `enroll_${courseId}_${userId}_${Date.now()}`;
+
+    try {
+      // Debit wallet (this creates a PENDING transaction)
+      await this.walletService.debit({
+        userId,
+        amount: course.price,
+        reference,
+        category: TransactionCategory.COURSE_PURCHASE,
+        narration: `Enrollment in ${course.title}`,
+      });
+
+      // Create enrollment
+      const enrollment = await this.courseService.enrollInPublicCourse(courseId, userId);
+
+      // Mark debit as successful
+      await this.walletService.markSuccess(reference);
+
+      return enrollment;
+    } catch (error) {
+      // If anything fails, refund the debit to avoid dangling pending transaction
+      await this.walletService.refund(reference).catch(e => console.error('Refund failed', e));
+      throw error;
+    }
+  }
+
+  @Post('public/:courseId/payment/initialize')
+  @UseGuards(JwtAuthGuard)
+  async initializeCoursePayment(@Param('courseId') courseId: string, @Req() req: any) {
+    const userId = req.user.id;
+    const course = await this.courseService.getPublicCourse(courseId, userId);
+    if (!course || course.price <= 0) throw new BadRequestException('Invalid course');
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const reference = `course_${courseId}_${userId}_${Date.now()}`;
+    const amount = course.price * 100; // Paystack expects kobo
+
+    const payload = {
+      email: user.email,
+      amount,
+      metadata: {
+        type: 'course_enrollment',
+        courseId,
+        userId,
+        reference,
+      },
+      callback_url: `${process.env.FRONTEND_URL}/dashboard/elearning/courses/${course.slug}/overview?payment=success`,
+    };
+
+    const response = await this.paystackService.initializeTransaction(payload);
+    return {
+      authorizationUrl: response.data.authorization_url,
+      reference,
+    };
+  }
+
 }

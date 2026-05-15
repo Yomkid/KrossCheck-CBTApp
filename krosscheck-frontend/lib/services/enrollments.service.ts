@@ -1,17 +1,17 @@
 import apiClient from '@/lib/api/client'
 
 export enum EnrollmentStatus {
-  ACTIVE    = 'ACTIVE',
+  ACTIVE = 'ACTIVE',
   COMPLETED = 'COMPLETED',
-  EXPIRED   = 'EXPIRED',
+  EXPIRED = 'EXPIRED',
   CANCELLED = 'CANCELLED',
-  PENDING   = 'PENDING',
+  PENDING = 'PENDING',
 }
 
 export enum EnrollmentSource {
   DIRECT = 'DIRECT',
   BUNDLE = 'BUNDLE',
-  FREE   = 'FREE',
+  FREE = 'FREE',
   COUPON = 'COUPON',
   INVITE = 'INVITE',
 }
@@ -215,4 +215,19 @@ export const enrollmentsService = {
     const res = await apiClient.get(`/orgs/${orgId}/enrollments/platform/statistics`, { params: filter })
     return res.data
   },
+
+  async enrollWithWallet(courseId: string): Promise<Enrollment> {
+    const res = await apiClient.post(`/courses/public/${courseId}/enroll/wallet`);
+    return res.data;
+  },
+
+  async initializeCoursePayment(courseId: string): Promise<{ authorizationUrl: string; reference: string }> {
+    const res = await apiClient.post(`/courses/public/${courseId}/payment/initialize`);
+    return res.data;
+  },
+
+  async getMyGlobalEnrollments(): Promise<Enrollment[]> {
+    const res = await apiClient.get(`/enrollments/me`);
+    return res.data;
+  }
 }

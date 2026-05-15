@@ -3,6 +3,7 @@ import { UnifiedWebhookController } from './webhook.controller';
 import { WalletModule } from '../wallet/wallet.module';
 import { PaymentsModule } from '../billing/payments/payments.module';
 import { ServicesModule } from '../multiservice/services.module';
+import { CoursesModule } from '../elearning/courses/courses.module';
 import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
@@ -10,6 +11,7 @@ import { PrismaModule } from '../prisma/prisma.module';
     WalletModule,
     PaymentsModule,
     ServicesModule,
+    CoursesModule,
     PrismaModule,
   ],
   controllers: [UnifiedWebhookController],

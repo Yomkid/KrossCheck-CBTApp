@@ -71,21 +71,58 @@ export default function MyLearningPage() {
     const [statusFilter, setStatusFilter] = useState('')
     const [retryCount, setRetryCount] = useState(0)
 
+    // const fetchEnrollments = async () => {
+    //     setLoading(true);
+    //     setError(null);
+    //     try {
+    //         let data: Enrollment[] = [];
+    //         if (activeOrg?.id) {
+    //             // Use org-specific endpoint (includes org courses + public courses enrolled via org)
+    //             data = await enrollmentsService.getMyEnrollments(activeOrg.id, {
+    //                 status: statusFilter as EnrollmentStatus || undefined,
+    //             });
+    //         } else {
+    //             // Use the new global endpoint for users without an active org
+    //             data = await enrollmentsService.getMyGlobalEnrollments();
+    //         }
+
+    //         // Apply status filter if needed (global endpoint may not support it)
+    //         let filteredData = data;
+    //         if (statusFilter && !activeOrg?.id) {
+    //             filteredData = data.filter(e => e.status === statusFilter);
+    //         }
+    //         setEnrollments(filteredData);
+    //     } catch (err: any) {
+    //         setError(err.response?.data?.message || err.message || 'Failed to load enrollments');
+    //     } finally {
+    //         setLoading(false);
+    //     }
+    // };
+
+
+    // Remove the `activeOrg` dependency entirely for fetching.
     const fetchEnrollments = async () => {
-        if (!activeOrg?.id) return
-        setLoading(true)
-        setError(null)
+        if (!user) return;  // not logged in
+        setLoading(true);
+        setError(null);
         try {
-            const data = await enrollmentsService.getMyEnrollments(activeOrg.id, {
-                status: statusFilter as EnrollmentStatus || undefined,
-            })
-            setEnrollments(Array.isArray(data) ? data : [])
+            const data = await enrollmentsService.getMyGlobalEnrollments();
+            let filtered = data;
+            if (statusFilter) {
+                filtered = data.filter(e => e.status === statusFilter);
+            }
+            if (search) {
+                filtered = filtered.filter(e =>
+                    e.course?.title?.toLowerCase().includes(search.toLowerCase())
+                );
+            }
+            setEnrollments(filtered);
         } catch (err: any) {
-            setError(err.response?.data?.message || err.message || 'Failed to load enrollments')
+            setError(err.message);
         } finally {
-            setLoading(false)
+            setLoading(false);
         }
-    }
+    };
 
     useEffect(() => { fetchEnrollments() }, [activeOrg?.id, statusFilter, retryCount])
 

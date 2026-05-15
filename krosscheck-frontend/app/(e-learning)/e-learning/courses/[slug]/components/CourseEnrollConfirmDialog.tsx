@@ -1,10 +1,11 @@
 // components/course-detail/CourseEnrollConfirmDialog.tsx
 'use client'
 
-import { CheckCircle, Loader2 } from 'lucide-react'
+import { Loader2, Wallet, CreditCard } from 'lucide-react'
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 import { Course } from '@/lib/services/courses.service'
 import { formatPrice } from './course-detail.helpers'
 
@@ -13,7 +14,8 @@ interface CourseEnrollConfirmDialogProps {
   onOpenChange: (open: boolean) => void
   course: Course
   enrolling: boolean
-  onConfirm: () => void
+  onWalletPay: () => void
+  onPaystackPay: () => void
 }
 
 export function CourseEnrollConfirmDialog({
@@ -21,7 +23,8 @@ export function CourseEnrollConfirmDialog({
   onOpenChange,
   course,
   enrolling,
-  onConfirm,
+  onWalletPay,
+  onPaystackPay,
 }: CourseEnrollConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -31,10 +34,10 @@ export function CourseEnrollConfirmDialog({
             className="text-xl font-black"
             style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
           >
-            Confirm Enrollment
+            Choose Payment Method
           </DialogTitle>
           <DialogDescription>
-            Review the details below before enrolling.
+            You are about to enroll in <strong>{course.title}</strong>. Select your payment method.
           </DialogDescription>
         </DialogHeader>
 
@@ -66,29 +69,42 @@ export function CourseEnrollConfirmDialog({
             )}
           </div>
 
-          {/* Note */}
-          <div className="flex items-start gap-2.5 p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-700">
-            <CheckCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            Payment is handled externally. Clicking confirm records your enrollment immediately.
+          {/* Payment Options */}
+          <div className="space-y-3">
+            <Button
+              onClick={onWalletPay}
+              disabled={enrolling}
+              className="w-full bg-green-600 hover:bg-green-700 gap-2"
+              size="lg"
+            >
+              <Wallet className="h-4 w-4" />
+              {enrolling ? 'Processing...' : 'Pay with Wallet'}
+            </Button>
+            <Button
+              onClick={onPaystackPay}
+              disabled={enrolling}
+              className="w-full bg-blue-600 hover:bg-blue-700 gap-2"
+              size="lg"
+            >
+              <CreditCard className="h-4 w-4" />
+              {enrolling ? 'Processing...' : 'Pay with Card (Paystack)'}
+            </Button>
           </div>
 
-          {/* Actions */}
-          <div className="flex justify-end gap-3 pt-1">
+          {/* Note */}
+          <div className="flex items-start gap-2.5 p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-700">
+            <CreditCard className="h-4 w-4 shrink-0 mt-0.5" />
+            Payment is secure. After successful payment, you will be automatically enrolled.
+          </div>
+
+          {/* Cancel button */}
+          <div className="flex justify-center pt-1">
             <button
               onClick={() => onOpenChange(false)}
               disabled={enrolling}
-              className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              className="px-4 py-2 rounded-xl text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
             >
               Cancel
-            </button>
-            <button
-              onClick={onConfirm}
-              disabled={enrolling}
-              className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition-colors flex items-center gap-2 disabled:opacity-60"
-            >
-              {enrolling
-                ? <><Loader2 className="h-4 w-4 animate-spin" /> Enrolling…</>
-                : 'Confirm Enrollment'}
             </button>
           </div>
         </div>

@@ -253,7 +253,10 @@ export class CourseService {
       where: {
         id: courseId,
         status: 'PUBLISHED',
-        orgId: null,
+        OR: [
+          { orgId: null },
+          { isPublic: true }
+        ]
       }
     });
 

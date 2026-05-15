@@ -11,6 +11,7 @@ import { WalletService } from '../wallet/wallet.service';
 import { ServicesService } from '../multiservice/services.service';
 import { PaymentsService } from '../billing/payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { CourseService } from '../elearning/courses/courses.service';
 import { TransactionCategory } from '@prisma/client';
 import * as crypto from 'crypto';
 import { Request } from 'express';
@@ -24,6 +25,7 @@ export class UnifiedWebhookController {
     private readonly servicesService: ServicesService,
     private readonly paymentsService: PaymentsService,
     private readonly prisma: PrismaService,
+    private readonly courseService: CourseService,
   ) { }
 
   @Post('/')  // Handles /api/webhook
@@ -129,6 +131,10 @@ export class UnifiedWebhookController {
           await this.handlePaymentWebhook(event);
           break;
 
+        case metadata.type === 'course_enrollment':
+          await this.handleCourseEnrollment(data, metadata);
+          break;
+
         /* ⚠️ FALLBACK */
         default:
           this.logger.warn(
@@ -177,5 +183,33 @@ export class UnifiedWebhookController {
   private async handleTransferWebhook(event: any): Promise<void> {
     this.logger.log('🏦 Processing transfer webhook');
     // TODO: implement transfer logic
+  }
+
+  private async handleCourseEnrollment(data: any, metadata: any): Promise<void> {
+    this.logger.log('📚 Processing course enrollment payment');
+    const { courseId, userId, reference } = metadata;
+
+    // Verify payment is successful
+    if (data.status !== 'success') {
+      this.logger.warn(`Payment for course ${courseId} failed: ${data.reference}`);
+      return;
+    }
+
+    // Idempotency: check if already enrolled
+    const existing = await this.prisma.courseEnrollment.findFirst({
+      where: { courseId, userId },
+    });
+    if (existing) {
+      this.logger.log(`User ${userId} already enrolled in course ${courseId}`);
+      return;
+    }
+
+    // Create enrollment
+    await this.courseService.enrollInPublicCourse(courseId, userId);
+
+    // Optionally: credit the course owner's wallet (if needed)
+    // await this.walletService.credit({ ... });
+
+    this.logger.log(`✅ User ${userId} enrolled in course ${courseId} via Paystack`);
   }
 }

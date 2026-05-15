@@ -59,9 +59,9 @@ function formatPrice(price?: number) {
 function ReadMoreText({ text, maxLength = 300 }: { text: string; maxLength?: number }) {
     const [expanded, setExpanded] = useState(false)
     const shouldTruncate = text.length > maxLength
-    
+
     const displayText = expanded || !shouldTruncate ? text : text.slice(0, maxLength) + '...'
-    
+
     return (
         <div>
             <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-line">
@@ -98,7 +98,7 @@ interface StatCardProps {
 function StatCard({ title, value, total, icon, status = 'available', onClick, href }: StatCardProps) {
     const isLocked = status === 'locked'
     const isCompleted = status === 'completed'
-    
+
     // Format display value with count in circle
     const displayValue = typeof value === 'number' ? value : value
     const hasCount = typeof value === 'number' && value > 0
@@ -127,7 +127,7 @@ function StatCard({ title, value, total, icon, status = 'available', onClick, hr
                     </div>
                 </div>
             </div>
-            
+
             {/* Right side - Number in circle (for numeric values) */}
             {hasCount && (
                 <div className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 ${isCompleted ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
@@ -138,14 +138,14 @@ function StatCard({ title, value, total, icon, status = 'available', onClick, hr
                     )}
                 </div>
             )}
-            
+
             {/* Right side - Status icon for non-numeric */}
             {!hasCount && isCompleted && (
                 <div className="h-7 w-7 rounded-full bg-green-100 flex items-center justify-center shrink-0">
                     <CheckCircle className="h-4 w-4 text-green-600" />
                 </div>
             )}
-            
+
             {!hasCount && isLocked && (
                 <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
                     <Lock className="h-3.5 w-3.5 text-gray-400" />
@@ -168,7 +168,7 @@ function StatCard({ title, value, total, icon, status = 'available', onClick, hr
 // ── Main Page ──────────────────────────────────────────────────────────────
 
 export default function CourseOverviewPage() {
-    const { courseId } = useParams<{ courseId: string }>()
+    const { courseId: slug } = useParams<{ courseId: string }>()
     const { org: activeOrg } = useAuth()
     const { toast } = useToast()
     const router = useRouter()
@@ -198,24 +198,28 @@ export default function CourseOverviewPage() {
     // Fetch all data
     useEffect(() => {
         const loadData = async () => {
-            if (!activeOrg?.id || !courseId) return
+            if (!activeOrg?.id || !slug) return
             setLoading(true)
             setError(null)
 
             try {
-                const courseData = await coursesService.getOne(courseId, activeOrg.id)
+                // 1. Get course by slug (returns full course with real ID)
+                const courseData = await coursesService.getBySlug(activeOrg.id, slug)
                 setCourse(courseData)
+                const realCourseId = courseData.id   // ← store the real ID
 
-                const modulesData = await modulesService.getCourseModules(courseId, activeOrg.id)
+                // 2. Fetch modules using the REAL course ID
+                const modulesData = await modulesService.getCourseModules(realCourseId, activeOrg.id)
                 setModules(Array.isArray(modulesData) ? modulesData : [])
 
+                // 3. Fetch my enrollments – filter by REAL course ID
                 const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
                 const myEnrollment = (Array.isArray(myEnrollments) ? myEnrollments : [])
-                    .find((e: Enrollment) => e.courseId === courseId)
+                    .find((e: Enrollment) => e.courseId === realCourseId)
                 setEnrollment(myEnrollment || null)
 
+                // 4. Count lessons, assignments, etc. (same as before, but uses real course ID indirectly via modules)
                 const moduleList = Array.isArray(modulesData) ? modulesData : []
-
                 let totalLessons = 0
                 let totalAssignments = 0
                 let totalQuizzes = 0
@@ -229,32 +233,23 @@ export default function CourseOverviewPage() {
 
                     for (const lesson of lessonList) {
                         switch (lesson.type) {
-                            case LessonType.ASSIGNMENT:
-                                totalAssignments++
-                                break
-                            case LessonType.QUIZ:
-                                totalQuizzes++
-                                break
-                            case LessonType.EXAM:
-                                totalExams++
-                                break
-                            case LessonType.LIVE_SESSION:
-                                totalLiveSessions++
-                                break
+                            case LessonType.ASSIGNMENT: totalAssignments++; break
+                            case LessonType.QUIZ: totalQuizzes++; break
+                            case LessonType.EXAM: totalExams++; break
+                            case LessonType.LIVE_SESSION: totalLiveSessions++; break
                         }
                     }
                 }
 
                 let completedLessons = 0
-
                 if (myEnrollment) {
                     try {
-                        const progress = await coursesService.getProgress(courseId, activeOrg.id)
+                        // 5. Get progress using REAL course ID
+                        const progress = await coursesService.getProgress(realCourseId, activeOrg.id)
                         if (progress.modules) {
                             for (const mod of progress.modules) {
                                 if (mod.lessons) {
-                                    const completed = mod.lessons.filter((l: any) => l.completed).length
-                                    completedLessons += completed
+                                    completedLessons += mod.lessons.filter((l: any) => l.completed).length
                                 }
                             }
                         }
@@ -288,17 +283,17 @@ export default function CourseOverviewPage() {
         }
 
         loadData()
-    }, [activeOrg?.id, courseId])
+    }, [activeOrg?.id, slug])   // ← dependency changed from `courseId` to `slug`
 
     const isEnrolled = enrollment?.status === EnrollmentStatus.ACTIVE || enrollment?.status === EnrollmentStatus.COMPLETED
     const progress = stats.totalLessons > 0 ? (stats.completedLessons / stats.totalLessons) * 100 : 0
 
     const handleStartLearning = () => {
-        router.push(`/e-learning/${courseId}`)
+        router.push(`/e-learning/${slug}`)
     }
 
     const handleContinueLearning = () => {
-        router.push(`/e-learning/${courseId}`)
+        router.push(`/e-learning/${slug}`)
     }
 
     const handleViewCertificate = () => {
@@ -310,7 +305,7 @@ export default function CourseOverviewPage() {
     }
 
     if (error || !course) {
-        return <ErrorState error={error} courseId={courseId} />
+        return <ErrorState error={error} courseId={slug} />
     }
 
     return (
@@ -426,7 +421,7 @@ export default function CourseOverviewPage() {
 
                     {/* RIGHT COLUMN - Stats & Actions */}
                     <div className="space-y-6">
-                        
+
                         {/* Stats Grid - 2x2 or 2x3? Let's do 3 cards per row on larger screens */}
                         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                             {/* Modules Stat */}
@@ -435,7 +430,7 @@ export default function CourseOverviewPage() {
                                 value={stats.totalModules}
                                 icon={<BookOpen className="h-4 w-4" />}
                                 status={stats.totalModules > 0 ? 'available' : 'locked'}
-                                href={`/e-learning/${courseId}`}
+                                href={`/e-learning/${slug}`}
                             />
 
                             {/* Lessons Stat */}
@@ -445,7 +440,7 @@ export default function CourseOverviewPage() {
                                 total={stats.totalLessons}
                                 icon={<Video className="h-4 w-4" />}
                                 status={stats.totalLessons > 0 ? 'available' : 'locked'}
-                                href={`/e-learning/${courseId}`}
+                                href={`/e-learning/${slug}`}
                             />
 
                             {/* Assignments Stat */}
@@ -574,7 +569,7 @@ export default function CourseOverviewPage() {
                                             <p className="text-xl font-bold text-gray-900 mb-2">{formatPrice(course.price)}</p>
                                             <Button
                                                 className="w-full bg-blue-600 hover:bg-blue-700"
-                                                onClick={() => router.push(`/dashboard/elearning/courses/${courseId}`)}
+                                                onClick={() => router.push(`/dashboard/elearning/courses/${slug}`)}
                                             >
                                                 Enroll Now
                                             </Button>

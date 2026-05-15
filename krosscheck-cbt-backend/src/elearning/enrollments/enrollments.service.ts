@@ -923,4 +923,38 @@ export class EnrollmentService {
 
         return !!membership;
     }
+
+
+    async getUserEnrollmentsGlobal(userId: string) {
+        // Fetch all enrollments for the user, including those from any org AND public courses (orgId = null)
+        const enrollments = await this.prisma.courseEnrollment.findMany({
+            where: { userId },
+            include: {
+                course: {
+                    select: {
+                        id: true,
+                        title: true,
+                        thumbnail: true,
+                        duration: true,
+                        totalLessons: true,
+                        orgId: true,
+                        // etc.
+                    },
+                },
+                user: {
+                    select: {
+                        id: true,
+                        email: true,
+                        firstName: true,
+                        lastName: true,
+                        avatar: true,
+                    },
+                },
+            },
+            orderBy: { createdAt: 'desc' },
+        });
+
+        // Enrich each enrollment with stats (completed lessons, progress, etc.)
+        return Promise.all(enrollments.map(e => this.enrichEnrollmentWithStats(e)));
+    }
 }

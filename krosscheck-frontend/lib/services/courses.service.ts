@@ -285,7 +285,7 @@ export const coursesService = {
     const res = await apiClient.get(`/orgs/${orgId}/courses/slug/${slug}`);
     return res.data;
   },
-  
+
 
   async update(courseId: string, orgId: string, dto: UpdateCourseDto): Promise<Course> {
     const res = await apiClient.put(`/orgs/${orgId}/courses/${courseId}`, dto)
@@ -391,7 +391,8 @@ export const coursesService = {
   },
 
   // Get course by slug (public)
-  async getPublicCourseBySlug(orgId: string, slug: string): Promise<Course> {
+  // ✅ Correct – no orgId needed
+  async getPublicCourseBySlug(slug: string): Promise<Course> {
     const res = await apiClient.get(`/courses/public/${slug}`);
     return res.data;
   },

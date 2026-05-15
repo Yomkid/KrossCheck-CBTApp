@@ -1,20 +1,13 @@
 'use client'
 
-/**
- * Modern Course Detail Page - Udemy Style
- * Works for:
- * - Users with organization (can see org courses + public courses)
- * - Users without organization (only public courses)
- */
-
 import { useState, useEffect, useRef } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { coursesService, Course } from '@/lib/services/courses.service'
-import { enrollmentsService, Enrollment, EnrollmentStatus, EnrollmentSource } from '@/lib/services/enrollments.service'
+import { enrollmentsService, Enrollment, EnrollmentStatus } from '@/lib/services/enrollments.service'
 import { modulesService, CourseModule } from '@/lib/services/modules.service'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AlertCircle, RefreshCw, ArrowLeft, Play, ChevronRight, Star, Users, Clock, BookOpen, Award, Download, MessageCircle, HelpCircle, Globe } from 'lucide-react'
+import { AlertCircle, RefreshCw, Star, Users, Clock, BookOpen } from 'lucide-react'
 import Link from 'next/link'
 import { useToast } from '@/components/ui/use-toast'
 import { CourseNavBar } from './components/CourseNavBar'
@@ -24,8 +17,9 @@ import { CourseEnrollConfirmDialog } from './components/CourseEnrollConfirmDialo
 
 export default function PublicCourseDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const { org: activeOrg } = useAuth()
+  const { org: activeOrg, user } = useAuth()
   const { toast } = useToast()
+  const router = useRouter()
 
   const [course, setCourse] = useState<Course | null>(null)
   const [modules, setModules] = useState<CourseModule[]>([])
@@ -35,8 +29,6 @@ export default function PublicCourseDetailPage() {
   const [enrolling, setEnrolling] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
-  const [showPreviewModal, setShowPreviewModal] = useState(false)
-
   const [stickyCtaVisible, setStickyCtaVisible] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
 
@@ -51,8 +43,6 @@ export default function PublicCourseDetailPage() {
     return () => obs.disconnect()
   }, [loading])
 
-  // In your fetchData function, replace the modules fetching section:
-
   const fetchData = async () => {
     if (!slug) return
     setLoading(true)
@@ -61,38 +51,37 @@ export default function PublicCourseDetailPage() {
       let courseData: Course | null = null
       let modulesData: CourseModule[] = []
       let enrollmentData: Enrollment | null = null
+      let realCourseId: string | null = null
 
       if (activeOrg?.id) {
-        // USER HAS ORGANIZATION
+        // User has an organization
         try {
-          courseData = await coursesService.getOne(slug, activeOrg.id)
+          courseData = await coursesService.getBySlug(activeOrg.id, slug)
         } catch (err: any) {
           if (err.response?.status === 404 || err.response?.status === 403) {
-            courseData = await coursesService.getPublicCourse(slug)
+            courseData = await coursesService.getPublicCourseBySlug(slug)
           } else {
             throw err
           }
         }
-
-        // Fetch modules using safe method
-        modulesData = await modulesService.safeGetCourseModules(slug, activeOrg.id)
-
-        // Get user's enrollments
+        realCourseId = courseData!.id
+        modulesData = await modulesService.safeGetCourseModules(realCourseId, activeOrg.id)
         const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
         enrollmentData = (Array.isArray(myEnrollments) ? myEnrollments : [])
-          .find((e: Enrollment) => e.courseId === slug) ?? null
-
+          .find((e: Enrollment) => e.courseId === realCourseId) ?? null
       } else {
-        // USER HAS NO ORGANIZATION - Only public route
-        courseData = await coursesService.getPublicCourse(slug)
-        modulesData = await modulesService.getPublicCourseModules(slug)
-        enrollmentData = null
+        // No organization – public only
+        courseData = await coursesService.getPublicCourseBySlug(slug)
+        realCourseId = courseData.id
+        modulesData = await modulesService.getPublicCourseModules(realCourseId)
+        if (courseData.isEnrolled) {
+          enrollmentData = { status: courseData.enrollmentStatus } as Enrollment
+        }
       }
 
       setCourse(courseData)
       setModules(Array.isArray(modulesData) ? modulesData : [])
       setMyEnrollment(enrollmentData)
-
     } catch (err: any) {
       console.error('Fetch error:', err)
       setError(err.response?.data?.message || err.message || 'Failed to load course')
@@ -103,43 +92,64 @@ export default function PublicCourseDetailPage() {
 
   useEffect(() => { fetchData() }, [activeOrg?.id, slug, retryCount])
 
+  // ── Enrollment handlers ──────────────────────────────────────
   const handleEnroll = async () => {
     if (!course) return
-
-    // Users without organization cannot enroll
-    if (!activeOrg?.id) {
-      toast({
-        title: 'Cannot enroll',
-        description: 'Please join an organization to enroll in courses.',
-        variant: 'destructive',
-      })
+    if (!user) {
+      toast({ title: 'Please login', description: 'You need to be logged in to enroll.', variant: 'destructive' })
       return
     }
 
+    // Free course
+    if (!course.price || course.price === 0) {
+      setEnrolling(true)
+      try {
+        const enrollment = await coursesService.enrollInPublicCourse(course.id)
+        setMyEnrollment(enrollment as Enrollment)
+        toast({ title: 'Enrolled!', description: `You're now enrolled in "${course.title}".` })
+        fetchData()
+      } catch (err: any) {
+        toast({ title: 'Enrollment failed', description: err.message, variant: 'destructive' })
+      } finally {
+        setEnrolling(false)
+      }
+      return
+    }
+
+    // Paid course – open payment method dialog
+    setConfirmOpen(true)
+  }
+
+  const handleWalletPayment = async () => {
+    if (!course) return
     setEnrolling(true)
     try {
-      const enrollment = await enrollmentsService.enroll(activeOrg.id, {
-        courseId: course.id,
-        source: EnrollmentSource.DIRECT,
-      })
+      const enrollment = await enrollmentsService.enrollWithWallet(course.id)
       setMyEnrollment(enrollment)
-      setConfirmOpen(false)
-      toast({
-        title: 'Successfully enrolled!',
-        description: `You're now enrolled in "${course.title}".`,
-      })
+      toast({ title: 'Success!', description: `Enrolled in "${course.title}" using wallet.` })
       fetchData()
     } catch (err: any) {
-      toast({
-        title: 'Enrollment failed',
-        description: err.response?.data?.message || err.message,
-        variant: 'destructive',
-      })
+      toast({ title: 'Payment failed', description: err.message, variant: 'destructive' })
     } finally {
       setEnrolling(false)
+      setConfirmOpen(false)
     }
   }
 
+  const handlePaystackPayment = async () => {
+    if (!course) return
+    setEnrolling(true)
+    try {
+      const { authorizationUrl } = await enrollmentsService.initializeCoursePayment(course.id)
+      window.location.href = authorizationUrl
+    } catch (err: any) {
+      toast({ title: 'Payment initialization failed', description: err.message, variant: 'destructive' })
+      setEnrolling(false)
+      setConfirmOpen(false)
+    }
+  }
+
+  // ── Derived state ────────────────────────────────────────────
   const enrollmentStatus = myEnrollment?.status
   const isEnrolled = enrollmentStatus === EnrollmentStatus.ACTIVE || enrollmentStatus === EnrollmentStatus.COMPLETED
   const isCancelled = enrollmentStatus === EnrollmentStatus.CANCELLED
@@ -149,15 +159,8 @@ export default function PublicCourseDetailPage() {
   const totalLessons = modules.reduce((s, m) => s + (m.lessonCount ?? 0), 0)
   const totalDuration = modules.reduce((s, m) => s + (m.duration ?? 0), 0)
 
-  if (loading) {
-    return <LoadingSkeleton />
-  }
-
-  if (error || !course) {
-    return (
-      <ErrorState error={error} onRetry={() => setRetryCount(c => c + 1)} />
-    )
-  }
+  if (loading) return <LoadingSkeleton />
+  if (error || !course) return <ErrorState error={error} onRetry={() => setRetryCount(c => c + 1)} />
 
   const enrollCardProps = {
     course,
@@ -169,7 +172,6 @@ export default function PublicCourseDetailPage() {
     totalDuration,
     onEnrollFree: handleEnroll,
     onOpenConfirm: () => setConfirmOpen(true),
-    onPreviewClick: () => setShowPreviewModal(true),
   }
 
   return (
@@ -190,15 +192,15 @@ export default function PublicCourseDetailPage() {
           onOpenConfirm={() => setConfirmOpen(true)}
         />
 
-        {/* Mobile Sticky Enroll Button */}
-        {!isEnrolled && !isCancelled && activeOrg?.id && (
+        {/* Mobile Sticky Enroll Button – only show for logged‑in users */}
+        {!isEnrolled && !isCancelled && user && (
           <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4 shadow-lg z-50 animate-in slide-in-from-bottom-full duration-300">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <div className="text-2xl font-bold text-gray-900">{displayPrice}</div>
-                {!isFree && (
+                {!isFree && course.price && (
                   <div className="text-xs text-gray-500 line-through">
-                    ₦{(course.price * 1.5)?.toLocaleString()}
+                    ₦{(course.price * 1.5).toLocaleString()}
                   </div>
                 )}
               </div>
@@ -212,6 +214,7 @@ export default function PublicCourseDetailPage() {
             </div>
           </div>
         )}
+
 
         {/* Hero Section */}
         <div className="relative bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 overflow-hidden">
@@ -334,12 +337,14 @@ export default function PublicCourseDetailPage() {
           </div>
         </div>
 
+        {/* Single dialog – with payment method props */}
         <CourseEnrollConfirmDialog
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
           course={course}
           enrolling={enrolling}
-          onConfirm={handleEnroll}
+          onWalletPay={handleWalletPayment}
+          onPaystackPay={handlePaystackPayment}
         />
       </div>
     </>

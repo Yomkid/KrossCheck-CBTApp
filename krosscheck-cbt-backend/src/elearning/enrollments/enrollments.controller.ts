@@ -240,3 +240,24 @@ export class EnrollmentController {
     return this.enrollmentService.getPlatformStatistics(filter, orgId);
   }
 }
+
+// ============================================
+// PUBLIC ENROLLMENT CONTROLLER (Marketplace)
+// ============================================
+
+  // enrollments.controller.ts – add this new controller
+
+@ApiTags('enrollments')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)  // ← no OrgContextGuard
+@Controller('enrollments')
+export class MyEnrollmentsController {
+  constructor(private readonly enrollmentService: EnrollmentService) {}
+
+  @Get('me')
+  @ApiOperation({ summary: 'Get current user enrollments (all orgs + public)' })
+  async getMyEnrollments(@Req() req: any) {
+    const userId = req.user.id;
+    return this.enrollmentService.getUserEnrollmentsGlobal(userId);
+  }
+}
