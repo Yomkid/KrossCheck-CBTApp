@@ -65,8 +65,8 @@ export default function PublicCourseDetailPage() {
           }
         }
         realCourseId = courseData!.id
-        modulesData = await modulesService.safeGetCourseModules(realCourseId, activeOrg.id)
-        const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
+        const myEnrollments = await enrollmentsService.getMyGlobalEnrollments();
+        enrollmentData = myEnrollments.find(e => e.courseId === realCourseId) ?? null;
         enrollmentData = (Array.isArray(myEnrollments) ? myEnrollments : [])
           .find((e: Enrollment) => e.courseId === realCourseId) ?? null
       } else {

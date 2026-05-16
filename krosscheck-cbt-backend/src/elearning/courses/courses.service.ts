@@ -228,7 +228,8 @@ export class CourseService {
     let enrollment: any = null;
     if (userId) {
       enrollment = await this.prisma.courseEnrollment.findUnique({
-        where: { courseId_userId: { courseId: slug, userId } }
+        where: { courseId_userId: { courseId: course.id, userId } }
+        // where: { courseId_userId: { courseId: slug, userId } }
       });
       isEnrolled = !!enrollment;
     }

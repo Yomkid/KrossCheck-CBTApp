@@ -894,70 +894,90 @@ export default function CourseLearnPage() {
     // ── Fetch ──────────────────────────────────────────────────────────────
 
     useEffect(() => {
-        const load = async () => {
-            if (!activeOrg?.id || !courseId) return
-            setLoading(true)
-            setError(null)
-            try {
-                const [courseData, modulesData, myEnrollments] = await Promise.all([
-                    coursesService.getOne(courseId, activeOrg.id),
-                    modulesService.getCourseModules(courseId, activeOrg.id),
-                    enrollmentsService.getMyEnrollments(activeOrg.id),
-                ])
+    const load = async () => {
+        const slug = courseId; // param is slug
+        if (!slug) return;
+        setLoading(true);
+        setError(null);
 
-                setCourse(courseData)
+        try {
+            // 1. Resolve slug → real course
+            let courseData: Course | null = null;
+            let realCourseId: string | null = null;
 
-                // Fetch lessons for each module
-                const modulesWithLessons: ModuleWithLessons[] = await Promise.all(
-                    (Array.isArray(modulesData) ? modulesData : []).map(async (mod) => {
-                        try {
-                            const lessons = await lessonsService.getModuleLessons(mod.id, activeOrg.id)
-                            return { ...mod, lessons: Array.isArray(lessons) ? lessons : [] }
-                        } catch {
-                            return { ...mod, lessons: [] }
-                        }
-                    })
-                )
-                setModules(modulesWithLessons)
-
-                // Find enrollment
-                const myEnrollment = (Array.isArray(myEnrollments) ? myEnrollments : [])
-                    .find((e: Enrollment) => e.courseId === courseId)
-
-                if (!myEnrollment) {
-                    router.push(`/dashboard/e-learning/courses/${courseId}`)
-                    return
-                }
-                setEnrollment(myEnrollment)
-
-                // Set first lesson as current
-                const firstLesson = modulesWithLessons[0]?.lessons?.[0] ?? null
-                setCurrentLesson(firstLesson)
-
-                // Load progress
+            if (activeOrg?.id) {
                 try {
-                    const progress = await coursesService.getProgress(courseId, activeOrg.id)
-                    const completed: LessonProgress = {}
-                    // The backend returns modules directly on the response
-                    const modulesData = (progress as any).modules ?? []
-                    modulesData.forEach((mod: any) => {
-                        mod.lessons?.forEach((l: any) => {
-                            if (l.completed) completed[l.id] = true
-                        })
-                    })
-                    setCompletedLessons(completed)
-                } catch (err) {
-                    console.error('Failed to load progress:', err)
-                    // Progress not available — not enrolled or no data yet
+                    courseData = await coursesService.getBySlug(activeOrg.id, slug);
+                } catch (err: any) {
+                    if (err.response?.status === 404 || err.response?.status === 403) {
+                        courseData = await coursesService.getPublicCourseBySlug(slug);
+                    } else {
+                        throw err;
+                    }
                 }
-            } catch (err: any) {
-                setError(err.response?.data?.message || err.message || 'Failed to load course')
-            } finally {
-                setLoading(false)
+            } else {
+                courseData = await coursesService.getPublicCourseBySlug(slug);
             }
+
+            if (!courseData) throw new Error('Course not found');
+            realCourseId = courseData.id;
+            setCourse(courseData);
+
+            // 2. Fetch modules with lessons (use real ID and appropriate method)
+            let modulesData: CourseModule[] = [];
+            if (activeOrg?.id) {
+                modulesData = await modulesService.safeGetCourseModules(realCourseId, activeOrg.id);
+            } else {
+                modulesData = await modulesService.getPublicCourseModules(realCourseId);
+            }
+
+            const modulesWithLessons: ModuleWithLessons[] = modulesData.map(mod => ({
+                ...mod,
+                lessons: mod.lessons ?? [],
+            }));
+            setModules(modulesWithLessons);
+
+            // 3. Fetch enrollment globally (no org filter)
+            const myEnrollments = await enrollmentsService.getMyGlobalEnrollments();
+            const myEnrollment = myEnrollments.find(e => e.courseId === realCourseId);
+            if (!myEnrollment) {
+                router.push(`/dashboard/e-learning/courses/${slug}`);
+                return;
+            }
+            setEnrollment(myEnrollment);
+
+            // 4. Set first lesson as current
+            const firstLesson = modulesWithLessons[0]?.lessons?.[0] ?? null;
+            setCurrentLesson(firstLesson);
+
+            // 5. Load progress (use appropriate method)
+            try {
+                let progress;
+                if (activeOrg?.id) {
+                    progress = await coursesService.getProgress(realCourseId, activeOrg.id);
+                } else {
+                    // You need this method – add to coursesService.ts
+                    progress = await coursesService.getPublicCourseProgress(realCourseId);
+                }
+                const completed: LessonProgress = {};
+                (progress.modules ?? []).forEach((mod: any) => {
+                    mod.lessons?.forEach((l: any) => {
+                        if (l.completed) completed[l.id] = true;
+                    });
+                });
+                setCompletedLessons(completed);
+            } catch (err) {
+                console.error('Progress load failed:', err);
+            }
+        } catch (err: any) {
+            console.error('Load error:', err);
+            setError(err.message || 'Failed to load course');
+        } finally {
+            setLoading(false);
         }
-        load()
-    }, [activeOrg?.id, courseId])
+    };
+    load();
+}, [activeOrg?.id, courseId]);
 
     // Scroll to top when lesson changes
     useEffect(() => {

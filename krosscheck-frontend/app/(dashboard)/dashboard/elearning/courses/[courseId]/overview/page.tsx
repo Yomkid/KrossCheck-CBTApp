@@ -59,9 +59,9 @@ function formatPrice(price?: number) {
 function ReadMoreText({ text, maxLength = 300 }: { text: string; maxLength?: number }) {
     const [expanded, setExpanded] = useState(false)
     const shouldTruncate = text.length > maxLength
-    
+
     const displayText = expanded || !shouldTruncate ? text : text.slice(0, maxLength) + '...'
-    
+
     return (
         <div>
             <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-line">
@@ -98,7 +98,7 @@ interface StatCardProps {
 function StatCard({ title, value, total, icon, status = 'available', onClick, href }: StatCardProps) {
     const isLocked = status === 'locked'
     const isCompleted = status === 'completed'
-    
+
     // Format display value with count in circle
     const displayValue = typeof value === 'number' ? value : value
     const hasCount = typeof value === 'number' && value > 0
@@ -127,7 +127,7 @@ function StatCard({ title, value, total, icon, status = 'available', onClick, hr
                     </div>
                 </div>
             </div>
-            
+
             {/* Right side - Number in circle (for numeric values) */}
             {hasCount && (
                 <div className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 ${isCompleted ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
@@ -138,14 +138,14 @@ function StatCard({ title, value, total, icon, status = 'available', onClick, hr
                     )}
                 </div>
             )}
-            
+
             {/* Right side - Status icon for non-numeric */}
             {!hasCount && isCompleted && (
                 <div className="h-7 w-7 rounded-full bg-green-100 flex items-center justify-center shrink-0">
                     <CheckCircle className="h-4 w-4 text-green-600" />
                 </div>
             )}
-            
+
             {!hasCount && isLocked && (
                 <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
                     <Lock className="h-3.5 w-3.5 text-gray-400" />
@@ -168,8 +168,8 @@ function StatCard({ title, value, total, icon, status = 'available', onClick, hr
 // ── Main Page ──────────────────────────────────────────────────────────────
 
 export default function CourseOverviewPage() {
-    const { courseId } = useParams<{ courseId: string }>()
-    const { org: activeOrg } = useAuth()
+    const { courseId: slug } = useParams<{ courseId: string }>()
+    const { org: activeOrg, user } = useAuth()
     const { toast } = useToast()
     const router = useRouter()
 
@@ -198,24 +198,51 @@ export default function CourseOverviewPage() {
     // Fetch all data
     useEffect(() => {
         const loadData = async () => {
-            if (!activeOrg?.id || !courseId) return
+            if (!slug) return
             setLoading(true)
             setError(null)
 
             try {
-                const courseData = await coursesService.getOne(courseId, activeOrg.id)
+                // 1. Resolve slug → course (real ID)
+                let courseData: Course | null = null
+                let realCourseId: string | null = null
+
+                if (activeOrg?.id) {
+                    // Try org‑scoped slug endpoint first
+                    try {
+                        courseData = await coursesService.getBySlug(activeOrg.id, slug)
+                    } catch (err: any) {
+                        if (err.response?.status === 404 || err.response?.status === 403) {
+                            courseData = await coursesService.getPublicCourseBySlug(slug)
+                        } else {
+                            throw err
+                        }
+                    }
+                } else {
+                    // No org – only public endpoint
+                    courseData = await coursesService.getPublicCourseBySlug(slug)
+                }
+
+                if (!courseData) throw new Error('Course not found')
+                realCourseId = courseData.id
                 setCourse(courseData)
 
-                const modulesData = await modulesService.getCourseModules(courseId, activeOrg.id)
+                // 2. Fetch modules (using the appropriate method)
+                let modulesData: CourseModule[] = []
+                if (activeOrg?.id) {
+                    modulesData = await modulesService.safeGetCourseModules(realCourseId, activeOrg.id)
+                } else {
+                    modulesData = await modulesService.getPublicCourseModules(realCourseId)
+                }
                 setModules(Array.isArray(modulesData) ? modulesData : [])
 
-                const myEnrollments = await enrollmentsService.getMyEnrollments(activeOrg.id)
-                const myEnrollment = (Array.isArray(myEnrollments) ? myEnrollments : [])
-                    .find((e: Enrollment) => e.courseId === courseId)
-                setEnrollment(myEnrollment || null)
+                // 3. Fetch enrollment using GLOBAL endpoint (no org filter)
+                const myEnrollments = await enrollmentsService.getMyGlobalEnrollments()
+                const myEnrollment = myEnrollments.find(e => e.courseId === realCourseId) || null
+                setEnrollment(myEnrollment)
 
+                // 4. Compute lesson counts and progress
                 const moduleList = Array.isArray(modulesData) ? modulesData : []
-
                 let totalLessons = 0
                 let totalAssignments = 0
                 let totalQuizzes = 0
@@ -223,38 +250,32 @@ export default function CourseOverviewPage() {
                 let totalLiveSessions = 0
 
                 for (const mod of moduleList) {
-                    const lessons = await lessonsService.getModuleLessons(mod.id, activeOrg.id).catch(() => [])
-                    const lessonList = Array.isArray(lessons) ? lessons : []
-                    totalLessons += lessonList.length
-
+                    const lessonList = mod.lessons ?? [];
+                    totalLessons += lessonList.length;
                     for (const lesson of lessonList) {
                         switch (lesson.type) {
-                            case LessonType.ASSIGNMENT:
-                                totalAssignments++
-                                break
-                            case LessonType.QUIZ:
-                                totalQuizzes++
-                                break
-                            case LessonType.EXAM:
-                                totalExams++
-                                break
-                            case LessonType.LIVE_SESSION:
-                                totalLiveSessions++
-                                break
+                            case LessonType.ASSIGNMENT: totalAssignments++; break;
+                            case LessonType.QUIZ: totalQuizzes++; break;
+                            case LessonType.EXAM: totalExams++; break;
+                            case LessonType.LIVE_SESSION: totalLiveSessions++; break;
                         }
                     }
                 }
 
                 let completedLessons = 0
-
                 if (myEnrollment) {
                     try {
-                        const progress = await coursesService.getProgress(courseId, activeOrg.id)
+                        // Use the appropriate progress endpoint (org or public)
+                        let progress
+                        if (activeOrg?.id) {
+                            progress = await coursesService.getProgress(realCourseId, activeOrg.id)
+                        } else {
+                            progress = await coursesService.getPublicCourseProgress(realCourseId)
+                        }
                         if (progress.modules) {
                             for (const mod of progress.modules) {
                                 if (mod.lessons) {
-                                    const completed = mod.lessons.filter((l: any) => l.completed).length
-                                    completedLessons += completed
+                                    completedLessons += mod.lessons.filter((l: any) => l.completed).length
                                 }
                             }
                         }
@@ -281,37 +302,25 @@ export default function CourseOverviewPage() {
                 })
 
             } catch (err: any) {
-                setError(err.response?.data?.message || err.message || 'Failed to load course')
+                console.error('Load error:', err)
+                setError(err.message || 'Failed to load course')
             } finally {
                 setLoading(false)
             }
         }
 
         loadData()
-    }, [activeOrg?.id, courseId])
+    }, [activeOrg?.id, slug])   // ← dependency on slug, not courseId
 
     const isEnrolled = enrollment?.status === EnrollmentStatus.ACTIVE || enrollment?.status === EnrollmentStatus.COMPLETED
     const progress = stats.totalLessons > 0 ? (stats.completedLessons / stats.totalLessons) * 100 : 0
 
-    const handleStartLearning = () => {
-        router.push(`/e-learning/${courseId}`)
-    }
+    const handleStartLearning = () => router.push(`/e-learning/${slug}`)
+    const handleContinueLearning = () => router.push(`/e-learning/${slug}`)
+    const handleViewCertificate = () => toast({ title: 'Certificate', description: 'Coming soon' })
 
-    const handleContinueLearning = () => {
-        router.push(`/e-learning/${courseId}`)
-    }
-
-    const handleViewCertificate = () => {
-        toast({ title: 'Certificate', description: 'Certificate feature coming soon' })
-    }
-
-    if (loading) {
-        return <LoadingSkeleton />
-    }
-
-    if (error || !course) {
-        return <ErrorState error={error} courseId={courseId} />
-    }
+    if (loading) return <LoadingSkeleton />
+    if (error || !course) return <ErrorState error={error} courseId={slug} />
 
     return (
         <div className="min-h-screen bg-gray-50">
@@ -426,7 +435,7 @@ export default function CourseOverviewPage() {
 
                     {/* RIGHT COLUMN - Stats & Actions */}
                     <div className="space-y-6">
-                        
+
                         {/* Stats Grid - 2x2 or 2x3? Let's do 3 cards per row on larger screens */}
                         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                             {/* Modules Stat */}
@@ -435,7 +444,7 @@ export default function CourseOverviewPage() {
                                 value={stats.totalModules}
                                 icon={<BookOpen className="h-4 w-4" />}
                                 status={stats.totalModules > 0 ? 'available' : 'locked'}
-                                href={`/e-learning/${courseId}`}
+                                href={`/e-learning/${slug}`}
                             />
 
                             {/* Lessons Stat */}
@@ -445,7 +454,7 @@ export default function CourseOverviewPage() {
                                 total={stats.totalLessons}
                                 icon={<Video className="h-4 w-4" />}
                                 status={stats.totalLessons > 0 ? 'available' : 'locked'}
-                                href={`/e-learning/${courseId}`}
+                                href={`/e-learning/${slug}`}
                             />
 
                             {/* Assignments Stat */}
@@ -574,7 +583,7 @@ export default function CourseOverviewPage() {
                                             <p className="text-xl font-bold text-gray-900 mb-2">{formatPrice(course.price)}</p>
                                             <Button
                                                 className="w-full bg-blue-600 hover:bg-blue-700"
-                                                onClick={() => router.push(`/dashboard/elearning/courses/${courseId}`)}
+                                                onClick={() => router.push(`/dashboard/elearning/courses/${slug}`)}
                                             >
                                                 Enroll Now
                                             </Button>

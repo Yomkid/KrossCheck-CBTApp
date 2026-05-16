@@ -11,6 +11,7 @@ import {
   Req,
   UploadedFiles,
   UseInterceptors,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
@@ -38,7 +39,7 @@ import { v4 as uuidv4 } from 'uuid';
 @UseGuards(JwtAuthGuard, OrgContextGuard)  // PermissionsGuard at method level
 @Controller('orgs/:orgId/lessons')  // ← Changed to match pattern
 export class LessonController {
-  constructor(private readonly lessonService: LessonService) {}
+  constructor(private readonly lessonService: LessonService) { }
 
   @Post()
   @UseGuards(PermissionsGuard)
@@ -268,7 +269,7 @@ export class LessonController {
 @ApiTags('public-lessons')
 @Controller('public/lessons')
 export class PublicLessonController {
-  constructor(private readonly lessonService: LessonService) {}
+  constructor(private readonly lessonService: LessonService) { }
 
   @Get('module/:moduleId')
   @ApiOperation({ summary: 'Get lessons for a public module' })
@@ -288,5 +289,12 @@ export class PublicLessonController {
   ) {
     const userId = req.user?.id;
     return this.lessonService.getPublicLesson(lessonId, userId);
+  }
+
+  @Post(':lessonId/complete')
+  async markCompletePublic(@Param('lessonId') lessonId: string, @Req() req: any) {
+    const userId = req.user?.id;
+    if (!userId) throw new UnauthorizedException();
+    return this.lessonService.markComplete(lessonId, userId);
   }
 }
