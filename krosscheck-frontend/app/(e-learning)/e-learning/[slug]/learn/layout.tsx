@@ -27,12 +27,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* <div className="lg:pl-72"> */}
         {/* <DashboardHeader onMenuClick={() => setSidebarOpen(true)} user={user} /> */}
         {/* Header */}
-        <Navbar />
+        {/* <Navbar /> */}
         <main className="py-0">
           {/* Remove horizontal padding here - let pages control their own padding */}
           <div className="">{children}</div>
         </main>
-        <Footer />
+        {/* <Footer /> */}
         {/* </div> */}
       </div>
     </ProtectedRoute>

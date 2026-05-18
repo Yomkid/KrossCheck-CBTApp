@@ -2,6 +2,7 @@
 
 import { Award, BookOpen, CheckCircle, Clock, Infinity, Lock, Loader2, Play, Shield, Video, Download } from 'lucide-react'
 import Link from 'next/link'
+import { useParams, useRouter } from 'next/navigation'
 import { Course } from '@/lib/services/courses.service'
 import { Enrollment, EnrollmentStatus } from '@/lib/services/enrollments.service'
 import { formatDuration, formatPrice } from './course-detail.helpers'
@@ -35,6 +36,7 @@ export function CourseEnrollCard({
   const isFull = !!(course.enrollmentLimit && course.currentEnrollments >= course.enrollmentLimit)
   const enrollmentStatus = myEnrollment?.status
   const hasVideoPreview = !!course.videoPreviewUrl
+  const { slug } = useParams<{ slug: string }>()
 
   const getYouTubeThumbnail = (url: string) => {
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/
@@ -119,7 +121,7 @@ export function CourseEnrollCard({
               </div>
             )}
 
-            <Link href="/dashboard/my-learning">
+            <Link href={`/dashboard/elearning/${slug}/overview`}>
               <button className="w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-500/25">
                 <Play className="h-4 w-4 fill-white" />
                 {myEnrollment?.progress && myEnrollment.progress > 0 ? 'Continue Learning' : 'Start Learning'}

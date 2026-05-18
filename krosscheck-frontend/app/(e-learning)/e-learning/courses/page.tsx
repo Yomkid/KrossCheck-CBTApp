@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
 import Link from 'next/link'
+import { Navbar } from '@/components/landing/Navbar'
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -58,7 +59,7 @@ function CourseCard({
     const isMemberOrg = course.orgId === myOrgId
 
     return (
-        <Link href={`/dashboard/e-learning/courses/${course.slug}`}>
+        <Link href={`/e-learning/courses/${course.slug}`}>
             <Card className="border shadow-sm hover:shadow-lg transition-all duration-200 overflow-hidden group cursor-pointer h-full">
                 {/* Thumbnail */}
                 <div className="relative h-44 bg-gradient-to-br from-blue-100 to-indigo-50 overflow-hidden">
@@ -291,8 +292,9 @@ export default function ElearningCourseCataloguePage() {
     const activeFilterCount = [level, priceFilter].filter(Boolean).length
 
     return (
-        <div className="p-3 sm:p-4 md:p-6 max-w-7xl mx-auto space-y-6">
 
+        <div className="p-3 sm:p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+            <Navbar />
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* <div>

@@ -315,8 +315,8 @@ export default function CourseOverviewPage() {
     const isEnrolled = enrollment?.status === EnrollmentStatus.ACTIVE || enrollment?.status === EnrollmentStatus.COMPLETED
     const progress = stats.totalLessons > 0 ? (stats.completedLessons / stats.totalLessons) * 100 : 0
 
-    const handleStartLearning = () => router.push(`/e-learning/${slug}`)
-    const handleContinueLearning = () => router.push(`/e-learning/${slug}`)
+    const handleStartLearning = () => router.push(`/e-learning/${slug}/learn`)
+    const handleContinueLearning = () => router.push(`/e-learning/${slug}/learn`)
     const handleViewCertificate = () => toast({ title: 'Certificate', description: 'Coming soon' })
 
     if (loading) return <LoadingSkeleton />
@@ -327,10 +327,10 @@ export default function CourseOverviewPage() {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
                 {/* Back Button */}
-                <Link href="/dashboard/elearning/courses">
+                <Link href="/dashboard/elearning/my-learning">
                     <button className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-6 transition-colors">
                         <ArrowLeft className="h-4 w-4" />
-                        Back to Courses
+                        Back to your Courses
                     </button>
                 </Link>
 
@@ -444,7 +444,7 @@ export default function CourseOverviewPage() {
                                 value={stats.totalModules}
                                 icon={<BookOpen className="h-4 w-4" />}
                                 status={stats.totalModules > 0 ? 'available' : 'locked'}
-                                href={`/e-learning/${slug}`}
+                                href={`/e-learning/${slug}/learn`}
                             />
 
                             {/* Lessons Stat */}
@@ -454,7 +454,7 @@ export default function CourseOverviewPage() {
                                 total={stats.totalLessons}
                                 icon={<Video className="h-4 w-4" />}
                                 status={stats.totalLessons > 0 ? 'available' : 'locked'}
-                                href={`/e-learning/${slug}`}
+                                href={`/e-learning/${slug}/learn`}
                             />
 
                             {/* Assignments Stat */}
@@ -583,7 +583,7 @@ export default function CourseOverviewPage() {
                                             <p className="text-xl font-bold text-gray-900 mb-2">{formatPrice(course.price)}</p>
                                             <Button
                                                 className="w-full bg-blue-600 hover:bg-blue-700"
-                                                onClick={() => router.push(`/dashboard/elearning/courses/${slug}`)}
+                                                onClick={() => router.push(`/e-learning/courses/${slug}`)}
                                             >
                                                 Enroll Now
                                             </Button>
@@ -685,10 +685,10 @@ function ErrorState({ error, courseId }: { error: string | null; courseId: strin
                 <h2 className="text-xl font-semibold text-gray-900">Unable to Load Course</h2>
                 <p className="text-sm text-gray-500">{error ?? 'Course not found'}</p>
                 <div className="flex gap-3 justify-center pt-4">
-                    <Link href={`/dashboard/elearning/courses/${courseId}`}>
+                    <Link href={`/elearning/courses/${courseId}/`}>
                         <Button variant="outline">Back to Course</Button>
                     </Link>
-                    <Link href="/dashboard/elearning/courses">
+                    <Link href="/e-learning/courses">
                         <Button className="bg-blue-600 hover:bg-blue-700">Browse Courses</Button>
                     </Link>
                 </div>
