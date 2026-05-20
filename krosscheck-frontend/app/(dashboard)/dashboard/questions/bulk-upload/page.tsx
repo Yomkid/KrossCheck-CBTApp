@@ -112,7 +112,11 @@ export default function BulkUploadQuestionsPage() {
     // --- Validation ---
     const validateRows = (rows: QuestionRow[]): Record<number, string[]> => {
         const errs: Record<number, string[]> = {}
-        const validTypes = ["MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "ESSAY", "CODE"]
+        const validTypes = [
+            "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "ESSAY", "CODE",
+            "MULTI_SELECT", "MULTIPLE_RESPONSE", "NUMERICAL", "ORDERING",
+            "MATCHING", "FILL_IN_THE_BLANK", "DESCRIPTIVE", "FILE_UPLOAD"
+        ]
         const validDifficulties = ["EASY", "MEDIUM", "HARD"]
 
         rows.forEach((row, idx) => {
