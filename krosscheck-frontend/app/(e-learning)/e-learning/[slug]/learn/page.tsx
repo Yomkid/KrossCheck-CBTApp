@@ -871,7 +871,7 @@ function CourseSidebar({
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export default function CourseLearnPage() {
-    const { courseId } = useParams<{ courseId: string }>()
+    const { slug } = useParams<{ slug: string }>()
     const { org: activeOrg, user } = useAuth()
     const { toast } = useToast()
     const router = useRouter()
@@ -981,8 +981,8 @@ export default function CourseLearnPage() {
 
     useEffect(() => {
         const load = async () => {
-            const slug = courseId;
-            if (!slug) return;
+            const courseSlug = slug;
+            if (!courseSlug) return;
             setLoading(true);
             setError(null);
 
@@ -991,24 +991,20 @@ export default function CourseLearnPage() {
                 let courseData: Course | null = null;
                 let realCourseId: string | null = null;
 
-                console.log('🔍 Fetching course for slug:', slug, 'orgId:', activeOrg?.id);
+                console.log('🔍 [LEARN] Fetching course for slug:', slug);
 
                 if (activeOrg?.id) {
                     try {
                         courseData = await coursesService.getBySlug(activeOrg.id, slug);
-                        console.log('✅ Org course found:', courseData?.id);
+                        console.log('✅ [LEARN] Org course:', courseData?.id);
                     } catch (err: any) {
-                        console.log('⚠️ Org course fetch failed, trying public:', err?.response?.status);
-                        if (err.response?.status === 404 || err.response?.status === 403) {
-                            courseData = await coursesService.getPublicCourseBySlug(slug);
-                            console.log('✅ Public course found:', courseData?.id);
-                        } else {
-                            throw err;
-                        }
+                        console.log('⚠️ [LEARN] Org failed (', err?.response?.status, '), trying public');
+                        courseData = await coursesService.getPublicCourseBySlug(slug);
+                        console.log('✅ [LEARN] Public course:', courseData?.id);
                     }
                 } else {
                     courseData = await coursesService.getPublicCourseBySlug(slug);
-                    console.log('✅ Public course found (no org):', courseData?.id);
+                    console.log('✅ [LEARN] Public course:', courseData?.id);
                 }
 
                 if (!courseData) throw new Error('Course not found');
@@ -1016,53 +1012,50 @@ export default function CourseLearnPage() {
                 setCourse(courseData);
 
                 // 2. Fetch modules
-                console.log('📦 Fetching modules for course:', realCourseId);
+                console.log('📦 [LEARN] Fetching modules for:', realCourseId);
                 let modulesData: CourseModule[] = [];
                 if (activeOrg?.id) {
                     modulesData = await modulesService.safeGetCourseModules(realCourseId, activeOrg.id);
                 } else {
                     modulesData = await modulesService.getPublicCourseModules(realCourseId);
                 }
-                console.log('📦 Modules received:', modulesData?.length, 'modules');
+                console.log('📦 [LEARN] Modules count:', modulesData?.length);
 
                 // 3. Fetch lessons for each module
+                console.log('📚 [LEARN] Fetching lessons for', modulesData.length, 'modules');
                 const modulesWithLessons: ModuleWithLessons[] = await Promise.all(
                     modulesData.map(async (mod) => {
-                        let lessons: Lesson[] = [];
                         try {
+                            let lessons: Lesson[] = [];
                             if (activeOrg?.id) {
                                 lessons = await lessonsService.getModuleLessons(mod.id, activeOrg.id);
                             } else {
                                 lessons = await lessonsService.getPublicModuleLessons(mod.id);
                             }
+                            console.log(`  📝 Module "${mod.title}": ${lessons.length} lessons`);
+                            return { ...mod, lessons: lessons || [] };
                         } catch (err) {
-                            console.warn(`Failed to load lessons for module ${mod.id}:`, err);
+                            console.warn(`  ❌ Failed lessons for module ${mod.id}:`, err);
+                            return { ...mod, lessons: [] };
                         }
-                        return {
-                            ...mod,
-                            lessons: lessons || [],
-                        };
                     })
                 );
-                console.log('📚 Modules with lessons:', modulesWithLessons.map(m => ({ title: m.title, lessonCount: m.lessons.length })));
                 setModules(modulesWithLessons);
 
                 // 4. Check enrollment
-                console.log('👤 Checking enrollment for course:', realCourseId);
-                let myEnrollment: Enrollment | undefined;
-                try {
-                    const myEnrollments = await enrollmentsService.getMyGlobalEnrollments();
-                    console.log('👤 My enrollments:', myEnrollments?.length || 0);
-                    myEnrollment = myEnrollments.find((e: Enrollment) => e.courseId === realCourseId);
-                } catch (err) {
-                    console.warn('⚠️ Failed to fetch enrollments:', err);
-                }
+                console.log('👤 [LEARN] Checking enrollment for course:', realCourseId);
+                const myEnrollments = await enrollmentsService.getMyGlobalEnrollments();
+                console.log('👤 [LEARN] My enrollments count:', myEnrollments?.length);
+                console.log('👤 [LEARN] Enrollment IDs:', myEnrollments?.map(e => e.courseId));
+
+                const myEnrollment = myEnrollments?.find(e => e.courseId === realCourseId);
+                console.log('👤 [LEARN] Found enrollment:', myEnrollment ? 'YES' : 'NO');
 
                 if (!myEnrollment) {
-                    console.log('❌ Not enrolled, redirecting to course page');
+                    console.log('❌ [LEARN] NOT ENROLLED - redirecting');
                     toast({
                         title: 'Not enrolled',
-                        description: 'Please enroll in this course first.',
+                        description: 'You need to enroll in this course first.',
                         variant: 'destructive',
                     });
                     router.push(`/e-learning/courses/${slug}`);
@@ -1070,19 +1063,18 @@ export default function CourseLearnPage() {
                 }
                 setEnrollment(myEnrollment);
 
-                // 5. Set first lesson as current
+                // 5. Set first lesson
                 const firstLesson = modulesWithLessons[0]?.lessons?.[0] ?? null;
-                console.log('🎯 First lesson:', firstLesson?.title || 'NONE');
+                console.log('🎯 [LEARN] First lesson:', firstLesson?.title || 'NONE');
                 setCurrentLesson(firstLesson);
 
                 // 6. Load progress
                 try {
-                    let progress;
-                    if (activeOrg?.id) {
-                        progress = await coursesService.getProgress(realCourseId, activeOrg.id);
-                    } else {
-                        progress = await coursesService.getPublicCourseProgress(realCourseId);
-                    }
+                    const progress = activeOrg?.id
+                        ? await coursesService.getProgress(realCourseId, activeOrg.id)
+                        : await coursesService.getPublicCourseProgress(realCourseId);
+                    console.log('📊 [LEARN] Progress loaded, modules:', progress?.modules?.length);
+
                     const completed: LessonProgress = {};
                     (progress.modules ?? []).forEach((mod: any) => {
                         mod.lessons?.forEach((l: any) => {
@@ -1091,18 +1083,19 @@ export default function CourseLearnPage() {
                     });
                     setCompletedLessons(completed);
                 } catch (err) {
-                    console.error('Progress load failed:', err);
+                    console.error('📊 [LEARN] Progress failed:', err);
                 }
+
             } catch (err: any) {
-                console.error('💥 Load error:', err);
+                console.error('💥 [LEARN] Fatal error:', err);
                 setError(err.message || 'Failed to load course');
             } finally {
-                console.log('✅ Load complete, setting loading=false');
+                console.log('✅ [LEARN] Load complete, setting loading=false');
                 setLoading(false);
             }
         };
         load();
-    }, [activeOrg?.id, courseId]);
+    }, [activeOrg?.id, slug]);
 
 
     // Scroll to top when lesson changes
@@ -1180,7 +1173,7 @@ export default function CourseLearnPage() {
                 <div className="text-center space-y-4 p-8">
                     <AlertCircle className="h-12 w-12 text-red-400 mx-auto" />
                     <p className="text-red-700 font-medium">{error ?? 'Course not found'}</p>
-                    <Link href={`/dashboard/e-learning/courses/${courseId}`}>
+                    <Link href={`/dashboard/e-learning/courses/${slug}`}>
                         <Button variant="outline">← Back to Course</Button>
                     </Link>
                 </div>
@@ -1218,7 +1211,7 @@ export default function CourseLearnPage() {
 
                     {/* Back link */}
                     <Link
-                        href={`/dashboard/e-learning/courses/${courseId}`}
+                        href={`/dashboard/e-learning/courses/${slug}`}
                         className="hidden sm:flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 transition-colors"
                     >
                         <ArrowLeft className="h-4 w-4" /> Back to overview
@@ -1305,7 +1298,7 @@ export default function CourseLearnPage() {
                             </div>
 
                             {/* Lesson content */}
-                            <LessonContent lesson={currentLesson} orgId={activeOrg!.id} />
+                            <LessonContent lesson={currentLesson} orgId={activeOrg?.id || ''} />
 
                             {/* Bottom mark complete (for long lessons) */}
                             {!isCurrentComplete && (
@@ -1355,7 +1348,7 @@ export default function CourseLearnPage() {
                                     <Button
                                         variant="outline"
                                         className="gap-2 border-green-300 text-green-700 hover:bg-green-50"
-                                        onClick={() => router.push(`/dashboard/e-learning/courses/${courseId}`)}
+                                        onClick={() => router.push(`/dashboard/e-learning/courses/${slug}`)}
                                     >
                                         <Award className="h-4 w-4" /> Finish Course
                                     </Button>
