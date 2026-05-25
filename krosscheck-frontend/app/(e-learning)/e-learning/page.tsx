@@ -1,840 +1,557 @@
+// app/(e-learning)/e-learning/page.tsx
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { crosscheckService } from '@/lib/services/crosscheck.service'
-import type { CrosscheckStatus } from '@/lib/services/crosscheck.service'
+import Image from 'next/image'
+import { useAuth } from '@/contexts/AuthContext'
+import { coursesService, Course, CourseFilterDto } from '@/lib/services/courses.service'
+import { courseCategoriesService, CategoryTreeItem } from '@/lib/services/course-categories.service'
+import { CourseCard, StarRating } from '@/components/elearning/CourseCard'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Button } from '@/components/ui/button'
 import {
-  GraduationCap,
-  Target,
-  BarChart3,
-  ArrowRight,
-  Users,
-  BookOpen,
-  CheckCircle,
-  AlertCircle,
-  Clock,
-  Building,
-  Award,
-  ShieldCheck,
-  Zap,
-  FileCheck,
-  TrendingUp,
-  Calendar,
-  ChevronRight
+  GraduationCap, Search, Menu, X, ChevronLeft, ChevronRight,
+  Trophy, Shield, Monitor, Award, Headphones, TrendingUp,
+  Heart, Globe, Camera, Music, Briefcase, BarChart3, Star,
+  Users, Clock, BookOpen,
 } from 'lucide-react'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-interface SummaryData {
-  overview: {
-    totalSchools: number
-    activeSchools: number
-    totalCourses: number
-    activeCourses: number
-    totalSubjects: number
-    activeSubjects: number
-    totalProfiles: number
-    totalChecks: number
-    eligibleChecks: number
-    partialChecks: number
-    notEligibleChecks: number
-    completionRate: number
-    recentChecks7Days: number
-  }
-  topPerforming: {
-    courses: { id: string; name: string; category: string; checkCount: number }[]
-    schools: { id: string; name: string; checkCount: number }[]
-  }
-}
-
-// ─── Static config ────────────────────────────────────────────────────────────
-const STEPS = [
-  {
-    num: '01', icon: GraduationCap,
-    color: '#eff6ff', border: '#dbeafe',
-    label: "O'Level Check",
-    desc: 'Verifies your subject grades meet minimum course requirements',
-  },
-  {
-    num: '02', icon: Target,
-    color: '#f0f9ff', border: '#bae6fd',
-    label: 'JAMB Subjects',
-    desc: 'Confirms your subject combination matches the course',
-  },
-  {
-    num: '03', icon: BarChart3,
-    color: '#eef2ff', border: '#c7d2fe',
-    label: 'Cutoff Score',
-    desc: "Compares your JAMB score against your school's actual cutoff",
-  },
+// ─── Feature icons config ───────────────────────────────────────────────────
+const features = [
+  { icon: Monitor, title: 'Learn Anywhere', description: 'Access your courses on desktop, tablet, or mobile devices anytime' },
+  { icon: Award, title: 'Certificates', description: 'Earn verifiable certificates upon course completion' },
+  { icon: Headphones, title: 'Expert Support', description: 'Get help from instructors and community whenever needed' },
+  { icon: Shield, title: 'Lifetime Access', description: 'Learn at your own pace with unlimited access forever' },
 ]
 
-// ─── Skeleton shimmer ─────────────────────────────────────────────────────────
-function Shimmer({ w = 60, h = 18, r = 4 }: { w?: number | string; h?: number; r?: number }) {
-  return (
-    <div style={{
-      width: w, height: h, borderRadius: r,
-      background: 'linear-gradient(90deg, #e8ecf0 25%, #f4f6f8 50%, #e8ecf0 75%)',
-      backgroundSize: '200% 100%',
-      animation: 'ccShimmer 1.4s ease-in-out infinite',
-      display: 'inline-block',
-    }} />
-  )
+// ─── Category icon map ──────────────────────────────────────────────────────
+const categoryIconMap: Record<string, any> = {
+  'web-development': Globe,
+  'data-science': BarChart3,
+  'design': BarChart3,
+  'marketing': TrendingUp,
+  'photography': Camera,
+  'music': Music,
+  'business': Briefcase,
+  'health-fitness': Heart,
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
-export default function CrossCheckLanding() {
-  const [summary, setSummary] = useState<SummaryData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+function getCategoryIcon(slug: string) {
+  return categoryIconMap[slug] || Globe
+}
 
+const categoryBgColors = [
+  'bg-teal-50 text-teal-600',
+  'bg-blue-50 text-blue-600',
+  'bg-purple-50 text-purple-600',
+  'bg-orange-50 text-orange-600',
+  'bg-pink-50 text-pink-600',
+  'bg-indigo-50 text-indigo-600',
+  'bg-red-50 text-red-600',
+  'bg-rose-50 text-rose-600',
+]
+
+// ─── Main Component ─────────────────────────────────────────────────────────
+export default function ELearningHomePage() {
+  const { org: activeOrg } = useAuth()
+
+  // State
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [showMobileSearch, setShowMobileSearch] = useState(false)
+  const [activeCategoryTab, setActiveCategoryTab] = useState(0)
+
+  // Real data state
+  const [publicCourses, setPublicCourses] = useState<Course[]>([])
+  const [categories, setCategories] = useState<CategoryTreeItem[]>([])
+  const [loadingCourses, setLoadingCourses] = useState(true)
+  const [loadingCategories, setLoadingCategories] = useState(true)
+
+  const coursesScrollRef = useRef<HTMLDivElement>(null)
+  const categoriesScrollRef = useRef<HTMLDivElement>(null)
+
+  // ── Fetch real courses ──
   useEffect(() => {
-    crosscheckService.summary
-      .get()
-      .then((data: SummaryData) => {
-        setSummary(data)
-      })
-      .catch(() => {
-        setError(true)
-      })
-      .finally(() => {
-        setLoading(false)
-      })
+    const fetchCourses = async () => {
+      setLoadingCourses(true)
+      try {
+        const { data } = await coursesService.listPublicCourses({ limit: 12, status: 'PUBLISHED' })
+        setPublicCourses(data)
+      } catch (err) {
+        console.error('Failed to fetch public courses:', err)
+      } finally {
+        setLoadingCourses(false)
+      }
+    }
+    fetchCourses()
   }, [])
 
-  // ── Derived stats ────────────────────────────────────────────────────────────
-  const totalChecks = summary?.overview.totalChecks ?? 0
-  const eligibleChecks = summary?.overview.eligibleChecks ?? 0
-  const partialChecks = summary?.overview.partialChecks ?? 0
-  const notEligChecks = summary?.overview.notEligibleChecks ?? 0
+  // ── Fetch real categories ──
+  useEffect(() => {
+    const fetchCategories = async () => {
+      setLoadingCategories(true)
+      try {
+        const tree = await courseCategoriesService.getPublicTree()
+        setCategories(tree)
+      } catch (err) {
+        console.error('Failed to fetch categories:', err)
+      } finally {
+        setLoadingCategories(false)
+      }
+    }
+    fetchCategories()
+  }, [])
 
-  const eligibilityRate = totalChecks > 0
-    ? Math.round((eligibleChecks / totalChecks) * 100)
-    : 0
+  // ── Scroll helpers ──
+  const scrollCourses = (direction: 'left' | 'right') => {
+    if (coursesScrollRef.current) {
+      coursesScrollRef.current.scrollBy({
+        left: direction === 'left' ? -300 : 300,
+        behavior: 'smooth',
+      })
+    }
+  }
 
-  const stats = [
-    { label: 'Checks performed', value: totalChecks.toLocaleString(), blue: true },
-    { label: 'Eligibility rate', value: `${eligibilityRate}%`, blue: true },
-    { label: 'institutions', value: summary?.overview.activeSchools.toString() ?? '—' },
-    { label: 'Courses', value: summary?.overview.activeCourses.toString() ?? '—' },
-    { label: 'Subjects tracked', value: summary?.overview.totalSubjects.toString() ?? '—' },
-    { label: 'Checks this week', value: summary?.overview.recentChecks7Days.toString() ?? '—' },
-  ]
+  const scrollCategories = (direction: 'left' | 'right') => {
+    if (categoriesScrollRef.current) {
+      categoriesScrollRef.current.scrollBy({
+        left: direction === 'left' ? -200 : 200,
+        behavior: 'smooth',
+      })
+    }
+  }
 
-  const breakdown = [
-    { label: 'Eligible', color: '#2563eb', count: eligibleChecks },
-    { label: 'Partial', color: '#f59e0b', count: partialChecks },
-    { label: 'Not eligible', color: '#cbd5e1', count: notEligChecks },
-  ].map((r) => ({
-    ...r,
-    pct: totalChecks > 0 ? Math.round((r.count / totalChecks) * 100) : 0,
-  }))
-
-  const topCourses = summary?.topPerforming.courses ?? []
-
-  const snapshotRows = [
-    { key: 'Active admission year', val: '2024/2025', cls: 'blue', dot: 'blue' },
-    { key: 'institutions', val: summary ? `${summary.overview.activeSchools} active` : null },
-    { key: 'Courses available', val: summary?.overview.activeCourses?.toString() ?? null },
-    { key: 'Profiles created', val: summary?.overview.totalProfiles?.toLocaleString() ?? null },
-    { key: 'Checks this week', val: summary?.overview.recentChecks7Days?.toString() ?? null, cls: 'green', dot: 'green' },
-  ]
+  // Active category
+  const activeCategory = categories[activeCategoryTab]
+  const filteredCourses = publicCourses
 
   return (
-    <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    <div className="min-h-screen bg-white">
+      {/* ─── Navbar ─── */}
+      <header className="sticky top-0 z-[1020] bg-white shadow-[0_3px_10px_rgba(0,0,0,0.1)]">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex items-center justify-between h-16">
+            <Link href="/" className="flex items-center gap-2 flex-shrink-0">
+              <GraduationCap className="w-7 h-7 text-blue-600" />
+              <span className="text-2xl font-bold text-gray-900">
+                Learn<span className="text-blue-600">X</span>a
+              </span>
+            </Link>
 
-        @keyframes ccShimmer {
-          0%   { background-position: 200% 0; }
-          100% { background-position: -200% 0; }
-        }
+            <nav className="hidden lg:flex items-center gap-6 ml-8">
+              <Link href="/categories" className="text-sm text-gray-900 hover:text-blue-600 transition-colors">Categories</Link>
+              <Link href="/courses" className="text-sm text-gray-900 hover:text-blue-600 transition-colors">Courses</Link>
+              <Link href="/instructors" className="text-sm text-gray-900 hover:text-blue-600 transition-colors">Instructors</Link>
+              <Link href="/about" className="text-sm text-gray-900 hover:text-blue-600 transition-colors">About</Link>
+            </nav>
 
-        .cc-root {
-          font-family: 'DM Sans', sans-serif;
-          background: #fafaf9; min-height: 100vh; color: #1a1917;
-        }
+            <div className="hidden lg:flex flex-1 max-w-md mx-8">
+              <div className="relative w-full">
+                <input type="text" placeholder="Search for anything..." className="w-full bg-gray-50 border border-blue-600 rounded-l pl-4 pr-10 py-2 text-sm placeholder:text-gray-400 focus:outline-none" />
+                <button className="absolute right-0 top-0 bottom-0 bg-gray-50 border border-blue-600 border-l-0 rounded-r px-3 text-blue-600">
+                  <Search size={16} />
+                </button>
+              </div>
+            </div>
 
-        /* ── Hero ── */
-        .cc-hero {
-          position: relative; background: #f0f6ff;
-          border-bottom: 1px solid #dbeafe;
-          display: grid; grid-template-columns: 1fr auto;
-          min-height: 340px; align-items: center; overflow: hidden;
-        }
-        @media (max-width: 820px) {
-          .cc-hero { grid-template-columns: 1fr; }
-          .cc-hero-visual { display: none; }
-        }
-        .cc-hero::before {
-          content: '';
-          position: absolute; inset: 0;
-          background-image:
-            linear-gradient(rgba(37,99,235,0.045) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(37,99,235,0.045) 1px, transparent 1px);
-          background-size: 40px 40px;
-          pointer-events: none; z-index: 0;
-        }
-        .cc-hero::after {
-          content: '';
-          position: absolute; top: -80px; right: 260px;
-          width: 520px; height: 520px; border-radius: 50%;
-          background: radial-gradient(circle, rgba(37,99,235,0.07) 0%, transparent 65%);
-          pointer-events: none; z-index: 0;
-        }
-        .cc-hero-content { position: relative; z-index: 1; padding: 3.5rem 2rem 3.5rem 2.5rem; }
-        .cc-hero-eyebrow {
-          font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
-          color: #2563eb; font-weight: 600; margin-bottom: 14px;
-          display: flex; align-items: center; gap: 8px;
-        }
-        .cc-hero-eyebrow::before { content:''; display:inline-block; width:24px; height:1px; background:#2563eb; }
-        .cc-hero-title {
-          font-family: 'DM Serif Display', serif;
-          font-size: clamp(1.9rem, 3.2vw, 2.7rem);
-          font-weight: 400; line-height: 1.18; color: #0f172a;
-          margin: 0 0 16px; max-width: 460px;
-        }
-        .cc-hero-title em { font-style: italic; color: #2563eb; }
-        .cc-hero-sub {
-          font-size: 15px; color: #475569; line-height: 1.65;
-          max-width: 400px; font-weight: 300; margin-bottom: 28px;
-        }
-        .cc-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-        .cc-hero-visual {
-          position: relative; z-index: 1;
-          padding: 2.5rem 3rem 2.5rem 1rem;
-          display: flex; align-items: center; justify-content: center;
-        }
+            <div className="hidden lg:flex items-center gap-3">
+              <Link href="/login" className="text-sm font-medium text-gray-900 border border-blue-600 rounded px-4 py-2 hover:bg-blue-50">Log In</Link>
+              <Link href="/signup" className="text-sm font-medium text-white bg-blue-600 rounded px-4 py-2 hover:bg-blue-700">Sign Up</Link>
+            </div>
 
-        /* ── Buttons ── */
-        .cc-btn-primary {
-          display: inline-flex; align-items: center; gap: 8px;
-          background: #2563eb; color: #fff;
-          font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600;
-          padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer;
-          text-decoration: none; white-space: nowrap;
-          transition: background 0.15s, transform 0.1s;
-        }
-        .cc-btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
-        .cc-btn-outline {
-          display: inline-flex; align-items: center; gap: 8px;
-          background: #fff; color: #1e3a8a;
-          font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 500;
-          padding: 10px 18px; border-radius: 8px; border: 1px solid #bfdbfe;
-          cursor: pointer; text-decoration: none; white-space: nowrap;
-          transition: border-color 0.15s, background 0.15s;
-        }
-        .cc-btn-outline:hover { border-color: #2563eb; background: #eff6ff; }
-
-        /* ── Stats strip ── */
-        .cc-stats {
-          display: flex; border-bottom: 1px solid #e5e3de;
-          background: #fff; overflow-x: auto;
-        }
-        .cc-stat-item {
-          padding: 1.25rem 2rem; border-right: 1px solid #e5e3de;
-          min-width: 130px; flex-shrink: 0;
-        }
-        .cc-stat-item:last-child { border-right: none; }
-        .cc-stat-value {
-          font-family: 'DM Serif Display', serif; font-size: 1.75rem;
-          color: #1a1917; line-height: 1; margin-bottom: 4px;
-        }
-        .cc-stat-value.blue { color: #2563eb; }
-        .cc-stat-label { font-size: 12px; color: #8a8780; font-weight: 400; }
-
-        /* ── Body ── */
-        .cc-body { display: grid; grid-template-columns: 1fr 300px; align-items: start; }
-        @media (max-width: 900px) {
-          .cc-body { grid-template-columns: 1fr; }
-          .cc-sidebar { display: none; }
-        }
-
-        /* ── Main ── */
-        .cc-main { padding: 2rem; border-right: 1px solid #e5e3de; }
-        .cc-section-label {
-          font-size: 11px; letter-spacing: 0.08em;
-          text-transform: uppercase; color: #8a8780; font-weight: 600; margin-bottom: 1rem;
-        }
-
-        /* ── Steps grid ── */
-        .cc-steps-grid {
-          display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-          gap: 1px; background: #e5e3de;
-          border: 1px solid #e5e3de; border-radius: 10px; overflow: hidden;
-          margin-bottom: 2rem;
-        }
-        .cc-step-card {
-          background: #fff; padding: 1.5rem;
-          display: flex; flex-direction: column; gap: 12px;
-          transition: background 0.15s;
-        }
-        .cc-step-card:hover { background: #f7f8fc; }
-        .cc-step-icon-wrap {
-          width: 40px; height: 40px; border-radius: 8px;
-          display: flex; align-items: center; justify-content: center;
-          font-size: 17px; flex-shrink: 0; border: 1px solid;
-        }
-        .cc-step-num-badge {
-          font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
-          padding: 2px 7px; border-radius: 20px;
-          background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;
-          align-self: flex-start;
-        }
-        .cc-step-label { font-size: 14px; font-weight: 600; color: #0f172a; }
-        .cc-step-desc { font-size: 13px; color: #64748b; line-height: 1.5; flex: 1; }
-
-        /* ── Top courses ── */
-        .cc-courses-block {
-          background: #fff; border: 1px solid #e5e3de;
-          border-radius: 10px; overflow: hidden; margin-bottom: 2rem;
-        }
-        .cc-courses-header {
-          padding: 1rem 1.25rem; border-bottom: 1px solid #f0ede8;
-          display: flex; align-items: center; justify-content: space-between;
-        }
-        .cc-courses-header-label { font-size: 13px; font-weight: 600; color: #1a1917; }
-        .cc-course-row {
-          display: flex; align-items: center;
-          padding: 0.75rem 1.25rem; border-bottom: 1px solid #f9f8f6;
-          gap: 12px; transition: background 0.12s;
-        }
-        .cc-course-row:last-child { border-bottom: none; }
-        .cc-course-row:hover { background: #f9f8f6; }
-        .cc-course-rank { font-family: 'DM Serif Display', serif; font-size: 18px; color: #dbeafe; min-width: 24px; }
-        .cc-course-name { font-size: 13px; font-weight: 500; color: #1a1917; flex: 1; }
-        .cc-course-cat  { font-size: 11px; color: #94a3b8; }
-        .cc-course-count {
-          font-size: 12px; font-weight: 600; color: #2563eb;
-          background: #eff6ff; border: 1px solid #bfdbfe;
-          border-radius: 20px; padding: 2px 8px;
-        }
-        /* skeleton rows */
-        .cc-course-skel { padding: 0.85rem 1.25rem; border-bottom: 1px solid #f9f8f6; display: flex; gap: 12px; align-items: center; }
-        .cc-course-skel:last-child { border-bottom: none; }
-
-        /* ── CTA ── */
-        .cc-cta-block {
-          background: #1e3a8a; border-radius: 12px; padding: 2rem 2.5rem;
-          display: flex; align-items: center; justify-content: space-between;
-          gap: 16px; flex-wrap: wrap;
-          margin-bottom: 2rem;
-        }
-        .cc-cta-title {
-          font-family: 'DM Serif Display', serif; font-size: 1.3rem;
-          color: #fff; font-weight: 400; margin-bottom: 5px;
-        }
-        .cc-cta-sub { font-size: 13px; color: #93c5fd; font-weight: 300; }
-        .cc-btn-cta {
-          display: inline-flex; align-items: center; gap: 8px;
-          background: #fff; color: #1e3a8a;
-          font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600;
-          padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer;
-          text-decoration: none; white-space: nowrap; transition: background 0.15s;
-        }
-        .cc-btn-cta:hover { background: #eff6ff; }
-
-        /* ── About Section ── */
-        .cc-about-section {
-          background: #fff;
-          border: 1px solid #e5e3de;
-          border-radius: 16px;
-          overflow: hidden;
-          margin-bottom: 2rem;
-        }
-        .cc-about-header {
-          background: #f8fafc;
-          padding: 1.5rem 2rem;
-          border-bottom: 1px solid #e5e3de;
-        }
-        .cc-about-title {
-          font-family: 'DM Serif Display', serif;
-          font-size: 1.5rem;
-          color: #0f172a;
-          font-weight: 400;
-          margin-bottom: 8px;
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-        .cc-about-sub {
-          font-size: 14px;
-          color: #64748b;
-        }
-        .cc-about-content {
-          padding: 1.5rem 2rem;
-        }
-        .cc-about-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-          gap: 1.5rem;
-          margin-bottom: 1.5rem;
-        }
-        .cc-about-card {
-          background: #fafaf9;
-          border-radius: 10px;
-          padding: 1.25rem;
-          transition: all 0.2s;
-        }
-        .cc-about-card:hover {
-          background: #f0f6ff;
-          transform: translateY(-2px);
-        }
-        .cc-about-card-icon {
-          margin-bottom: 1rem;
-        }
-        .cc-about-card-title {
-          font-size: 1rem;
-          font-weight: 600;
-          color: #0f172a;
-          margin-bottom: 8px;
-        }
-        .cc-about-card-desc {
-          font-size: 13px;
-          color: #64748b;
-          line-height: 1.5;
-        }
-        .cc-about-stats {
-          display: flex;
-          gap: 2rem;
-          padding-top: 1rem;
-          border-top: 1px solid #e5e3de;
-          margin-top: 0.5rem;
-        }
-        .cc-about-stat {
-          flex: 1;
-        }
-        .cc-about-stat-value {
-          font-family: 'DM Serif Display', serif;
-          font-size: 1.5rem;
-          color: #2563eb;
-          font-weight: 600;
-        }
-        .cc-about-stat-label {
-          font-size: 11px;
-          color: #8a8780;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        /* ── Sidebar ── */
-        .cc-sidebar { padding: 2rem 1.5rem; display: flex; flex-direction: column; gap: 2rem; }
-        .cc-sidebar-title {
-          font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-          color: #8a8780; font-weight: 600; margin-bottom: 1rem;
-        }
-
-        .cc-context-block { background: #fff; border: 1px solid #e5e3de; border-radius: 10px; overflow: hidden; }
-        .cc-context-row {
-          padding: 0.85rem 1rem; border-bottom: 1px solid #f0ede8;
-          display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        }
-        .cc-context-row:last-child { border-bottom: none; }
-        .cc-context-key { font-size: 12px; color: #8a8780; }
-        .cc-context-val { font-size: 13px; font-weight: 500; color: #1a1917; }
-        .cc-context-val.blue  { color: #2563eb; display: flex; align-items: center; gap: 5px; }
-        .cc-context-val.green { color: #059669; display: flex; align-items: center; gap: 5px; }
-        .cc-context-val.muted { color: #8a8780; }
-
-        .cc-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-        .cc-dot.blue  { background: #3b82f6; }
-        .cc-dot.green { background: #22c55e; }
-        .cc-dot.amber { background: #f59e0b; }
-
-        /* ── Breakdown ── */
-        .cc-breakdown-block { background: #fff; border: 1px solid #e5e3de; border-radius: 10px; overflow: hidden; }
-        .cc-breakdown-header { padding: 0.85rem 1rem; border-bottom: 1px solid #f0ede8; font-size: 12px; font-weight: 600; color: #1a1917; }
-        .cc-breakdown-row { padding: 0.75rem 1rem; border-bottom: 1px solid #f9f8f6; display: flex; flex-direction: column; gap: 5px; }
-        .cc-breakdown-row:last-child { border-bottom: none; }
-        .cc-breakdown-top { display: flex; align-items: center; justify-content: space-between; }
-        .cc-breakdown-label { font-size: 12px; color: #64748b; }
-        .cc-bar-wrap { height: 4px; background: #f1f5f9; border-radius: 2px; overflow: hidden; }
-        .cc-bar { height: 100%; border-radius: 2px; transition: width 0.8s ease; }
-
-        /* ── Workflow ── */
-        .cc-workflow { background: #fff; border: 1px solid #e5e3de; border-radius: 10px; overflow: hidden; }
-        .cc-wf-step {
-          display: flex; align-items: flex-start; gap: 12px;
-          padding: 0.9rem 1rem; border-bottom: 1px solid #f0ede8; transition: background 0.12s;
-        }
-        .cc-wf-step:last-child { border-bottom: none; }
-        .cc-wf-step:hover { background: #f9f8f6; }
-        .cc-wf-num { font-size: 10px; font-weight: 600; color: #b5b2ac; font-family: 'DM Serif Display', serif; margin-top: 2px; min-width: 18px; }
-        .cc-wf-label { font-size: 13px; font-weight: 500; color: #1a1917; margin-bottom: 1px; }
-        .cc-wf-desc  { font-size: 11.5px; color: #8a8780; line-height: 1.4; }
-
-        /* ── Quick actions ── */
-        .cc-quick { display: flex; flex-direction: column; gap: 6px; }
-        .cc-quick-btn {
-          display: flex; align-items: center; justify-content: space-between;
-          padding: 0.7rem 1rem; border-radius: 8px; border: 1px solid #e5e3de;
-          background: #fff; font-size: 13px; font-weight: 500; color: #3a3733;
-          text-decoration: none; cursor: pointer;
-          font-family: 'DM Sans', sans-serif;
-          transition: border-color 0.12s, background 0.12s, color 0.12s;
-        }
-        .cc-quick-btn:hover { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
-
-        /* ── Error banner ── */
-        .cc-error {
-          background: #fef2f2; border: 1px solid #fecaca;
-          border-radius: 8px; padding: 10px 14px; margin-bottom: 1.5rem;
-          font-size: 13px; color: #dc2626;
-        }
-
-        @media (max-width: 640px) {
-          .cc-hero-content { padding: 2.5rem 1rem 2rem; }
-          .cc-main { padding: 1.5rem 1rem; }
-          .cc-stat-item { padding: 1rem 1.25rem; min-width: 110px; }
-          .cc-about-grid { grid-template-columns: 1fr; }
-          .cc-about-stats { flex-direction: column; gap: 1rem; }
-        }
-      `}</style>
-
-      <div className="cc-root">
-
-        {/* ── Hero ── */}
-        <section className="cc-hero">
-          <div className="cc-hero-content">
-            <p className="cc-hero-eyebrow">Eligibility Checker</p>
-            <h1 className="cc-hero-title">
-              Know if you qualify
-              <em> before you apply.</em>
-            </h1>
-            <p className="cc-hero-sub">
-              CrossCheck verifies your O'Level grades, JAMB subject combination,
-              and score against real institution cutoffs — in under 2 minutes.
-            </p>
-            <div className="cc-hero-actions">
-              <Link href="/dashboard/crosscheck/check" className="cc-btn-primary">
-                Start Eligibility Check
-                <ArrowRight size={14} />
-              </Link>
-              <Link href="/dashboard/crosscheck/history" className="cc-btn-outline">
-                View My History
-              </Link>
+            <div className="flex lg:hidden items-center gap-2">
+              <button onClick={() => setShowMobileSearch(!showMobileSearch)} className="p-2 text-gray-600">
+                <Search size={20} />
+              </button>
+              <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="p-2 text-gray-600">
+                {isMenuOpen ? <X size={22} /> : <Menu size={22} />}
+              </button>
             </div>
           </div>
 
-          <div className="cc-hero-visual">
-            <img
-              src="/assets/img/eligibility-check.png"
-              alt="CrossCheck eligibility result"
-              style={{
-                width: 400, borderRadius: 14,
-                boxShadow: '0 24px 64px rgba(37,99,235,0.13), 0 4px 16px rgba(0,0,0,0.06)',
-              }}
-            />
+          {showMobileSearch && (
+            <div className="lg:hidden pb-3">
+              <input type="text" placeholder="Search for anything..." className="w-full bg-gray-50 border border-blue-600 rounded px-4 py-2.5 text-sm" />
+            </div>
+          )}
+
+          {isMenuOpen && (
+            <div className="lg:hidden bg-white border-t pb-4">
+              <nav className="flex flex-col gap-1 pt-3">
+                <Link href="/categories" className="px-4 py-2.5 text-sm text-gray-900 hover:bg-blue-50 rounded">Categories</Link>
+                <Link href="/courses" className="px-4 py-2.5 text-sm text-gray-900 hover:bg-blue-50 rounded">Courses</Link>
+                <Link href="/instructors" className="px-4 py-2.5 text-sm text-gray-900 hover:bg-blue-50 rounded">Instructors</Link>
+                <Link href="/about" className="px-4 py-2.5 text-sm text-gray-900 hover:bg-blue-50 rounded">About</Link>
+                <hr className="my-2" />
+                <Link href="/login" className="px-4 py-2.5 text-sm font-medium text-gray-900 hover:bg-blue-50 rounded">Log In</Link>
+                <Link href="/signup" className="px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded text-center">Sign Up</Link>
+              </nav>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main>
+        {/* ─── Hero Section ─── */}
+        <section className="relative bg-gradient-to-br from-[#09193c] to-[#0a2247] text-white overflow-hidden" style={{ minHeight: '65vh' }}>
+          <div className="absolute inset-0 opacity-20">
+            <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl" />
+            <div className="absolute bottom-0 left-10 w-72 h-72 bg-cyan-500/20 rounded-full blur-3xl" />
+          </div>
+
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
+            <div className="grid lg:grid-cols-2 gap-10 items-center">
+              <div className="space-y-6">
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight">
+                  Learn, e<span className="text-[#00c3ff]">X</span>plore, and Achieve with LearnXa
+                </h1>
+                <p className="text-lg text-gray-300 leading-relaxed max-w-xl">
+                  Discover a dynamic online learning marketplace with a growing selection of courses designed to help you gain new skills. Learn from industry experts and embark on your educational journey for just{' '}
+                  <strong className="text-red-400">₦2,000</strong>!
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Link href="/courses" className="inline-flex items-center justify-center gap-2 bg-blue-600 text-white font-semibold px-6 py-3 rounded hover:bg-blue-700 text-sm">
+                    Explore Courses
+                  </Link>
+                  <Link href="/login" className="inline-flex items-center justify-center gap-2 border border-blue-400 text-blue-400 font-semibold px-6 py-3 rounded hover:bg-blue-400/10 text-sm">
+                    Start Learning
+                  </Link>
+                </div>
+                <div className="flex items-center gap-3 pt-4">
+                  <div>
+                    <p className="text-xs text-gray-400">Powered by:</p>
+                    <p className="text-sm font-semibold text-[#00c3ff]">LearnXa</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative flex justify-center">
+                <Image src="/assets/img/dashboard-preview.png" alt="LearnXa Hero" width={500} height={400} className="w-full max-w-md h-auto rounded-lg" priority />
+                <div className="absolute -bottom-4 -left-4 bg-white rounded-lg shadow-xl p-3 flex items-center gap-3">
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <Trophy size={18} className="text-green-600" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Students</p>
+                    <p className="font-bold text-gray-900 text-sm">50,000+</p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* ── Stats strip ── */}
-        <div className="cc-stats">
-          {stats.map((s) => (
-            <div key={s.label} className="cc-stat-item">
-              <div className={`cc-stat-value${s.blue ? ' blue' : ''}`}>
-                {loading ? <Shimmer w={52} h={28} /> : s.value}
+        {/* ─── Categories with Courses ─── */}
+        <section className="py-12 border border-gray-900 relative">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <p className="text-2xl font-bold text-center mb-6">
+              Develop new skills and launch a new career in just 6 months.
+            </p>
+
+            {/* Category Tabs */}
+            <div className="flex items-center mb-0">
+              <button onClick={() => scrollCategories('left')} className="flex-shrink-0 text-gray-900 hover:text-blue-600 p-1">
+                <ChevronLeft size={36} />
+              </button>
+              <div className="flex-1 overflow-hidden">
+                <div ref={categoriesScrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide scroll-smooth py-2">
+                  {loadingCategories ? (
+                    [...Array(6)].map((_, i) => <Skeleton key={i} className="h-9 w-28 rounded flex-shrink-0" />)
+                  ) : (
+                    categories.map((category, index) => (
+                      <button
+                        key={category.id}
+                        onClick={() => setActiveCategoryTab(index)}
+                        className={`flex-shrink-0 px-5 py-2.5 text-sm font-medium rounded transition-colors whitespace-nowrap ${
+                          activeCategoryTab === index ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-900 hover:bg-gray-300'
+                        }`}
+                      >
+                        {category.name}
+                      </button>
+                    ))
+                  )}
+                </div>
               </div>
-              <div className="cc-stat-label">{s.label}</div>
+              <button onClick={() => scrollCategories('right')} className="flex-shrink-0 text-gray-900 hover:text-blue-600 p-1">
+                <ChevronRight size={36} />
+              </button>
             </div>
-          ))}
-        </div>
 
-        {/* ── Body ── */}
-        <div className="cc-body">
+            <hr className="mt-0 mb-4 border-gray-300" />
 
-          {/* ── Main ── */}
-          <main className="cc-main">
-
-            {error && (
-              <div className="cc-error">
-                Failed to load summary data. Stats may be unavailable.
-              </div>
+            {activeCategory && (
+              <>
+                <h2 className="text-xl font-bold text-gray-900 mb-2">{activeCategory.name}</h2>
+                <p className="text-sm text-gray-600 mb-6">{activeCategory.description || `${activeCategory.courseCount} courses available`}</p>
+              </>
             )}
 
-            {/* How it works */}
-            <p className="cc-section-label">How CrossCheck Works</p>
-            <div className="cc-steps-grid">
-              {STEPS.map((s) => {
-                const IconComponent = s.icon
-                return (
-                  <div key={s.label} className="cc-step-card">
-                    <div className="cc-step-icon-wrap" style={{ background: s.color, borderColor: s.border }}>
-                      <IconComponent size={18} strokeWidth={1.5} />
+            {/* Courses Scroll */}
+            <div className="flex items-center gap-2 relative">
+              <button onClick={() => scrollCourses('left')} className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-black/50 text-white rounded-full w-12 h-12 flex items-center justify-center hover:bg-black/70 -ml-2">
+                <ChevronLeft size={20} />
+              </button>
+
+              <div ref={coursesScrollRef} className="flex overflow-x-auto scrollbar-hide scroll-smooth gap-2.5 flex-1 px-10">
+                {loadingCourses ? (
+                  [...Array(4)].map((_, i) => (
+                    <div key={i} className="flex-shrink-0 w-[calc(100%-70px)] sm:w-[calc(33.33%-10px)] lg:w-[calc(25%-30px)] min-w-[calc(100%-70px)] sm:min-w-[calc(33.33%-10px)] lg:min-w-[calc(25%-30px)]">
+                      <Skeleton className="h-[300px] w-full rounded-lg" />
                     </div>
-                    <span className="cc-step-num-badge">STEP {s.num}</span>
-                    <p className="cc-step-label">{s.label}</p>
-                    <p className="cc-step-desc">{s.desc}</p>
+                  ))
+                ) : filteredCourses.length > 0 ? (
+                  filteredCourses.map((course) => (
+                    <div key={course.id} className="flex-shrink-0 w-[calc(100%-70px)] sm:w-[calc(33.33%-10px)] lg:w-[calc(25%-30px)] min-w-[calc(100%-70px)] sm:min-w-[calc(33.33%-10px)] lg:min-w-[calc(25%-30px)]">
+                      <CourseCard course={course} />
+                    </div>
+                  ))
+                ) : (
+                  <div className="w-full text-center py-12 text-gray-500">
+                    <BookOpen size={40} className="mx-auto mb-3 text-gray-300" />
+                    <p>No courses available yet</p>
+                  </div>
+                )}
+              </div>
+
+              <button onClick={() => scrollCourses('right')} className="absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-black/50 text-white rounded-full w-12 h-12 flex items-center justify-center hover:bg-black/70 -mr-2">
+                <ChevronRight size={20} />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* ─── Popular Courses Section ─── */}
+        <section className="py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex justify-between items-center mb-6">
+              <Link href="/" className="text-2xl font-bold text-gray-900 hidden sm:block">
+                Learn<span className="text-blue-600">X</span>a
+              </Link>
+              <h2 className="text-2xl font-bold text-gray-900 text-center flex-1 relative">
+                Popular Courses
+                <span className="block w-[200px] h-[3px] bg-blue-600 mx-auto mt-2.5" />
+              </h2>
+            </div>
+
+            <div className="relative">
+              <button onClick={() => scrollCourses('left')} className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-black/50 text-white rounded-full w-12 h-12 flex items-center justify-center hover:bg-black/70">
+                <ChevronLeft size={20} />
+              </button>
+
+              <div ref={coursesScrollRef} className="flex overflow-x-auto scrollbar-hide scroll-smooth gap-2.5 py-4">
+                {loadingCourses ? (
+                  [...Array(4)].map((_, i) => (
+                    <div key={i} className="flex-shrink-0 w-[calc(100%-70px)] sm:w-[calc(33.33%-10px)] lg:w-[calc(25%-30px)] min-w-[calc(100%-70px)] sm:min-w-[calc(33.33%-10px)] lg:min-w-[calc(25%-30px)]">
+                      <Skeleton className="h-[300px] w-full rounded-lg" />
+                    </div>
+                  ))
+                ) : (
+                  publicCourses.map((course) => (
+                    <div key={course.id} className="flex-shrink-0 w-[calc(100%-70px)] sm:w-[calc(33.33%-10px)] lg:w-[calc(25%-30px)] min-w-[calc(100%-70px)] sm:min-w-[calc(33.33%-10px)] lg:min-w-[calc(25%-30px)]">
+                      <CourseCard course={course} />
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <button onClick={() => scrollCourses('right')} className="absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-black/50 text-white rounded-full w-12 h-12 flex items-center justify-center hover:bg-black/70">
+                <ChevronRight size={20} />
+              </button>
+            </div>
+
+            <div className="text-center mt-8">
+              <Link href="/courses" className="inline-block border-2 border-gray-300 text-gray-700 font-semibold px-6 py-3 rounded hover:bg-gray-100">
+                Explore & Enroll
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* ─── Features Section ─── */}
+        <section className="py-16 bg-[#f7f9fa]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {features.map((feature, index) => {
+                const Icon = feature.icon
+                return (
+                  <div key={index} className="bg-white p-6 hover:-translate-y-2 transition-all duration-300 text-center flex flex-col items-center">
+                    <div className="w-14 h-14 bg-blue-50 rounded-lg flex items-center justify-center mb-4">
+                      <Icon size={28} className="text-blue-600" />
+                    </div>
+                    <h3 className="font-bold text-gray-900 mb-2">{feature.title}</h3>
+                    <p className="text-sm text-gray-600">{feature.description}</p>
                   </div>
                 )
               })}
             </div>
+          </div>
+        </section>
 
-            {/* Most checked courses */}
-            <p className="cc-section-label">Most Checked Courses</p>
-            <div className="cc-courses-block">
-              <div className="cc-courses-header">
-                <span className="cc-courses-header-label">Top courses students check eligibility for</span>
-                <Link href="/dashboard/crosscheck/check" style={{ fontSize: 12, color: '#2563eb', textDecoration: 'none', fontWeight: 500 }}>
-                  Check yours →
-                </Link>
-              </div>
+        {/* ─── Popular Categories Grid ─── */}
+        <section className="py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-center mb-8">
+              <h2 className="text-2xl font-bold text-center">Popular Categories</h2>
+              <div className="flex-1 ml-3"><div className="border-t-2 border-gray-300" /></div>
+            </div>
 
-              {loading ? (
-                // Skeleton rows
-                Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="cc-course-skel">
-                    <Shimmer w={22} h={22} r={4} />
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <Shimmer w="60%" h={13} />
-                      <Shimmer w="35%" h={10} />
-                    </div>
-                    <Shimmer w={72} h={22} r={20} />
-                  </div>
-                ))
-              ) : topCourses.length > 0 ? (
-                topCourses.map((c, i) => (
-                  <div key={c.id} className="cc-course-row">
-                    <span className="cc-course-rank">{String(i + 1).padStart(2, '0')}</span>
-                    <div style={{ flex: 1 }}>
-                      <div className="cc-course-name">{c.name}</div>
-                      <div className="cc-course-cat">{c.category}</div>
-                    </div>
-                    <span className="cc-course-count">{c.checkCount.toLocaleString()} checks</span>
-                  </div>
-                ))
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {loadingCategories ? (
+                [...Array(8)].map((_, i) => <Skeleton key={i} className="h-32 rounded-lg" />)
               ) : (
-                <div style={{ padding: '1.5rem', textAlign: 'center', fontSize: 13, color: '#94a3b8' }}>
-                  No data yet
-                </div>
+                categories.map((category, index) => {
+                  const Icon = getCategoryIcon(category.slug)
+                  const bgColor = categoryBgColors[index % categoryBgColors.length]
+                  return (
+                    <Link
+                      key={category.id}
+                      href={`/categories/${category.slug}`}
+                      className="bg-[#f7f9fa] text-[#2d2f31] p-6 flex flex-col items-center justify-center text-center hover:-translate-y-2.5 transition-all duration-300 group"
+                    >
+                      <div className={`w-14 h-14 ${bgColor} rounded-lg flex items-center justify-center mb-3`}>
+                        <Icon size={24} />
+                      </div>
+                      <h3 className="font-semibold text-sm">{category.name}</h3>
+                      {category.courseCount > 0 && (
+                        <p className="text-xs text-gray-500 mt-1">{category.courseCount} courses</p>
+                      )}
+                    </Link>
+                  )
+                })
               )}
             </div>
+          </div>
+        </section>
 
-            {/* CTA */}
-            <div className="cc-cta-block">
+        <hr className="border-gray-200 max-w-7xl mx-auto" />
+
+        {/* ─── Course Listing (List View) ─── */}
+        <section className="py-16">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            {loadingCourses ? (
+              <div className="space-y-4">
+                {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {publicCourses.slice(0, 6).map((course) => (
+                  <CourseCard key={course.id} course={course} variant="list" />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ─── Become Instructor ─── */}
+        <section className="py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid lg:grid-cols-2 gap-10 items-center">
               <div>
-                <p className="cc-cta-title">Ready to check your eligibility?</p>
-                <p className="cc-cta-sub">Takes less than 2 minutes. See exactly where you stand.</p>
+                <Image src="/assets/img/dashboard-preview.png" alt="Become an Instructor" width={500} height={350} className="w-full rounded-lg shadow-lg" />
               </div>
-              <Link href="/dashboard/crosscheck/check" className="cc-btn-cta">
-                Get Started
-                <ArrowRight size={13} />
+              <div className="space-y-5">
+                <h2 className="text-3xl font-bold text-gray-900 leading-tight">Become an Instructor on LearnXa</h2>
+                <p className="text-gray-600 leading-relaxed">
+                  Share your expertise and passion with a global audience. Create and deliver engaging courses, grow your personal brand, and make a difference in the lives of learners worldwide.
+                </p>
+                <Link href="/become-teacher" className="inline-block bg-gray-900 text-white font-semibold px-6 py-3 rounded hover:bg-gray-800">
+                  Start Teaching Today
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ─── Stats Strip ─── */}
+        <section className="py-16 bg-gradient-to-r from-blue-600 to-indigo-700">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+              {[
+                { value: '50K+', label: 'Students Enrolled' },
+                { value: '2,500+', label: 'Courses Available' },
+                { value: '500+', label: 'Expert Instructors' },
+                { value: '98%', label: 'Satisfaction Rate' },
+              ].map((stat, index) => (
+                <div key={index}>
+                  <div className="text-3xl font-bold text-white mb-1">{stat.value}</div>
+                  <div className="text-blue-200 text-sm">{stat.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ─── CTA Section ─── */}
+        <section className="py-20 bg-gradient-to-br from-[#09193c] to-[#0a2247]">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+            <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Ready to Start Your Learning Journey?</h2>
+            <p className="text-lg text-gray-300 mb-8">Join thousands of students already learning on LearnXa. Start today for as low as ₦2,000.</p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Link href="/signup" className="inline-block bg-white text-blue-600 font-bold px-8 py-3.5 rounded hover:bg-gray-100">Get Started Free</Link>
+              <Link href="/courses" className="inline-block border-2 border-white/30 text-white font-semibold px-8 py-3.5 rounded hover:bg-white/10">Browse Courses</Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* ─── Footer ─── */}
+      <footer className="bg-gray-900 text-gray-300 py-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-12">
+            <div className="space-y-4">
+              <Link href="/" className="flex items-center gap-2">
+                <GraduationCap className="w-7 h-7 text-blue-400" />
+                <span className="text-xl font-bold text-white">Learn<span className="text-blue-400">X</span>a</span>
               </Link>
-            </div>
-
-            {/* About Section */}
-            {/* <div className="cc-about-section">
-              <div className="cc-about-header">
-                <div className="cc-about-title">
-                  <FileCheck size={24} strokeWidth={1.5} />
-                  About KrossCheck Engine [CrossCheck]
-                </div>
-                <div className="cc-about-sub">
-                  Intelligent eligibility checking, powered by KrossCheck
-                </div>
-              </div>
-
-              <div className="cc-about-content">
-                <p>
-                  KrossCheck is an intelligent education platform helping students in Nigeria make smarter academic decisions, with a vision to scale across Africa.
-                </p>
-
-                <p>
-                  The KrossCheck Engine [CrossCheck] is a core feature of the platform built to eliminate the uncertainty students face during admission. It analyzes your JAMB score, subject combination, and preferred course or institution to determine your eligibility instantly.
-                </p>
-
-                <p>
-                  Instead of relying on assumptions or outdated information, CrossCheck gives you clear, data-driven insight into where you stand—so you can make informed decisions before applying.
-                </p>
-
-                <p>
-                  This is more than just a checker. It is a decision tool designed to guide students, reduce mistakes, and improve their chances of securing admission.
-                </p>
-
-                <p>
-                  Follow updates: <strong>@krosscheckapp</strong>
-                </p>
-              </div>
-            </div> */}
-            {/* About Section */}
-            {/* About Section */}
-            <div className="bg-stone-50 rounded-lg p-6">
-              <div className="mb-5">
-                <div className="flex items-center gap-2 text-base font-semibold text-stone-900 mb-1">
-                  <FileCheck size={20} strokeWidth={1.5} />
-                  What is KrossCheck Engine [CrossCheck]?
-                </div>
-                <p className="text-xs text-stone-500">
-                  Intelligent eligibility checking, powered by KrossCheck <br />Know if you qualify before you apply.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-
-                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
-                  KrossCheck is an intelligent education platform helping students in Nigeria make smarter academic decisions, with a vision to scale across Africa.
-                </p>
-
-                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
-                  The KrossCheck Engine [CrossCheck] is a core feature of the platform built to eliminate the uncertainty students face during admission. It analyzes your JAMB score, subject combination, and preferred course or institution to determine your eligibility instantly.
-                </p>
-
-                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
-                  Instead of relying on assumptions or outdated information, CrossCheck gives you clear, data-driven insight into where you stand, so you can make informed decisions before applying.
-                </p>
-
-                <p className="text-[13px] leading-relaxed text-stone-700 mb-1">
-                  This is more than just a checker. It is a decision tool designed to guide students, reduce mistakes, and improve their chances of securing admission.
-                </p>
-
-
-                {/* <p className="text-[13px] leading-relaxed text-stone-700">
-                  Every year, thousands of students apply for courses they don't qualify for.
-                  CrossCheck is here to change that.
-                </p>
-
-                <p className="text-[13px] leading-relaxed text-stone-700">
-                  Just enter your JAMB score, O'Level results, and your chosen course.
-                  CrossCheck tells you if you meet the requirements, fast and simple.
-                </p>
-
-                <p className="text-[13px] leading-relaxed text-stone-700">
-                  It checks your grades, subjects, and school cutoffs for that year.
-                  No guesswork. No outdated info. Just a clear yes or no.
-                </p>
-
-                <p className="text-[13px] leading-relaxed text-stone-700">
-                  Students deserve to know where they stand before applying. That's why we built this.
-                </p> */}
-
-                <div className="pt-2 mt-2 border-t border-stone-200">
-                  <p className="text-[12px] text-stone-500">
-                    Follow us on{' '}
-                    <a
-                      href="https://x.com/krosscheckapp"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-stone-700 font-medium hover:text-blue-600 transition-colors"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="14"
-                        height="14"
-                        fill="currentColor"
-                      >
-                        <path d="M18.244 2H21l-6.5 7.43L22 22h-6.828l-5.35-7.007L3.5 22H1l7.03-8.03L2 2h6.828l4.84 6.35L18.244 2Zm-2.396 18h1.885L7.05 4H5.06l10.788 16Z" />
-                      </svg>
-                      @krosscheckapp
-                    </a>
-                  </p>
-                </div>
-              </div>
-            </div>
-
-          </main>
-
-          {/* ── Sidebar ── */}
-          <aside className="cc-sidebar">
-
-            {/* System snapshot */}
-            <div>
-              <p className="cc-sidebar-title">System Snapshot</p>
-              <div className="cc-context-block">
-                {snapshotRows.map((r) => (
-                  <div key={r.key} className="cc-context-row">
-                    <span className="cc-context-key">{r.key}</span>
-                    {loading ? (
-                      <Shimmer w={70} h={13} />
-                    ) : (
-                      <span className={`cc-context-val ${r.cls ?? ''}`}>
-                        {r.dot && <span className={`cc-dot ${r.dot}`} />}
-                        {r.val ?? '—'}
-                      </span>
-                    )}
-                  </div>
+              <p className="text-sm text-gray-400 leading-relaxed">Empowering learners across Africa with quality education and skills for the future.</p>
+              <div className="flex gap-3">
+                {['F', 'X', 'I'].map((letter) => (
+                  <a key={letter} href="#" className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-gray-700 text-sm">{letter}</a>
                 ))}
               </div>
             </div>
-
-            {/* Eligibility breakdown */}
             <div>
-              <p className="cc-sidebar-title">Eligibility Breakdown</p>
-              <div className="cc-breakdown-block">
-                <div className="cc-breakdown-header">
-                  {loading
-                    ? 'Loading...'
-                    : `Based on ${totalChecks.toLocaleString()} checks`}
-                </div>
-                {breakdown.map((r) => (
-                  <div key={r.label} className="cc-breakdown-row">
-                    <div className="cc-breakdown-top">
-                      <span className="cc-breakdown-label">{r.label}</span>
-                      {loading ? (
-                        <Shimmer w={30} h={12} />
-                      ) : (
-                        <span style={{ fontSize: 12, fontWeight: 600, color: r.color === '#cbd5e1' ? '#94a3b8' : r.color }}>
-                          {r.pct}%
-                        </span>
-                      )}
-                    </div>
-                    <div className="cc-bar-wrap">
-                      <div
-                        className="cc-bar"
-                        style={{
-                          width: loading ? '0%' : `${r.pct}%`,
-                          background: r.color,
-                        }}
-                      />
-                    </div>
-                  </div>
+              <h4 className="text-white font-semibold mb-4">Quick Links</h4>
+              <ul className="space-y-2">
+                {['About Us', 'All Courses', 'Instructors', 'Blog', 'Contact'].map((link) => (
+                  <li key={link}><Link href="#" className="text-sm text-gray-400 hover:text-white">{link}</Link></li>
                 ))}
+              </ul>
+            </div>
+            <div>
+              <h4 className="text-white font-semibold mb-4">Support</h4>
+              <ul className="space-y-2">
+                {['Help Center', 'FAQs', 'Privacy Policy', 'Terms of Service', 'Refund Policy'].map((link) => (
+                  <li key={link}><Link href="#" className="text-sm text-gray-400 hover:text-white">{link}</Link></li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 className="text-white font-semibold mb-4">Stay Updated</h4>
+              <p className="text-sm text-gray-400 mb-4">Subscribe for course updates and exclusive offers.</p>
+              <div className="flex gap-2">
+                <input type="email" placeholder="Your email" className="flex-1 bg-gray-800 border border-gray-700 rounded px-4 py-2.5 text-sm text-white placeholder:text-gray-500" />
+                <button className="bg-blue-600 text-white px-4 py-2.5 rounded hover:bg-blue-700 text-sm font-semibold">Subscribe</button>
               </div>
             </div>
-
-            {/* Getting started */}
-            <div>
-              <p className="cc-sidebar-title">Getting Started</p>
-              <div className="cc-workflow">
-                {[
-                  { num: '01', label: 'Create a profile', desc: "Enter your O'Level results and JAMB details" },
-                  { num: '02', label: 'Choose a course', desc: "Pick the course and institution you're applying to" },
-                  { num: '03', label: 'Run the check', desc: 'See your eligibility across all 3 gates instantly' },
-                  { num: '04', label: 'Review breakdown', desc: 'Understand exactly where you passed or failed' },
-                ].map((w) => (
-                  <div key={w.num} className="cc-wf-step">
-                    <span className="cc-wf-num">{w.num}</span>
-                    <div>
-                      <div className="cc-wf-label">{w.label}</div>
-                      <div className="cc-wf-desc">{w.desc}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+          </div>
+          <div className="pt-8 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-gray-500">© 2024 LearnXa. All rights reserved.</p>
+            <div className="flex gap-6">
+              <Link href="#" className="text-sm text-gray-500 hover:text-gray-400">Privacy</Link>
+              <Link href="#" className="text-sm text-gray-500 hover:text-gray-400">Terms</Link>
+              <Link href="#" className="text-sm text-gray-500 hover:text-gray-400">Cookies</Link>
             </div>
-
-            {/* Quick actions */}
-            <div>
-              <p className="cc-sidebar-title">Quick Actions</p>
-              <div className="cc-quick">
-                {[
-                  { label: 'Start new check', href: '/dashboard/crosscheck/check' },
-                  { label: 'View check history', href: '/dashboard/crosscheck/history' },
-                  { label: 'Manage profiles', href: '/dashboard/crosscheck/profiles' },
-                  { label: 'Browse courses', href: '/dashboard/crosscheck/courses' },
-                  { label: 'Browse institutions', href: '/dashboard/crosscheck/schools' },
-                ].map((a) => (
-                  <Link key={a.label} href={a.href} className="cc-quick-btn">
-                    {a.label}
-                    <ChevronRight size={13} />
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-          </aside>
+          </div>
         </div>
-      </div>
-    </>
+      </footer>
+
+      <style jsx global>{`
+        .scrollbar-hide {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+      `}</style>
+    </div>
   )
 }
