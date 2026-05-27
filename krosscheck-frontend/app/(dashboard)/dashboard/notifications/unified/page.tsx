@@ -73,7 +73,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { EditorContentDisplay } from '@/components/ui/editor-content-display copy'
+import { EditorContentDisplay } from '@/components/ui/editor-content-display'
 
 // ── Helper Functions ────────────────────────────────────────────────────────
 
