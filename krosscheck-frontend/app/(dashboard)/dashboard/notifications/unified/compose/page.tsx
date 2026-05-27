@@ -2,6 +2,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { OutputData } from '@editorjs/editorjs'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRouter } from 'next/navigation'
 import { userService, User } from '@/lib/services/users'
@@ -53,6 +54,9 @@ import {
 import Link from 'next/link'
 import { useToast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
+import { EditorJSEditor } from '@/components/ui/editorjs/editorjs-editor'
+import { EditorContentDisplay } from '@/components/ui/editor-content-display'
+import { convertEditorJsToHtml } from '@/lib/utils/editorjs-to-html'
 
 const NOTIFICATION_TYPES = [
   { value: 'ANNOUNCEMENT', label: 'Announcement', icon: Megaphone },
@@ -95,6 +99,7 @@ export default function ComposeNotificationPage() {
   const [actionText, setActionText] = useState('')
   const [sending, setSending] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [messageEditorData, setMessageEditorData] = useState<OutputData | undefined>(undefined)
 
   useEffect(() => {
     const searchUsers = async () => {
@@ -150,6 +155,8 @@ export default function ComposeNotificationPage() {
       const meta: any = {}
       if (actionUrl) meta.actionUrl = actionUrl
       if (actionText) meta.actionText = actionText
+      if (messageEditorData) meta.editorData = messageEditorData  // ✅ Store for in-app
+      if (messageEditorData) meta.messageHtml = convertEditorJsToHtml(messageEditorData, true)  // ✅ Store HTML for email
 
       if (recipientType === 'organization') {
         await unifiedNotificationsService.sendToOrganization(selectedOrgId, {
@@ -160,7 +167,7 @@ export default function ComposeNotificationPage() {
           meta,
         })
         toast({ title: 'Notification sent' })
-      } 
+      }
       else if (recipientType === 'all_users') {
         await unifiedNotificationsService.sendToAllUsers({
           type: notificationType,
@@ -170,7 +177,7 @@ export default function ComposeNotificationPage() {
           meta,
         })
         toast({ title: 'Notification sent to all users' })
-      } 
+      }
       else if (recipientType === 'specific_users' && selectedUsers.length > 0) {
         await unifiedNotificationsService.sendBulk({
           userIds: selectedUsers.map(u => u.id),
@@ -186,10 +193,10 @@ export default function ComposeNotificationPage() {
       setShowConfirm(false)
       router.push('/dashboard/notifications')
     } catch (err: any) {
-      toast({ 
-        title: 'Failed', 
-        description: err.response?.data?.message || err.message, 
-        variant: 'destructive' 
+      toast({
+        title: 'Failed',
+        description: err.response?.data?.message || err.message,
+        variant: 'destructive'
       })
     } finally {
       setSending(false)
@@ -198,6 +205,26 @@ export default function ComposeNotificationPage() {
 
   const selectedType = NOTIFICATION_TYPES.find(t => t.value === notificationType)
   const SelectedIcon = selectedType?.icon || Megaphone
+
+  function extractPlainText(data: OutputData): string {
+    if (!data?.blocks) return ''
+    return data.blocks
+      .map(block => {
+        switch (block.type) {
+          case 'paragraph':
+            return block.data.text
+          case 'header':
+            return block.data.text
+          case 'list':
+            return block.data.items?.join('\n')
+          case 'code':
+            return block.data.code
+          default:
+            return block.data.text || ''
+        }
+      })
+      .join('\n')
+  }
 
   return (
     <div className="min-h-screen">
@@ -371,12 +398,15 @@ export default function ComposeNotificationPage() {
           {/* Message */}
           <div>
             <Label className="text-sm font-medium text-gray-700 mb-1 block">Message</Label>
-            <Textarea
+            <EditorJSEditor
+              value={messageEditorData}
+              onChange={(data) => {
+                setMessageEditorData(data)
+                const plainText = extractPlainText(data)
+                setMessage(plainText)
+              }}
               placeholder="Write your message..."
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={5}
-              className="bg-gray-50 border-0 resize-none"
+              height={250}
             />
           </div>
 
@@ -420,9 +450,21 @@ export default function ComposeNotificationPage() {
                     {selectedType?.label}
                   </span>
                 </div>
-                <p className="text-sm text-gray-600">
-                  {message || 'Your message will appear here...'}
-                </p>
+
+                {/* Preview — use EditorContentDisplay with messageEditorData */}
+                {messageEditorData?.blocks?.length ? (
+                  <EditorContentDisplay
+                    content={messageEditorData}
+                    format="editorjs"
+                    allowBasicFormatting={true}
+                    className="text-sm text-gray-600"
+                  />
+                ) : (
+                  <p className="text-sm text-gray-600 whitespace-pre-line">
+                    {message || 'Your message will appear here...'}
+                  </p>
+                )}
+
                 {(actionUrl || actionText) && (
                   <div className="mt-2">
                     <span className="text-xs text-blue-600">

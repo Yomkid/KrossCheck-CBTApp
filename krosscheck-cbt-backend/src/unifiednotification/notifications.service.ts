@@ -25,7 +25,7 @@ export class NotificationsService implements OnModuleInit {
     private prisma: PrismaService,
     private mailService: MailService,
     private eventEmitter: EventEmitter2,
-  ) {}
+  ) { }
 
   async onModuleInit() {
     this.processEmailQueue();
@@ -75,7 +75,7 @@ export class NotificationsService implements OnModuleInit {
 
   async sendBulk(data: BulkNotificationDto, senderId?: string) {
     const { userIds, orgId, type, title, message, channel = 'BOTH', meta = {} } = data;
-    
+
     const results = {
       total: userIds.length,
       inAppSuccess: 0,
@@ -93,7 +93,7 @@ export class NotificationsService implements OnModuleInit {
         const shouldSendEmail = this.shouldSendEmail(type, preferences, channel);
 
         let notification: any = null;
-        
+
         if (shouldSendInApp) {
           notification = await this.prisma.notification.create({
             data: {
@@ -116,7 +116,7 @@ export class NotificationsService implements OnModuleInit {
             where: { id: userId },
             select: { email: true, firstName: true, lastName: true },
           });
-          
+
           if (user?.email) {
             await this.queueEmail(notification?.id || null, userId, title, message, {
               ...meta,
@@ -141,15 +141,15 @@ export class NotificationsService implements OnModuleInit {
   async sendToOrganization(orgId: string, data: Omit<SendNotificationDto, 'userId' | 'orgId'>, senderId: string) {
     // Get all active members of the organization
     const memberships = await this.prisma.membership.findMany({
-      where: { 
-        orgId, 
+      where: {
+        orgId,
         status: 'ACTIVE',
       },
       include: { user: true },
     });
 
     const userIds = memberships.map(m => m.userId);
-    
+
     return this.sendBulk({
       ...data,
       userIds,
@@ -160,7 +160,7 @@ export class NotificationsService implements OnModuleInit {
   async sendToAllUsers(data: Omit<SendNotificationDto, 'userId' | 'orgId'>, senderId: string) {
     // Get all active users (excluding placeholder emails)
     const users = await this.prisma.user.findMany({
-      where: { 
+      where: {
         status: 'ACTIVE',
         NOT: { email: { endsWith: '@placeholder.internal' } }
       },
@@ -168,7 +168,7 @@ export class NotificationsService implements OnModuleInit {
     });
 
     const userIds = users.map(u => u.id);
-    
+
     return this.sendBulk({
       ...data,
       userIds,
@@ -181,7 +181,7 @@ export class NotificationsService implements OnModuleInit {
 
   async getUserNotifications(userId: string, orgId?: string, filter?: { status?: string; type?: string; limit?: number; offset?: number }) {
     const where: any = { userId };
-    
+
     if (orgId) where.orgId = orgId;
     if (filter?.status) where.status = filter.status;
     if (filter?.type) where.type = filter.type;
@@ -225,8 +225,8 @@ export class NotificationsService implements OnModuleInit {
 
   async markAllAsRead(userId: string, orgId?: string) {
     return this.prisma.notification.updateMany({
-      where: { 
-        userId, 
+      where: {
+        userId,
         status: 'UNREAD',
         ...(orgId ? { orgId } : {}),
       },
@@ -324,12 +324,12 @@ export class NotificationsService implements OnModuleInit {
   private shouldSendInApp(type: string, preferences: any, channel: string): boolean {
     if (channel === 'EMAIL_ONLY') return false;
     if (!preferences.inAppNotifications) return false;
-    
+
     const typeKey = `inAppOn${this.capitalize(type)}`;
     if (preferences[typeKey] !== undefined) {
       return preferences[typeKey];
     }
-    
+
     return true;
   }
 
@@ -337,12 +337,12 @@ export class NotificationsService implements OnModuleInit {
     if (channel === 'IN_APP_ONLY') return false;
     if (!preferences.emailNotifications) return false;
     if (preferences.emailDigest !== 'INSTANT') return false;
-    
+
     const typeKey = `emailOn${this.capitalize(type)}`;
     if (preferences[typeKey] !== undefined) {
       return preferences[typeKey];
     }
-    
+
     const importantTypes = ['MENTION', 'REPLY', 'ANNOUNCEMENT', 'COURSE_UPDATE'];
     return importantTypes.includes(type);
   }
@@ -386,7 +386,7 @@ export class NotificationsService implements OnModuleInit {
 
     while (this.emailQueue.length > 0) {
       const batch = this.emailQueue.splice(0, 10);
-      
+
       await Promise.allSettled(
         batch.map(async (item) => {
           try {
@@ -394,18 +394,18 @@ export class NotificationsService implements OnModuleInit {
               subject: item.title,
               body: this.formatEmailBody(item.message, item.meta),
             });
-            
+
             if (item.notificationId) {
               await this.prisma.notification.update({
                 where: { id: item.notificationId },
                 data: { emailSent: true, sentAt: new Date() },
               });
             }
-            
+
             this.logger.log(`📧 Email sent to ${item.email}: ${item.title}`);
           } catch (error: any) {
             this.logger.error(`Failed to send email to ${item.email}:`, error.message);
-            
+
             if (item.notificationId) {
               await this.prisma.notification.update({
                 where: { id: item.notificationId },
@@ -420,26 +420,57 @@ export class NotificationsService implements OnModuleInit {
     this.isProcessingQueue = false;
   }
 
+  // In notifications.service.ts
+
   private formatEmailBody(message: string, meta?: any): string {
+    // ✅ If HTML version exists in meta, use it directly
+    const messageContent = meta?.messageHtml
+      ? meta.messageHtml
+      : message
+        .split('\n')
+        .map(paragraph => paragraph.trim()
+          ? `<p style="margin-bottom: 12px; font-size: 15px; line-height: 1.6; color: #333;">${paragraph}</p>`
+          : '<br>')
+        .join('')
+
     return `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-          <h1 style="color: white; margin: 0;">KrossCheck</h1>
-        </div>
-        <div style="background: white; padding: 30px; border: 1px solid #e0e0e0; border-top: none; border-radius: 0 0 8px 8px;">
-          ${meta?.userName ? `<p>Hello <strong>${meta.userName}</strong>,</p>` : ''}
-          <p>${message}</p>
-          ${meta?.actionUrl ? `<div style="text-align: center; margin-top: 25px;">
-            <a href="${meta.actionUrl}" style="background: #667eea; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px;">${meta.actionText || 'View Details'}</a>
-          </div>` : ''}
-          <hr style="margin: 25px 0; border-color: #e0e0e0;">
-          <p style="font-size: 12px; color: #666; text-align: center;">
-            You're receiving this because you have email notifications enabled.<br>
-            <a href="${process.env.FRONTEND_URL}/settings/notifications">Manage preferences</a>
-          </p>
-        </div>
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.08);">
+      <!-- Header -->
+      <div style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); padding: 30px; text-align: center;">
+       <!-- <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px;">KrossCheck</h1> -->
+              <img src="https://krosscheckapp.com/assets/logos/logo-white.png" alt="KrossCheck Logo" style="max-height: 50px; width: auto; margin: 0 auto 8px;">
+
+        <p style="color: rgba(255,255,255,0.7); margin: 8px 0 0; font-size: 13px;">${meta?.type || 'Notification'}</p>
       </div>
-    `;
+      
+      <!-- Body -->
+      <div style="padding: 30px;">
+        ${meta?.userName ? `<p style="color: #555; font-size: 14px; margin-bottom: 20px;">Hello <strong style="color: #1a1a2e;">${meta.userName}</strong>,</p>` : ''}
+        
+        <div style="color: #333; line-height: 1.7;">
+          ${messageContent}
+        </div>
+        
+        ${meta?.actionUrl ? `
+          <div style="text-align: center; margin-top: 30px;">
+            <a href="${meta.actionUrl}" style="display: inline-block; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; box-shadow: 0 4px 12px rgba(102,126,234,0.3);">${meta.actionText || 'View Details'} →</a>
+          </div>
+        ` : ''}
+        
+        <hr style="margin: 30px 0; border: none; border-top: 1px solid #eee;">
+        
+        <p style="font-size: 12px; color: #999; text-align: center; line-height: 1.6;">
+          You're receiving this because you have notifications enabled.<br>
+          <a href="${process.env.FRONTEND_URL}/dashboard/notifications" style="color: #667eea; text-decoration: none;">Manage notification preferences</a>
+        </p>
+      </div>
+      
+      <!-- Footer -->
+      <div style="background: #f8f9fa; padding: 16px 30px; text-align: center;">
+        <p style="font-size: 11px; color: #aaa; margin: 0;">© ${new Date().getFullYear()} KrossCheck. All rights reserved.</p>
+      </div>
+    </div>
+  `
   }
 
   private capitalize(str: string): string {

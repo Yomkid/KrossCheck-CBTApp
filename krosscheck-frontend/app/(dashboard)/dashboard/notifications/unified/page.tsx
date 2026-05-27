@@ -73,6 +73,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { EditorContentDisplay } from '@/components/ui/editor-content-display copy'
 
 // ── Helper Functions ────────────────────────────────────────────────────────
 
@@ -122,11 +123,10 @@ function NotificationCard({
 
   return (
     <div
-      className={`relative group transition-all duration-200 ${
-        notification.status === 'UNREAD'
-          ? 'bg-blue-50/50 border-l-4 border-l-blue-500'
-          : 'hover:bg-gray-50'
-      }`}
+      className={`relative group transition-all duration-200 ${notification.status === 'UNREAD'
+        ? 'bg-blue-50/50 border-l-4 border-l-blue-500'
+        : 'hover:bg-gray-50'
+        }`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -149,9 +149,22 @@ function NotificationCard({
                       </Badge>
                     )}
                   </div>
-                  <p className="text-sm text-gray-600 whitespace-pre-wrap">
+                  {/* <p className="text-sm text-gray-600 whitespace-pre-wrap">
                     {notification.message}
-                  </p>
+                  </p> */}
+                  <div className="text-sm text-gray-600">
+                    {notification.meta?.editorData ? (
+                      <EditorContentDisplay
+                        content={notification.meta.editorData}
+                        format="editorjs"
+                        allowBasicFormatting={true}
+                      />
+                    ) : (
+                      <div className="whitespace-pre-line">
+                        {notification.message}
+                      </div>
+                    )}
+                  </div>
                   <div className="flex items-center gap-3 mt-2 text-xs text-gray-400">
                     <span>{formatTimeAgo(notification.createdAt)}</span>
                     {notification.channel === 'EMAIL' && (
@@ -166,9 +179,8 @@ function NotificationCard({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className={`h-8 w-8 p-0 transition-opacity ${
-                        isHovered ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                      }`}
+                      className={`h-8 w-8 p-0 transition-opacity ${isHovered ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
                     >
                       <MoreVertical className="h-4 w-4" />
                     </Button>
@@ -230,7 +242,7 @@ function SendNotificationDialog({
         setSearchResults([])
         return
       }
-      
+
       setSearching(true)
       try {
         const results = await userService.searchUsers(searchQuery, 20, orgId)
@@ -280,7 +292,7 @@ function SendNotificationDialog({
     setLoading(true)
     try {
       const meta: any = {}
-      
+
       if (type === 'org' && orgId) {
         await notificationsService.sendToOrganization(orgId, {
           type: notificationType,
@@ -290,7 +302,7 @@ function SendNotificationDialog({
           meta,
         })
         toast({ title: 'Notification sent to organization members' })
-      } 
+      }
       else if (type === 'global') {
         await notificationsService.sendToAllUsers({
           type: notificationType,
@@ -300,7 +312,7 @@ function SendNotificationDialog({
           meta,
         })
         toast({ title: 'Global notification sent to all users' })
-      } 
+      }
       else if (type === 'specific') {
         await notificationsService.sendBulk({
           userIds: selectedUsers.map(u => u.id),
@@ -336,8 +348,8 @@ function SendNotificationDialog({
             {type === 'org'
               ? 'Send an announcement to all members of this organization'
               : type === 'global'
-              ? 'Send a global announcement to all platform users'
-              : 'Send to selected users'}
+                ? 'Send a global announcement to all platform users'
+                : 'Send to selected users'}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
