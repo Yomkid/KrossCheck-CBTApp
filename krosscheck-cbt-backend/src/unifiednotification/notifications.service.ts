@@ -566,29 +566,30 @@ export class NotificationsService implements OnModuleInit {
       <!-- Social Media -->
       <div style="padding: 20px 30px; text-align: center;">
         <p style="font-size: 12px; color: #999; margin: 0 0 12px;">Follow us on social media</p>
-        <div style="display: flex; justify-content: center; gap: 16px;">
-          
-          <!-- X (Twitter) -->
-          <a href="https://x.com/krosscheckapp" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: #000000; border-radius: 50%; text-decoration: none;" title="X (Twitter)">
-            <span style="color: #ffffff; font-size: 18px; font-weight: 700; line-height: 1;">𝕏</span>
-          </a>
-          
-          <!-- Facebook -->
-          <a href="https://facebook.com/krosscheckapp" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: #1877f2; border-radius: 50%; text-decoration: none;" title="Facebook">
-            <span style="color: #ffffff; font-size: 22px; font-weight: 700; line-height: 1;">f</span>
-          </a>
-          
-          <!-- Instagram -->
-          <a href="https://instagram.com/krosscheckapp" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: #e4405f; border-radius: 50%; text-decoration: none;" title="Instagram">
-            <span style="color: #ffffff; font-size: 20px; line-height: 1;">📷</span>
-          </a>
-          
-          <!-- TikTok -->
-          <a href="https://tiktok.com/@krosscheckapp" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: #000000; border-radius: 50%; text-decoration: none;" title="TikTok">
-            <span style="color: #ffffff; font-size: 18px; line-height: 1;">♪</span>
-          </a>
-          
-        </div>
+        <table align="center" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td style="padding: 0 6px;">
+              <a href="https://x.com/krosscheckapp" target="_blank" rel="noopener noreferrer" title="X (Twitter)" style="text-decoration: none;">
+                <img src="https://krosscheckapp.com/assets/img/socials/x.png" alt="X (Twitter)" width="36" height="36" style="display: block; border: 0; width: 36px; height: 36px;">
+              </a>
+            </td>
+            <td style="padding: 0 6px;">
+              <a href="https://facebook.com/krosscheckapp" target="_blank" rel="noopener noreferrer" title="Facebook" style="text-decoration: none;">
+                <img src="https://krosscheckapp.com/assets/img/socials/facebook.png" alt="Facebook" width="36" height="36" style="display: block; border: 0; width: 36px; height: 36px;">
+              </a>
+            </td>
+            <td style="padding: 0 6px;">
+              <a href="https://instagram.com/krosscheckapp" target="_blank" rel="noopener noreferrer" title="Instagram" style="text-decoration: none;">
+                <img src="https://krosscheckapp.com/assets/img/socials/instagram.png" alt="Instagram" width="36" height="36" style="display: block; border: 0; width: 36px; height: 36px;">
+              </a>
+            </td>
+            <td style="padding: 0 6px;">
+              <a href="https://tiktok.com/@krosscheckapp" target="_blank" rel="noopener noreferrer" title="TikTok" style="text-decoration: none;">
+                <img src="https://krosscheckapp.com/assets/img/socials/tik-tok.png" alt="TikTok" width="36" height="36" style="display: block; border: 0; width: 36px; height: 36px;">
+              </a>
+            </td>
+          </tr>
+        </table>
       </div>
 
       <!-- Settings Link -->
