@@ -206,23 +206,40 @@ export default function ComposeNotificationPage() {
   const selectedType = NOTIFICATION_TYPES.find(t => t.value === notificationType)
   const SelectedIcon = selectedType?.icon || Megaphone
 
+  // Replace your current extractPlainText with this:
   function extractPlainText(data: OutputData): string {
     if (!data?.blocks) return ''
     return data.blocks
       .map(block => {
         switch (block.type) {
           case 'paragraph':
-            return block.data.text
+            return block.data.text || ''
           case 'header':
-            return block.data.text
-          case 'list':
-            return block.data.items?.join('\n')
+            return block.data.text || ''
+          case 'list': {
+            // ✅ FIX: EditorJS list items are objects like { content: "text", items: [] }
+            const items = block.data.items || []
+            const isOrdered = block.data.style === 'ordered'
+            return items
+              .map((item: any, idx: number) => {
+                // Extract string from object
+                const itemText = typeof item === 'string'
+                  ? item
+                  : (item.content || item.text || '')
+                const prefix = isOrdered ? `${idx + 1}.` : '•'
+                return `${prefix} ${itemText}`
+              })
+              .join('\n')
+          }
           case 'code':
-            return block.data.code
+            return block.data.code || ''
+          case 'quote':
+            return block.data.text || ''
           default:
             return block.data.text || ''
         }
       })
+      .filter(Boolean)
       .join('\n')
   }
 

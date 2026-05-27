@@ -29,10 +29,8 @@ export function UserMenu({ user }: UserMenuProps) {
   const [activeTab, setActiveTab] = useState<'menu' | 'notifications'>('menu')
   const dropdownRef = useRef<HTMLDivElement>(null)
   const { logout, org: activeOrg, memberships } = useAuth()
-  const { notifications, loading, markAsRead, markAllAsRead, archive } = useNotifications()
+  const { notifications, unreadCount, loading, markAsRead, markAllAsRead, archive } = useNotifications()
   const router = useRouter()
-
-  const unreadCount = notifications.filter((n) => n.status === 'UNREAD').length
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -79,10 +77,10 @@ export function UserMenu({ user }: UserMenuProps) {
   }
 
   const menuItems = [
-    { label: 'Profile',       href: '/dashboard/profile',       icon: User       },
-    { label: 'Settings',      href: '/dashboard/settings',      icon: Settings   },
-    { label: 'Billing',       href: '/dashboard/billing',       icon: CreditCard },
-    { label: 'Help & Support',href: '/dashboard/help',          icon: HelpCircle },
+    { label: 'Profile', href: '/dashboard/profile', icon: User },
+    { label: 'Settings', href: '/dashboard/settings', icon: Settings },
+    { label: 'Billing', href: '/dashboard/billing', icon: CreditCard },
+    { label: 'Help & Support', href: '/dashboard/help', icon: HelpCircle },
   ]
 
   const orgName = getOrganizationName()
@@ -108,8 +106,13 @@ export function UserMenu({ user }: UserMenuProps) {
         )}
 
         {/* Red notification dot */}
-        {unreadCount > 0 && (
+        {/* {unreadCount > 0 && (
           <span className="absolute top-0 right-0 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+        )} */}
+        {unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
         )}
       </button>
 
@@ -144,21 +147,19 @@ export function UserMenu({ user }: UserMenuProps) {
           <div className="flex border-b border-slate-100">
             <button
               onClick={() => setActiveTab('menu')}
-              className={`flex-1 py-2 text-xs font-medium transition-colors ${
-                activeTab === 'menu'
+              className={`flex-1 py-2 text-xs font-medium transition-colors ${activeTab === 'menu'
                   ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
                   : 'text-slate-500 hover:text-slate-700'
-              }`}
+                }`}
             >
               Menu
             </button>
             <button
               onClick={() => setActiveTab('notifications')}
-              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${
-                activeTab === 'notifications'
+              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${activeTab === 'notifications'
                   ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
                   : 'text-slate-500 hover:text-slate-700'
-              }`}
+                }`}
             >
               Notifications
               {unreadCount > 0 && (
@@ -229,9 +230,8 @@ export function UserMenu({ user }: UserMenuProps) {
               {notifications.map((n) => (
                 <div
                   key={n.id}
-                  className={`flex gap-3 px-4 py-3 border-b border-slate-50 last:border-0 ${
-                    n.status === 'UNREAD' ? 'bg-blue-50/40' : ''
-                  }`}
+                  className={`flex gap-3 px-4 py-3 border-b border-slate-50 last:border-0 ${n.status === 'UNREAD' ? 'bg-blue-50/40' : ''
+                    }`}
                 >
                   {/* Unread dot */}
                   <div className="mt-1.5 shrink-0">
