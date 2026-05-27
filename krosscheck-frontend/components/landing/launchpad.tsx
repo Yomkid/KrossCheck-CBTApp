@@ -284,8 +284,13 @@ export function Launchpad() {
                     asChild
                     className="bg-blue-600 hover:bg-blue-700 text-white px-8 h-12 sm:h-14 text-base sm:text-lg shadow-lg hover:shadow-xl transition-all"
                   >
-                    <Link href={`/e-learning/${LAUNCHPAD_COURSE_SLUG}/learn`}>
+                   
+                    {/* <Link href={`/e-learning/${LAUNCHPAD_COURSE_SLUG}/learn`}>
                       Go to Course <ArrowRight className="ml-2 h-5 w-5" />
+                    </Link> */}
+                    
+                    <Link href={`/dashboard`}>
+                      Explore <ArrowRight className="ml-2 h-5 w-5" />
                     </Link>
                   </Button>
                 </div>
