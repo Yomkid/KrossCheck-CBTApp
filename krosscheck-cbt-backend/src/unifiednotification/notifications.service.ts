@@ -546,21 +546,20 @@ export class NotificationsService implements OnModuleInit {
         <p style="font-size: 13px; font-weight: 700; color: #1a1a2e; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 1px;">Our Services</p>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
           <a href="https://krosscheckapp.com/dashboard/sectors" style="display: block; padding: 10px 14px; background: #ffffff; border-radius: 8px; text-decoration: none; color: #333; font-size: 13px; border: 1px solid #eef0f5;">
-            📝 <strong>CBT Exams</strong>
+            <strong>CBT Exams</strong>
           </a>
           <a href="https://krosscheckapp.com/dashboard/simulators" style="display: block; padding: 10px 14px; background: #ffffff; border-radius: 8px; text-decoration: none; color: #333; font-size: 13px; border: 1px solid #eef0f5;">
-            🖥️ <strong>Exam Simulator</strong>
+            <strong>Exam Simulator</strong>
           </a>
           <a href="https://krosscheckapp.com/dashboard/wallet" style="display: block; padding: 10px 14px; background: #ffffff; border-radius: 8px; text-decoration: none; color: #333; font-size: 13px; border: 1px solid #eef0f5;">
-            💰 <strong>PeakPay Wallet</strong>
+            <strong>PeakPay Wallet</strong>
           </a>
           <a href="https://krosscheckapp.com/dashboard/crosscheck" style="display: block; padding: 10px 14px; background: #ffffff; border-radius: 8px; text-decoration: none; color: #333; font-size: 13px; border: 1px solid #eef0f5;">
-            ✅ <strong>CrossCheck</strong>
+            <strong>CrossCheck</strong> <span style="font-size: 11px; color: #999; margin: 12px 0 0; text-align: center;">
+              Admission Eligibility Checker for Nigerian institutions
+            </span>
           </a>
         </div>
-        <p style="font-size: 11px; color: #999; margin: 12px 0 0; text-align: center;">
-          Admission Eligibility Checker for Nigerian institutions
-        </p>
       </div>
 
       <!-- Social Media -->
@@ -608,7 +607,7 @@ export class NotificationsService implements OnModuleInit {
           © ${new Date().getFullYear()} KrossCheck. All rights reserved.
         </p>
         <p style="font-size: 10px; color: rgba(255,255,255,0.3); margin: 4px 0 0;">
-          Powered by <strong>LearnXa</strong>
+          Powered by <strong>OMPPEAK TECHNOLOGY</strong>
         </p>
       </div>
     </div>
