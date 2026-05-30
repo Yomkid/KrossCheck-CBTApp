@@ -41,11 +41,11 @@ import {
 
 function getStatusBadge(status: EnrollmentStatus) {
   const map: Record<EnrollmentStatus, { label: string; className: string }> = {
-    [EnrollmentStatus.ACTIVE]:    { label: 'Active',    className: 'bg-green-50 text-green-700 border-green-200' },
+    [EnrollmentStatus.ACTIVE]: { label: 'Active', className: 'bg-green-50 text-green-700 border-green-200' },
     [EnrollmentStatus.COMPLETED]: { label: 'Completed', className: 'bg-blue-50 text-blue-700 border-blue-200' },
-    [EnrollmentStatus.EXPIRED]:   { label: 'Expired',   className: 'bg-orange-50 text-orange-700 border-orange-200' },
+    [EnrollmentStatus.EXPIRED]: { label: 'Expired', className: 'bg-orange-50 text-orange-700 border-orange-200' },
     [EnrollmentStatus.CANCELLED]: { label: 'Cancelled', className: 'bg-red-50 text-red-700 border-red-200' },
-    [EnrollmentStatus.PENDING]:   { label: 'Pending',   className: 'bg-yellow-50 text-yellow-700 border-yellow-200' },
+    [EnrollmentStatus.PENDING]: { label: 'Pending', className: 'bg-yellow-50 text-yellow-700 border-yellow-200' },
   }
   const s = map[status] ?? { label: status, className: '' }
   return <Badge variant="outline" className={`text-xs ${s.className}`}>{s.label}</Badge>
@@ -69,9 +69,8 @@ function ProgressBar({ value }: { value: number }) {
     <div className="flex items-center gap-2">
       <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${
-            value >= 100 ? 'bg-blue-500' : value > 50 ? 'bg-green-500' : 'bg-yellow-400'
-          }`}
+          className={`h-full rounded-full transition-all ${value >= 100 ? 'bg-blue-500' : value > 50 ? 'bg-green-500' : 'bg-yellow-400'
+            }`}
           style={{ width: `${Math.min(100, value)}%` }}
         />
       </div>
@@ -264,22 +263,22 @@ export default function CourseEnrollmentsPage() {
   const { org: activeOrg } = useAuth()
   const { toast } = useToast()
 
-  const [course, setCourse]               = useState<Course | null>(null)
-  const [enrollments, setEnrollments]     = useState<Enrollment[]>([])
-  const [loading, setLoading]             = useState(true)
-  const [error, setError]                 = useState<string | null>(null)
-  const [retryCount, setRetryCount]       = useState(0)
+  const [course, setCourse] = useState<Course | null>(null)
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
 
   // Filters
-  const [search, setSearch]               = useState('')
-  const [statusFilter, setStatusFilter]   = useState('')
-  const [showFilters, setShowFilters]     = useState(false)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [showFilters, setShowFilters] = useState(false)
 
   // Dialogs
-  const [bulkOpen, setBulkOpen]           = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
   const [transferEnrollment, setTransferEnrollment] = useState<Enrollment | null>(null)
-  const [saving, setSaving]               = useState(false)
-  const [actionId, setActionId]           = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [actionId, setActionId] = useState<string | null>(null)
 
   // ── Fetch ──────────────────────────────────────────────────────────────
 
@@ -411,10 +410,10 @@ export default function CourseEnrollmentsPage() {
 
   // ── Stats ──────────────────────────────────────────────────────────────
 
-  const total     = enrollments.length
-  const active    = enrollments.filter(e => e.status === EnrollmentStatus.ACTIVE).length
+  const total = enrollments.length
+  const active = enrollments.filter(e => e.status === EnrollmentStatus.ACTIVE).length
   const completed = enrollments.filter(e => e.status === EnrollmentStatus.COMPLETED).length
-  const avgProg   = total > 0
+  const avgProg = total > 0
     ? Math.round(enrollments.reduce((s, e) => s + e.progress, 0) / total)
     : 0
 
@@ -546,12 +545,12 @@ export default function CourseEnrollmentsPage() {
               </Button>
 
               <div className="hidden sm:flex gap-2">
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v === 'all' ? '' : v)}>
                   <SelectTrigger className="w-36">
                     <SelectValue placeholder="All statuses" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All statuses</SelectItem>
+                    <SelectItem value="all">All statuses</SelectItem>
                     <SelectItem value={EnrollmentStatus.ACTIVE}>Active</SelectItem>
                     <SelectItem value={EnrollmentStatus.COMPLETED}>Completed</SelectItem>
                     <SelectItem value={EnrollmentStatus.CANCELLED}>Cancelled</SelectItem>
@@ -571,7 +570,7 @@ export default function CourseEnrollmentsPage() {
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v === 'all' ? '' : v)}>
                   <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="">All statuses</SelectItem>
@@ -848,6 +847,6 @@ export default function CourseEnrollmentsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </div >
   )
 }
