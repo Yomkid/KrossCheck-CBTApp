@@ -25,49 +25,59 @@ export function Hero() {
 
   const services = [
     {
-      title: 'CBT Exam',
-      description: 'Take computer-based tests seamlessly',
+      title: 'CBT Exams',
+      description: 'Take secure computer-based exams and practice tests.',
       icon: Laptop,
       color: 'bg-blue-50 text-blue-600 hover:bg-blue-100',
-      href: '/dashboard/exams',
+      href: '/dashboard/sectors',
     },
     {
-      title: 'Simulator',
-      description: 'Practice with real exam simulations',
+      title: 'Exam Simulator',
+      description: 'Experience the real JAMB, WAEC, NECO & Post-UTME environment.',
       icon: GraduationCap,
       color: 'bg-purple-50 text-purple-600 hover:bg-purple-100',
-      href: '/dashboard/exams',
+      href: '/dashboard/simulator',
     },
     {
       title: 'CrossCheck',
-      description: 'Check eligibility & subject combinations',
+      description: 'Verify course eligibility, subject combinations and admission chances.',
       icon: CheckCircle,
       color: 'bg-green-50 text-green-600 hover:bg-green-100',
       href: '/dashboard/crosscheck',
     },
     {
       title: 'Past Questions',
-      description: 'Access past questions with solutions',
+      description: 'Practice thousands of past questions with explanations.',
       icon: FileText,
       color: 'bg-orange-50 text-orange-600 hover:bg-orange-100',
       href: '#past-questions',
     },
     {
-      title: 'Project Materials',
-      description: 'Download quality project resources',
+      // title: 'Project Materials',
+      title: 'Project Hub',
+      description: 'Upload, discover and download quality academic project materials.',
       icon: FolderOpen,
       color: 'bg-pink-50 text-pink-600 hover:bg-pink-100',
       href: '#projects',
     },
     {
-      title: 'JAMB PIN',
-      description: 'Purchase JAMB e-PIN instantly',
+      title: 'E-Learning (LearnXa)',
+      description: 'Learn digital skills and earn certificates through online courses.',
       icon: CreditCard,
       color: 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100',
       // href: '/services/jamb',
-      href: '/jamb',
+      href: '/e-learning',
       hasCustomIcon: true, // Flag for using JAMB image
     },
+    // {
+    //   title: 'JAMB PIN',
+    //   description: 'Purchase JAMB e-PIN instantly',
+    //   icon: CreditCard,
+    //   color: 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100',
+    //   // href: '/services/jamb',
+    //   href: '/jamb',
+    //   hasCustomIcon: true, // Flag for using JAMB image
+    // },
   ];
 
   return (
