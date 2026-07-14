@@ -27,18 +27,25 @@ export async function generateMetadata({
     const courseTitle = course?.title || 'Course';
     const courseDescription = course?.description || 'Learn with KrossCheck E-Learning platform. Access video lessons, quizzes, assignments, and more.';
     
-    // Get thumbnail URL for OG image
-    let imageUrl = '/assets/img/krosscheck-og.jpg';
+    // ─── IMAGE SELECTION LOGIC ──────────────────────────────────────────────
+    let imageUrl = '/assets/img/krosscheck-og.jpg'; // Default fallback
     
+    // Priority 1: Use course thumbnail if available
     if (course?.thumbnail) {
       imageUrl = course.thumbnail;
-    } else if (course?.videoPreviewUrl) {
-      // Try to get YouTube thumbnail from video preview
+    } 
+    // Priority 2: Try to get YouTube thumbnail from video preview
+    else if (course?.videoPreviewUrl) {
       const match = course.videoPreviewUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=)([^#&?]{11})/);
       if (match) {
         imageUrl = `https://img.youtube.com/vi/${match[1]}/maxresdefault.jpg`;
       }
     }
+    // Priority 3: Use course image if available (if your course has an image field)
+    else if (course?.thumbnail) {
+      imageUrl = course.thumbnail;
+    }
+    // Priority 4: Use default OG image (already set)
 
     // Generate absolute image URL
     const absoluteImageUrl = imageUrl.startsWith('http') 
