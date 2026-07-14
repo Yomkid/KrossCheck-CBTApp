@@ -13,39 +13,61 @@ export async function generateMetadata({
   params: { slug: string } 
 }): Promise<Metadata> {
   try {
-    // Try to fetch course data
+    // Fetch course data using the public endpoint
     let course = null;
     
     try {
-      // Try to get course by slug (public)
+      // Use the correct public endpoint
       course = await coursesService.getPublicCourseBySlug(params.slug);
     } catch (error) {
       console.warn('Could not fetch course for metadata:', error);
     }
 
-    // Fallback data if course not found
-    const courseTitle = course?.title || 'Course';
-    const courseDescription = course?.description || 'Learn with KrossCheck E-Learning platform. Access video lessons, quizzes, assignments, and more.';
-    
+    // If no course found, return default metadata
+    if (!course) {
+      return {
+        title: 'Course Not Found | KrossCheck E-Learning',
+        description: 'The course you are looking for could not be found.',
+        openGraph: {
+          title: 'Course Not Found | KrossCheck E-Learning',
+          description: 'The course you are looking for could not be found.',
+          type: 'website',
+          images: [
+            {
+              url: `${baseUrl}/assets/img/krosscheck-og.jpg`,
+              width: 1200,
+              height: 630,
+              alt: 'KrossCheck E-Learning',
+            },
+          ],
+          siteName: 'KrossCheck',
+        },
+        twitter: {
+          card: 'summary_large_image',
+          images: [`${baseUrl}/assets/img/krosscheck-og.jpg`],
+          site: '@krosscheckapp',
+        },
+        robots: {
+          index: false,
+          follow: false,
+        },
+      };
+    }
+
     // ─── IMAGE SELECTION LOGIC ──────────────────────────────────────────────
     let imageUrl = '/assets/img/krosscheck-og.jpg'; // Default fallback
     
     // Priority 1: Use course thumbnail if available
-    if (course?.thumbnail) {
+    if (course.thumbnail) {
       imageUrl = course.thumbnail;
     } 
     // Priority 2: Try to get YouTube thumbnail from video preview
-    else if (course?.videoPreviewUrl) {
+    else if (course.videoPreviewUrl) {
       const match = course.videoPreviewUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=)([^#&?]{11})/);
       if (match) {
         imageUrl = `https://img.youtube.com/vi/${match[1]}/maxresdefault.jpg`;
       }
     }
-    // Priority 3: Use course image if available (if your course has an image field)
-    else if (course?.thumbnail) {
-      imageUrl = course.thumbnail;
-    }
-    // Priority 4: Use default OG image (already set)
 
     // Generate absolute image URL
     const absoluteImageUrl = imageUrl.startsWith('http') 
@@ -53,19 +75,22 @@ export async function generateMetadata({
       : `${baseUrl}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
 
     // Get instructor names for keywords
-    const instructorNames = course?.instructors?.map((inst: any) => 
-      inst.user?.firstName || ''
+    const instructorNames = course.instructors?.map((inst: any) => 
+      `${inst.user?.firstName || ''} ${inst.user?.lastName || ''}`.trim()
     ).filter(Boolean).join(', ') || '';
 
     // Get category names for keywords
-    const categoryNames = course?.categories?.map((cat: any) => cat.name).join(', ') || '';
+    const categoryNames = course.categories?.map((cat: any) => cat.name).join(', ') || '';
+
+    // Determine if course is free or paid
+    const isFree = !course.price || course.price === 0;
 
     return {
-      title: `${courseTitle} | KrossCheck E-Learning`,
-      description: courseDescription,
+      title: `${course.title} | KrossCheck E-Learning`,
+      description: course.description || `Learn ${course.title} on KrossCheck E-Learning platform. ${isFree ? 'Free' : 'Paid'} course with video lessons, quizzes, and assignments.`,
       
       keywords: [
-        courseTitle,
+        course.title,
         'e-learning',
         'online course',
         'video lessons',
@@ -78,13 +103,15 @@ export async function generateMetadata({
         'Nigeria education',
         categoryNames,
         instructorNames,
+        course.level?.toLowerCase() || '',
         'course',
-        'learn online'
+        'learn online',
+        isFree ? 'free course' : 'paid course'
       ].filter(Boolean).join(', '),
       
       openGraph: {
-        title: `${courseTitle} | KrossCheck E-Learning`,
-        description: courseDescription,
+        title: `${course.title} | KrossCheck E-Learning`,
+        description: course.description || `Learn ${course.title} on KrossCheck E-Learning platform.`,
         type: 'website',
         url: `${baseUrl}/courses/${params.slug}`,
         images: [
@@ -92,24 +119,28 @@ export async function generateMetadata({
             url: absoluteImageUrl,
             width: 1200,
             height: 630,
-            alt: courseTitle,
+            alt: course.title,
             type: absoluteImageUrl.endsWith('.png') ? 'image/png' : 'image/jpeg',
           },
         ],
         siteName: 'KrossCheck',
         locale: 'en_US',
-        // Additional OG tags for better sharing
         determiner: 'the',
         emails: ['support@krosscheckapp.com'],
+        // Add price info to OG if available
+        ...(course.price && {
+          'og:price:amount': course.price.toString(),
+          'og:price:currency': 'NGN',
+        }),
       },
       
       twitter: {
         card: 'summary_large_image',
-        title: `${courseTitle} | KrossCheck E-Learning`,
-        description: courseDescription,
+        title: `${course.title} | KrossCheck E-Learning`,
+        description: course.description || `Learn ${course.title} on KrossCheck E-Learning platform.`,
         images: [absoluteImageUrl],
         site: '@krosscheckapp',
-        creator: '@mayomi_odewaye',
+        creator: '@OPMayomi',
       },
       
       robots: {
@@ -127,13 +158,24 @@ export async function generateMetadata({
         canonical: `${baseUrl}/courses/${params.slug}`,
       },
       
-      // Additional SEO meta tags
-      authors: course?.instructors?.map((inst: any) => ({
+      // Authors
+      authors: course.instructors?.map((inst: any) => ({
         name: `${inst.user?.firstName || ''} ${inst.user?.lastName || ''}`.trim(),
+        url: `${baseUrl}/instructor/${inst.userId}`,
       })) || [{ name: 'KrossCheck' }],
       
       category: categoryNames || 'Education',
       classification: 'E-Learning Course',
+      
+      // Additional meta for better SEO
+      other: {
+        'article:published_time': course.publishedAt || course.createdAt,
+        'article:modified_time': course.updatedAt,
+        'article:section': categoryNames || 'Education',
+        ...(course.instructors?.[0] && {
+          'article:author': `${course.instructors[0].user?.firstName || ''} ${course.instructors[0].user?.lastName || ''}`.trim(),
+        }),
+      },
     };
   } catch (error) {
     console.error('Error generating metadata:', error);
@@ -147,7 +189,7 @@ export async function generateMetadata({
         type: 'website',
         images: [
           {
-            url: '/assets/img/krosscheck-og.jpg',
+            url: `${baseUrl}/assets/img/krosscheck-og.jpg`,
             width: 1200,
             height: 630,
             alt: 'KrossCheck E-Learning',
@@ -157,7 +199,7 @@ export async function generateMetadata({
       },
       twitter: {
         card: 'summary_large_image',
-        images: ['/assets/img/krosscheck-og.jpg'],
+        images: [`${baseUrl}/assets/img/krosscheck-og.jpg`],
         site: '@krosscheckapp',
       },
     };
