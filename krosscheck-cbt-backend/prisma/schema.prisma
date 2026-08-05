@@ -2686,6 +2686,9 @@ enum TransactionCategory {
   CREDIT
   DEBIT
   PAID
+  SERVICE_PURCHASE
+  SERVICE_PAYMENT
+  PLATFORM_FEE
 }
 
 enum CommissionType {
@@ -3711,4 +3714,46 @@ model HubSettings {
   updatedAt DateTime @updatedAt
 
   @@index([orgId])
+}
+
+//For Admin Wallet in ProjectHub
+model PendingAdminCredit {
+  id            String   @id @default(uuid())
+  amount        Decimal
+  reference     String   @unique
+  category      String
+  narration     String?
+  meta          Json?
+  sourceUserId  String?
+  sourceOrderId String?
+  reason        String
+  status        String   @default("PENDING") // PENDING, RESOLVED, FAILED
+  retryCount    Int      @default(0)
+  lastRetryAt   DateTime?
+  resolvedAt    DateTime?
+  error         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status])
+  @@index([reference])
+}
+
+model PlatformTransaction {
+  id            String   @id @default(uuid())
+  type          String   // PROJECT_PAYMENT, WITHDRAWAL, etc.
+  orderId       String?
+  paymentId     String?
+  amount        Decimal
+  platformFee   Decimal?
+  creatorShare  Decimal?
+  status        String   // PENDING, COMPLETED, FAILED
+  metadata      Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([paymentId])
+  @@index([status])
+  @@index([createdAt])
 }

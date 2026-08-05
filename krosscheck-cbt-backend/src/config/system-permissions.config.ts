@@ -74,6 +74,14 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'ACADEMIC_READ',   description: 'Read academic records' },
   { name: 'ACADEMIC_UPDATE', description: 'Update academic records' },
   { name: 'ACADEMIC_DELETE', description: 'Delete academic records' },
+  { name: 'PROJECTHUB_READ', description: 'Read ProjectHub data (projects, requests, topics, disputes, verifications)' },
+  { name: 'PROJECTHUB_MANAGE', description: 'Manage ProjectHub data (projects, requests, topics, disputes, verifications)' },
+  { name: 'PROJECTHUB_VERIFY', description: 'Verify creators and projects in ProjectHub' },
+  { name: 'PROJECTHUB_REVIEW', description: 'Review creator verification submissions in ProjectHub' },
+  { name: 'PROJECTHUB_MANAGE_VERIFICATIONS', description: 'Manage creator verifications in ProjectHub' },
+  { name: 'PROJECTHUB_CREATE_PROJECTS', description: 'Create projects in ProjectHub' },
+  { name: 'PROJECTHUB_UPDATE_PROJECTS', description: 'Update projects in ProjectHub' },
+  { name: 'PROJECTHUB_PUBLISH_PROJECTS', description: 'Publish projects in ProjectHub' },
 ];
 
 /**

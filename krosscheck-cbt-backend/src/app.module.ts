@@ -46,7 +46,8 @@ import { AnalyticsModule } from './analytics/analytics.module';
 
 import { UnifiedNotificationsModule } from './unifiednotification/notifications.module';
 import { AcademicRecordsModule } from './academic-records/academic-records.module';
-
+import { ProjecthubModule } from './projecthub/projecthub.module';
+import { AdminWalletModule } from './projecthub/admin-wallet/admin-wallet.module';
 
 @Module({
   imports: [
@@ -96,6 +97,9 @@ import { AcademicRecordsModule } from './academic-records/academic-records.modul
 
     UnifiedNotificationsModule,
     AcademicRecordsModule,
+    ProjecthubModule,
+
+    AdminWalletModule,
   ],
   controllers: [AppController],
   providers: [

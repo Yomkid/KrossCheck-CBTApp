@@ -1,0 +1,108 @@
+// /src/hooks/useProjectHub.ts
+import { useEffect, useState, useCallback } from 'react'
+import { projecthubService } from '@/lib/services/projecthub.service'
+import type {
+  HubProject,
+  HubTopic,
+  HubRequest,
+  ProjectQueryInput,
+  TopicQueryInput,
+  RequestQueryInput,
+  PaginatedResponse,
+} from '@/types/projecthub'
+
+interface UseProjectsOptions extends ProjectQueryInput {
+  autoFetch?: boolean
+}
+
+export function useProjects(options: UseProjectsOptions = {}) {
+  const [data, setData] = useState<HubProject[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, pages: 0 })
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await projecthubService.projects.list({
+        ...options,
+        page: options.page || 1,
+        limit: options.limit || 12,
+      })
+      setData(response.items)
+      setPagination(response.pagination)
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to load projects')
+      console.error('useProjects error:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [options])
+
+  useEffect(() => {
+    if (options.autoFetch !== false) {
+      fetchData()
+    }
+  }, [fetchData])
+
+  return { data, loading, error, pagination, refetch: fetchData }
+}
+
+export function useTopics(options: TopicQueryInput = {}) {
+  const [data, setData] = useState<HubTopic[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, pages: 0 })
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true)
+      try {
+        const response = await projecthubService.topics.list({
+          ...options,
+          page: options.page || 1,
+          limit: options.limit || 12,
+        })
+        setData(response.items)
+        setPagination(response.pagination)
+      } catch (err: any) {
+        setError(err.response?.data?.message || 'Failed to load topics')
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchData()
+  }, [options])
+
+  return { data, loading, error, pagination }
+}
+
+export function useRequests(options: RequestQueryInput = {}) {
+  const [data, setData] = useState<HubRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, pages: 0 })
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true)
+      try {
+        const response = await projecthubService.requests.feed({
+          ...options,
+          page: options.page || 1,
+          limit: options.limit || 12,
+        })
+        setData(response.items)
+        setPagination(response.pagination)
+      } catch (err: any) {
+        setError(err.response?.data?.message || 'Failed to load requests')
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchData()
+  }, [options])
+
+  return { data, loading, error, pagination }
+}

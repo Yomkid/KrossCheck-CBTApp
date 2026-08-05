@@ -12,6 +12,7 @@ import { ServicesService } from '../multiservice/services.service';
 import { PaymentsService } from '../billing/payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CourseService } from '../elearning/courses/courses.service';
+import { ProjecthubService } from '../projecthub/projecthub.service';
 import { TransactionCategory } from '@prisma/client';
 import * as crypto from 'crypto';
 import { Request } from 'express';
@@ -26,6 +27,7 @@ export class UnifiedWebhookController {
     private readonly paymentsService: PaymentsService,
     private readonly prisma: PrismaService,
     private readonly courseService: CourseService,
+    private readonly projecthubService: ProjecthubService,
   ) { }
 
   @Post('/')  // Handles /api/webhook
@@ -104,6 +106,11 @@ export class UnifiedWebhookController {
         /* 🔑 PIN PURCHASE */
         case metadata.type === 'pin_purchase':
           await this.handlePinPurchase(data, metadata);
+          break;
+
+        /* 🏗️ PROJECT HUB PURCHASE */
+        case metadata.type === 'PROJECT_HUB_PURCHASE':
+          await this.handleProjectHubPurchase(data, metadata);
           break;
 
         /* 💳 INVOICE / PLATFORM PAYMENTS */
@@ -211,5 +218,49 @@ export class UnifiedWebhookController {
     // await this.walletService.credit({ ... });
 
     this.logger.log(`✅ User ${userId} enrolled in course ${courseId} via Paystack`);
+  }
+
+  /* ============================
+    🏗️ PROJECT HUB PURCHASE HANDLER
+ ============================ */
+  private async handleProjectHubPurchase(data: any, metadata: any): Promise<void> {
+    this.logger.log('🏗️ Processing Project Hub purchase');
+
+    const { orderId, paymentId, userId } = metadata;
+
+    // Verify payment is successful
+    if (data.status !== 'success') {
+      this.logger.warn(`Project Hub payment failed for order ${orderId}: ${data.reference}`);
+      return;
+    }
+
+    try {
+      // Find the payment record
+      const payment = await this.prisma.hubPayment.findUnique({
+        where: { id: paymentId },
+        include: { order: true },
+      });
+
+      if (!payment) {
+        this.logger.warn(`Payment record not found: ${paymentId}`);
+        return;
+      }
+
+      // Check if already processed
+      if (payment.status === 'RELEASED') {
+        this.logger.log(`Payment ${paymentId} already processed`);
+        return;
+      }
+
+      // Activate the order via ProjectHub service
+      // You'll need to make this method public in ProjecthubService
+      await this.projecthubService.activateOrderFromWebhook(payment, userId);
+
+      this.logger.log(`✅ Project Hub order ${orderId} activated via webhook`);
+
+    } catch (error) {
+      this.logger.error(`Failed to process Project Hub payment: ${error.message}`, error.stack);
+      throw error;
+    }
   }
 }
