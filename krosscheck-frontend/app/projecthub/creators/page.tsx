@@ -29,7 +29,7 @@ import { cn, formatCurrency } from '@/lib/utils/projecthub'
 import { projecthubService } from '@/lib/services/projecthub.service'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
-import type { HubCreatorProfile } from '@/types/projecthub'
+import type { HubCreatorProfile } from '@/lib/services/projecthub.service'
 
 const TRACK_ICONS = {
   ACADEMIC: BookOpen,
@@ -164,7 +164,7 @@ export default function CreatorsDirectoryPage() {
       <div>
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Creators Directory</h1>
+            <h1 className="text-2xl font-bold text-foreground">Platform Creators</h1>
             <p className="text-sm text-muted-foreground mt-1">
               Discover and connect with talented verified creators
             </p>
