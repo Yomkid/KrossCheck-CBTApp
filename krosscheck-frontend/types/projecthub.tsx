@@ -25,6 +25,7 @@ export interface UserMini {
   firstName: string | null
   lastName: string | null
   avatar: string | null
+  email?: string
 }
 
 export interface PaginatedResponse<T> {
@@ -264,7 +265,8 @@ export interface HubOrder {
   threadId: string | null
   createdAt: string
   updatedAt: string
-  project?: Pick<HubProject, 'id' | 'title' | 'thumbnailUrl' | 'slug'> | null
+  // ✅ Make slug optional since API might not return it
+  project?: Pick<HubProject, 'id' | 'title' | 'thumbnailUrl'> & { slug?: string } | null
   request?: Pick<HubRequest, 'id' | 'title'> | null
   creator?: Pick<HubCreatorProfile, 'id' | 'isVerified' | 'averageRating' | 'completedOrders'> & { user?: UserMini }
   payment?: HubPayment | null

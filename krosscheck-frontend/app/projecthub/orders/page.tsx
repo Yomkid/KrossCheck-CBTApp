@@ -15,7 +15,7 @@ import { EmptyState } from '@/components/projecthub/EmptyState'
 import { formatCurrency, daysUntil, timeAgo, cn } from '@/lib/utils/projecthub'
 import { projecthubService } from '@/lib/services/projecthub.service'
 import { useAuth } from '@/contexts/AuthContext'
-import type { OrderStatus, HubOrder } from '@/types/projecthub'
+import type { OrderStatus, HubOrder } from '@/lib/services/projecthub.service'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 
 const STATUS_CONFIG: Record<OrderStatus, { label: string; icon: React.ElementType; className: string }> = {

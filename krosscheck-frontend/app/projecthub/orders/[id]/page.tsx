@@ -1,4 +1,5 @@
 // /src/app/projecthub/orders/[id]/page.tsx
+
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
@@ -8,6 +9,7 @@ import {
   ChevronRight, CheckCircle2, RefreshCw, AlertTriangle,
   Send, Paperclip, Download, FileText, Package,
   Clock, ShieldCheck, Info, Check, X, Loader2,
+  CreditCard, Wallet, ArrowRight, Plus, // ✅ Added Plus icon
 } from 'lucide-react'
 import { Button } from '@/components/system/button'
 import { Textarea } from '@/components/system/textarea'
@@ -18,6 +20,8 @@ import { projecthubService } from '@/lib/services/projecthub.service'
 import { useAuth } from '@/contexts/AuthContext'
 import type { HubOrder, HubMilestone, ProjectMessage } from '@/lib/services/projecthub.service'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
+import { Input } from '@/components/ui/input' // ✅ Add this import
+import { Label } from '@/components/ui/label' // ✅ Add this import
 
 // ─── Status Badge ──────────────────────────────────────────────
 function StatusBadge({ status }: { status: string }) {
@@ -39,50 +43,173 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
+
 // ─── Milestone List ───────────────────────────────────────────
-function MilestoneList({ milestones }: { milestones: HubMilestone[] }) {
+interface MilestoneListProps {
+  milestones: HubMilestone[]
+  isBuyer: boolean
+  isCreator: boolean
+  orderId: string
+  orderStatus: string
+  onMilestoneComplete: () => void
+  completingId: string | null
+  setCompletingId: (id: string | null) => void
+  setShowMilestoneModal: (show: boolean) => void  // ✅ ADD THIS
+}
+
+function MilestoneList({
+  milestones,
+  isBuyer,
+  isCreator,
+  orderId,
+  orderStatus,
+  onMilestoneComplete,
+  completingId,
+  setCompletingId,
+  setShowMilestoneModal
+}: MilestoneListProps) {
+  const handleComplete = async (milestoneId: string) => {
+    setCompletingId(milestoneId)
+    try {
+      await projecthubService.orders.completeMilestone(orderId, milestoneId)
+      onMilestoneComplete()
+    } catch (error) {
+      console.error('Failed to complete milestone:', error)
+      alert('Failed to complete milestone. Please try again.')
+    } finally {
+      setCompletingId(null)
+    }
+  }
+
   if (!milestones || milestones.length === 0) {
     return (
-      <p className="text-xs text-muted-foreground">No milestones set for this order.</p>
+      <div className="text-center py-4">
+        <p className="text-xs text-muted-foreground">No milestones set for this order.</p>
+        {isBuyer && (orderStatus === 'IN_PROGRESS' || orderStatus === 'PENDING') && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => setShowMilestoneModal(true)}
+          >
+            <Plus className="h-3.5 w-3.5 mr-1.5" />
+            Add first milestone
+          </Button>
+        )}
+      </div>
     )
   }
 
+  // Find the first incomplete milestone (the one the creator should work on next)
+  const firstIncompleteIndex = milestones.findIndex(m => !m.isCompleted)
+  const hasIncomplete = firstIncompleteIndex !== -1
+
   return (
     <div className="space-y-0">
-      {milestones.map((m, i) => (
-        <div key={m.id} className="flex gap-3">
-          {/* Timeline line */}
-          <div className="flex flex-col items-center">
-            <div className={cn(
-              'flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2',
-              m.isCompleted
-                ? 'border-emerald-500 bg-emerald-500'
-                : i === milestones.findIndex(x => !x.isCompleted)
-                  ? 'border-primary bg-primary/10'
-                  : 'border-border bg-background',
-            )}>
-              {m.isCompleted && <Check className="h-2.5 w-2.5 text-white" />}
-            </div>
-            {i < milestones.length - 1 && (
-              <div className={cn('w-px flex-1 my-1', m.isCompleted ? 'bg-emerald-200' : 'bg-border')} style={{ minHeight: 20 }} />
-            )}
-          </div>
+      {milestones.map((m, i) => {
+        const isFirstIncomplete = i === firstIncompleteIndex
+        const canComplete = isCreator && !m.isCompleted && orderStatus === 'IN_PROGRESS' && isFirstIncomplete
+        const isCompleted = m.isCompleted
 
-          {/* Content */}
-          <div className="pb-4 min-w-0">
-            <p className={cn('text-xs font-medium leading-snug', m.isCompleted ? 'text-muted-foreground line-through' : 'text-foreground')}>
-              {m.title}
-            </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5">
-              {m.isCompleted
-                ? `Done · ${timeAgo(m.completedAt!)}`
-                : m.dueDate
-                  ? `Due in ${daysUntil(m.dueDate)}d`
-                  : 'Upcoming'}
-            </p>
+        return (
+          <div key={m.id} className="flex gap-3">
+            {/* Timeline line */}
+            <div className="flex flex-col items-center">
+              <div className={cn(
+                'flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                isCompleted
+                  ? 'border-emerald-500 bg-emerald-500'
+                  : isFirstIncomplete && !isCompleted
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border bg-background',
+              )}>
+                {isCompleted ? (
+                  <Check className="h-2.5 w-2.5 text-white" />
+                ) : isFirstIncomplete && !isCompleted ? (
+                  <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+                ) : null}
+              </div>
+              {i < milestones.length - 1 && (
+                <div className={cn(
+                  'w-px flex-1 my-1',
+                  isCompleted ? 'bg-emerald-200' : 'bg-border'
+                )} style={{ minHeight: 20 }} />
+              )}
+            </div>
+
+            {/* Content */}
+            <div className="pb-4 min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className={cn(
+                      'text-xs font-medium leading-snug',
+                      isCompleted ? 'text-muted-foreground line-through' : 'text-foreground'
+                    )}>
+                      {m.title}
+                    </p>
+                    {isCompleted && (
+                      <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">
+                        Done
+                      </span>
+                    )}
+                    {isFirstIncomplete && !isCompleted && isCreator && (
+                      <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded-full animate-pulse">
+                        In progress
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {isCompleted
+                      ? `Completed ${timeAgo(m.completedAt!)}`
+                      : m.dueDate
+                        ? `Due in ${daysUntil(m.dueDate)}d`
+                        : 'Pending'}
+                  </p>
+                  {m.description && (
+                    <p className="text-[10px] text-muted-foreground mt-0.5">{m.description}</p>
+                  )}
+                </div>
+
+                {/* ✅ Creator: Mark Complete button (only on first incomplete) */}
+                {canComplete && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs flex-shrink-0 bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                    onClick={() => handleComplete(m.id)}
+                    disabled={completingId === m.id}
+                  >
+                    {completingId === m.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3 w-3 mr-1" />
+                        Mark done
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
+        )
+      })}
+
+      {/* Show progress summary */}
+      <div className="mt-2 pt-2 border-t border-border/50">
+        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+          <span>
+            {milestones.filter(m => m.isCompleted).length} of {milestones.length} complete
+          </span>
+          {hasIncomplete && isCreator && (
+            <span className="text-primary">Next: {milestones[firstIncompleteIndex]?.title}</span>
+          )}
+          {!hasIncomplete && (
+            <span className="text-emerald-600">🎉 All milestones complete!</span>
+          )}
         </div>
-      ))}
+      </div>
     </div>
   )
 }
@@ -99,6 +226,15 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const [input, setInput] = useState('')
   const [contactWarn, setContactWarn] = useState(false)
   const [sending, setSending] = useState(false)
+  const [initiatingPayment, setInitiatingPayment] = useState(false)
+  const [completingMilestone, setCompletingMilestone] = useState<string | null>(null)
+
+  // Milestone modal states
+  const [showMilestoneModal, setShowMilestoneModal] = useState(false)
+  const [milestoneTitle, setMilestoneTitle] = useState('')
+  const [milestoneDescription, setMilestoneDescription] = useState('')
+  const [milestoneDueDate, setMilestoneDueDate] = useState('')
+  const [addingMilestone, setAddingMilestone] = useState(false)
 
   // Modal states
   const [showApproveModal, setShowApproveModal] = useState(false)
@@ -152,10 +288,61 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     fetchOrder()
   }, [params.id, isAuthenticated])
 
+  // Refresh order data
+  const refreshOrder = async () => {
+    try {
+      const updated = await projecthubService.orders.getOne(params.id)
+      setOrder(updated)
+    } catch (error) {
+      console.error('Failed to refresh order:', error)
+    }
+  }
+
   // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // Handle payment initiation
+  const handlePayNow = async () => {
+    if (!order) return
+
+    setInitiatingPayment(true)
+    try {
+      router.push(`/projecthub/checkout?order=${order.id}`)
+    } catch (err: any) {
+      console.error('Failed to initiate payment:', err)
+      alert(err.response?.data?.message || 'Failed to initiate payment. Please try again.')
+      setInitiatingPayment(false)
+    }
+  }
+
+  // Handle add milestone
+  const handleAddMilestone = async () => {
+    if (!order || !milestoneTitle.trim()) return
+
+    setAddingMilestone(true)
+    try {
+      await projecthubService.orders.createMilestone(order.id, {
+        title: milestoneTitle.trim(),
+        description: milestoneDescription.trim() || undefined,
+        dueDate: milestoneDueDate || undefined,
+        order: (order.milestones?.length || 0) + 1,  // ✅ First milestone = 1
+      })
+
+      // Refresh order
+      await refreshOrder()
+      setShowMilestoneModal(false)
+      setMilestoneTitle('')
+      setMilestoneDescription('')
+      setMilestoneDueDate('')
+    } catch (error) {
+      console.error('Failed to add milestone:', error)
+      alert('Failed to add milestone. Please try again.')
+    } finally {
+      setAddingMilestone(false)
+    }
+  }
 
   // Handle message input
   function handleInputChange(val: string) {
@@ -191,9 +378,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     setActionLoading(true)
     try {
       await projecthubService.orders.approveDelivery(order.id)
-      // Refresh order
-      const updated = await projecthubService.orders.getOne(order.id)
-      setOrder(updated)
+      await refreshOrder()
       setShowApproveModal(false)
     } catch (err: any) {
       console.error('Failed to approve delivery:', err)
@@ -209,9 +394,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     setActionLoading(true)
     try {
       await projecthubService.orders.requestRevision(order.id, revisionReason)
-      // Refresh order
-      const updated = await projecthubService.orders.getOne(order.id)
-      setOrder(updated)
+      await refreshOrder()
       setShowRevisionModal(false)
       setRevisionReason('')
     } catch (err: any) {
@@ -232,9 +415,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         description: disputeReason,
         evidence: disputeEvidence ? [disputeEvidence] : [],
       })
-      // Refresh order
-      const updated = await projecthubService.orders.getOne(order.id)
-      setOrder(updated)
+      await refreshOrder()
       setShowDisputeModal(false)
       setDisputeReason('')
       setDisputeEvidence('')
@@ -280,11 +461,11 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const deadlineDays = order.deadline ? daysUntil(order.deadline) : 0
   const isUrgent = deadlineDays <= 2 && !['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status)
   const isBuyer = order.buyerId === user?.id
-  const isCreator = order.creatorId === user?.id // You'd need to check against creator profile
+  const isCreator = order.creatorId === user?.id
+  const needsPayment = order.status === 'PENDING' && isBuyer
 
   // Get order title
   const title = order.project?.title || order.request?.title || `Order ${order.id.slice(0, 8)}`
-  const creatorName = order.creatorId ? `Creator ${order.creatorId.slice(0, 6)}` : 'Unknown'
 
   return (
     <div className="space-y-4">
@@ -308,6 +489,34 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         </div>
         <span className="text-lg font-bold text-foreground flex-shrink-0">{formatCurrency(order.agreedPrice)}</span>
       </div>
+
+      {/* Payment Banner */}
+      {needsPayment && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <CreditCard className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-amber-800">Payment required</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                Complete your payment of {formatCurrency(order.agreedPrice)} to start the project.
+                Your money will be held in escrow until you approve the delivery.
+              </p>
+            </div>
+          </div>
+          <Button
+            className="flex-shrink-0 bg-amber-600 hover:bg-amber-700 text-white"
+            onClick={handlePayNow}
+            disabled={initiatingPayment}
+          >
+            {initiatingPayment ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <CreditCard className="h-4 w-4 mr-2" />
+            )}
+            Pay now
+          </Button>
+        </div>
+      )}
 
       {/* Main grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
@@ -337,24 +546,51 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           </div>
 
           {/* Milestones */}
-          {order.milestones && order.milestones.length > 0 && (
-            <div className="rounded-xl border bg-card p-4">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Milestones</p>
-                <span className="text-xs text-muted-foreground">
-                  {order.milestones.filter(m => m.isCompleted).length}/{order.milestones.length}
-                </span>
-              </div>
-              {/* Progress bar */}
-              <div className="h-1.5 rounded-full bg-muted mb-4 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${(order.milestones.filter(m => m.isCompleted).length / order.milestones.length) * 100}%` }}
-                />
-              </div>
-              <MilestoneList milestones={order.milestones} />
+          <div className="rounded-xl border bg-card p-4">
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Milestones</p>
+              <span className="text-xs text-muted-foreground">
+                {order.milestones?.filter(m => m.isCompleted).length || 0}/{order.milestones?.length || 0}
+              </span>
             </div>
-          )}
+
+            {/* Progress bar */}
+            <div className="h-1.5 rounded-full bg-muted mb-4 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                style={{
+                  width: `${order.milestones && order.milestones.length > 0
+                    ? (order.milestones.filter(m => m.isCompleted).length / order.milestones.length) * 100
+                    : 0}%`
+                }}
+              />
+            </div>
+
+            <MilestoneList
+              milestones={order.milestones || []}
+              isBuyer={isBuyer}
+              isCreator={isCreator}
+              orderId={order.id}
+              orderStatus={order.status}
+              onMilestoneComplete={refreshOrder}
+              completingId={completingMilestone}
+              setCompletingId={setCompletingMilestone}
+              setShowMilestoneModal={setShowMilestoneModal}  // ✅ PASS THIS
+            />
+
+            {/* Add milestone button - only for buyer when order is active */}
+            {/* {isBuyer && (order.status === 'IN_PROGRESS' || order.status === 'PENDING') && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full mt-3"
+                onClick={() => setShowMilestoneModal(true)}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Add milestone
+              </Button>
+            )} */}
+          </div>
 
           {/* Order info */}
           <div className="rounded-xl border bg-card p-4 space-y-2.5">
@@ -378,9 +614,25 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             ))}
           </div>
 
-          {/* Action buttons */}
+          {/* Payment Action Button */}
+          {needsPayment && (
+            <Button
+              className="w-full gap-2"
+              size="lg"
+              onClick={handlePayNow}
+              disabled={initiatingPayment}
+            >
+              {initiatingPayment ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CreditCard className="h-4 w-4" />
+              )}
+              Pay {formatCurrency(order.agreedPrice)}
+            </Button>
+          )}
+
+          {/* Other action buttons */}
           <div className="space-y-2">
-            {/* Buyer actions */}
             {isBuyer && order.status === 'SUBMITTED' && (
               <>
                 <Button
@@ -401,7 +653,6 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               </>
             )}
 
-            {/* Dispute - both buyer and creator */}
             {['IN_PROGRESS', 'SUBMITTED'].includes(order.status) && (
               <Button
                 variant="outline"
@@ -413,7 +664,6 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               </Button>
             )}
 
-            {/* Download for completed store purchases */}
             {order.status === 'COMPLETED' && order.projectId && (
               <Button className="w-full gap-2" asChild>
                 <Link href={`/projecthub/orders/${order.id}/download`}>
@@ -422,7 +672,6 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               </Button>
             )}
 
-            {/* Creator: Submit deliverable */}
             {isCreator && order.status === 'IN_PROGRESS' && (
               <Button className="w-full gap-2" asChild>
                 <Link href={`/projecthub/orders/${order.id}/deliver`}>
@@ -455,7 +704,11 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <p className="text-sm text-muted-foreground">No messages yet</p>
-                <p className="text-xs text-muted-foreground mt-1">Start the conversation with the creator</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {needsPayment
+                    ? 'Complete payment to start the conversation with the creator.'
+                    : 'Start the conversation with the creator.'}
+                </p>
               </div>
             ) : (
               messages.map(msg => {
@@ -490,8 +743,8 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Input area - only if order is active */}
-          {!['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status) && (
+          {/* Input area */}
+          {!['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status) && !needsPayment && (
             <div className="border-t p-3 space-y-2">
               {contactWarn && (
                 <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
@@ -518,13 +771,13 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                   }}
                   rows={2}
                   className="flex-1 min-h-0 resize-none text-sm"
-                  disabled={sending}
+                  disabled={sending || needsPayment}
                 />
                 <Button
                   size="icon"
                   className="h-9 w-9 flex-shrink-0"
                   onClick={sendMessage}
-                  disabled={!input.trim() || contactWarn || sending}
+                  disabled={!input.trim() || contactWarn || sending || needsPayment}
                 >
                   {sending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -536,7 +789,15 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             </div>
           )}
 
-          {/* Order completed message */}
+          {needsPayment && (
+            <div className="border-t p-4 text-center">
+              <div className="flex items-center justify-center gap-2 text-sm text-amber-600">
+                <CreditCard className="h-4 w-4" />
+                <span>Complete payment to start messaging</span>
+              </div>
+            </div>
+          )}
+
           {['COMPLETED'].includes(order.status) && (
             <div className="border-t p-4 text-center">
               <div className="flex items-center justify-center gap-2 text-sm text-emerald-600">
@@ -647,6 +908,76 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                 Submit dispute
               </Button>
               <Button variant="outline" onClick={() => setShowDisputeModal(false)}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Milestone Modal ── */}
+      {showMilestoneModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
+            <h2 className="text-base font-bold text-foreground mb-4">Add milestone</h2>
+
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="milestone-title">Title <span className="text-destructive">*</span></Label>
+                <Input
+                  id="milestone-title"
+                  placeholder="e.g. Complete chapter 1-2"
+                  value={milestoneTitle}
+                  onChange={e => setMilestoneTitle(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="milestone-description">Description <span className="text-muted-foreground text-xs font-normal">(optional)</span></Label>
+                <Textarea
+                  id="milestone-description"
+                  placeholder="Describe what needs to be done..."
+                  rows={2}
+                  value={milestoneDescription}
+                  onChange={e => setMilestoneDescription(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="milestone-due">Due date <span className="text-muted-foreground text-xs font-normal">(optional)</span></Label>
+                <Input
+                  id="milestone-due"
+                  type="date"
+                  value={milestoneDueDate}
+                  onChange={e => setMilestoneDueDate(e.target.value)}
+                  min={new Date().toISOString().split('T')[0]}
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <Button
+                className="flex-1"
+                onClick={handleAddMilestone}
+                disabled={!milestoneTitle.trim() || addingMilestone}
+              >
+                {addingMilestone ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4 mr-2" />
+                )}
+                Add milestone
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowMilestoneModal(false)
+                  setMilestoneTitle('')
+                  setMilestoneDescription('')
+                  setMilestoneDueDate('')
+                }}
+                disabled={addingMilestone}
+              >
+                Cancel
+              </Button>
             </div>
           </div>
         </div>

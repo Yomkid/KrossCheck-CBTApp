@@ -217,7 +217,15 @@ export interface HubBid {
     status: BidStatus
     createdAt: string
     updatedAt: string
-    creator?: Pick<HubCreatorProfile, 'id' | 'isVerified' | 'averageRating'> & { user?: UserMini }
+    // ✅ Use a flexible type that matches what the API actually returns
+    creator?: {
+        id: string
+        isVerified: boolean
+        averageRating: number
+        completedOrders?: number  // Optional - API might not return it
+        user?: UserMini
+    }
+    request?: HubRequest
 }
 
 // ============================================================
@@ -245,16 +253,22 @@ export interface HubOrder {
     threadId: string | null
     createdAt: string
     updatedAt: string
-    project?: Pick<HubProject, 'id' | 'title' | 'thumbnailUrl'> | null
+    project?: Pick<HubProject, 'id' | 'title' | 'thumbnailUrl'> & { slug?: string } | null
     request?: Pick<HubRequest, 'id' | 'title'> | null
-    // ✅ ADD THIS - creator relation
-    creator?: Pick<HubCreatorProfile, 'id' | 'isVerified' | 'averageRating' | 'completedOrders'> & { user?: UserMini }
+    // ✅ Use the same flexible type
+    creator?: {
+        id: string
+        isVerified: boolean
+        averageRating: number
+        completedOrders?: number
+        user?: UserMini
+    }
     payment?: HubPayment | null
     milestones?: HubMilestone[]
     deliverables?: HubOrderDeliverable[]
     reviews?: HubReview[]
     dispute?: HubDispute | null
-    downloadFiles?: HubProjectFile[] // Only on completed store purchases
+    downloadFiles?: HubProjectFile[]
     _count?: { deliverables: number }
 }
 
@@ -836,6 +850,8 @@ export const projecthubService = {
                     currency: string
                     breakdown: { platformFee: number; creatorShare: number }
                     message: string
+                    authorizationUrl?: string
+                    reference?: string
                 }>('/projecthub/payments/initiate', { orderId, provider })
                 .then((r) => r.data)
         },

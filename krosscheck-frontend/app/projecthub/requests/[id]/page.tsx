@@ -19,7 +19,8 @@ import { CreatorAvatar } from '@/components/projecthub/CreatorAvatar'
 import { formatCurrency, daysUntil, timeAgo, cn } from '@/lib/utils/projecthub'
 import { projecthubService } from '@/lib/services/projecthub.service'
 import { useAuth } from '@/contexts/AuthContext'
-import type { HubRequest, HubBid } from '@/types/projecthub'
+import type { HubRequest, HubBid } from '@/lib/services/projecthub.service'
+
 
 const DELIVERABLE_ICONS: Record<string, React.ElementType> = {
   PDF: FileText,

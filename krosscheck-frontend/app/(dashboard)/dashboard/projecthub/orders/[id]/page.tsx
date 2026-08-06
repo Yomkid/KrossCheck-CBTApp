@@ -1,4 +1,5 @@
 // /src/app/projecthub/orders/[id]/page.tsx
+
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
@@ -8,6 +9,7 @@ import {
   ChevronRight, CheckCircle2, RefreshCw, AlertTriangle,
   Send, Paperclip, Download, FileText, Package,
   Clock, ShieldCheck, Info, Check, X, Loader2,
+  CreditCard, Wallet, ArrowRight, // ✅ Add these icons
 } from 'lucide-react'
 import { Button } from '@/components/system/button'
 import { Textarea } from '@/components/system/textarea'
@@ -99,6 +101,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const [input, setInput] = useState('')
   const [contactWarn, setContactWarn] = useState(false)
   const [sending, setSending] = useState(false)
+  const [initiatingPayment, setInitiatingPayment] = useState(false) // ✅ Add payment loading state
 
   // Modal states
   const [showApproveModal, setShowApproveModal] = useState(false)
@@ -156,6 +159,21 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // ✅ Handle payment initiation
+  const handlePayNow = async () => {
+    if (!order) return
+    
+    setInitiatingPayment(true)
+    try {
+      // Redirect to checkout page with order ID
+      router.push(`/projecthub/checkout?order=${order.id}`)
+    } catch (err: any) {
+      console.error('Failed to initiate payment:', err)
+      alert(err.response?.data?.message || 'Failed to initiate payment. Please try again.')
+      setInitiatingPayment(false)
+    }
+  }
 
   // Handle message input
   function handleInputChange(val: string) {
@@ -280,11 +298,13 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const deadlineDays = order.deadline ? daysUntil(order.deadline) : 0
   const isUrgent = deadlineDays <= 2 && !['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status)
   const isBuyer = order.buyerId === user?.id
-  const isCreator = order.creatorId === user?.id // You'd need to check against creator profile
+  const isCreator = order.creatorId === user?.id
+
+  // ✅ Check if order is pending payment and user is the buyer
+  const needsPayment = order.status === 'PENDING' && isBuyer
 
   // Get order title
   const title = order.project?.title || order.request?.title || `Order ${order.id.slice(0, 8)}`
-  const creatorName = order.creatorId ? `Creator ${order.creatorId.slice(0, 6)}` : 'Unknown'
 
   return (
     <div className="space-y-4">
@@ -308,6 +328,34 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         </div>
         <span className="text-lg font-bold text-foreground flex-shrink-0">{formatCurrency(order.agreedPrice)}</span>
       </div>
+
+      {/* ✅ Payment Banner - Show when payment is needed */}
+      {needsPayment && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <CreditCard className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-amber-800">Payment required</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                Complete your payment of {formatCurrency(order.agreedPrice)} to start the project.
+                Your money will be held in escrow until you approve the delivery.
+              </p>
+            </div>
+          </div>
+          <Button 
+            className="flex-shrink-0 bg-amber-600 hover:bg-amber-700 text-white"
+            onClick={handlePayNow}
+            disabled={initiatingPayment}
+          >
+            {initiatingPayment ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <CreditCard className="h-4 w-4 mr-2" />
+            )}
+            Pay now
+          </Button>
+        </div>
+      )}
 
       {/* Main grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
@@ -378,7 +426,24 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             ))}
           </div>
 
-          {/* Action buttons */}
+          {/* ✅ Payment Action Button */}
+          {needsPayment && (
+            <Button 
+              className="w-full gap-2"
+              size="lg"
+              onClick={handlePayNow}
+              disabled={initiatingPayment}
+            >
+              {initiatingPayment ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CreditCard className="h-4 w-4" />
+              )}
+              Pay {formatCurrency(order.agreedPrice)}
+            </Button>
+          )}
+
+          {/* Other action buttons */}
           <div className="space-y-2">
             {/* Buyer actions */}
             {isBuyer && order.status === 'SUBMITTED' && (
@@ -455,7 +520,11 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <p className="text-sm text-muted-foreground">No messages yet</p>
-                <p className="text-xs text-muted-foreground mt-1">Start the conversation with the creator</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {needsPayment 
+                    ? 'Complete payment to start the conversation with the creator.' 
+                    : 'Start the conversation with the creator.'}
+                </p>
               </div>
             ) : (
               messages.map(msg => {
@@ -490,8 +559,8 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Input area - only if order is active */}
-          {!['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status) && (
+          {/* Input area - only if order is active and paid */}
+          {!['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status) && !needsPayment && (
             <div className="border-t p-3 space-y-2">
               {contactWarn && (
                 <div className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
@@ -518,13 +587,13 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                   }}
                   rows={2}
                   className="flex-1 min-h-0 resize-none text-sm"
-                  disabled={sending}
+                  disabled={sending || needsPayment}
                 />
                 <Button
                   size="icon"
                   className="h-9 w-9 flex-shrink-0"
                   onClick={sendMessage}
-                  disabled={!input.trim() || contactWarn || sending}
+                  disabled={!input.trim() || contactWarn || sending || needsPayment}
                 >
                   {sending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -532,6 +601,16 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                     <Send className="h-4 w-4" />
                   )}
                 </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Payment required message for chat */}
+          {needsPayment && (
+            <div className="border-t p-4 text-center">
+              <div className="flex items-center justify-center gap-2 text-sm text-amber-600">
+                <CreditCard className="h-4 w-4" />
+                <span>Complete payment to start messaging</span>
               </div>
             </div>
           )}
