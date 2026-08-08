@@ -33,7 +33,7 @@ export function Header({ onMenuClick }: HeaderProps) {
               <Layers className="h-4 w-4 text-white" />
             </div>
             <span className="font-bold text-lg text-slate-900">ProjectHub</span> */}
-            <span className="font-bold text-lg text-slate-900"><Icons.logo /> | ProjectHub</span>
+            <span className="font-bold text-lg text-slate-900 pr-2 border-r"><Icons.projectHubLogo /></span><span className="font-bold">ProjectHub</span>
           </Link>
         </div>
 

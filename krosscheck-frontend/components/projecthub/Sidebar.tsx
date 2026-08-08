@@ -6,7 +6,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-    Home, ShoppingBag, Briefcase, Users, Layers,
+    Home, ShoppingBag, ShoppingCart, Briefcase, Users, Layers,
     LayoutDashboard, Package, ShieldCheck,
     ChevronRight, Settings, LogOut, X,
 } from 'lucide-react'
@@ -20,14 +20,16 @@ interface SidebarProps {
 
 // Navigation items
 const NAV_ITEMS = [
-    { href: '/projecthub', label: 'Marketplace', icon: Home },
-    { href: '/projecthub/creators', label: 'Creators', icon: Users },
-    { href: '/projecthub/topics', label: 'Topics', icon: Layers },
+    { href: '/projecthub', label: 'Home', icon: Home },
+    { href: '/projecthub/projects', label: 'Projects', icon: Package  },
     { href: '/projecthub/requests/feed', label: 'Jobs', icon: Briefcase },
+    { href: '/projecthub/topics', label: 'Topics', icon: Layers },
+    { href: '/projecthub/creators', label: 'Creators', icon: Users },
+    { href: '/projecthub/orders', label: 'My Orders', icon: ShoppingCart },
 ]
 
 const CREATOR_ITEMS = [
-    { href: '/projecthub/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/projecthub/creator', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/projecthub/orders', label: 'My Orders', icon: Package },
     { href: '/projecthub/listings', label: 'My Listings', icon: Layers },
 ]
