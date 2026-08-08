@@ -4,17 +4,14 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  Search, Filter, Users, BadgeCheck, Star, 
+  Search, Users, BadgeCheck, 
   Briefcase, BookOpen, Code2, Layers,
-  Loader2, ChevronRight, MapPin, Clock,
+  Loader2, ChevronRight,
   TrendingUp, Sparkles, UserPlus, UserCheck,
-  LayoutGrid, List,
 } from 'lucide-react'
 import { Button } from '@/components/system/button'
 import { Input } from '@/components/system/input'
-import { Badge } from '@/components/system/badge'
 import { CreatorAvatar } from '@/components/projecthub/CreatorAvatar'
 import { StarRating } from '@/components/projecthub/StarRating'
 import { EmptyState } from '@/components/projecthub/EmptyState'
@@ -53,8 +50,6 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 ]
 
 export default function CreatorsDirectoryPage() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const { user, isLoading } = useAuth()
   const { isAuthenticated } = useAuthGuard()
   
@@ -65,7 +60,6 @@ export default function CreatorsDirectoryPage() {
   const [search, setSearch] = useState('')
   const [track, setTrack] = useState<string>('all')
   const [sort, setSort] = useState<SortOption>('rating_desc')
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [following, setFollowing] = useState<Set<string>>(new Set())
 
   // Load creators
@@ -124,10 +118,6 @@ export default function CreatorsDirectoryPage() {
     })
   }
 
-  // Stats
-  const totalCreators = creators.length
-  const verifiedCount = creators.filter(c => c.isVerified).length
-
   // Loading state
   if (isLoading || loading) {
     return (
@@ -160,286 +150,109 @@ export default function CreatorsDirectoryPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Platform Creators</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Discover and connect with talented verified creators
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
+        <main className="min-w-0 space-y-4">
+          <div className="rounded-xl border bg-card p-4 sm:p-5">
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+              Discover creators
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">
+              Find talented creators, explore their work, and connect with people who can help bring your ideas to life.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="gap-1">
-              <Users className="h-3.5 w-3.5" />
-              {totalCreators} creators
-            </Badge>
-            <Badge variant="outline" className="gap-1 bg-emerald-50 border-emerald-200">
-              <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />
-              {verifiedCount} verified
-            </Badge>
+
+      <div className="rounded-xl border bg-card p-3 sm:p-4">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search creators, skills, or expertise..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="h-10 pl-9"
+            />
+          </div>
+          <div className="flex gap-2">
+            <Select value={track} onValueChange={setTrack}>
+              <SelectTrigger className="h-10 w-full sm:w-[150px]">
+                <SelectValue placeholder="Track" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All tracks</SelectItem>
+                <SelectItem value="ACADEMIC">Academic</SelectItem>
+                <SelectItem value="PRACTICAL">Practical</SelectItem>
+                <SelectItem value="BOTH">Both</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sort} onValueChange={v => setSort(v as SortOption)}>
+              <SelectTrigger className="h-10 w-full sm:w-[160px]">
+                <SelectValue placeholder="Sort" />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_OPTIONS.map(opt => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
-      </div>
-
-      {/* Stats row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { 
-            label: 'Total Creators', 
-            value: totalCreators, 
-            icon: Users,
-            color: 'text-blue-600' 
-          },
-          { 
-            label: 'Verified', 
-            value: verifiedCount, 
-            icon: BadgeCheck,
-            color: 'text-emerald-600' 
-          },
-          { 
-            label: 'Available for Hire', 
-            value: creators.filter(c => c.availableForHire).length, 
-            icon: Briefcase,
-            color: 'text-amber-600' 
-          },
-          { 
-            label: 'New This Week', 
-            value: creators.filter(c => {
-              const weekAgo = new Date()
-              weekAgo.setDate(weekAgo.getDate() - 7)
-              return new Date(c.createdAt) > weekAgo
-            }).length, 
-            icon: TrendingUp,
-            color: 'text-violet-600' 
-          },
-        ].map(s => (
-          <div key={s.label} className="rounded-xl border bg-card p-4">
-            <div className="flex items-center gap-2">
-              <s.icon className={cn('h-4 w-4', s.color)} />
-              <p className="text-2xl font-bold text-foreground">{s.value}</p>
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5">{s.label}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search creators by name or skills..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-        
-        <div className="flex gap-2">
-          <Select value={track} onValueChange={setTrack}>
-            <SelectTrigger className="w-[150px]">
-              <SelectValue placeholder="Track" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Tracks</SelectItem>
-              <SelectItem value="ACADEMIC">Academic</SelectItem>
-              <SelectItem value="PRACTICAL">Practical</SelectItem>
-              <SelectItem value="BOTH">Both</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={sort} onValueChange={(v) => setSort(v as SortOption)}>
-            <SelectTrigger className="w-[150px]">
-              <SelectValue placeholder="Sort" />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_OPTIONS.map(opt => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <div className="flex border rounded-lg overflow-hidden">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={cn(
-                'p-2 transition-colors',
-                viewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-muted'
-              )}
+        <div className="mt-3 flex items-center justify-between">
+          <p className="text-xs text-muted-foreground">
+            {creators.length} {creators.length === 1 ? 'creator' : 'creators'}
+          </p>
+          {(search || track !== 'all') && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => { setSearch(''); setTrack('all') }}
             >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={cn(
-                'p-2 transition-colors',
-                viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-muted'
-              )}
-            >
-              <List className="h-4 w-4" />
-            </button>
-          </div>
+              Clear filters
+            </Button>
+          )}
         </div>
       </div>
 
       {/* Creator Cards */}
       {creators.length === 0 ? (
-        <EmptyState
-          icon={Users}
-          title="No creators found"
-          description={
-            search || track !== 'all'
-              ? 'Try adjusting your search or filters.'
-              : 'No creators have joined yet. Be the first!'
-          }
-          action={
-            search || track !== 'all' ? (
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => {
-                  setSearch('')
-                  setTrack('all')
-                }}
-              >
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="rounded-xl border bg-card">
+          <EmptyState
+            icon={Users}
+            title="No creators found"
+            description={
+              search || track !== 'all'
+                ? 'Try adjusting your search or filters.'
+                : 'No creators have joined yet. Be the first!'
+            }
+            action={
+              search || track !== 'all' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => { setSearch(''); setTrack('all') }}
+                >
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       ) : (
-        <div className={cn(
-          'grid gap-4',
-          viewMode === 'grid' 
-            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-            : 'grid-cols-1'
-        )}>
-          {creators.map((creator) => {
+        <div className="space-y-3">
+          {creators.map(creator => {
             const TrackIcon = TRACK_ICONS[creator.tracks] || Layers
             const isFollowing = following.has(creator.id)
             const hasProjects = creator.listings?.length || 0
+            const fullName =
+              `${creator.user?.firstName || ''} ${creator.user?.lastName || ''}`.trim() || 'Creator'
 
             return (
-              <div
+              <article
                 key={creator.id}
-                className={cn(
-                  'group rounded-xl border bg-card hover:shadow-md transition-all',
-                  viewMode === 'list' && 'flex items-start gap-4 p-4'
-                )}
+                className="rounded-xl border bg-card p-4 transition-shadow hover:shadow-sm sm:p-5"
               >
-                {viewMode === 'grid' ? (
-                  // Grid View
-                  <div className="p-4 space-y-3">
-                    {/* Avatar & Badge */}
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <CreatorAvatar
-                          user={creator.user}
-                          creatorId={creator.id}
-                          isVerified={creator.isVerified}
-                          size="lg"
-                          showBadge={false}
-                        />
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <p className="font-semibold text-foreground line-clamp-1">
-                              {creator.user?.firstName} {creator.user?.lastName}
-                            </p>
-                            {creator.isVerified && (
-                              <BadgeCheck className="h-4 w-4 text-emerald-500 flex-shrink-0" />
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <TrackIcon className="h-3 w-3" />
-                            {TRACK_LABELS[creator.tracks]}
-                          </div>
-                        </div>
-                      </div>
-                      <StarRating rating={creator.averageRating} showCount />
-                    </div>
-
-                    {/* Stats */}
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <Briefcase className="h-3.5 w-3.5" />
-                        {creator.completedOrders} orders
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <TrendingUp className="h-3.5 w-3.5" />
-                        {formatCurrency(creator.totalEarnings)}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Layers className="h-3.5 w-3.5" />
-                        {hasProjects} projects
-                      </span>
-                    </div>
-
-                    {/* Skills */}
-                    {creator.skills && creator.skills.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {creator.skills.slice(0, 4).map(skill => (
-                          <span 
-                            key={skill} 
-                            className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                        {creator.skills.length > 4 && (
-                          <span className="text-[10px] text-muted-foreground">
-                            +{creator.skills.length - 4}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Availability */}
-                    <div className="flex items-center gap-2">
-                      {creator.availableForHire ? (
-                        <span className="text-xs text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                          Available for hire
-                        </span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                          Not available
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-2 pt-2 border-t">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => toggleFollow(creator.id)}
-                      >
-                        {isFollowing ? (
-                          <>
-                            <UserCheck className="h-3.5 w-3.5 mr-1.5" />
-                            Following
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus className="h-3.5 w-3.5 mr-1.5" />
-                            Follow
-                          </>
-                        )}
-                      </Button>
-                      <Button size="sm" className="flex-1" asChild>
-                        <Link href={`/projecthub/creators/${creator.id}`}>
-                          View Profile
-                          <ChevronRight className="h-3.5 w-3.5 ml-1" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  // List View
-                  <div className="flex-1 p-4 flex items-center gap-4">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                  <Link href={`/projecthub/creators/${creator.id}`} className="shrink-0 self-start">
                     <CreatorAvatar
                       user={creator.user}
                       creatorId={creator.id}
@@ -447,60 +260,177 @@ export default function CreatorsDirectoryPage() {
                       size="lg"
                       showBadge={false}
                     />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="font-semibold text-foreground">
-                          {creator.user?.firstName} {creator.user?.lastName}
-                        </p>
-                        {creator.isVerified && (
-                          <BadgeCheck className="h-4 w-4 text-emerald-500" />
-                        )}
-                        <span className="text-xs text-muted-foreground">
-                          · {TRACK_LABELS[creator.tracks]}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-4 mt-1 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          {creator.averageRating.toFixed(1)}
-                        </span>
-                        <span>{creator.completedOrders} orders</span>
-                        <span>{formatCurrency(creator.totalEarnings)}</span>
-                        {creator.availableForHire && (
-                          <span className="text-emerald-600">Available</span>
-                        )}
-                      </div>
-                      {creator.skills && creator.skills.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {creator.skills.slice(0, 4).map(skill => (
-                            <span key={skill} className="text-[10px] text-muted-foreground">
-                              {skill}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => toggleFollow(creator.id)}
-                      >
-                        {isFollowing ? 'Following' : 'Follow'}
-                      </Button>
-                      <Button size="sm" asChild>
-                        <Link href={`/projecthub/creators/${creator.id}`}>
-                          View
+                  </Link>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <Link
+                          href={`/projecthub/creators/${creator.id}`}
+                          className="group inline-flex max-w-full items-center gap-1.5"
+                        >
+                          <h2 className="truncate text-base font-semibold text-foreground group-hover:text-primary sm:text-lg">
+                            {fullName}
+                          </h2>
+                          {creator.isVerified && (
+                            <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+                          )}
                         </Link>
-                      </Button>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <TrackIcon className="h-3.5 w-3.5" />
+                            {TRACK_LABELS[creator.tracks]}
+                          </span>
+                          {creator.availableForHire && (
+                            <>
+                              <span>·</span>
+                              <span className="font-medium text-emerald-600">Available for hire</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <StarRating rating={creator.averageRating} showCount />
+                    </div>
+
+                    {creator.bio && (
+                      <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted-foreground">
+                        {creator.bio}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Briefcase className="h-3.5 w-3.5" />
+                        {creator.completedOrders} orders
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Layers className="h-3.5 w-3.5" />
+                        {hasProjects} projects
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <TrendingUp className="h-3.5 w-3.5" />
+                        {formatCurrency(creator.totalEarnings)} earned
+                      </span>
+                    </div>
+
+                    {creator.skills?.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {creator.skills.slice(0, 5).map(skill => (
+                          <span
+                            key={skill}
+                            className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                        {creator.skills.length > 5 && (
+                          <span className="px-1 py-1 text-[11px] text-muted-foreground">
+                            +{creator.skills.length - 5} more
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="text-xs text-muted-foreground">
+                        {creator.isVerified ? 'Verified creator' : 'ProjectHub creator'}
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1 sm:flex-none"
+                          onClick={() => toggleFollow(creator.id)}
+                        >
+                          {isFollowing ? (
+                            <>
+                              <UserCheck className="mr-1.5 h-3.5 w-3.5" />
+                              Following
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+                              Follow
+                            </>
+                          )}
+                        </Button>
+                        <Button size="sm" className="flex-1 sm:flex-none" asChild>
+                          <Link href={`/projecthub/creators/${creator.id}`}>
+                            View profile
+                            <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
+              </article>
             )
           })}
         </div>
       )}
+
+        </main>
+
+        <aside className="hidden space-y-4 lg:block">
+          <div className="rounded-xl border bg-card p-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-semibold">Find the right creator</h2>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              Browse by expertise, check ratings and completed work, then open a profile to see what each creator offers.
+            </p>
+          </div>
+
+          <div className="rounded-xl border bg-card p-4">
+            <h2 className="text-sm font-semibold">Browse by expertise</h2>
+            <div className="mt-3 space-y-1">
+              {[
+                { value: 'all', label: 'All creators', icon: Users },
+                { value: 'ACADEMIC', label: 'Academic writers', icon: BookOpen },
+                { value: 'PRACTICAL', label: 'Developers', icon: Code2 },
+                { value: 'BOTH', label: 'Writers & developers', icon: Layers },
+              ].map(item => {
+                const Icon = item.icon
+                const count =
+                  item.value === 'all'
+                    ? creators.length
+                    : creators.filter(c => c.tracks === item.value).length
+
+                return (
+                  <button
+                    key={item.value}
+                    onClick={() => setTrack(item.value)}
+                    className={cn(
+                      'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                      track === item.value
+                        ? 'bg-primary/10 text-primary'
+                        : 'text-muted-foreground hover:bg-muted'
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className="h-4 w-4" />
+                      {item.label}
+                    </span>
+                    <span className="text-xs">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-xl border bg-card p-4">
+            <h2 className="text-sm font-semibold">Want to offer your skills?</h2>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              Create a creator profile and showcase your skills, projects, and expertise on ProjectHub.
+            </p>
+            <Button asChild size="sm" className="mt-3 w-full">
+              <Link href="/projecthub/creator">Become a creator</Link>
+            </Button>
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }

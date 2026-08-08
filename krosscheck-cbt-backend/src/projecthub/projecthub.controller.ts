@@ -169,7 +169,7 @@ export class ProjecthubController {
     /** [ADMIN] List pending verifications */
     @Get('admin/verifications')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    //@Permissions('PROJECTHUB_MANAGE_VERIFICATIONS')
+    @Permissions('ADMIN_PROJECTHUB_MANAGE_VERIFICATIONS')
     getPendingVerifications(
         @Query('page') page?: number,
         @Query('limit') limit?: number,
@@ -180,7 +180,7 @@ export class ProjecthubController {
     /** [ADMIN] Approve or reject a creator's verification */
     @Patch('admin/verifications/:creatorId/review')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    //@Permissions('PROJECTHUB_MANAGE_VERIFICATIONS')
+    @Permissions('PROJECTHUB_MANAGE_VERIFICATIONS')
     reviewVerification(
         @Param('creatorId', ParseUUIDPipe) creatorId: string,
         @Body() dto: ReviewVerificationDto,
@@ -197,7 +197,7 @@ export class ProjecthubController {
     /** [CREATOR] Create a new project listing */
     @Post('projects')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_CREATE_PROJECTS')
+    @Permissions('PROJECTHUB_CREATE_PROJECTS')
     createProject(@Body() dto: CreateProjectDto, @Req() req: any) {
         return this.projecthubService.createProject(req.user.id, dto, req);
     }
@@ -205,7 +205,7 @@ export class ProjecthubController {
     /** [CREATOR] Update project details */
     @Put('projects/:id')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_UPDATE_PROJECTS')
+    @Permissions('PROJECTHUB_UPDATE_PROJECTS')
     updateProject(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: UpdateProjectDto,
@@ -217,7 +217,7 @@ export class ProjecthubController {
     /** [CREATOR] Publish or unpublish a project */
     @Patch('projects/:id/publish')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    //@Permissions('PROJECTHUB_PUBLISH_PROJECTS')
+    @Permissions('PROJECTHUB_PUBLISH_PROJECTS')
     publishProject(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: PublishProjectDto,
@@ -234,7 +234,7 @@ export class ProjecthubController {
     /** [CREATOR] Get my own project listings */
     @Get('projects/mine/list')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_VIEW_OWN_PROJECTS')
+    @Permissions('PROJECTHUB_VIEW_OWN_PROJECTS')
     getMyProjects(
         @Query('status') status?: ProjectHubStatus,
         @Req() req?: any,
@@ -245,7 +245,7 @@ export class ProjecthubController {
     /** [ADMIN or CREATOR] Create a topic idea */
     @Post('topics')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_CREATE_TOPICS')
+    @Permissions('PROJECTHUB_CREATE_TOPICS')
     createTopic(@Body() dto: CreateTopicDto, @Req() req: any) {
         return this.projecthubService.createTopic(req.user.id, dto, req);
     }
@@ -296,7 +296,7 @@ export class ProjecthubController {
     /** [CREATOR] Update a pending bid */
     @Put('bids/:id')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_UPDATE_BIDS')
+    @Permissions('PROJECTHUB_UPDATE_BIDS')
     updateBid(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: UpdateBidDto,
@@ -308,7 +308,7 @@ export class ProjecthubController {
     /** [CREATOR] Withdraw a pending bid */
     @Patch('bids/:id/withdraw')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_WITHDRAW_BIDS')
+    @Permissions('PROJECTHUB_WITHDRAW_BIDS')
     withdrawBid(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
         return this.projecthubService.withdrawBid(req.user.id, id, req);
     }
@@ -455,7 +455,7 @@ export class ProjecthubController {
     /** [ADMIN] List open disputes */
     @Get('admin/disputes')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_MANAGE_DISPUTES')
+    @Permissions('PROJECTHUB_MANAGE_DISPUTES')
     getOpenDisputes(
         @Query('page') page?: number,
         @Query('limit') limit?: number,
@@ -466,7 +466,7 @@ export class ProjecthubController {
     /** [ADMIN] Resolve a dispute */
     @Patch('admin/disputes/:id/resolve')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_MANAGE_DISPUTES')
+    @Permissions('PROJECTHUB_MANAGE_DISPUTES')
     resolveDispute(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: ResolveDisputeDto,
@@ -496,7 +496,7 @@ export class ProjecthubController {
     /** Creator dashboard stats */
     @Get('dashboard/creator')
     @UseGuards(JwtAuthGuard)
-    // @Permissions('PROJECTHUB_MANAGE_DASHBOARDS')
+    @Permissions('PROJECTHUB_MANAGE_DASHBOARDS')
     getCreatorDashboard(@Req() req: any) {
         return this.projecthubService.getCreatorDashboard(req.user.id);
     }
@@ -504,7 +504,7 @@ export class ProjecthubController {
 
     @Get('admin/payments/dashboard')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    // @Permissions('PROJECTHUB_MANAGE_DISPUTES')
+    @Permissions('PROJECTHUB_MANAGE_DISPUTES')
     async getAdminPaymentDashboard() {
         return this.projecthubService.getAdminPaymentDashboard();
     }

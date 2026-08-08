@@ -18,7 +18,7 @@ import { StarRating } from '@/components/projecthub/StarRating'
 import { projecthubService } from '@/lib/services/projecthub.service'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatNumber, timeAgo, cn } from '@/lib/utils/projecthub'
-import type { HubProject, HubReview, HubProjectFile } from '@/types/projecthub'
+import type { HubProject, HubReview, HubProjectFile } from '@/lib/services/projecthub.service'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 
 const DELIVERABLE_ICONS: Record<string, React.ElementType> = {
@@ -100,26 +100,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
     fetchProject()
   }, [params.slug])
 
-  // Handle buy now
-  // const handleBuyNow = async () => {
-  //   if (!isAuthenticated) {
-  //     router.push(`/login?redirect=/projecthub/projects/${params.slug}`)
-  //     return
-  //   }
 
-  //   if (!project) return
-
-  //   setBuying(true)
-  //   try {
-  //     const result = await projecthubService.store.buy(project.id)
-  //     // Redirect to checkout or order page
-  //     router.push(`/projecthub/orders/${result.orderId}`)
-  //   } catch (err: any) {
-  //     console.error('Failed to purchase project:', err)
-  //     alert(err.response?.data?.message || 'Failed to purchase. Please try again.')
-  //     setBuying(false)
-  //   }
-  // }
 
   // Update the handleBuyNow function
   const handleBuyNow = async () => {

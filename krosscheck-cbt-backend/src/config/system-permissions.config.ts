@@ -78,6 +78,7 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'PROJECTHUB_MANAGE', description: 'Manage ProjectHub data (projects, requests, topics, disputes, verifications)' },
   { name: 'PROJECTHUB_VERIFY', description: 'Verify creators and projects in ProjectHub' },
   { name: 'PROJECTHUB_REVIEW', description: 'Review creator verification submissions in ProjectHub' },
+  { name: 'ADMIN_PROJECTHUB_MANAGE_VERIFICATIONS', description: 'Manage creator verifications in ProjectHub' },
   { name: 'PROJECTHUB_MANAGE_VERIFICATIONS', description: 'Manage creator verifications in ProjectHub' },
   { name: 'PROJECTHUB_CREATE_PROJECTS', description: 'Create projects in ProjectHub' },
   { name: 'PROJECTHUB_UPDATE_PROJECTS', description: 'Update projects in ProjectHub' },

@@ -2,34 +2,47 @@
 
 'use client'
 
-import { useState, useEffect, use } from 'react'  // ✅ Import 'use' from React
+import { useState, useEffect, use } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ChevronRight, BadgeCheck, Star, Download, Package,
-  Globe, Github, Linkedin, Clock, MessageSquare,
-  ShieldCheck, Award, BookOpen, Code2, Layers,
-  Loader2, AlertCircle,
+  ArrowLeft,
+  BadgeCheck,
+  Star,
+  Globe,
+  Github,
+  Linkedin,
+  Clock,
+  MessageSquare,
+  ShieldCheck,
+  Award,
+  Package,
+  Layers,
+  Loader2,
+  AlertCircle,
+  UserPlus,
+  UserCheck,
+  ChevronRight,
+  BriefcaseBusiness,
 } from 'lucide-react'
 import { Button } from '@/components/system/button'
 import { Separator } from '@/components/system/separator'
 import { ProjectCard } from '@/components/projecthub/ProjectCard'
-import { StarRating } from '@/components/projecthub/StarRating'
 import { CreatorAvatar } from '@/components/projecthub/CreatorAvatar'
-import { CategoryBadge } from '@/components/projecthub/CategoryBadge'
 import { EmptyState } from '@/components/projecthub/EmptyState'
 import { projecthubService } from '@/lib/services/projecthub.service'
-import { useAuth } from '@/contexts/AuthContext'
-import { formatCurrency, timeAgo, cn } from '@/lib/utils/projecthub'
-import type { HubCreatorProfile, HubProject as ServiceHubProject, HubReview } from '@/lib/services/projecthub.service'
+import { formatCurrency, timeAgo } from '@/lib/utils/projecthub'
+import type {
+  HubCreatorProfile,
+  HubProject as ServiceHubProject,
+  HubReview,
+} from '@/lib/services/projecthub.service'
 import type { CreatorTrack, HubProject } from '@/types/projecthub'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 
-// ✅ UUID validation helper
 function isValidUUID(id: string): boolean {
   if (!id || typeof id !== 'string') return false
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-  return uuidRegex.test(id)
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 }
 
 const TRACK_LABELS: Record<CreatorTrack, string> = {
@@ -38,74 +51,61 @@ const TRACK_LABELS: Record<CreatorTrack, string> = {
   BOTH: 'Writer & Developer',
 }
 
-// ✅ PageProps with Promise params
 interface PageProps {
-  params: Promise<{
-    id: string
-  }>
+  params: Promise<{ id: string }>
+}
+
+type ProfileWithCover = HubCreatorProfile & {
+  coverImage?: string | null
 }
 
 export default function CreatorProfilePage({ params }: PageProps) {
   const router = useRouter()
-  const { user, isLoading } = useAuth()
   const { isAuthenticated } = useAuthGuard()
-  
-  // ✅ Unwrap params using React's 'use' hook
-  const unwrappedParams = use(params)
-  const creatorId = unwrappedParams.id
-  
-  // State
+  const creatorId = use(params).id
+
   const [profile, setProfile] = useState<HubCreatorProfile | null>(null)
   const [listings, setListings] = useState<ServiceHubProject[]>([])
   const [reviews, setReviews] = useState<HubReview[]>([])
+  const [suggested, setSuggested] = useState<HubCreatorProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isFollowing, setIsFollowing] = useState(false)
+  const [activeTab, setActiveTab] = useState<'projects' | 'reviews' | 'about'>('projects')
 
-  // ✅ Validate ID
   useEffect(() => {
     if (!creatorId || !isValidUUID(creatorId)) {
       setError(`Invalid creator ID: ${creatorId}`)
       setLoading(false)
       return
     }
-  }, [creatorId])
 
-  // ✅ Fetch profile
-  useEffect(() => {
     const fetchProfile = async () => {
-      // ✅ Don't fetch if no valid creatorId
-      if (!creatorId || !isValidUUID(creatorId)) {
-        setLoading(false)
-        return
-      }
-
       try {
         setLoading(true)
         setError(null)
 
-        // Get creator profile
         const profileData = await projecthubService.creator.getById(creatorId)
         setProfile(profileData)
 
-        // Get creator's listings
-        const allProjects = await projecthubService.projects.list({
-          status: 'PUBLISHED',
-          limit: 100,
-        })
-        const creatorProjects = allProjects.items.filter(p => p.creatorId === creatorId)
-        setListings(creatorProjects.slice(0, 6))
+        const [projectsData, reviewsData, creatorsData] = await Promise.all([
+          projecthubService.projects.list({
+            status: 'PUBLISHED',
+            limit: 100,
+          }),
+          projecthubService.creator.getReviews(creatorId, { limit: 10 }),
+          projecthubService.creator.list({ limit: 8 }),
+        ])
 
-        // Get creator's reviews
-        const reviewsData = await projecthubService.creator.getReviews(creatorId, {
-          limit: 10,
-        })
+        setListings(
+          projectsData.items.filter((project) => project.creatorId === creatorId).slice(0, 6),
+        )
         setReviews(reviewsData.items)
-
+        setSuggested(creatorsData.items.filter((c) => c.id !== creatorId).slice(0, 3))
       } catch (err: any) {
         console.error('Failed to fetch creator profile:', err)
         setError(err.response?.data?.message || 'Failed to load creator profile')
-        // If 404, redirect to marketplace
+
         if (err.response?.status === 404) {
           router.push('/projecthub')
         }
@@ -117,333 +117,529 @@ export default function CreatorProfilePage({ params }: PageProps) {
     fetchProfile()
   }, [creatorId, router])
 
-  // Follow/unfollow creator (placeholder)
-  const toggleFollow = () => {
-    setIsFollowing(!isFollowing)
-  }
+  const toggleFollow = () => setIsFollowing((current) => !current)
 
-  // Loading state
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="h-7 w-7 animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">Loading creator profile...</p>
         </div>
       </div>
     )
   }
 
-  // Error state
   if (error || !profile) {
     return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <AlertCircle className="h-12 w-12 text-destructive mb-4" />
-        <h2 className="text-lg font-semibold text-foreground mb-2">Creator not found</h2>
-        <p className="text-sm text-muted-foreground mb-4">{error || 'The creator you\'re looking for doesn\'t exist.'}</p>
-        <Button asChild>
-          <Link href="/projecthub">Back to marketplace</Link>
-        </Button>
+      <div className="flex min-h-[60vh] items-center justify-center px-4">
+        <div className="max-w-sm text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <AlertCircle className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <h2 className="text-xl font-semibold text-foreground">Creator not found</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {error || "The creator you're looking for doesn't exist."}
+          </p>
+          <Button className="mt-5" variant="outline" asChild>
+            <Link href="/projecthub">Back to ProjectHub</Link>
+          </Button>
+        </div>
       </div>
     )
   }
 
-  // ✅ Ensure we have a valid creatorId before rendering
-  const safeCreatorId = profile.id || creatorId || ''
-
-  // Calculate rating breakdown
-  const ratingBreakdown = () => {
-    const breakdown = [
-      { stars: 5, count: 0, pct: 0 },
-      { stars: 4, count: 0, pct: 0 },
-      { stars: 3, count: 0, pct: 0 },
-      { stars: 2, count: 0, pct: 0 },
-      { stars: 1, count: 0, pct: 0 },
-    ]
-    
-    if (reviews.length === 0) return breakdown
-    
-    reviews.forEach(r => {
-      const idx = 5 - r.rating
-      if (idx >= 0 && idx < 5) breakdown[idx].count++
-    })
-    
-    breakdown.forEach(b => {
-      b.pct = Math.round((b.count / reviews.length) * 100)
-    })
-    
-    return breakdown
+  if (!isAuthenticated) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center px-4">
+        <div className="max-w-sm text-center">
+          <h2 className="text-xl font-semibold text-foreground">Sign in to view this creator</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sign in to connect with creators and request projects.
+          </p>
+          <Button className="mt-5" asChild>
+            <Link href={`/login?redirect=/projecthub/creators/${creatorId}`}>Sign in</Link>
+          </Button>
+        </div>
+      </div>
+    )
   }
 
-  const ratingData = ratingBreakdown()
+  const safeCreatorId = profile.id || creatorId
+  const creatorName = `${profile.user?.firstName || ''} ${profile.user?.lastName || ''}`.trim() || 'Creator'
+  const profileWithCover = profile as ProfileWithCover
+  const hasProjects = listings.length > 0
+  const hasReviews = reviews.length > 0
+
+  const ratingBreakdown = [5, 4, 3, 2, 1].map((stars) => {
+    const count = reviews.filter((review) => review.rating === stars).length
+    return {
+      stars,
+      count,
+      pct: reviews.length ? Math.round((count / reviews.length) * 100) : 0,
+    }
+  })
 
   return (
-    <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1 text-xs text-muted-foreground">
-        <Link href="/projecthub" className="hover:text-foreground">Marketplace</Link>
-        <ChevronRight className="h-3 w-3" />
-        <Link href="/projecthub?tab=store" className="hover:text-foreground">Creators</Link>
-        <ChevronRight className="h-3 w-3" />
-        <span className="text-foreground">{profile.user?.firstName} {profile.user?.lastName}</span>
-      </nav>
+    <div className="mx-auto w-full max-w-6xl pb-10">
+      {/* Top navigation */}
+      <div className="mb-3 flex items-center gap-2 px-1 text-xs text-muted-foreground">
+        <button
+          onClick={() => router.back()}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-muted hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back
+        </button>
+        <span>/</span>
+        <Link href="/projecthub/creators" className="hover:text-foreground">
+          Creators
+        </Link>
+        <span>/</span>
+        <span className="truncate">{creatorName}</span>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* ── LEFT: profile card ── */}
-        <div className="space-y-4">
-          {/* Profile card */}
-          <div className="rounded-2xl border bg-card p-6 text-center space-y-3">
-            <div className="flex justify-center">
-              <CreatorAvatar
-                user={profile.user}
-                creatorId={safeCreatorId}
-                isVerified={profile.isVerified}
-                size="lg"
-                showBadge={false}
-                className="h-20 w-20 text-2xl"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-center gap-2 mb-1">
-                <h1 className="text-lg font-bold text-foreground">
-                  {profile.user?.firstName} {profile.user?.lastName}
-                </h1>
-                {profile.isVerified && (
-                  <BadgeCheck className="h-5 w-5 text-emerald-500 flex-shrink-0" />
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">{TRACK_LABELS[profile.tracks]}</p>
-            </div>
-
-            {profile.isVerified && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
-                <ShieldCheck className="h-3.5 w-3.5" /> Verified creator
-              </span>
-            )}
-
-            {/* Rating */}
-            <div className="flex items-center justify-center gap-1.5">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              <span className="text-base font-bold text-foreground">{profile.averageRating.toFixed(1)}</span>
-              <span className="text-xs text-muted-foreground">({profile.totalReviews} reviews)</span>
-            </div>
-
-            <Separator />
-
-            {/* Stats */}
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { label: 'Orders', value: profile.completedOrders },
-                { label: 'Listings', value: listings.length },
-                { label: 'Earnings', value: formatCurrency(profile.totalEarnings || 0) },
-              ].map(s => (
-                <div key={s.label} className="text-center">
-                  <p className="text-base font-bold text-foreground">
-                    {typeof s.value === 'number' && s.label === 'Earnings' 
-                      ? formatCurrency(s.value) 
-                      : s.value}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground">{s.label}</p>
-                </div>
-              ))}
-            </div>
-
-            <Separator />
-
-            {/* Follow/Hire CTA */}
-            <div className="space-y-2">
-              {profile.availableForHire !== false ? (
-                <>
-                  <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-600">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    Available for hire
-                  </div>
-                  <div className="flex gap-2">
-                    <Button className="flex-1" asChild>
-                      <Link href={`/projecthub/requests/new`}>
-                        <MessageSquare className="h-4 w-4 mr-2" /> Request project
-                      </Link>
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      className="flex-1"
-                      onClick={toggleFollow}
-                    >
-                      {isFollowing ? 'Following' : 'Follow'}
-                    </Button>
-                  </div>
-                </>
+      {/* Center feed + right discovery sidebar (matches your existing app shell's own left nav) */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <main className="min-w-0 space-y-4">
+          {/* Profile header card, constrained to the center column */}
+          <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+            <div className="relative h-32 overflow-hidden sm:h-40">
+              {profileWithCover.coverImage ? (
+                <img
+                  src={profileWithCover.coverImage}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
               ) : (
-                <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="h-2 w-2 rounded-full bg-muted-foreground/40" />
-                  Not available right now
+                <div className="relative h-full w-full bg-gradient-to-br from-emerald-100 via-green-50 to-teal-100">
+                  <div className="absolute -right-10 -top-20 h-64 w-64 rounded-full bg-emerald-200/50 blur-3xl" />
+                  <div className="absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-white/70 blur-3xl" />
+                  <div className="absolute bottom-0 left-0 h-px w-full bg-emerald-200/60" />
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Skills */}
-          {profile.skills && profile.skills.length > 0 && (
-            <div className="rounded-xl border bg-card p-4 space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Skills</p>
-              <div className="flex flex-wrap gap-1.5">
-                {profile.skills.map((s: string) => (
-                  <span key={s} className="rounded-full border bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
-                    {s}
-                  </span>
+            <div className="relative px-4 pb-4 sm:px-6 sm:pb-5">
+              {/* Avatar + action buttons stay side-by-side at every breakpoint */}
+              <div className="flex items-end justify-between gap-2">
+                <CreatorAvatar
+                  user={profile.user}
+                  creatorId={safeCreatorId}
+                  isVerified={profile.isVerified}
+                  size="xl"
+                  showBadge={false}
+                  className="-mt-12 flex-shrink-0 border-4 border-card bg-card shadow-sm sm:-mt-14"
+                />
+
+                <div className="flex flex-shrink-0 gap-1.5 pb-1 sm:gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={toggleFollow}
+                    className="rounded-full px-3 text-xs sm:px-4 sm:text-sm"
+                  >
+                    {isFollowing ? (
+                      <>
+                        <UserCheck className="mr-1 h-3.5 w-3.5 sm:mr-1.5 sm:h-4 sm:w-4" /> Following
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="mr-1 h-3.5 w-3.5 sm:mr-1.5 sm:h-4 sm:w-4" /> Follow
+                      </>
+                    )}
+                  </Button>
+                  {profile.availableForHire !== false && (
+                    <Button size="sm" asChild className="rounded-full px-3 text-xs sm:px-4 sm:text-sm">
+                      <Link href="/projecthub/requests/new">
+                        <MessageSquare className="mr-1 h-3.5 w-3.5 sm:mr-1.5 sm:h-4 sm:w-4" /> Request project
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                    {creatorName}
+                  </h1>
+                  {profile.isVerified && (
+                    <BadgeCheck className="h-5 w-5 text-emerald-500" aria-label="Verified creator" />
+                  )}
+                </div>
+
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {TRACK_LABELS[profile.tracks]}
+                </p>
+
+                {profile.bio && (
+                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-foreground/80">
+                    {profile.bio}
+                  </p>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                  {profile.availableForHire !== false && (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" /> Available for hire
+                    </span>
+                  )}
+                  {profile.responseTimeMins && (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      Responds in ~{profile.responseTimeMins} min
+                    </span>
+                  )}
+                  {profile.createdAt && (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      Joined {new Date(profile.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact social proof — not dashboard stats */}
+              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4 text-sm">
+                <span>
+                  <strong className="text-foreground">{profile.completedOrders}</strong>{' '}
+                  <span className="text-muted-foreground">completed orders</span>
+                </span>
+                <span>
+                  <strong className="text-foreground">{listings.length}</strong>{' '}
+                  <span className="text-muted-foreground">projects</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                  <strong className="text-foreground">{profile.averageRating.toFixed(1)}</strong>
+                  <span className="text-muted-foreground">({profile.totalReviews})</span>
+                </span>
+              </div>
+
+              {/* Profile tabs */}
+              <div className="-mb-4 mt-4 flex overflow-x-auto border-t scrollbar-none">
+                {[
+                  { id: 'projects' as const, label: 'Projects', count: listings.length },
+                  { id: 'reviews' as const, label: 'Reviews', count: profile.totalReviews },
+                  { id: 'about' as const, label: 'About' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative whitespace-nowrap px-5 py-4 text-sm font-medium transition-colors ${
+                      activeTab === tab.id
+                        ? 'text-foreground after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {tab.label}
+                    {typeof tab.count === 'number' && (
+                      <span className="ml-1 text-xs text-muted-foreground">{tab.count}</span>
+                    )}
+                  </button>
                 ))}
               </div>
             </div>
+          </section>
+
+          {activeTab === 'projects' && (
+            <section className="rounded-xl border bg-card p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold text-foreground">Projects</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Ready-made work published by {creatorName.split(' ')[0]}
+                  </p>
+                </div>
+                {listings.length > 4 && (
+                  <Link
+                    href={`/projecthub?tab=store&creator=${safeCreatorId}`}
+                    className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+                  >
+                    See all <ChevronRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              </div>
+
+              {!hasProjects ? (
+                <EmptyState
+                  icon={Package}
+                  title="No projects yet"
+                  description="This creator hasn't published any projects yet."
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {listings.slice(0, 4).map((project) => (
+                    <ProjectCard key={project.id} project={project as HubProject} />
+                  ))}
+                </div>
+              )}
+            </section>
           )}
 
-          {/* Info */}
-          <div className="rounded-xl border bg-card p-4 space-y-2.5">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Details</p>
-            {[
-              profile.createdAt && { icon: Clock, label: `Member since ${new Date(profile.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` },
-              { icon: Award, label: `${profile.completedOrders} completed orders` },
-              profile.responseTimeMins && { icon: MessageSquare, label: `Avg response: ${profile.responseTimeMins} min` },
-            ].filter(Boolean).map((item: any) => (
-              <div key={item.label} className="flex items-center gap-2 text-xs text-muted-foreground">
-                <item.icon className="h-3.5 w-3.5 flex-shrink-0" />
-                {item.label}
+          {activeTab === 'reviews' && (
+            <section className="rounded-xl border bg-card p-4 sm:p-5">
+              <div className="flex flex-col gap-5 sm:flex-row sm:justify-between">
+                <div>
+                  <h2 className="font-semibold text-foreground">Reviews</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Feedback from people who have worked with this creator
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-foreground">{profile.averageRating.toFixed(1)}</p>
+                    <div className="flex justify-center">
+                      {Array.from({ length: 5 }).map((_, index) => (
+                        <Star key={index} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                      ))}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{profile.totalReviews} reviews</p>
+                  </div>
+                  {reviews.length > 0 && (
+                    <div className="hidden w-44 space-y-1.5 sm:block">
+                      {ratingBreakdown.map((rating) => (
+                        <div key={rating.stars} className="flex items-center gap-1.5 text-[10px]">
+                          <span className="w-2 text-muted-foreground">{rating.stars}</span>
+                          <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                            <div className="h-full rounded-full bg-amber-400" style={{ width: `${rating.pct}%` }} />
+                          </div>
+                          <span className="w-4 text-right text-muted-foreground">{rating.count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            ))}
-          </div>
 
-          {/* Social links */}
+              <Separator className="my-5" />
+
+              {!hasReviews ? (
+                <EmptyState
+                  icon={Star}
+                  title="No reviews yet"
+                  description="Reviews will appear here after completed projects."
+                />
+              ) : (
+                <div className="divide-y">
+                  {reviews.map((review) => (
+                    <article key={review.id} className="flex gap-3 py-4 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border bg-muted text-xs font-semibold text-muted-foreground">
+                        {review.reviewerId.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-sm font-semibold text-foreground">
+                            User {review.reviewerId.slice(0, 6)}
+                          </span>
+                          <span className="text-xs text-muted-foreground">· {timeAgo(review.createdAt)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-0.5">
+                          {Array.from({ length: review.rating }).map((_, index) => (
+                            <Star key={index} className="h-3 w-3 fill-amber-400 text-amber-400" />
+                          ))}
+                        </div>
+                        {review.comment && (
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                            {review.comment}
+                          </p>
+                        )}
+                        {review.projectId && (
+                          <p className="mt-2 text-[11px] text-muted-foreground">Project review</p>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === 'about' && (
+            <section className="space-y-4">
+              <div className="rounded-xl border bg-card p-4 sm:p-5">
+                <h2 className="font-semibold text-foreground">About {creatorName.split(' ')[0]}</h2>
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+                  {profile.bio || 'This creator has not added a bio yet.'}
+                </p>
+              </div>
+
+              {profile.skills?.length > 0 && (
+                <div className="rounded-xl border bg-card p-4 sm:p-5">
+                  <h2 className="font-semibold text-foreground">Skills & expertise</h2>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {profile.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-full border bg-muted/50 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </main>
+
+        {/* Right discovery sidebar */}
+        <aside className="space-y-4 lg:sticky lg:top-4">
+          <section className="rounded-xl border bg-card p-4">
+            <h2 className="text-sm font-semibold text-foreground">You might like</h2>
+            <div className="mt-3 space-y-3">
+              {suggested.length > 0 ? (
+                suggested.map((creator) => {
+                  const name =
+                    `${creator.user?.firstName || ''} ${creator.user?.lastName || ''}`.trim() ||
+                    'Creator'
+                  return (
+                    <Link
+                      key={creator.id}
+                      href={`/projecthub/creators/${creator.id}`}
+                      className="-mx-1 flex items-center gap-2.5 rounded-lg px-1 py-1 hover:bg-muted"
+                    >
+                      <CreatorAvatar
+                        user={creator.user}
+                        creatorId={creator.id}
+                        isVerified={creator.isVerified}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-foreground">{name}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {TRACK_LABELS[creator.tracks]}
+                        </p>
+                      </div>
+                      {creator.averageRating > 0 && (
+                        <span className="flex flex-shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground">
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                          {creator.averageRating.toFixed(1)}
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })
+              ) : (
+                <p className="text-xs text-muted-foreground">No other creators to show yet.</p>
+              )}
+            </div>
+            <Separator className="my-3" />
+            <Link
+              href="/projecthub/creators"
+              className="flex items-center justify-center gap-0.5 text-xs font-medium text-primary hover:underline"
+            >
+              See more <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </section>
+
+          {profile.skills?.length > 0 && (
+            <section className="rounded-xl border bg-card p-4">
+              <h2 className="text-sm font-semibold text-foreground">Skills</h2>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {profile.skills.slice(0, 10).map((skill) => (
+                  <span
+                    key={skill}
+                    className="rounded-full border bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground"
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="rounded-xl border bg-card p-4">
+            <h2 className="text-sm font-semibold text-foreground">Creator details</h2>
+            <div className="mt-3 space-y-3">
+              {profile.isVerified && (
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-500" />
+                  <div>
+                    <p className="text-xs font-medium text-foreground">Verified creator</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">Identity and creator profile verified</p>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-start gap-2.5">
+                <BriefcaseBusiness className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p className="text-xs font-medium text-foreground">{profile.completedOrders} completed orders</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Successful ProjectHub work</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Layers className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p className="text-xs font-medium text-foreground">{listings.length} published projects</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Available in the marketplace</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Award className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p className="text-xs font-medium text-foreground">{formatCurrency(profile.totalEarnings || 0)} earned</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">From completed ProjectHub orders</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
           {profile.socialLinks && (
-            <div className="rounded-xl border bg-card p-4 space-y-2.5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Links</p>
-              <div className="space-y-2">
+            <section className="rounded-xl border bg-card p-4">
+              <h2 className="text-sm font-semibold text-foreground">Links</h2>
+              <div className="mt-3 space-y-2.5">
                 {profile.socialLinks.website && (
-                  <a href={profile.socialLinks.website} target="_blank" rel="noreferrer"
-                    className="flex items-center gap-2 text-xs text-primary hover:underline">
-                    <Globe className="h-3.5 w-3.5" /> Personal website
+                  
+                    <a href={profile.socialLinks.website}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 text-xs text-primary hover:underline"
+                  >
+                    <Globe className="h-3.5 w-3.5" /> Website
                   </a>
                 )}
                 {profile.socialLinks.github && (
-                  <a href={`https://github.com/${profile.socialLinks.github}`} target="_blank" rel="noreferrer"
-                    className="flex items-center gap-2 text-xs text-primary hover:underline">
-                    <Github className="h-3.5 w-3.5" /> GitHub profile
+                  
+                    <a href={`https://github.com/${profile.socialLinks.github}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 text-xs text-primary hover:underline"
+                  >
+                    <Github className="h-3.5 w-3.5" /> GitHub
                   </a>
                 )}
                 {profile.socialLinks.linkedin && (
-                  <a href={`https://linkedin.com/in/${profile.socialLinks.linkedin}`} target="_blank" rel="noreferrer"
-                    className="flex items-center gap-2 text-xs text-primary hover:underline">
+                  
+                    <a href={`https://linkedin.com/in/${profile.socialLinks.linkedin}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 text-xs text-primary hover:underline"
+                  >
                     <Linkedin className="h-3.5 w-3.5" /> LinkedIn
                   </a>
                 )}
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* ── RIGHT: main content ── */}
-        <div className="lg:col-span-2 space-y-8">
-          {/* Bio */}
-          {profile.bio && (
-            <section>
-              <h2 className="text-sm font-semibold text-foreground mb-3">About</h2>
-              <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{profile.bio}</p>
             </section>
           )}
 
-          <Separator />
-
-          {/* Listings */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Projects for sale <span className="text-muted-foreground font-normal">({listings.length})</span>
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">Ready-made projects — instant download after purchase</p>
-              </div>
-              {listings.length > 3 && (
-                <Link href={`/projecthub?tab=store&creator=${safeCreatorId}`}
-                  className="text-xs text-primary hover:underline flex items-center gap-0.5">
-                  See all <ChevronRight className="h-3 w-3" />
-                </Link>
-              )}
+          <section className="rounded-xl border bg-muted/30 p-4">
+            <p className="text-sm font-semibold text-foreground">Looking for a creator?</p>
+            <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+              Browse more verified creators or post a project request and let creators apply.
+            </p>
+            <div className="mt-3 space-y-2">
+              <Button variant="outline" size="sm" className="w-full" asChild>
+                <Link href="/projecthub/creators">Explore creators</Link>
+              </Button>
+              <Button size="sm" className="w-full" asChild>
+                <Link href="/projecthub/requests/new">Post a request</Link>
+              </Button>
             </div>
-
-            {listings.length === 0 ? (
-              <EmptyState icon={Package} title="No listings yet" description="This creator hasn't published any projects yet." />
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {listings.slice(0, 4).map(p => <ProjectCard key={p.id} project={p as HubProject} />)}
-              </div>
-            )}
           </section>
-
-          <Separator />
-
-          {/* Reviews */}
-          {reviews.length > 0 && (
-            <section>
-              <div className="flex items-start justify-between gap-4 mb-5">
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground mb-0.5">
-                    Reviews <span className="text-muted-foreground font-normal">({profile.totalReviews})</span>
-                  </h2>
-                </div>
-
-                {/* Rating breakdown */}
-                <div className="space-y-1.5 min-w-[180px]">
-                  {ratingData.map(r => (
-                    <div key={r.stars} className="flex items-center gap-2 text-xs">
-                      <span className="text-muted-foreground w-3">{r.stars}</span>
-                      <Star className="h-3 w-3 fill-amber-400 text-amber-400 flex-shrink-0" />
-                      <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                        <div className="h-full rounded-full bg-amber-400" style={{ width: `${r.pct}%` }} />
-                      </div>
-                      <span className="text-muted-foreground w-6 text-right">{r.count}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-5">
-                {reviews.map(review => (
-                  <div key={review.id} className="flex items-start gap-3">
-                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground border">
-                      {review.reviewerId.slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">
-                            User {review.reviewerId.slice(0, 6)}
-                          </span>
-                          <div className="flex items-center gap-0.5">
-                            {Array.from({ length: review.rating }).map((_, i) => (
-                              <Star key={i} className="h-3 w-3 fill-amber-400 text-amber-400" />
-                            ))}
-                          </div>
-                        </div>
-                        <span className="text-xs text-muted-foreground flex-shrink-0">{timeAgo(review.createdAt)}</span>
-                      </div>
-                      {review.projectId && (
-                        <p className="text-[11px] text-muted-foreground mb-1">Project review</p>
-                      )}
-                      {review.comment && (
-                        <p className="text-sm text-muted-foreground leading-relaxed">{review.comment}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {profile.totalReviews > reviews.length && (
-                <button className="mt-4 text-xs text-primary hover:underline">
-                  Load more reviews →
-                </button>
-              )}
-            </section>
-          )}
-        </div>
+        </aside>
       </div>
     </div>
   )

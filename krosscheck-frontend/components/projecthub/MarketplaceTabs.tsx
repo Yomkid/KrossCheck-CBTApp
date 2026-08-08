@@ -42,7 +42,7 @@ export function MarketplaceTabs({ activeTab }: MarketplaceTabsProps) {
   }
 
   return (
-    <div className="flex items-center gap-1 rounded-xl bg-muted p-1 w-fit">
+    <div className="flex items-center gap-1 rounded-xl bg-muted p-1 w-fit mb-4">
       {TABS.map(tab => {
         const Icon = tab.icon
         const isActive = activeTab === tab.value
