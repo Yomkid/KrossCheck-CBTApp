@@ -243,78 +243,66 @@ export class WalletService {
     meta?: Prisma.InputJsonValue
   }) {
     const { userId, amount, reference, category, narration, meta } = params
-
-    // ✅ FETCH USER DATA FIRST (before transaction)
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { email: true, firstName: true, lastName: true },
     })
+    if (!user) throw new NotFoundException('User not found')
 
-    if (!user) {
-      throw new NotFoundException('User not found')
-    }
-
-    // Rules first
     await this.limitsRule.checkTransactionLimits(userId, amount)
     await this.fraudRule.checkRapidTransactions(userId)
     await this.fraudRule.checkFailedAttempts(userId)
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const wallet = await tx.wallet.findUnique({ where: { userId } })
+    try {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const wallet = await tx.wallet.findUnique({ where: { userId } })
+        if (!wallet) throw new NotFoundException('Wallet not found')
+        if (wallet.status === WalletStatus.SUSPENDED)
+          throw new ForbiddenException('Wallet is suspended')
+        if (wallet.balance.lessThan(amount))
+          throw new BadRequestException('Insufficient balance')
 
-      if (!wallet) throw new NotFoundException('Wallet not found')
-      if (wallet.status === WalletStatus.SUSPENDED)
-        throw new ForbiddenException('Wallet is suspended')
+        const before = wallet.balance
+        const after = before.minus(amount)
 
-      if (wallet.balance.lessThan(amount))
-        throw new BadRequestException('Insufficient balance')
-
-      const before = wallet.balance
-      const after = before.minus(amount)
-
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: after },
+        await tx.wallet.update({ where: { id: wallet.id }, data: { balance: after } })
+        await tx.walletTransaction.create({
+          data: {
+            walletId: wallet.id, type: 'DEBIT', category, amount,
+            balanceBefore: before, balanceAfter: after, reference,
+            status: TransactionStatus.PENDING, narration, meta,
+          },
+        })
+        return { balance: after, balanceBefore: before, balanceAfter: after }
       })
 
-      await tx.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: 'DEBIT',
-          category,
-          amount,
-          balanceBefore: before,
-          balanceAfter: after,
-          reference,
-          status: TransactionStatus.PENDING,
-          narration,
-          meta,
-        },
-      })
-
-      return { balance: after, balanceBefore: before, balanceAfter: after }
-    })
-
-    // ✅ Send email notification OUTSIDE transaction with captured user data
-    setImmediate(async () => {
-      try {
-        if (user.email) {
-          await this.mailService.sendWalletDebitNotification({
-            to: user.email, // ✅ Use captured user data
-            userName: `${user.firstName} ${user.lastName || ''}`.trim(),
-            amount: amount.toString(),
-            reference,
-            balanceBefore: result.balanceBefore.toString(),
-            balanceAfter: result.balanceAfter.toString(),
-            narration,
-          })
+      setImmediate(async () => {
+        try {
+          if (user.email) {
+            await this.mailService.sendWalletDebitNotification({
+              to: user.email,
+              userName: `${user.firstName} ${user.lastName || ''}`.trim(),
+              amount: amount.toString(),
+              reference,
+              balanceBefore: result.balanceBefore.toString(),
+              balanceAfter: result.balanceAfter.toString(),
+              narration,
+            })
+          }
+        } catch (emailError) {
+          console.error('Failed to send wallet debit email:', emailError.message)
         }
-      } catch (emailError) {
-        console.error('Failed to send wallet debit email:', emailError.message)
-      }
-    })
+      })
 
-    return { balance: result.balance }
+      return { balance: result.balance }
+    } catch (error) {
+      // ✅ Same duplicate-reference handling credit() already has
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const existingTxn = await this.prisma.walletTransaction.findUnique({ where: { reference } })
+        return { skipped: true, balance: existingTxn?.balanceAfter }
+      }
+      throw error
+    }
   }
 
 

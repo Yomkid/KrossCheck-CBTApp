@@ -57,6 +57,7 @@ import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { OrgContextGuard } from '../auth/guards/org-context.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permissions } from '../auth/decorators/permissions.decorator';
+import { UpdateHubSettingsDto } from './dto/settings.dto';
 
 @Controller('projecthub')
 export class ProjecthubController {
@@ -129,6 +130,12 @@ export class ProjecthubController {
 
     // ============================================================
     // 🔐 AUTHENTICATED ENDPOINTS - JWT Required
+    // Creator-only actions rely on JwtAuthGuard + the service-level
+    // requireVerifiedCreator()/ownership checks — NOT PermissionsGuard.
+    // Creator status is a global, per-user fact (HubCreatorProfile has
+    // no orgId), while PermissionsGuard checks org-scoped RBAC roles.
+    // Gating creator actions on org permissions meant a creator who
+    // wasn't also an org Admin somewhere got 403'd on their own routes.
     // ============================================================
 
     /** Create your creator profile (once per user) */
@@ -166,6 +173,10 @@ export class ProjecthubController {
         return this.projecthubService.submitVerification(req.user.id, dto, req);
     }
 
+    // ============================================================
+    // 🛡️ PLATFORM ADMIN ENDPOINTS - RBAC-gated (legitimately org/system scoped)
+    // ============================================================
+
     /** [ADMIN] List pending verifications */
     @Get('admin/verifications')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -194,18 +205,37 @@ export class ProjecthubController {
         );
     }
 
+    /** [ADMIN] Get ProjectHub platform settings */
+    @Get('admin/settings')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @Permissions('PROJECTHUB_MANAGE_SETTINGS')
+    getSettings() {
+        return this.projecthubService.getSettings();
+    }
+
+    /** [ADMIN] Update ProjectHub platform settings */
+    @Put('admin/settings')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @Permissions('PROJECTHUB_MANAGE_SETTINGS')
+    updateSettings(@Body() dto: UpdateHubSettingsDto, @Req() req: any) {
+        return this.projecthubService.updateSettings(dto, req.user.id);
+    }
+
+    // ============================================================
+    // 🎨 CREATOR ACTIONS — gated by requireVerifiedCreator() inside
+    // the service, not by RBAC. See note above.
+    // ============================================================
+
     /** [CREATOR] Create a new project listing */
     @Post('projects')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_CREATE_PROJECTS')
+    @UseGuards(JwtAuthGuard)
     createProject(@Body() dto: CreateProjectDto, @Req() req: any) {
         return this.projecthubService.createProject(req.user.id, dto, req);
     }
 
     /** [CREATOR] Update project details */
     @Put('projects/:id')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_UPDATE_PROJECTS')
+    @UseGuards(JwtAuthGuard)
     updateProject(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: UpdateProjectDto,
@@ -216,8 +246,7 @@ export class ProjecthubController {
 
     /** [CREATOR] Publish or unpublish a project */
     @Patch('projects/:id/publish')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_PUBLISH_PROJECTS')
+    @UseGuards(JwtAuthGuard)
     publishProject(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: PublishProjectDto,
@@ -233,8 +262,7 @@ export class ProjecthubController {
 
     /** [CREATOR] Get my own project listings */
     @Get('projects/mine/list')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_VIEW_OWN_PROJECTS')
+    @UseGuards(JwtAuthGuard)
     getMyProjects(
         @Query('status') status?: ProjectHubStatus,
         @Req() req?: any,
@@ -242,15 +270,12 @@ export class ProjecthubController {
         return this.projecthubService.getMyProjects(req.user.id, status);
     }
 
-    /** [ADMIN or CREATOR] Create a topic idea */
+    /** [System admin or verified creator] Create a topic idea */
     @Post('topics')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_CREATE_TOPICS')
+    @UseGuards(JwtAuthGuard)
     createTopic(@Body() dto: CreateTopicDto, @Req() req: any) {
         return this.projecthubService.createTopic(req.user.id, dto, req);
     }
-
-    
 
     /** [BUYER] Post a new custom project request */
     @Post('requests')
@@ -295,8 +320,7 @@ export class ProjecthubController {
 
     /** [CREATOR] Update a pending bid */
     @Put('bids/:id')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_UPDATE_BIDS')
+    @UseGuards(JwtAuthGuard)
     updateBid(
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: UpdateBidDto,
@@ -307,8 +331,7 @@ export class ProjecthubController {
 
     /** [CREATOR] Withdraw a pending bid */
     @Patch('bids/:id/withdraw')
-    @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_WITHDRAW_BIDS')
+    @UseGuards(JwtAuthGuard)
     withdrawBid(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
         return this.projecthubService.withdrawBid(req.user.id, id, req);
     }
@@ -493,19 +516,32 @@ export class ProjecthubController {
         return this.projecthubService.getBuyerDashboard(req.user.id);
     }
 
-    /** Creator dashboard stats */
+    /** [CREATOR] Creator dashboard stats — gated by having a creator
+     *  profile (service throws NotFoundException if none exists), not
+     *  by an org-scoped RBAC permission. */
     @Get('dashboard/creator')
     @UseGuards(JwtAuthGuard)
-    @Permissions('PROJECTHUB_MANAGE_DASHBOARDS')
     getCreatorDashboard(@Req() req: any) {
         return this.projecthubService.getCreatorDashboard(req.user.id);
     }
 
+    // ============================================================
+    // 🛡️ PLATFORM FINANCIALS - RBAC-gated (platform-wide, admin only)
+    // ============================================================
 
     @Get('admin/payments/dashboard')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
-    @Permissions('PROJECTHUB_MANAGE_DISPUTES')
+    @Permissions('PROJECTHUB_MANAGE_DASHBOARDS')
     async getAdminPaymentDashboard() {
         return this.projecthubService.getAdminPaymentDashboard();
+    }
+
+    /** [ADMIN] Check for (and optionally fix) HubPayments missing wallet credits.
+     *  Pass ?apply=true to actually credit wallets — omit it for a dry-run report. */
+    @Post('admin/payments/reconcile')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @Permissions('PROJECTHUB_MANAGE_DISPUTES')
+    async reconcilePayments(@Query('apply') apply: string, @Req() req: any) {
+        return this.projecthubService.reconcilePayments(apply === 'true', req.user.id);
     }
 }

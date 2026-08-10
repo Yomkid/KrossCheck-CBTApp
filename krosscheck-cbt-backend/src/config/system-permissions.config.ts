@@ -91,6 +91,7 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'PROJECTHUB_WITHDRAW_BIDS', description: 'projecthu management' },
   { name: 'PROJECTHUB_MANAGE_DISPUTES', description: 'projecthu management' },
   { name: 'PROJECTHUB_MANAGE_DASHBOARDS', description: 'projecthu management' },
+  { name: 'PROJECTHUB_MANAGE_SETTINGS', description: 'Manage ProjectHub platform settings (fees, revision limits, etc.)' },
 ];
 
 /**

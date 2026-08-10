@@ -397,6 +397,34 @@ export interface CreatorDashboard {
     recentOrders: HubOrder[]
 }
 
+export interface HubSettingsData {
+    id: string | null
+    orgId: string | null
+    platformFeePercent: number
+    verificationFee: number
+    autoReleaseAfterDays: number
+    maxRevisions: number
+    maxBidsPerRequest: number
+    requestExpiryDays: number
+    allowPublicStore: boolean
+    allowOpenRequests: boolean
+    createdAt: string | null
+    updatedAt: string | null
+}
+
+export interface UpdateHubSettingsInput {
+    platformFeePercent?: number
+    verificationFee?: number
+    autoReleaseAfterDays?: number
+    maxRevisions?: number
+    maxBidsPerRequest?: number
+    requestExpiryDays?: number
+    allowPublicStore?: boolean
+    allowOpenRequests?: boolean
+}
+
+
+
 // ============================================================
 // INPUT DTOs (request bodies)
 // ============================================================
@@ -1014,6 +1042,16 @@ export const projecthubService = {
                     dto,
                 )
                 .then((r) => r.data)
+        },
+
+    },
+    // add under the existing `admin: {...}` object:
+    settings: {
+        get() {
+            return apiClient.get<HubSettingsData>('/projecthub/admin/settings').then((r) => r.data)
+        },
+        update(dto: UpdateHubSettingsInput) {
+            return apiClient.put<HubSettingsData>('/projecthub/admin/settings', dto).then((r) => r.data)
         },
     },
 

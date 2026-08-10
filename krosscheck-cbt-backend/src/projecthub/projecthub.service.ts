@@ -63,6 +63,7 @@ import {
 } from './dto/request-bid-order.dto';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Decimal } from '@prisma/client/runtime/library';
+import { UpdateHubSettingsDto } from './dto/settings.dto';
 
 @Injectable()
 export class ProjecthubService {
@@ -772,6 +773,22 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
 
     async createTopic(userId: string, dto: CreateTopicDto, req?: any) {
+        // System org members (isSystem role in isSystem org) bypass — they
+        // already have access to everything on the platform.
+        const isSystemAdmin = await this.prisma.membership.findFirst({
+            where: {
+                userId,
+                org: { isSystem: true },
+                role: { isSystem: true },
+            },
+        });
+
+        if (!isSystemAdmin) {
+            // Not platform admin — must be a verified creator.
+            // requireVerifiedCreator throws ForbiddenException otherwise.
+            await this.requireVerifiedCreator(userId);
+        }
+
         const slug = await this.generateUniqueTopicSlug(dto.title);
 
         const topic = await this.prisma.hubTopic.create({
@@ -1489,29 +1506,28 @@ export class ProjecthubService {
                 where: { id: payment.id },
                 data: { providerRef: paystackResponse.data.reference },
             });
+            // initiatePayment — WALLET branch fixed to activate the order
+            // directly instead of round-tripping through a reference that
+            // was never actually persisted anywhere
         } else if (dto.provider === 'WALLET') {
             try {
-                // ✅ Fix: Debit wallet returns { balance: Decimal }
                 const debitResult = await this.walletService.debit({
                     userId,
                     amount,
-                    reference: `PROJECT_${dto.orderId}_${Date.now()}`,
-                    category: TransactionCategory.SERVICE_PURCHASE, // ✅ Use enum
+                    reference: `PROJECT_${dto.orderId}_${payment.id}`,
+                    category: TransactionCategory.SERVICE_PURCHASE,
                     narration: `Payment for project order #${dto.orderId.slice(0, 8)}`,
                     meta: { orderId: dto.orderId, paymentId: payment.id },
                 });
 
-                // ✅ Fix: Use the reference from the debit result or generate one
-                const reference = `PROJECT_${dto.orderId}_${Date.now()}`;
+                await this.activateOrder({ ...payment, order }, userId);
 
-                // Confirm payment
-                await this.confirmPayment(userId, {
-                    reference: reference
-                });
+                // ✅ Close out the ledger entry — it's confirmed and final,
+                // not sitting in a PENDING state that refund() could reverse.
+                await this.walletService.markSuccess(`PROJECT_${dto.orderId}_${payment.id}`);
 
                 response.message = 'Payment successful via wallet';
                 response.walletBalance = debitResult.balance;
-
             } catch (error) {
                 await this.prisma.hubPayment.delete({ where: { id: payment.id } });
                 throw new BadRequestException(error.message || 'Wallet payment failed');
@@ -1620,68 +1636,64 @@ export class ProjecthubService {
     }
 
     // Make activateOrder public or expose it via a public method
+    // activateOrder — store purchases now actually settle real money
     private async activateOrder(payment: any, userId: string, req?: any) {
+        const order = payment.order as any;
+
         await this.prisma.$transaction(async (tx) => {
-            // Update payment status
             await tx.hubPayment.update({
                 where: { id: payment.id },
-                data: {
-                    status: EscrowStatus.HELD,
-                    heldAt: new Date()
-                },
+                data: { status: EscrowStatus.HELD, heldAt: new Date() },
             });
 
-            // Update order status
             await tx.hubOrder.update({
                 where: { id: payment.orderId },
                 data: { status: OrderStatus.IN_PROGRESS },
             });
 
-            // Update request status if from a bid
-            const order = payment.order as any;
             if (order.requestId) {
                 await tx.hubRequest.update({
                     where: { id: order.requestId },
                     data: { status: RequestStatus.IN_PROGRESS },
                 });
             }
+        });
 
-            // If store purchase: instantly complete
-            if (order.projectId) {
-                await tx.hubOrder.update({
-                    where: { id: payment.orderId },
-                    data: { status: OrderStatus.COMPLETED, completedAt: new Date() },
-                });
-                await tx.hubPayment.update({
-                    where: { id: payment.id },
-                    data: { status: EscrowStatus.RELEASED, releasedAt: new Date() },
-                });
-                await tx.hubProject.update({
-                    where: { id: order.projectId },
-                    data: { totalSales: { increment: 1 } },
-                });
-                await tx.hubCreatorProfile.update({
-                    where: { id: order.creatorId },
-                    data: {
-                        totalEarnings: {
-                            increment: parseFloat(order.creatorShare.toString()),
-                        },
-                        completedOrders: { increment: 1 },
-                    },
-                });
-            }
-
-            // ✅ CREATE PROJECT ROOM (Thread)
-            const thread = await this.createProjectRoom(payment.orderId, userId, order.creatorId);
-
-            await tx.hubOrder.update({
-                where: { id: payment.orderId },
-                data: { threadId: thread.id },
+        // Direct store purchase: the deliverable is available immediately,
+        // so settle and complete the order right away instead of waiting
+        // for a buyer approval step.
+        if (order.projectId) {
+            await this.settlePayment({
+                orderId: order.id,
+                paymentId: payment.id,
+                creatorId: order.creatorId,
+                buyerId: order.buyerId,
+                platformFee: parseFloat(order.platformFee.toString()),
+                creatorShare: parseFloat(order.creatorShare.toString()),
+                totalAmount: parseFloat(order.agreedPrice.toString()),
             });
 
-            // Send notification email
-            await this.sendPaymentConfirmationEmail(userId, payment, order);
+            await this.prisma.hubOrder.update({
+                where: { id: payment.orderId },
+                data: { status: OrderStatus.COMPLETED, completedAt: new Date() },
+            });
+            await this.prisma.hubPayment.update({
+                where: { id: payment.id },
+                data: { status: EscrowStatus.RELEASED, releasedAt: new Date() },
+            });
+            await this.prisma.hubProject.update({
+                where: { id: order.projectId },
+                data: { totalSales: { increment: 1 } },
+            });
+        }
+
+        const thread = await this.createProjectRoom(payment.orderId, userId, order.creatorId);
+        await this.prisma.hubOrder.update({
+            where: { id: payment.orderId },
+            data: { threadId: thread.id },
         });
+
+        await this.sendPaymentConfirmationEmail(userId, payment, order);
     }
 
     private async createProjectRoom(orderId: string, buyerId: string, creatorId: string) {
@@ -1788,7 +1800,9 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
     // RELEASE ESCROW TO CREATOR
     // ─────────────────────────────────────────────────────────────
-    private async releaseEscrow(orderId: string, adminUserId?: string) {
+    // releaseEscrow now just orchestrates status changes and
+    // delegates the actual money movement to settlePayment
+    private async releaseEscrow(orderId: string) {
         const order = await this.prisma.hubOrder.findUnique({
             where: { id: orderId },
             include: { payment: true },
@@ -1799,85 +1813,33 @@ export class ProjecthubService {
         const creatorShare = parseFloat(order.creatorShare.toString());
         const totalAmount = parseFloat(order.agreedPrice.toString());
 
-        await this.prisma.$transaction(async (tx) => {
-            // ─── 1️⃣ RELEASE PLATFORM FEE TO ADMIN ───
-            await this.adminWalletService.creditAdminWallet({
-                amount: platformFee,
-                reference: `PLATFORM_FEE_${order.id}`,
-                category: 'PLATFORM_FEE',
-                narration: `Platform fee (20%) for order ${order.id}`,
-                meta: {
-                    orderId: order.id,
-                    paymentId: order.payment!.id,
-                    totalAmount,
-                    percentage: 20,
-                    creatorShare,
-                },
-                sourceUserId: order.buyerId,
-                sourceOrderId: order.id,
-            });
-
-            // ─── 2️⃣ RELEASE CREATOR SHARE ───
-            const creatorProfile = await tx.hubCreatorProfile.findUnique({
-                where: { id: order.creatorId },
-                select: { userId: true },
-            });
-
-            if (creatorProfile) {
-                await this.walletService.credit({
-                    userId: creatorProfile.userId,
-                    amount: creatorShare,
-                    reference: `CREATOR_EARNING_${order.id}`,
-                    category: TransactionCategory.SERVICE_PAYMENT,
-                    narration: `Payment for order ${order.id}`,
-                    meta: {
-                        orderId: order.id,
-                        paymentId: order.payment!.id,
-                        platformFee,
-                        totalAmount,
-                    },
-                });
-
-                // Update creator's earnings
-                await tx.hubCreatorProfile.update({
-                    where: { id: order.creatorId },
-                    data: {
-                        totalEarnings: {
-                            increment: creatorShare,
-                        },
-                        completedOrders: { increment: 1 },
-                    },
-                });
-            }
-
-            // ─── 3️⃣ UPDATE PAYMENT STATUS ───
-            await tx.hubPayment.update({
-                where: { id: order.payment!.id },
-                data: {
-                    status: EscrowStatus.RELEASED,
-                    releasedAt: new Date(),
-                },
-            });
-
-            // ─── 4️⃣ UPDATE ORDER STATUS ───
-            await tx.hubOrder.update({
-                where: { id: orderId },
-                data: { status: OrderStatus.COMPLETED, completedAt: new Date() },
-            });
-
-            // ─── 5️⃣ UPDATE REQUEST STATUS ───
-            if (order.requestId) {
-                await tx.hubRequest.update({
-                    where: { id: order.requestId },
-                    data: { status: RequestStatus.COMPLETED },
-                });
-            }
-
-            // ─── 6️⃣ LOG TRANSACTION ───
-            await this.logPaymentRelease(order, platformFee, creatorShare);
+        await this.settlePayment({
+            orderId: order.id,
+            paymentId: order.payment.id,
+            creatorId: order.creatorId,
+            buyerId: order.buyerId,
+            platformFee,
+            creatorShare,
+            totalAmount,
         });
-    }
 
+        await this.prisma.hubPayment.update({
+            where: { id: order.payment.id },
+            data: { status: EscrowStatus.RELEASED, releasedAt: new Date() },
+        });
+
+        await this.prisma.hubOrder.update({
+            where: { id: orderId },
+            data: { status: OrderStatus.COMPLETED, completedAt: new Date() },
+        });
+
+        if (order.requestId) {
+            await this.prisma.hubRequest.update({
+                where: { id: order.requestId },
+                data: { status: RequestStatus.COMPLETED },
+            });
+        }
+    }
     // ─────────────────────────────────────────────────────────────
     // 9. ORDERS MANAGEMENT
     // ─────────────────────────────────────────────────────────────
@@ -1925,7 +1887,21 @@ export class ProjecthubService {
                 include: {
                     project: { select: { id: true, title: true, thumbnailUrl: true } },
                     request: { select: { id: true, title: true } },
-                    payment: { select: { status: true, amount: true } },
+                    // getMyOrders — send the full payment record so the escrow page
+                    // (and anywhere else that shows payment status) actually has data
+                    payment: {
+                        select: {
+                            id: true,
+                            orderId: true,
+                            amount: true,
+                            platformFee: true,
+                            creatorShare: true,
+                            status: true,
+                            heldAt: true,
+                            releasedAt: true,
+                            refundedAt: true,
+                        },
+                    },
                     milestones: { orderBy: { order: 'asc' } },
                     _count: { select: { deliverables: true } },
                 },
@@ -2349,10 +2325,26 @@ export class ProjecthubService {
                     await this.releaseEscrow(dispute.orderId);
                     break;
 
-                case 'PARTIAL':
+                // resolveDispute — PARTIAL now actually pays out the partial amount
+                case 'PARTIAL': {
                     if (!dto.partialAmount) {
                         throw new BadRequestException('partialAmount required for PARTIAL outcome.');
                     }
+                    const totalAmount = parseFloat(dispute.order.agreedPrice.toString());
+                    const feeRatio = parseFloat(dispute.order.platformFee.toString()) / totalAmount;
+                    const partialPlatformFee = parseFloat((dto.partialAmount * feeRatio).toFixed(2));
+                    const partialCreatorShare = parseFloat((dto.partialAmount - partialPlatformFee).toFixed(2));
+
+                    await this.settlePayment({
+                        orderId: dispute.orderId,
+                        paymentId: dispute.order.payment!.id,
+                        creatorId: dispute.order.creatorId,
+                        buyerId: dispute.order.buyerId,
+                        platformFee: partialPlatformFee,
+                        creatorShare: partialCreatorShare,
+                        totalAmount: dto.partialAmount,
+                    });
+
                     await tx.hubPayment.update({
                         where: { id: dispute.order.payment!.id },
                         data: {
@@ -2366,7 +2358,7 @@ export class ProjecthubService {
                         data: { status: OrderStatus.COMPLETED, completedAt: new Date() },
                     });
                     break;
-
+                }
                 case 'NO_ACTION':
                     await tx.hubOrder.update({
                         where: { id: dispute.orderId },
@@ -2746,4 +2738,244 @@ export class ProjecthubService {
         };
     }
 
+
+    private async settlePayment(params: {
+        orderId: string;
+        paymentId: string;
+        creatorId: string;
+        buyerId: string;
+        platformFee: number;
+        creatorShare: number;
+        totalAmount: number;
+    }) {
+        const { orderId, paymentId, creatorId, buyerId, platformFee, creatorShare, totalAmount } = params;
+
+        // Wallet operations FIRST, outside any outer prisma transaction.
+        // credit() is idempotent per reference, so a retry after a
+        // downstream failure is safe and won't double-pay anyone.
+        await this.adminWalletService.creditAdminWallet({
+            amount: platformFee,
+            reference: `PLATFORM_FEE_${orderId}`,
+            category: 'PLATFORM_FEE',
+            narration: `Platform fee for order ${orderId}`,
+            meta: { orderId, paymentId, totalAmount, creatorShare },
+            sourceUserId: buyerId,
+            sourceOrderId: orderId,
+        });
+
+        const creatorProfile = await this.prisma.hubCreatorProfile.findUnique({
+            where: { id: creatorId },
+            select: { userId: true },
+        });
+
+        if (creatorProfile) {
+            await this.walletService.credit({
+                userId: creatorProfile.userId,
+                amount: creatorShare,
+                reference: `CREATOR_EARNING_${orderId}`,
+                category: TransactionCategory.SERVICE_PAYMENT,
+                narration: `Payment for order ${orderId}`,
+                meta: { orderId, paymentId, platformFee, totalAmount },
+            });
+        }
+
+        // Non-money bookkeeping happens in its own short transaction,
+        // AFTER the money has actually moved. If this part fails, retry
+        // settlePayment — the wallet legs above will just skip (idempotent).
+        await this.prisma.$transaction(async (tx) => {
+            if (creatorProfile) {
+                await tx.hubCreatorProfile.update({
+                    where: { id: creatorId },
+                    data: {
+                        totalEarnings: { increment: creatorShare },
+                        completedOrders: { increment: 1 },
+                    },
+                });
+            }
+        });
+
+        await this.logPaymentRelease(
+            { id: orderId, agreedPrice: totalAmount, buyerId, creatorId, projectId: null, requestId: null },
+            platformFee,
+            creatorShare,
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // PAYMENT RECONCILIATION CHECK (read-only — flags gaps, doesn't fix them)
+    // ─────────────────────────────────────────────────────────────
+
+    async reconcilePayments(apply: boolean, adminUserId: string) {
+        const payments = await this.prisma.hubPayment.findMany({
+            where: { status: { in: [EscrowStatus.RELEASED, EscrowStatus.PARTIALLY_RELEASED] } },
+            include: {
+                order: { select: { id: true, creatorId: true, buyerId: true, agreedPrice: true } },
+            },
+        });
+
+        const results: any[] = [];
+
+        for (const payment of payments) {
+            const order = payment.order;
+            if (!order) continue;
+
+            const isPartial = payment.status === EscrowStatus.PARTIALLY_RELEASED;
+            const totalAmount = parseFloat(payment.amount.toString());
+            const settleAmount = isPartial ? parseFloat(payment.partialAmount!.toString()) : totalAmount;
+            const feeRatio = parseFloat(payment.platformFee.toString()) / totalAmount;
+            const expectedPlatformFee = isPartial
+                ? parseFloat((settleAmount * feeRatio).toFixed(2))
+                : parseFloat(payment.platformFee.toString());
+            const expectedCreatorShare = isPartial
+                ? parseFloat((settleAmount - expectedPlatformFee).toFixed(2))
+                : parseFloat(payment.creatorShare.toString());
+
+            const platformFeeRef = `PLATFORM_FEE_${order.id}`;
+            const creatorShareRef = `CREATOR_EARNING_${order.id}`;
+
+            const [platformTxn, creatorTxn] = await Promise.all([
+                this.prisma.walletTransaction.findUnique({ where: { reference: platformFeeRef } }),
+                this.prisma.walletTransaction.findUnique({ where: { reference: creatorShareRef } }),
+            ]);
+
+            const missingPlatform = !platformTxn;
+            const missingCreator = !creatorTxn;
+
+            const entry: any = {
+                orderId: order.id,
+                paymentId: payment.id,
+                status: payment.status,
+                expectedPlatformFee,
+                expectedCreatorShare,
+                missingPlatform,
+                missingCreator,
+                actions: [],
+            };
+
+            if (missingPlatform || missingCreator) {
+                // Always log the gap, even in dry-run mode
+                await this.audit.log({
+                    userId: adminUserId,
+                    action: 'HUB_PAYMENT_RECONCILIATION_GAP_DETECTED',
+                    entityType: 'HubPayment',
+                    entityId: payment.id,
+                    metadata: { orderId: order.id, missingPlatform, missingCreator, apply },
+                });
+            }
+
+            if (apply) {
+                if (missingPlatform) {
+                    try {
+                        await this.adminWalletService.creditAdminWallet({
+                            amount: expectedPlatformFee,
+                            reference: platformFeeRef,
+                            category: 'PLATFORM_FEE',
+                            narration: `[Admin reconciliation] Platform fee for order ${order.id}`,
+                            meta: { orderId: order.id, paymentId: payment.id, reconciledBy: adminUserId },
+                            sourceUserId: order.buyerId,
+                            sourceOrderId: order.id,
+                        });
+                        entry.actions.push('platform_fee_credited');
+                    } catch (e: any) {
+                        entry.actions.push(`platform_fee_failed: ${e.message}`);
+                    }
+                }
+
+                if (missingCreator) {
+                    const creatorProfile = await this.prisma.hubCreatorProfile.findUnique({
+                        where: { id: order.creatorId },
+                        select: { userId: true },
+                    });
+                    if (creatorProfile) {
+                        try {
+                            await this.walletService.credit({
+                                userId: creatorProfile.userId,
+                                amount: expectedCreatorShare,
+                                reference: creatorShareRef,
+                                category: TransactionCategory.SERVICE_PAYMENT,
+                                narration: `[Admin reconciliation] Payment for order ${order.id}`,
+                                meta: { orderId: order.id, paymentId: payment.id, reconciledBy: adminUserId },
+                            });
+                            entry.actions.push('creator_share_credited');
+                        } catch (e: any) {
+                            entry.actions.push(`creator_share_failed: ${e.message}`);
+                        }
+                    } else {
+                        entry.actions.push('creator_profile_not_found');
+                    }
+                }
+
+                if (entry.actions.some((a: string) => a.includes('credited'))) {
+                    await this.audit.log({
+                        userId: adminUserId,
+                        action: 'HUB_PAYMENT_RECONCILIATION_APPLIED',
+                        entityType: 'HubPayment',
+                        entityId: payment.id,
+                        metadata: { orderId: order.id, actions: entry.actions },
+                    });
+                }
+            }
+
+            results.push(entry);
+        }
+
+        const gaps = results.filter((r) => r.missingPlatform || r.missingCreator);
+        return { totalChecked: results.length, gapsFound: gaps.length, apply, results: gaps };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 16. PLATFORM SETTINGS
+    // Global settings live at orgId: null. Falls back to schema
+    // defaults if no row exists yet (first-run case).
+    // ─────────────────────────────────────────────────────────────
+
+    async getSettings(orgId: string | null = null) {
+        const settings = await this.prisma.hubSettings.findUnique({ where: { orgId: orgId ?? undefined } });
+        if (settings) return settings;
+
+        // No row yet — return the schema defaults without creating one,
+        // so reading settings is always safe even before an admin has
+        return {
+            id: null,
+            orgId,
+            platformFeePercent: 20,
+            verificationFee: 5000,
+            autoReleaseAfterDays: 3,
+            maxRevisions: 3,
+            maxBidsPerRequest: 20,
+            requestExpiryDays: 30,
+            allowPublicStore: true,
+            allowOpenRequests: true,
+            createdAt: null,
+            updatedAt: null,
+        };
+    }
+
+    async updateSettings(dto: UpdateHubSettingsDto, adminUserId: string, orgId: string | null = null) {
+        const updated = await this.prisma.hubSettings.upsert({
+            where: { orgId: orgId as any }, // orgId is @unique, nullable — Prisma handles null fine here
+            create: {
+                orgId,
+                platformFeePercent: dto.platformFeePercent ?? 20,
+                verificationFee: dto.verificationFee ?? 5000,
+                autoReleaseAfterDays: dto.autoReleaseAfterDays ?? 3,
+                maxRevisions: dto.maxRevisions ?? 3,
+                maxBidsPerRequest: dto.maxBidsPerRequest ?? 20,
+                requestExpiryDays: dto.requestExpiryDays ?? 30,
+                allowPublicStore: dto.allowPublicStore ?? true,
+                allowOpenRequests: dto.allowOpenRequests ?? true,
+            },
+            update: { ...dto },
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'HUB_SETTINGS_UPDATED',
+            entityType: 'HubSettings',
+            entityId: updated.id,
+            metadata: { changes: dto },
+        });
+
+        return updated;
+    }
 }

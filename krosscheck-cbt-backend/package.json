@@ -22,7 +22,9 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "setup-platform": "tsx src/scripts/setup-platform.ts",
-    "setup-platform:prod": "NODE_ENV=production tsx src/scripts/setup-platform.ts"
+    "setup-platform:prod": "NODE_ENV=production tsx src/scripts/setup-platform.ts",
+    "reconcile-hub-payments": "tsx src/scripts/reconcile-hub-payments.ts",
+    "reconcile-hub-payments:apply": "tsx src/scripts/reconcile-hub-payments.ts --apply"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.884.0",
