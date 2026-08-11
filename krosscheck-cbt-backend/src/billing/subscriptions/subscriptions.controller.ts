@@ -29,7 +29,7 @@ export class SubscriptionsController {
         @Body() body: { planId: string; sectorId?: string; subscriptionType?: 'user' | 'org' }
     ): Promise<SubscriptionResponse> {
         const user = req.user;
-        
+
         // 🔥 FIX: Let the client specify subscription type, don't auto-decide based on org membership
         let orgId: string | undefined = undefined;
         let userId: string | undefined = undefined;
@@ -72,10 +72,10 @@ export class SubscriptionsController {
         @Req() req: any,
         @Query('sectorId') sectorId: string,
     ) {
-        console.log('🔍 [CHECK-ACCESS] Route hit', { 
-            sectorId, 
+        console.log('🔍 [CHECK-ACCESS] Route hit', {
+            sectorId,
             userId: req.user?.id,
-            orgId: req.user?.orgId 
+            orgId: req.user?.orgId
         });
 
         if (!sectorId) {
@@ -99,11 +99,11 @@ export class SubscriptionsController {
     // 🔹 Get user's active subscriptions - MUST BE BEFORE :id ROUTE
     @Get('user/active')
     async getUserSubscriptions(@Req() req: any) {
-        console.log('📋 [USER/ACTIVE] Route hit', { 
+        console.log('📋 [USER/ACTIVE] Route hit', {
             userId: req.user?.id,
-            orgId: req.user?.orgId 
+            orgId: req.user?.orgId
         });
-        
+
         const user = req.user;
 
         // 🔥 FIX: Always pass both userId AND orgId
@@ -118,23 +118,23 @@ export class SubscriptionsController {
     @Get('user/personal')
     async getUserPersonalSubscriptions(@Req() req: any) {
         console.log('📋 [USER/PERSONAL] Route hit', { userId: req.user?.id });
-        
+
         const result = await this.subscriptionsService.getUserSubscriptions(
             req.user.id,  // Only userId
             undefined     // No orgId - only personal subscriptions
         );
-        
+
         return result.userSubscriptions; // Return only personal subscriptions
     }
 
     // 🔹 Get organization subscriptions (for org members)
     @Get('org/subscriptions')
     async getOrgSubscriptions(@Req() req: any) {
-        console.log('📋 [ORG/SUBSCRIPTIONS] Route hit', { 
+        console.log('📋 [ORG/SUBSCRIPTIONS] Route hit', {
             userId: req.user?.id,
-            orgId: req.user?.orgId 
+            orgId: req.user?.orgId
         });
-        
+
         if (!req.user.orgId) {
             throw new BadRequestException('Organization context required');
         }
@@ -143,7 +143,7 @@ export class SubscriptionsController {
             req.user.id,   // Pass userId for membership verification
             req.user.orgId // Pass orgId for org subscriptions
         );
-        
+
         return result.orgSubscriptions; // Return only org subscriptions
     }
 
@@ -160,12 +160,12 @@ export class SubscriptionsController {
         @Req() req: any,
         @Param('sectorId') sectorId: string
     ) {
-        console.log('🐛 [DEBUG] User status check', { 
-            sectorId, 
+        console.log('🐛 [DEBUG] User status check', {
+            sectorId,
             userId: req.user?.id,
-            orgId: req.user?.orgId 
+            orgId: req.user?.orgId
         });
-        
+
         const user = req.user;
 
         const subscriptions = await this.subscriptionsService.getUserSubscriptions(
@@ -219,18 +219,30 @@ export class SubscriptionsController {
     // ⚠️ DYNAMIC ROUTE - MUST BE LAST!
     // This catches anything that doesn't match above routes
     // ==========================================
-    
+
     // 🔹 Get subscription by ID - MUST BE LAST
     @Get(':id')
     async findOne(@Param('id') id: string) {
         console.log('🔍 [GET BY ID] Route hit', { id });
-        
+
         // Prevent accidental matches
         const commonPaths = ['check-access', 'user', 'recommendation', 'all', 'org'];
         if (commonPaths.includes(id)) {
             throw new BadRequestException('Invalid subscription ID');
         }
-        
+
         return this.subscriptionsService.findOne(id);
+    }
+
+    @Post('subscribe')
+    async subscribeToPlan(@Req() req, @Body() body: { planId: string; resourceType?: string; resourceId?: string }) {
+        const user = req.user;
+        return this.subscriptionsService.subscribeToProductPlan({
+            userId: user.orgId ? undefined : user.id,
+            orgId: user.orgId,
+            planId: body.planId,
+            resourceType: body.resourceType,
+            resourceId: body.resourceId,
+        });
     }
 }

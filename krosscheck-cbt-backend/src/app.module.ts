@@ -48,6 +48,7 @@ import { UnifiedNotificationsModule } from './unifiednotification/notifications.
 import { AcademicRecordsModule } from './academic-records/academic-records.module';
 import { ProjecthubModule } from './projecthub/projecthub.module';
 import { AdminWalletModule } from './projecthub/admin-wallet/admin-wallet.module';
+import { EntitlementsModule } from './entitlements/entitlements.module';
 
 @Module({
   imports: [
@@ -100,6 +101,7 @@ import { AdminWalletModule } from './projecthub/admin-wallet/admin-wallet.module
     ProjecthubModule,
 
     AdminWalletModule,
+    EntitlementsModule,
   ],
   controllers: [AppController],
   providers: [

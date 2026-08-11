@@ -270,7 +270,7 @@ export class SubscriptionsService {
                     status: 'ACTIVE',
                     endDate: { gt: new Date() }
                 },
-                include: { plan: true }
+                include: { plan: { include: { subscriptionProduct: true } } }
             });
 
             // Check if user has direct subscription to this sector
@@ -284,7 +284,7 @@ export class SubscriptionsService {
             }
 
             // Check if user has general subscription that grants access
-            const userGeneralSub = userSubscriptions.find(sub => !sub.sectorId);
+            const userGeneralSub = userSubscriptions.find(sub => !sub.sectorId && sub.plan.subscriptionProduct?.key === 'CBT_SECTOR_ACCESS');
             if (userGeneralSub) {
                 const planCode = userGeneralSub.plan.code;
                 if (sector.isRestricted && !sector.isPremium) {
@@ -322,7 +322,7 @@ export class SubscriptionsService {
                         status: 'ACTIVE',
                         endDate: { gt: new Date() }
                     },
-                    include: { plan: true }
+                    include: { plan: { include: { subscriptionProduct: true } } }
                 });
 
                 // Check if org has subscription that grants access to this sector
@@ -475,5 +475,90 @@ export class SubscriptionsService {
             where: { id: sectorId },
             data: { subscriberCount }
         });
+    }
+
+    // added to SubscriptionsService — new method, existing createSubscription untouched
+
+    async subscribeToProductPlan(params: {
+        userId?: string;
+        orgId?: string;
+        planId: string;
+        resourceType?: string;
+        resourceId?: string;
+    }): Promise<SubscriptionResponse> {
+        const { userId, orgId, planId, resourceType, resourceId } = params;
+
+        if (!userId && !orgId) {
+            throw new BadRequestException('Either userId or orgId is required');
+        }
+
+        const plan = await this.prisma.plan.findUnique({
+            where: { id: planId },
+            include: { subscriptionProduct: true },
+        });
+        if (!plan) throw new BadRequestException('Plan not found');
+        if (!plan.subscriptionProduct) throw new BadRequestException('Plan is not attached to a product');
+
+        const existing = await this.prisma.subscription.findFirst({
+            where: {
+                ...(userId ? { userId } : { orgId }),
+                plan: { subscriptionProductId: plan.subscriptionProductId },
+                resourceType: resourceType ?? null,
+                resourceId: resourceId ?? null,
+                status: 'ACTIVE',
+                endDate: { gt: new Date() },
+            },
+        });
+        if (existing) {
+            throw new BadRequestException(`Already has an active subscription for ${plan.subscriptionProduct.key}`);
+        }
+
+        const isFreePlan = Number(plan.price) === 0;
+
+        const subscription = await this.prisma.subscription.create({
+            data: {
+                userId,
+                orgId,
+                planId,
+                resourceType: resourceType ?? null,
+                resourceId: resourceId ?? null,
+                startDate: new Date(),
+                endDate: isFreePlan
+                    ? new Date(new Date().setFullYear(new Date().getFullYear() + 10))
+                    : new Date(new Date().setMonth(new Date().getMonth() + 1)),
+                status: isFreePlan ? 'ACTIVE' : 'PENDING',
+            },
+        });
+
+        const invoiceNumber = await this.generateInvoiceNumber(); // reuse existing private method
+        const invoice = await this.prisma.invoice.create({
+            data: {
+                subscriptionId: subscription.id,
+                invoiceNumber,
+                amount: plan.price,
+                currency: 'NGN',
+                dueDate: new Date(),
+                status: isFreePlan ? 'PAID' : 'PENDING',
+                paidAt: isFreePlan ? new Date() : null,
+            },
+        });
+
+        if (isFreePlan) {
+            return { message: 'Subscription activated successfully', subscription, invoice, payment: null };
+        }
+
+        const entityId = userId || orgId!;
+        let userEmail: string;
+        if (userId) {
+            const user = await this.prisma.user.findUnique({ where: { id: userId } });
+            userEmail = user!.email;
+        } else {
+            const org = await this.prisma.organization.findUnique({ where: { id: orgId! } });
+            userEmail = `${org?.slug}@krosscheckapp.com`;
+        }
+
+        const paymentInit = await this.paymentsService.initializePayment(invoice.id, entityId, userEmail);
+
+        return { message: 'Subscription created. Proceed to payment.', subscription, invoice, payment: paymentInit };
     }
 }

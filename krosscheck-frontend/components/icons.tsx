@@ -95,7 +95,7 @@ export const Icons = {
   ),
   projectHubLogo: () => (
     <div className="flex items-center">
-      <div className="flex items-center space-x-2 mb-4">
+      <div className="space-x-2">
         <Image
           src="/assets/logos/logo.png"
           alt="KrossCheck Logo"

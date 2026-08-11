@@ -123,14 +123,13 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
   const nonFeatured = projects.filter(p => !p.isFeatured)
 
   return (
-    <div className="space-y-6">
+    <div className="">
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-green-50 p-6 text-green-950">
-        <div className="relative z-10 max-w-xl">
+<div className="relative -mx-4 -mt-6 mb-6 overflow-hidden bg-blue-50 px-4 py-8 text-blue-950 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">        <div className="relative z-10 max-w-xl">
           <h1 className="text-2xl font-bold leading-tight mb-2">
             Academic & software projects,<br />built and delivered by experts
           </h1>
-          <p className="text-sm text-green-800/80 mb-5">
+          <p className="text-sm text-blue-800/80 mb-5">
             Access reference projects, research materials, software source code, templates, and educational resources to guide your own work.
           </p>
         </div>
@@ -143,153 +142,156 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
           ].map(s => (
             <div key={s.label} className="text-center">
               <p className="text-2xl font-bold">{s.value}</p>
-              <p className="text-xs text-green-800/70">{s.label}</p>
+              <p className="text-xs text-blue-800/70">{s.label}</p>
             </div>
           ))}
         </div>
       </div>
+      <div className="space-y-6">
 
-      {/* Tabs & Filters */}
-      <div className="border p-4 rounded-lg bg-white">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+
+        {/* Tabs & Filters */}
+        <div className="border p-4 rounded-lg bg-white">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <Suspense>
+              <MarketplaceTabs activeTab={tab} />
+            </Suspense>
+
+            {tab === 'requests' && (
+              <Link
+                href="/projecthub/requests/new"
+                className="inline-flex items-center gap-1.5 self-start rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                Post a request
+              </Link>
+            )}
+          </div>
+
           <Suspense>
-            <MarketplaceTabs activeTab={tab} />
+            <MarketplaceFilters tab={tab} />
           </Suspense>
-
-          {tab === 'requests' && (
-            <Link
-              href="/projecthub/requests/new"
-              className="inline-flex items-center gap-1.5 self-start rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              Post a request
-            </Link>
-          )}
         </div>
 
-        <Suspense>
-          <MarketplaceFilters tab={tab} />
-        </Suspense>
-      </div>
+        {/* ── STORE TAB ── */}
+        {tab === 'store' && (
+          <div className="space-y-8">
+            {featured.length > 0 && !searchParams.search && !searchParams.category && !searchParams.level && (
+              <section>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-foreground">Featured projects</h2>
+                    <p className="text-xs text-muted-foreground">Hand-picked top quality work</p>
+                  </div>
+                  <Link href="?tab=store&sort=rating_desc" className="text-xs text-primary hover:underline flex items-center gap-0.5">
+                    See all <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {featured.map(p => <ProjectCard key={p.id} project={p} />)}
+                </div>
+              </section>
+            )}
 
-      {/* ── STORE TAB ── */}
-      {tab === 'store' && (
-        <div className="space-y-8">
-          {featured.length > 0 && !searchParams.search && !searchParams.category && !searchParams.level && (
             <section>
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-foreground">⭐ Featured projects</h2>
-                  <p className="text-xs text-muted-foreground">Hand-picked top quality work</p>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {searchParams.search || searchParams.category || searchParams.level
+                      ? `Results (${projects.length})`
+                      : 'Projects'}
+                  </h2>
+                  {!searchParams.search && (
+                    <p className="text-xs text-muted-foreground">{projects.length} projects available</p>
+                  )}
                 </div>
-                <Link href="?tab=store&sort=rating_desc" className="text-xs text-primary hover:underline flex items-center gap-0.5">
-                  See all <ArrowRight className="h-3 w-3" />
-                </Link>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {featured.map(p => <ProjectCard key={p.id} project={p} />)}
-              </div>
+
+              {projects.length === 0 ? (
+                <EmptyState
+                  icon={ShieldCheck}
+                  title="No projects found"
+                  description="Try adjusting your filters or search term."
+                  action={
+                    <Link href="?tab=store">
+                      <Button variant="outline" size="sm">Clear filters</Button>
+                    </Link>
+                  }
+                />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {(searchParams.search || searchParams.category || searchParams.level ? projects : nonFeatured).map(p => (
+                    <ProjectCard key={p.id} project={p} />
+                  ))}
+                </div>
+              )}
             </section>
-          )}
+          </div>
+        )}
 
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  {searchParams.search || searchParams.category || searchParams.level
-                    ? `Results (${projects.length})`
-                    : 'All projects'}
-                </h2>
-                {!searchParams.search && (
-                  <p className="text-xs text-muted-foreground">{projects.length} projects available</p>
-                )}
+        {/* ── TOPICS TAB ── */}
+        {tab === 'topics' && (
+          <div className="space-y-6">
+            {!searchParams.search && !searchParams.category && (
+              <div className="rounded-xl border bg-muted/40 p-4 flex items-start gap-3">
+                <TrendingUp className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-foreground mb-0.5">How topic ideas work</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    These are project titles and ideas — not completed work. Each topic shows available
+                    ready-made projects and open requests. Click any topic to see what's available or post a custom request.
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
-            {projects.length === 0 ? (
+            {topics.length === 0 ? (
               <EmptyState
-                icon={ShieldCheck}
-                title="No projects found"
-                description="Try adjusting your filters or search term."
-                action={
-                  <Link href="?tab=store">
-                    <Button variant="outline" size="sm">Clear filters</Button>
-                  </Link>
-                }
+                icon={TrendingUp}
+                title="No topics found"
+                description="Try a different search term or category."
               />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(searchParams.search || searchParams.category || searchParams.level ? projects : nonFeatured).map(p => (
-                  <ProjectCard key={p.id} project={p} />
+                {topics.map(t => <TopicCard key={t.id} topic={t} />)}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── REQUESTS TAB ── */}
+        {tab === 'requests' && (
+          <div className="space-y-4">
+            {!searchParams.search && (
+              <div className="rounded-xl border bg-amber-50 border-amber-200 p-4 flex items-start gap-3">
+                <ShieldCheck className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-amber-800 mb-0.5">Verified creators only</p>
+                  <p className="text-xs text-amber-700 leading-relaxed">
+                    Only verified creators can submit bids on open requests.{' '}
+                    <Link href="/projecthub/creator/verify" className="underline font-medium">
+                      Apply for verification →
+                    </Link>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {requests.length === 0 ? (
+              <EmptyState
+                icon={Zap}
+                title="No open requests"
+                description="No requests match your filters. Try adjusting your search."
+              />
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {requests.map(r => (
+                  <RequestCard key={r.id} request={r} showBidCta />
                 ))}
               </div>
             )}
-          </section>
-        </div>
-      )}
-
-      {/* ── TOPICS TAB ── */}
-      {tab === 'topics' && (
-        <div className="space-y-6">
-          {!searchParams.search && !searchParams.category && (
-            <div className="rounded-xl border bg-muted/40 p-4 flex items-start gap-3">
-              <TrendingUp className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-              <div>
-                <p className="text-sm font-medium text-foreground mb-0.5">How topic ideas work</p>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  These are project titles and ideas — not completed work. Each topic shows available
-                  ready-made projects and open requests. Click any topic to see what's available or post a custom request.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {topics.length === 0 ? (
-            <EmptyState
-              icon={TrendingUp}
-              title="No topics found"
-              description="Try a different search term or category."
-            />
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {topics.map(t => <TopicCard key={t.id} topic={t} />)}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── REQUESTS TAB ── */}
-      {tab === 'requests' && (
-        <div className="space-y-4">
-          {!searchParams.search && (
-            <div className="rounded-xl border bg-amber-50 border-amber-200 p-4 flex items-start gap-3">
-              <ShieldCheck className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
-              <div>
-                <p className="text-sm font-medium text-amber-800 mb-0.5">Verified creators only</p>
-                <p className="text-xs text-amber-700 leading-relaxed">
-                  Only verified creators can submit bids on open requests.{' '}
-                  <Link href="/projecthub/creator/verify" className="underline font-medium">
-                    Apply for verification →
-                  </Link>
-                </p>
-              </div>
-            </div>
-          )}
-
-          {requests.length === 0 ? (
-            <EmptyState
-              icon={Zap}
-              title="No open requests"
-              description="No requests match your filters. Try adjusting your search."
-            />
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {requests.map(r => (
-                <RequestCard key={r.id} request={r} showBidCta />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
