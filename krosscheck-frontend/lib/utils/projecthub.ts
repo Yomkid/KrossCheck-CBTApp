@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import type { ProjectType } from '@/types/1projecthub'
+import type { ProjectType } from '@/types/projecthub'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))

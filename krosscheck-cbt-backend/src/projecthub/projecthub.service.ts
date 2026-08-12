@@ -64,6 +64,7 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Decimal } from '@prisma/client/runtime/library';
 import { UpdateHubSettingsDto } from './dto/settings.dto';
+import { EntitlementsService } from 'src/entitlements/entitlements.service';
 
 @Injectable()
 export class ProjecthubService {
@@ -76,6 +77,7 @@ export class ProjecthubService {
         private paystackService: PaystackService,  // ✅ Add paystack service
         private adminWalletService: AdminWalletService,
         private mailService: MailService,          // ✅ Add mail service
+        private entitlementsService: EntitlementsService, // NEW
     ) { }
 
     // ─────────────────────────────────────────────────────────────
@@ -95,13 +97,10 @@ export class ProjecthubService {
         return { page, limit, total, pages: Math.ceil(total / limit) };
     }
 
-    private calculateFees(agreedPrice: number): {
-        platformFee: number;
-        creatorShare: number;
-    } {
-        const platformFee = parseFloat(
-            ((agreedPrice * PLATFORM_FEE_PERCENT) / 100).toFixed(2),
-        );
+    // after:
+    private async calculateFees(agreedPrice: number, creatorUserId: string): Promise<{ platformFee: number; creatorShare: number }> {
+        const benefits = await this.getCreatorBenefits(creatorUserId);
+        const platformFee = parseFloat(((agreedPrice * benefits.commissionRate) / 100).toFixed(2));
         const creatorShare = parseFloat((agreedPrice - platformFee).toFixed(2));
         return { platformFee, creatorShare };
     }
@@ -460,6 +459,15 @@ export class ProjecthubService {
         req?: any,
     ) {
         const creator = await this.requireVerifiedCreator(userId);
+
+        const activeListingCount = await this.prisma.hubProject.count({
+            where: { creatorId: creator.id, status: { in: [ProjectHubStatus.DRAFT, ProjectHubStatus.PUBLISHED] } },
+        });
+        await this.entitlementsService.assertWithinLimit(
+            { userId, productKey: 'PROJECTHUB_CREATOR' },
+            'maxActiveListings',
+            activeListingCount,
+        );
 
         const slug = await this.generateUniqueProjectSlug(dto.title);
 
@@ -1147,6 +1155,16 @@ export class ProjecthubService {
     async submitBid(userId: string, dto: CreateBidDto, req?: any) {
         const creator = await this.requireVerifiedCreator(userId);
 
+        const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const bidsThisMonth = await this.prisma.hubBid.count({
+            where: { creatorId: creator.id, createdAt: { gte: startOfMonth } },
+        });
+        await this.entitlementsService.assertWithinLimit(
+            { userId, productKey: 'PROJECTHUB_CREATOR' },
+            'bidsPerMonth',
+            bidsThisMonth,
+        );
+
         const request = await this.prisma.hubRequest.findUnique({
             where: { id: dto.requestId },
             include: { _count: { select: { bids: true } } },
@@ -1284,8 +1302,9 @@ export class ProjecthubService {
         const deadline = new Date();
         deadline.setDate(deadline.getDate() + bid.deliveryDays);
 
-        const { platformFee, creatorShare } = this.calculateFees(
+        const { platformFee, creatorShare } = await this.calculateFees(
             parseFloat(bid.price.toString()),
+            bid.creator.userId,
         );
 
         const result = await this.prisma.$transaction(async (tx) => {
@@ -1380,7 +1399,7 @@ export class ProjecthubService {
         }
 
         const price = parseFloat(project.price.toString());
-        const { platformFee, creatorShare } = this.calculateFees(price);
+        const { platformFee, creatorShare } = await this.calculateFees(price, project.creator.userId);
 
         const deadline = new Date();
         deadline.setDate(deadline.getDate() + 1); // Immediate download
@@ -2977,5 +2996,15 @@ export class ProjecthubService {
         });
 
         return updated;
+    }
+
+    private async getCreatorBenefits(userId: string) {
+        const scope = { userId, productKey: 'PROJECTHUB_CREATOR' };
+        return {
+            commissionRate: await this.entitlementsService.getValue(scope, 'commissionRate', 20),
+            maxActiveListings: await this.entitlementsService.getValue<number | null>(scope, 'maxActiveListings', 5),
+            bidsPerMonth: await this.entitlementsService.getValue<number | null>(scope, 'bidsPerMonth', 10),
+            featuredCreditsPerMonth: await this.entitlementsService.getValue(scope, 'featuredCreditsPerMonth', 0),
+        };
     }
 }
