@@ -377,7 +377,7 @@ export function NavHeader({ onMenuClick }: NavHeaderProps) {
                     className={cn(
                       'h-4 w-4 transition-colors',
                       active
-                        ? 'text-emerald-600'
+                        ? 'text-blue-600'
                         : 'text-slate-400 group-hover:text-slate-600',
                     )}
                   />
@@ -396,7 +396,7 @@ export function NavHeader({ onMenuClick }: NavHeaderProps) {
                         transition-opacity
                       `,
                       active
-                        ? 'bg-emerald-600 opacity-100'
+                        ? 'bg-blue-600 opacity-100'
                         : 'opacity-0',
                     )}
                   />
@@ -641,7 +641,7 @@ function WorkspaceSwitcher({
                     rounded-lg
                   `,
                   activeMode === 'public'
-                    ? 'bg-emerald-100 text-emerald-700'
+                    ? 'bg-blue-100 text-blue-700'
                     : 'bg-slate-100 text-slate-500',
                 )}
               >
@@ -858,7 +858,7 @@ function MobileNavigation({
                       transition-colors
                     `,
                     active
-                      ? 'bg-emerald-50 text-emerald-700'
+                      ? 'bg-blue-50 text-blue-700'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
                   )}
                 >
@@ -866,7 +866,7 @@ function MobileNavigation({
                     className={cn(
                       'h-[18px] w-[18px]',
                       active
-                        ? 'text-emerald-600'
+                        ? 'text-blue-600'
                         : 'text-slate-400',
                     )}
                   />
@@ -874,7 +874,7 @@ function MobileNavigation({
                   <span>{item.label}</span>
 
                   {active && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-600" />
                   )}
                 </Link>
               )
@@ -969,7 +969,7 @@ function MoreNavigation({
         <span
           className={cn(
             'absolute bottom-0 left-2 right-2 h-0.5 rounded-full',
-            hasActiveItem ? 'bg-emerald-600' : 'opacity-0',
+            hasActiveItem ? 'bg-blue-600' : 'opacity-0',
           )}
         />
       </button>
@@ -996,7 +996,7 @@ function MoreNavigation({
                   className={cn(
                     'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                     active
-                      ? 'bg-emerald-50 text-emerald-700'
+                      ? 'bg-blue-50 text-blue-700'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
                   )}
                 >
@@ -1004,7 +1004,7 @@ function MoreNavigation({
                     className={cn(
                       'h-4 w-4',
                       active
-                        ? 'text-emerald-600'
+                        ? 'text-blue-600'
                         : 'text-slate-400',
                     )}
                   />
