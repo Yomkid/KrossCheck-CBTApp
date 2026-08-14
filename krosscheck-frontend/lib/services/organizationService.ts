@@ -17,10 +17,31 @@ export interface UserOrg {
   joinedAt: string
 }
 
+export interface RegisterOrgWithPlanInput {
+  name: string
+  description?: string
+  slug?: string
+  planId: string
+}
+
+export interface RegisterOrgResponse {
+  org: { id: string; name: string; slug: string }
+  message: string
+  subscription: any
+  invoice: any
+  payment: { authorization_url?: string; reference?: string } | null
+}
+
+
+
 export const organizationService = {
   async listUserOrgs(): Promise<UserOrg[]> {
     const { data } = await apiClient.get("/orgs")
     return data
+  },
+
+  registerWithPlan(dto: RegisterOrgWithPlanInput) {
+    return apiClient.post<RegisterOrgResponse>('/orgs/register-with-plan', dto).then((r) => r.data)
   },
 
   async createOrg(payload: { name: string; slug?: string; description?: string }): Promise<Organization> {

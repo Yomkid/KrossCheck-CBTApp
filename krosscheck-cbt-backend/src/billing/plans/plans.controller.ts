@@ -1,17 +1,17 @@
 // backend: plans.controller.ts
-import { 
-  Controller, 
-  Post, 
-  Get, 
-  Patch, 
-  Delete, 
-  Body, 
-  Param, 
+import {
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Delete,
+  Body,
+  Param,
   Query,
   UseGuards,
   ParseUUIDPipe,
   HttpCode,
-  HttpStatus 
+  HttpStatus
 } from '@nestjs/common';
 import { PlansService } from './plans.service';
 import { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto';
@@ -21,7 +21,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 
 @Controller('plans')
 export class PlansController {
-  constructor(private readonly plansService: PlansService) {}
+  constructor(private readonly plansService: PlansService) { }
 
   // CREATE
   @Post()
@@ -32,16 +32,28 @@ export class PlansController {
   }
 
   // READ - All plans (with filters)
+  // @Get()
+  // findAll(
+  //   @Query('isActive') isActive?: string,
+  //   @Query('billingCycle') billingCycle?: string,
+  // ) {
+  //   const filters: any = {};
+  //   if (isActive !== undefined) filters.isActive = isActive === 'true';
+  //   if (billingCycle) filters.billingCycle = billingCycle;
+
+  //   return this.plansService.findAll(filters);
+  // }
+
   @Get()
   findAll(
-    @Query('isActive') isActive?: string,
+    @Query('productKey') productKey?: string, @Query('isActive') isActive?: string,
     @Query('billingCycle') billingCycle?: string,
   ) {
-    const filters: any = {};
-    if (isActive !== undefined) filters.isActive = isActive === 'true';
-    if (billingCycle) filters.billingCycle = billingCycle;
-    
-    return this.plansService.findAll(filters);
+    return this.plansService.findAll({
+      productKey,
+      isActive: isActive === undefined ? true : isActive === 'true',
+      billingCycle,
+    });
   }
 
   // READ - Single plan by ID

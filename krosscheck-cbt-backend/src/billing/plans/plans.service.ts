@@ -5,7 +5,7 @@ import { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto';
 
 @Injectable()
 export class PlansService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async createPlan(createPlanDto: CreatePlanDto) {
     // Check if code already exists
@@ -25,22 +25,15 @@ export class PlansService {
     });
   }
 
-  async findAll(filters?: {
-    isActive?: boolean;
-    billingCycle?: string;
-  }) {
+  // PlansService — replace findAll with this
+  async findAll(filters?: { isActive?: boolean; billingCycle?: string; productKey?: string }) {
     const where: any = {};
-    
-    if (filters?.isActive !== undefined) {
-      where.isActive = filters.isActive;
-    }
-    
-    if (filters?.billingCycle) {
-      where.billingCycle = filters.billingCycle;
-    }
-
+    if (filters?.isActive !== undefined) where.isActive = filters.isActive;
+    if (filters?.billingCycle) where.billingCycle = filters.billingCycle;
+    if (filters?.productKey) where.subscriptionProduct  = { key: filters.productKey };
     return this.prisma.plan.findMany({
       where,
+      include: { planEntitlements: true, subscriptionProduct: true },
       orderBy: { price: 'asc' },
     });
   }
@@ -87,7 +80,7 @@ export class PlansService {
   async remove(id: string) {
     // Check if plan exists
     await this.findOne(id);
-    
+
     // Check if plan has any subscriptions
     const subscriptionCount = await this.prisma.subscription.count({
       where: { planId: id },
@@ -106,7 +99,7 @@ export class PlansService {
 
   async toggleStatus(id: string, isActive: boolean) {
     await this.findOne(id);
-    
+
     return this.prisma.plan.update({
       where: { id },
       data: { isActive },

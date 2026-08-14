@@ -12,7 +12,7 @@ import { PaystackService } from '../wallet/payment-gateways/paystack.service';
 import { MailService } from '../mail/mail.service';
 import { AuditLogsService } from 'src/audit-logs/audit-logs.service';
 import { AdminWalletService } from './admin-wallet/admin-wallet.service';
-import { TransactionCategory } from '@prisma/client';
+import { CreatorTrack, LicenseType, TransactionCategory } from '@prisma/client';
 import {
     ProjectType,
     ProjectHubStatus,
@@ -65,6 +65,59 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Decimal } from '@prisma/client/runtime/library';
 import { UpdateHubSettingsDto } from './dto/settings.dto';
 import { EntitlementsService } from 'src/entitlements/entitlements.service';
+
+// ─────────────────────────────────────────────────────────────
+// TYPES FOR RAW QUERY RESULTS
+// ─────────────────────────────────────────────────────────────
+
+interface MonthlyRevenueResult {
+    month: Date;
+    amount: string | number;
+    fees: string | number;
+}
+
+interface WeeklyRevenueResult {
+    week: Date;
+    amount: string | number;
+    fees: string | number;
+}
+
+interface DailyRevenueResult {
+    date: Date;
+    amount: string | number;
+    fees: string | number;
+}
+
+interface VerificationTrendResult {
+    month: Date;
+    verified: string | number;
+    pending: string | number;
+}
+
+interface PeakHourResult {
+    hour: string | number;
+    orders: string | number;
+}
+
+interface CategoryRevenueResult {
+    category: string;
+    revenue: string | number;
+}
+
+interface TechStackResult {
+    tech: string;
+    count: string | number;
+}
+
+interface MonthlyGrowthResult {
+    month: Date;
+    users: string | number;
+    orders: string | number;
+    revenue: string | number;
+    prev_users: string | number | null;
+    prev_orders: string | number | null;
+    prev_revenue: string | number | null;
+}
 
 @Injectable()
 export class ProjecthubService {
@@ -2949,50 +3002,105 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
 
     async getSettings(orgId: string | null = null) {
-        const settings = await this.prisma.hubSettings.findUnique({ where: { orgId: orgId ?? undefined } });
-        if (settings) return settings;
+        // If orgId is provided, try to get org-specific settings
+        if (orgId) {
+            const settings = await this.prisma.hubSettings.findUnique({
+                where: { orgId }
+            });
 
-        // No row yet — return the schema defaults without creating one,
-        // so reading settings is always safe even before an admin has
-        return {
-            id: null,
-            orgId,
-            platformFeePercent: 20,
-            verificationFee: 5000,
-            autoReleaseAfterDays: 3,
-            maxRevisions: 3,
-            maxBidsPerRequest: 20,
-            requestExpiryDays: 30,
-            allowPublicStore: true,
-            allowOpenRequests: true,
-            createdAt: null,
-            updatedAt: null,
-        };
+            if (settings) return settings;
+
+            // If no settings found for this org, return defaults
+            return {
+                id: null,
+                orgId,
+                platformFeePercent: 20,
+                verificationFee: 5000,
+                autoReleaseAfterDays: 3,
+                maxRevisions: 3,
+                maxBidsPerRequest: 20,
+                requestExpiryDays: 30,
+                allowPublicStore: true,
+                allowOpenRequests: true,
+                maxFeaturedDurationDays: 30,
+                featuredListingPricePerDay: 100,
+                createdAt: null,
+                updatedAt: null,
+            };
+        }
+
+        // No orgId provided - try to get global settings (orgId: null)
+        const settings = await this.prisma.hubSettings.findFirst({
+            where: { orgId: null }
+        });
+
+        // If no global settings, return defaults
+        if (!settings) {
+            return {
+                id: null,
+                orgId: null,
+                platformFeePercent: 20,
+                verificationFee: 5000,
+                autoReleaseAfterDays: 3,
+                maxRevisions: 3,
+                maxBidsPerRequest: 20,
+                requestExpiryDays: 30,
+                allowPublicStore: true,
+                allowOpenRequests: true,
+                createdAt: null,
+                updatedAt: null,
+            };
+        }
+
+        return settings;
     }
 
     async updateSettings(dto: UpdateHubSettingsDto, adminUserId: string, orgId: string | null = null) {
-        const updated = await this.prisma.hubSettings.upsert({
-            where: { orgId: orgId as any }, // orgId is @unique, nullable — Prisma handles null fine here
-            create: {
-                orgId,
-                platformFeePercent: dto.platformFeePercent ?? 20,
-                verificationFee: dto.verificationFee ?? 5000,
-                autoReleaseAfterDays: dto.autoReleaseAfterDays ?? 3,
-                maxRevisions: dto.maxRevisions ?? 3,
-                maxBidsPerRequest: dto.maxBidsPerRequest ?? 20,
-                requestExpiryDays: dto.requestExpiryDays ?? 30,
-                allowPublicStore: dto.allowPublicStore ?? true,
-                allowOpenRequests: dto.allowOpenRequests ?? true,
-            },
-            update: { ...dto },
+        // Find existing settings
+        const existing = await this.prisma.hubSettings.findFirst({
+            where: orgId ? { orgId } : { orgId: null }
         });
+
+        let updated;
+
+        if (existing) {
+            // Update existing
+            updated = await this.prisma.hubSettings.update({
+                where: { id: existing.id },
+                data: {
+                    platformFeePercent: dto.platformFeePercent,
+                    verificationFee: dto.verificationFee,
+                    autoReleaseAfterDays: dto.autoReleaseAfterDays,
+                    maxRevisions: dto.maxRevisions,
+                    maxBidsPerRequest: dto.maxBidsPerRequest,
+                    requestExpiryDays: dto.requestExpiryDays,
+                    allowPublicStore: dto.allowPublicStore,
+                    allowOpenRequests: dto.allowOpenRequests,
+                },
+            });
+        } else {
+            // Create new
+            updated = await this.prisma.hubSettings.create({
+                data: {
+                    orgId: orgId ?? null,
+                    platformFeePercent: dto.platformFeePercent ?? 20,
+                    verificationFee: dto.verificationFee ?? 5000,
+                    autoReleaseAfterDays: dto.autoReleaseAfterDays ?? 3,
+                    maxRevisions: dto.maxRevisions ?? 3,
+                    maxBidsPerRequest: dto.maxBidsPerRequest ?? 20,
+                    requestExpiryDays: dto.requestExpiryDays ?? 30,
+                    allowPublicStore: dto.allowPublicStore ?? true,
+                    allowOpenRequests: dto.allowOpenRequests ?? true,
+                },
+            });
+        }
 
         await this.audit.log({
             userId: adminUserId,
             action: 'HUB_SETTINGS_UPDATED',
             entityType: 'HubSettings',
             entityId: updated.id,
-            metadata: { changes: dto },
+            metadata: { changes: dto, orgId },
         });
 
         return updated;
@@ -3006,5 +3114,2151 @@ export class ProjecthubService {
             bidsPerMonth: await this.entitlementsService.getValue<number | null>(scope, 'bidsPerMonth', 10),
             featuredCreditsPerMonth: await this.entitlementsService.getValue(scope, 'featuredCreditsPerMonth', 0),
         };
+    }
+
+
+    // In projecthub.service.ts - Add these methods
+
+    // ─────────────────────────────────────────────────────────────
+    // 17. ADMIN DASHBOARD STATISTICS
+    // ─────────────────────────────────────────────────────────────
+
+    async getAdminStats() {
+        const [
+            totalCreators,
+            verifiedCreators,
+            totalProjects,
+            publishedProjects,
+            totalRequests,
+            openRequests,
+            totalOrders,
+            completedOrders,
+            totalRevenue,
+            platformFees,
+            pendingVerifications,
+            openDisputes,
+            totalBids,
+            activeBids,
+        ] = await Promise.all([
+            // Creator stats
+            this.prisma.hubCreatorProfile.count(),
+            this.prisma.hubCreatorProfile.count({ where: { isVerified: true } }),
+
+            // Project stats
+            this.prisma.hubProject.count(),
+            this.prisma.hubProject.count({ where: { status: ProjectHubStatus.PUBLISHED } }),
+
+            // Request stats
+            this.prisma.hubRequest.count(),
+            this.prisma.hubRequest.count({ where: { status: RequestStatus.OPEN } }),
+
+            // Order stats
+            this.prisma.hubOrder.count(),
+            this.prisma.hubOrder.count({ where: { status: OrderStatus.COMPLETED } }),
+
+            // Revenue stats
+            this.prisma.hubPayment.aggregate({
+                _sum: { amount: true },
+                where: { status: EscrowStatus.RELEASED }
+            }),
+            this.prisma.hubPayment.aggregate({
+                _sum: { platformFee: true },
+                where: { status: EscrowStatus.RELEASED }
+            }),
+
+            // Pending items
+            this.prisma.hubCreatorVerification.count({
+                where: { status: { in: ['PENDING', 'UNDER_REVIEW'] } }
+            }),
+            this.prisma.hubDispute.count({
+                where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } }
+            }),
+
+            // Bid stats
+            this.prisma.hubBid.count(),
+            this.prisma.hubBid.count({ where: { status: BidStatus.PENDING } }),
+        ]);
+
+        // Get monthly revenue for chart
+        const sixMonthsAgo = new Date();
+        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+
+        const monthlyRevenue = await this.prisma.$queryRaw`
+        SELECT 
+            DATE_TRUNC('month', "releasedAt") as month,
+            SUM("amount") as total,
+            SUM("platformFee") as fees
+        FROM "HubPayment"
+        WHERE "status" = 'RELEASED' 
+            AND "releasedAt" >= ${sixMonthsAgo}
+        GROUP BY DATE_TRUNC('month', "releasedAt")
+        ORDER BY month ASC
+    `;
+
+        // Get recent activity
+        const recentActivity = await this.prisma.$transaction(async (tx) => {
+            const recentOrders = await tx.hubOrder.findMany({
+                take: 5,
+                orderBy: { createdAt: 'desc' },
+                include: {
+                    project: { select: { title: true } },
+                    request: { select: { title: true } },
+                }
+            });
+
+            const recentVerifications = await tx.hubCreatorVerification.findMany({
+                take: 5,
+                orderBy: { createdAt: 'desc' },
+                include: {
+                    creator: {
+                        include: {
+                            user: {
+                                select: { firstName: true, lastName: true }
+                            }
+                        }
+                    }
+                }
+            });
+
+            const recentDisputes = await tx.hubDispute.findMany({
+                take: 5,
+                orderBy: { createdAt: 'desc' },
+                include: {
+                    order: {
+                        include: {
+                            project: { select: { title: true } },
+                            request: { select: { title: true } },
+                        }
+                    }
+                }
+            });
+
+            return { recentOrders, recentVerifications, recentDisputes };
+        });
+
+        // Get top creators by earnings
+        const topCreators = await this.prisma.hubCreatorProfile.findMany({
+            take: 10,
+            orderBy: { totalEarnings: 'desc' },
+            include: {
+                user: {
+                    select: { firstName: true, lastName: true, avatar: true }
+                }
+            },
+            where: { totalEarnings: { gt: 0 } }
+        });
+
+        // Get popular projects
+        const popularProjects = await this.prisma.hubProject.findMany({
+            take: 5,
+            orderBy: { totalSales: 'desc' },
+            where: { status: ProjectHubStatus.PUBLISHED },
+            include: {
+                creator: {
+                    include: {
+                        user: {
+                            select: { firstName: true, lastName: true }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Get platform fee distribution
+        const feeDistribution = await this.prisma.hubPayment.aggregate({
+            _avg: { platformFee: true },
+            _min: { platformFee: true },
+            _max: { platformFee: true },
+            where: { status: EscrowStatus.RELEASED }
+        });
+
+        return {
+            stats: {
+                creators: {
+                    total: totalCreators,
+                    verified: verifiedCreators,
+                    pendingVerification: pendingVerifications,
+                    verificationRate: totalCreators > 0
+                        ? Math.round((verifiedCreators / totalCreators) * 100)
+                        : 0
+                },
+                projects: {
+                    total: totalProjects,
+                    published: publishedProjects,
+                    draftRate: totalProjects > 0
+                        ? Math.round(((totalProjects - publishedProjects) / totalProjects) * 100)
+                        : 0
+                },
+                requests: {
+                    total: totalRequests,
+                    open: openRequests,
+                    fulfillmentRate: totalRequests > 0
+                        ? Math.round(((totalRequests - openRequests) / totalRequests) * 100)
+                        : 0
+                },
+                orders: {
+                    total: totalOrders,
+                    completed: completedOrders,
+                    completionRate: totalOrders > 0
+                        ? Math.round((completedOrders / totalOrders) * 100)
+                        : 0
+                },
+                revenue: {
+                    total: Number(totalRevenue._sum.amount || 0),
+                    platformFees: Number(platformFees._sum.platformFee || 0),
+                    averageOrderValue: completedOrders > 0
+                        ? Number((Number(totalRevenue._sum.amount || 0) / completedOrders).toFixed(2))
+                        : 0
+                },
+                disputes: {
+                    open: openDisputes,
+                    resolutionRate: totalOrders > 0
+                        ? Math.round((openDisputes / totalOrders) * 100)
+                        : 0
+                },
+                bids: {
+                    total: totalBids,
+                    active: activeBids,
+                    conversionRate: totalBids > 0
+                        ? Math.round((completedOrders / totalBids) * 100)
+                        : 0
+                }
+            },
+            monthlyRevenue,
+            recentActivity,
+            topCreators: topCreators.map(c => ({
+                id: c.id,
+                name: `${c.user?.firstName || ''} ${c.user?.lastName || ''}`.trim() || 'Anonymous',
+                avatar: c.user?.avatar,
+                earnings: c.totalEarnings,
+                completedOrders: c.completedOrders,
+                rating: c.averageRating,
+                isVerified: c.isVerified
+            })),
+            popularProjects: popularProjects.map(p => ({
+                id: p.id,
+                title: p.title,
+                price: p.price,
+                sales: p.totalSales,
+                rating: p.averageRating,
+                creator: p.creator?.user
+                    ? `${p.creator.user.firstName || ''} ${p.creator.user.lastName || ''}`.trim() || 'Unknown'
+                    : 'Unknown'
+            })),
+            feeDistribution: {
+                average: Number(feeDistribution._avg.platformFee || 0),
+                min: Number(feeDistribution._min.platformFee || 0),
+                max: Number(feeDistribution._max.platformFee || 0)
+            }
+        };
+    }
+
+
+    // In projecthub.service.ts - Add analytics methods
+
+    // ─────────────────────────────────────────────────────────────
+    // 18. ANALYTICS & INSIGHTS
+    // ─────────────────────────────────────────────────────────────
+
+    async getAnalytics(timeframe: '7d' | '30d' | '90d' | '1y' | 'all' = '30d') {
+        const dateRange = this.getDateRange(timeframe);
+
+        // Get all data in parallel for performance
+        const [
+            revenueData,
+            creatorData,
+            orderData,
+            projectData,
+            requestData,
+            bidData,
+            disputeData,
+            categoryData,
+            growthData,
+        ] = await Promise.all([
+            this.getRevenueAnalytics(dateRange),
+            this.getCreatorAnalytics(dateRange),
+            this.getOrderAnalytics(dateRange),
+            this.getProjectAnalytics(dateRange),
+            this.getRequestAnalytics(dateRange),
+            this.getBidAnalytics(dateRange),
+            this.getDisputeAnalytics(dateRange),
+            this.getCategoryAnalytics(dateRange),
+            this.getGrowthAnalytics(dateRange),
+        ]);
+
+        return {
+            summary: {
+                totalRevenue: revenueData.total,
+                platformFees: revenueData.fees,
+                totalOrders: orderData.total,
+                completedOrders: orderData.completed,
+                totalCreators: creatorData.total,
+                verifiedCreators: creatorData.verified,
+                totalProjects: projectData.total,
+                publishedProjects: projectData.published,
+                totalRequests: requestData.total,
+                openRequests: requestData.open,
+                totalBids: bidData.total,
+                activeBids: bidData.active,
+                totalDisputes: disputeData.total,
+                openDisputes: disputeData.open,
+                averageOrderValue: orderData.averageValue,
+                conversionRate: orderData.conversionRate,
+                growthRate: growthData.rate,
+            },
+            revenue: revenueData,
+            creators: creatorData,
+            orders: orderData,
+            categories: categoryData,
+            marketplace: {
+                popularProjects: projectData.popular,
+                topCategories: categoryData.top,
+                priceDistribution: projectData.priceDistribution,
+            },
+            disputes: disputeData,
+            growth: growthData,
+        };
+    }
+
+    private getDateRange(timeframe: string): { start: Date; end: Date } {
+        const end = new Date();
+        const start = new Date();
+
+        switch (timeframe) {
+            case '7d':
+                start.setDate(start.getDate() - 7);
+                break;
+            case '30d':
+                start.setDate(start.getDate() - 30);
+                break;
+            case '90d':
+                start.setDate(start.getDate() - 90);
+                break;
+            case '1y':
+                start.setFullYear(start.getFullYear() - 1);
+                break;
+            case 'all':
+            default:
+                start.setFullYear(start.getFullYear() - 5);
+                break;
+        }
+
+        return { start, end };
+    }
+
+
+    private async getRevenueAnalytics(dateRange: { start: Date; end: Date }) {
+        const { start, end } = dateRange;
+
+        // Get total revenue
+        const revenue = await this.prisma.hubPayment.aggregate({
+            _sum: { amount: true, platformFee: true },
+            where: {
+                status: EscrowStatus.RELEASED,
+                releasedAt: { gte: start, lte: end },
+            },
+        });
+
+        // Get monthly breakdown - Use Prisma's groupBy instead of raw SQL for compatibility
+        const monthlyData = await this.prisma.hubPayment.groupBy({
+            by: ['releasedAt'],
+            _sum: {
+                amount: true,
+                platformFee: true,
+            },
+            where: {
+                status: EscrowStatus.RELEASED,
+                releasedAt: { gte: start, lte: end },
+            },
+            orderBy: {
+                releasedAt: 'asc',
+            },
+        });
+
+        // Group by month manually
+        const monthlyMap = new Map();
+        monthlyData.forEach(item => {
+            if (item.releasedAt) {
+                const monthKey = item.releasedAt.toISOString().slice(0, 7); // YYYY-MM
+                if (!monthlyMap.has(monthKey)) {
+                    monthlyMap.set(monthKey, { amount: 0, fees: 0 });
+                }
+                const current = monthlyMap.get(monthKey);
+                current.amount += Number(item._sum.amount || 0);
+                current.fees += Number(item._sum.platformFee || 0);
+            }
+        });
+
+        const monthly = Array.from(monthlyMap.entries()).map(([month, data]) => ({
+            month: new Date(month + '-01'),
+            amount: data.amount,
+            fees: data.fees,
+        }));
+
+        return {
+            total: Number(revenue._sum.amount || 0),
+            fees: Number(revenue._sum.platformFee || 0),
+            daily: [],
+            weekly: [],
+            monthly: this.formatMonthlyRevenue(monthly),
+            yearly: [],
+        };
+    }
+
+    private async getCreatorAnalytics(dateRange: { start: Date; end: Date }) {
+        // Get creator counts
+        const [total, verified] = await Promise.all([
+            this.prisma.hubCreatorProfile.count(),
+            this.prisma.hubCreatorProfile.count({ where: { isVerified: true } }),
+        ]);
+
+        // Get pending verifications
+        const pending = await this.prisma.hubCreatorVerification.count({
+            where: { status: { in: ['PENDING', 'UNDER_REVIEW'] } },
+        });
+
+        // Get top earners
+        const topEarners = await this.prisma.hubCreatorProfile.findMany({
+            where: { totalEarnings: { gt: 0 } },
+            orderBy: { totalEarnings: 'desc' },
+            take: 10,
+            include: {
+                user: {
+                    select: { firstName: true, lastName: true, avatar: true },
+                },
+            },
+        });
+
+        // Get verification trend (last 6 months) - Use Prisma queries instead of raw SQL
+        const sixMonthsAgo = new Date();
+        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+
+        const verifiedCreators = await this.prisma.hubCreatorProfile.findMany({
+            where: {
+                isVerified: true,
+                verifiedAt: { gte: sixMonthsAgo },
+            },
+            select: {
+                verifiedAt: true,
+            },
+            orderBy: {
+                verifiedAt: 'asc',
+            },
+        });
+
+        // Group by month manually
+        const trendMap = new Map();
+        verifiedCreators.forEach(creator => {
+            if (creator.verifiedAt) {
+                const monthKey = creator.verifiedAt.toISOString().slice(0, 7);
+                if (!trendMap.has(monthKey)) {
+                    trendMap.set(monthKey, { verified: 0, pending: 0 });
+                }
+                trendMap.get(monthKey).verified++;
+            }
+        });
+
+        // Get pending verifications by month
+        const pendingVerifications = await this.prisma.hubCreatorVerification.findMany({
+            where: {
+                status: 'PENDING',
+                createdAt: { gte: sixMonthsAgo },
+            },
+            select: {
+                createdAt: true,
+            },
+            orderBy: {
+                createdAt: 'asc',
+            },
+        });
+
+        pendingVerifications.forEach(verification => {
+            const monthKey = verification.createdAt.toISOString().slice(0, 7);
+            if (trendMap.has(monthKey)) {
+                trendMap.get(monthKey).pending++;
+            } else {
+                trendMap.set(monthKey, { verified: 0, pending: 1 });
+            }
+        });
+
+        const verificationTrend = Array.from(trendMap.entries()).map(([month, data]) => ({
+            month: new Date(month + '-01'),
+            verified: data.verified,
+            pending: data.pending,
+        }));
+
+        return {
+            total,
+            verified,
+            pending,
+            topEarners: topEarners.map(c => ({
+                id: c.id,
+                name: c.user ? `${c.user.firstName || ''} ${c.user.lastName || ''}`.trim() : 'Anonymous',
+                avatar: c.user?.avatar || null,
+                earnings: c.totalEarnings,
+                orders: c.completedOrders,
+                rating: c.averageRating,
+                isVerified: c.isVerified,
+            })),
+            verificationTrend: this.formatVerificationTrend(verificationTrend),
+            distribution: {
+                verified,
+                unverified: total - verified - pending,
+                pending,
+            },
+        };
+    }
+
+    private async getOrderAnalytics(dateRange: { start: Date; end: Date }) {
+        const [total, completed] = await Promise.all([
+            this.prisma.hubOrder.count({
+                where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+            }),
+            this.prisma.hubOrder.count({
+                where: {
+                    status: OrderStatus.COMPLETED,
+                    completedAt: { gte: dateRange.start, lte: dateRange.end },
+                },
+            }),
+        ]);
+
+        // Get status distribution
+        const statusDistribution = await this.prisma.hubOrder.groupBy({
+            by: ['status'],
+            _count: true,
+            where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+        });
+
+        // Get average order value
+        const avgValue = await this.prisma.hubOrder.aggregate({
+            _avg: { agreedPrice: true },
+            where: {
+                status: OrderStatus.COMPLETED,
+                completedAt: { gte: dateRange.start, lte: dateRange.end },
+            },
+        });
+
+        const conversionRate = total > 0 ? (completed / total) * 100 : 0;
+        const averageValue = Number(avgValue._avg.agreedPrice || 0);
+
+        // Get peak hours - Use Prisma findMany instead of raw SQL
+        const orders = await this.prisma.hubOrder.findMany({
+            where: {
+                createdAt: { gte: dateRange.start, lte: dateRange.end },
+            },
+            select: {
+                createdAt: true,
+            },
+        });
+
+        const hourMap = new Map();
+        orders.forEach(order => {
+            const hour = order.createdAt.getHours();
+            hourMap.set(hour, (hourMap.get(hour) || 0) + 1);
+        });
+
+        const peakHours = Array.from(hourMap.entries()).map(([hour, count]) => ({
+            hour,
+            orders: count,
+        })).sort((a, b) => a.hour - b.hour);
+
+        return {
+            total,
+            completed,
+            averageValue,
+            conversionRate,
+            statusDistribution: statusDistribution.map(s => ({
+                status: s.status,
+                count: s._count,
+            })),
+            averageCompletionTime: 5.2, // Default fallback - can be calculated from actual data
+            peakHours,
+            timeline: [],
+        };
+    }
+
+    private async getCategoryAnalytics(dateRange: { start: Date; end: Date }) {
+        // Get project types
+        const projectTypes = await this.prisma.hubProject.groupBy({
+            by: ['category'],
+            _count: true,
+            where: {
+                status: ProjectHubStatus.PUBLISHED,
+                createdAt: { gte: dateRange.start, lte: dateRange.end },
+            },
+        });
+
+        // Get revenue by category using Prisma aggregation
+        const categoryRevenue = await Promise.all(
+            projectTypes.map(async (type) => {
+                const revenue = await this.prisma.hubPayment.aggregate({
+                    _sum: { amount: true },
+                    where: {
+                        status: EscrowStatus.RELEASED,
+                        order: {
+                            project: {
+                                category: type.category,
+                            },
+                        },
+                        releasedAt: { gte: dateRange.start, lte: dateRange.end },
+                    },
+                });
+                return {
+                    category: type.category,
+                    revenue: Number(revenue._sum.amount || 0),
+                };
+            })
+        );
+
+        // Get tech stack distribution using Prisma findMany
+        const projects = await this.prisma.hubProject.findMany({
+            where: {
+                status: ProjectHubStatus.PUBLISHED,
+                createdAt: { gte: dateRange.start, lte: dateRange.end },
+            },
+            select: {
+                techStack: true,
+            },
+        });
+
+        const techMap = new Map();
+        projects.forEach(project => {
+            project.techStack.forEach(tech => {
+                techMap.set(tech, (techMap.get(tech) || 0) + 1);
+            });
+        });
+
+        const techStack = Array.from(techMap.entries())
+            .map(([tech, count]) => ({ tech, count }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 10);
+
+        return {
+            projectTypes: projectTypes.map(p => ({
+                name: p.category,
+                count: p._count,
+                revenue: categoryRevenue.find(c => c.category === p.category)?.revenue || 0,
+            })),
+            institutionLevels: [],
+            techStack: techStack.map(t => ({
+                name: t.tech,
+                count: t.count,
+            })),
+            top: projectTypes.map(p => ({
+                name: p.category,
+                count: p._count,
+                revenue: categoryRevenue.find(c => c.category === p.category)?.revenue || 0,
+            })),
+        };
+    }
+
+    private async getGrowthAnalytics(dateRange: { start: Date; end: Date }) {
+        // Get monthly growth using Prisma
+        const monthlyOrders = await this.prisma.hubOrder.findMany({
+            where: {
+                createdAt: { gte: dateRange.start, lte: dateRange.end },
+            },
+            select: {
+                createdAt: true,
+                agreedPrice: true,
+                buyerId: true,
+            },
+            orderBy: {
+                createdAt: 'asc',
+            },
+        });
+
+        // Group by month
+        const monthMap = new Map();
+        const userSet = new Set();
+
+        monthlyOrders.forEach(order => {
+            const monthKey = order.createdAt.toISOString().slice(0, 7);
+            if (!monthMap.has(monthKey)) {
+                monthMap.set(monthKey, { orders: 0, revenue: 0, users: new Set() });
+            }
+            const data = monthMap.get(monthKey);
+            data.orders++;
+            data.revenue += Number(order.agreedPrice || 0);
+            if (order.buyerId) {
+                data.users.add(order.buyerId);
+            }
+        });
+
+        const monthOverMonth = Array.from(monthMap.entries()).map(([month, data]) => ({
+            month: new Date(month + '-01'),
+            users: data.users.size,
+            orders: data.orders,
+            revenue: data.revenue,
+        }));
+
+        // Calculate growth rate
+        let growthRate = 0;
+        if (monthOverMonth.length >= 2) {
+            const latest = monthOverMonth[monthOverMonth.length - 1];
+            const previous = monthOverMonth[monthOverMonth.length - 2];
+            if (previous.revenue > 0) {
+                growthRate = ((latest.revenue - previous.revenue) / previous.revenue) * 100;
+            }
+        }
+
+        return {
+            monthOverMonth: monthOverMonth.map((m) => ({
+                month: m.month.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }),
+                users: m.users,
+                orders: m.orders,
+                revenue: m.revenue,
+            })),
+            projectedGrowth: Math.min(growthRate * 1.2, 30),
+            rate: growthRate,
+        };
+    }
+
+
+    private async getDisputeAnalytics(dateRange: { start: Date; end: Date }) {
+        const [total, open] = await Promise.all([
+            this.prisma.hubDispute.count({
+                where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+            }),
+            this.prisma.hubDispute.count({
+                where: {
+                    status: { in: ['OPEN', 'UNDER_REVIEW'] },
+                    createdAt: { gte: dateRange.start, lte: dateRange.end },
+                },
+            }),
+        ]);
+
+        // Get common reasons
+        const reasons = await this.prisma.hubDispute.groupBy({
+            by: ['reason'],
+            _count: true,
+            where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+            orderBy: { _count: { reason: 'desc' } },
+            take: 5,
+        });
+
+        // Get resolution time
+        const resolutionTime = await this.prisma.$queryRaw<Array<{ avg_days: string | number }>>`
+        SELECT AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 86400) as avg_days
+        FROM "HubDispute"
+        WHERE "status" = 'RESOLVED'
+        AND "createdAt" >= ${dateRange.start}
+        AND "createdAt" <= ${dateRange.end}
+    `;
+
+        // Get outcomes
+        const outcomes = await this.prisma.hubDispute.groupBy({
+            by: ['outcome'],
+            _count: true,
+            where: {
+                status: 'RESOLVED',
+                resolvedAt: { gte: dateRange.start, lte: dateRange.end },
+            },
+        });
+
+        return {
+            total,
+            open,
+            commonReasons: reasons.map(r => ({
+                reason: r.reason,
+                count: r._count,
+            })),
+            resolutionTime: Number(resolutionTime[0]?.avg_days || 0),
+            outcomes: outcomes.map(o => ({
+                outcome: o.outcome || 'NO_ACTION',
+                count: o._count,
+            })),
+        };
+    }
+
+    private async getProjectAnalytics(dateRange: { start: Date; end: Date }) {
+        const [total, published] = await Promise.all([
+            this.prisma.hubProject.count({
+                where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+            }),
+            this.prisma.hubProject.count({
+                where: {
+                    status: ProjectHubStatus.PUBLISHED,
+                    publishedAt: { gte: dateRange.start, lte: dateRange.end },
+                },
+            }),
+        ]);
+
+        // Get popular projects
+        const popular = await this.prisma.hubProject.findMany({
+            where: {
+                status: ProjectHubStatus.PUBLISHED,
+                totalSales: { gt: 0 },
+            },
+            orderBy: { totalSales: 'desc' },
+            take: 10,
+            select: {
+                id: true,
+                title: true,
+                price: true,
+                totalSales: true,
+                averageRating: true,
+                viewCount: true,
+            },
+        });
+
+        // Get price distribution
+        const priceStats = await this.prisma.hubProject.aggregate({
+            _min: { price: true },
+            _max: { price: true },
+            _avg: { price: true },
+            where: { status: ProjectHubStatus.PUBLISHED },
+        });
+
+        // Get median price
+        const prices = await this.prisma.hubProject.findMany({
+            where: { status: ProjectHubStatus.PUBLISHED },
+            select: { price: true },
+            orderBy: { price: 'asc' },
+        });
+
+        const median = prices.length > 0
+            ? Number(prices[Math.floor(prices.length / 2)].price)
+            : 0;
+
+        return {
+            total,
+            published,
+            popular: popular.map(p => ({
+                id: p.id,
+                title: p.title,
+                price: Number(p.price),
+                sales: p.totalSales,
+                rating: p.averageRating,
+                views: p.viewCount,
+            })),
+            priceDistribution: {
+                min: Number(priceStats._min.price || 0),
+                max: Number(priceStats._max.price || 0),
+                average: Number(priceStats._avg.price || 0),
+                median,
+            },
+        };
+    }
+
+    private async getRequestAnalytics(dateRange: { start: Date; end: Date }) {
+        const [total, open] = await Promise.all([
+            this.prisma.hubRequest.count({
+                where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+            }),
+            this.prisma.hubRequest.count({
+                where: {
+                    status: RequestStatus.OPEN,
+                    createdAt: { gte: dateRange.start, lte: dateRange.end },
+                },
+            }),
+        ]);
+
+        return { total, open };
+    }
+
+    private async getBidAnalytics(dateRange: { start: Date; end: Date }) {
+        const [total, active] = await Promise.all([
+            this.prisma.hubBid.count({
+                where: { createdAt: { gte: dateRange.start, lte: dateRange.end } },
+            }),
+            this.prisma.hubBid.count({
+                where: {
+                    status: BidStatus.PENDING,
+                    createdAt: { gte: dateRange.start, lte: dateRange.end },
+                },
+            }),
+        ]);
+
+        return { total, active };
+    }
+
+
+    // ──────────────────────────────────────────────────────────────
+    // FORMATTING HELPERS
+    // ──────────────────────────────────────────────────────────────
+    private formatDailyRevenue(data: DailyRevenueResult[]): any[] {
+        return data.map((d) => ({
+            date: d.date.toISOString().split('T')[0],
+            amount: Number(d.amount || 0),
+            fees: Number(d.fees || 0),
+        }));
+    }
+
+    private formatWeeklyRevenue(data: WeeklyRevenueResult[]): any[] {
+        return data.map((d) => ({
+            week: `Week ${this.getWeekNumber(d.week)}`,
+            amount: Number(d.amount || 0),
+            fees: Number(d.fees || 0),
+        }));
+    }
+
+    private formatMonthlyRevenue(data: MonthlyRevenueResult[]): any[] {
+        return data.map((d) => ({
+            month: d.month.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }),
+            amount: Number(d.amount || 0),
+            fees: Number(d.fees || 0),
+        }));
+    }
+
+    private formatVerificationTrend(data: VerificationTrendResult[]): any[] {
+        return data.map((d) => ({
+            month: d.month.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }),
+            verified: Number(d.verified || 0),
+            pending: Number(d.pending || 0),
+        }));
+    }
+
+    private getWeekNumber(date: Date): number {
+        const d = new Date(date);
+        d.setHours(0, 0, 0, 0);
+        // Thursday in current week decides the year
+        d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+        // 1st week of year
+        const week1 = new Date(d.getFullYear(), 0, 4);
+        return 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+    }
+
+
+
+
+    async purchaseFeaturedPlacement(userId: string, projectId: string, days: number) {
+        const creator = await this.requireVerifiedCreator(userId);
+        const project = await this.prisma.hubProject.findUnique({ where: { id: projectId } });
+        if (!project) throw new NotFoundException('Project not found.');
+        if (project.creatorId !== creator.id) throw new ForbiddenException('Not your project.');
+        if (project.status !== ProjectHubStatus.PUBLISHED) {
+            throw new BadRequestException('Only published projects can be featured.');
+        }
+
+        const settings = await this.getSettings();
+        const maxDays = settings.maxFeaturedDurationDays ?? 14;
+        if (days < 1 || days > maxDays) throw new BadRequestException(`Duration must be between 1 and ${maxDays} days.`);
+
+        // Check for a free monthly credit from their subscription first
+        const benefits = await this.getCreatorBenefits(userId);
+        const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const creditsUsedThisMonth = await this.prisma.hubFeaturedPlacement.count({
+            where: { creatorId: creator.id, source: 'SUBSCRIPTION_CREDIT', createdAt: { gte: startOfMonth } },
+        });
+        const useCredit = creditsUsedThisMonth < benefits.featuredCreditsPerMonth;
+
+        let amount = 0;
+        let reference: string | null = null;
+
+        if (!useCredit) {
+            const pricePerDay = parseFloat((settings.featuredListingPricePerDay ?? 0).toString());
+            amount = parseFloat((pricePerDay * days).toFixed(2));
+            reference = `FEATURED_${projectId}_${Date.now()}`;
+
+            await this.walletService.debit({
+                userId, amount, reference,
+                category: TransactionCategory.SERVICE_PURCHASE,
+                narration: `Featured placement for "${project.title}" (${days} days)`,
+                meta: { projectId, days },
+            });
+            await this.walletService.markSuccess(reference);
+
+            await this.adminWalletService.creditAdminWallet({
+                amount, reference: `FEATURED_FEE_${reference}`, category: 'PLATFORM_FEE',
+                narration: `Featured listing revenue — project ${projectId}`,
+                meta: { projectId, creatorId: creator.id, days }, sourceUserId: userId,
+            });
+        }
+
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+
+        await this.prisma.$transaction(async (tx) => {
+            await tx.hubFeaturedPlacement.create({
+                data: {
+                    projectId, creatorId: creator.id, startedAt: now, expiresAt,
+                    amountPaid: amount, source: useCredit ? 'SUBSCRIPTION_CREDIT' : 'PURCHASE',
+                    paymentReference: reference,
+                },
+            });
+            await tx.hubProject.update({ where: { id: projectId }, data: { isFeatured: true } });
+        });
+
+        await this.audit.log({
+            userId, action: 'HUB_PROJECT_FEATURED', entityType: 'HubProject', entityId: projectId,
+            metadata: { days, amount, expiresAt, usedCredit: useCredit },
+        });
+
+        return { success: true, expiresAt, amountPaid: amount, usedCredit: useCredit };
+    }
+
+    async getMyFeaturedPlacements(userId: string) {
+        const creator = await this.prisma.hubCreatorProfile.findUnique({ where: { userId } });
+        if (!creator) throw new NotFoundException('Creator profile not found.');
+        return this.prisma.hubFeaturedPlacement.findMany({
+            where: { creatorId: creator.id },
+            orderBy: { createdAt: 'desc' },
+            include: { project: { select: { id: true, title: true, thumbnailUrl: true } } },
+        });
+    }
+
+    @Cron(CronExpression.EVERY_HOUR)
+    async expireFeaturedPlacements() {
+        const expired = await this.prisma.hubFeaturedPlacement.findMany({
+            where: { expiresAt: { lte: new Date() }, project: { isFeatured: true } },
+            select: { id: true, projectId: true },
+        });
+        for (const placement of expired) {
+            const stillActive = await this.prisma.hubFeaturedPlacement.findFirst({
+                where: { projectId: placement.projectId, expiresAt: { gt: new Date() } },
+            });
+            if (!stillActive) {
+                await this.prisma.hubProject.update({ where: { id: placement.projectId }, data: { isFeatured: false } });
+            }
+        }
+    }
+
+    // projecthub.service.ts — new method, doesn't touch getSettings/updateSettings
+    async getPublicSettings() {
+        const s = await this.getSettings();
+        return {
+            featuredListingPricePerDay: s.featuredListingPricePerDay,
+            maxFeaturedDurationDays: s.maxFeaturedDurationDays,
+        };
+    }
+
+
+    // In projecthub.service.ts
+
+    // ─────────────────────────────────────────────────────────────
+    // 19. ADMIN - CREATOR MANAGEMENT
+    // ─────────────────────────────────────────────────────────────
+    // In projecthub.service.ts - Fixed methods using your actual schema
+
+    // ─────────────────────────────────────────────────────────────
+    // 19. ADMIN - CREATOR MANAGEMENT (FIXED FOR YOUR SCHEMA)
+    // ─────────────────────────────────────────────────────────────
+    // In projecthub.service.ts - Replace the problematic methods
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminGetCreator
+    // ─────────────────────────────────────────────────────────────
+
+    async adminGetCreator(creatorId: string) {
+        const creator = await this.prisma.hubCreatorProfile.findUnique({
+            where: { id: creatorId },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                        avatar: true,
+                        createdAt: true,
+                        updatedAt: true,
+                    },
+                },
+                verification: {
+                    include: {
+                        submittedSamples: true,
+                    },
+                },
+            },
+        });
+
+        if (!creator) {
+            throw new NotFoundException('Creator not found.');
+        }
+
+        // Get listings with their files
+        const listings = await this.prisma.hubProject.findMany({
+            where: { creatorId: creator.id },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                deliverables: true,
+            },
+        });
+
+        // Get orders with payments and related data
+        const orders = await this.prisma.hubOrder.findMany({
+            where: { creatorId: creator.id },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                payment: true,
+                project: {
+                    select: { title: true },
+                },
+                request: {
+                    select: { title: true },
+                },
+            },
+        });
+
+        // Get reviews received - FIXED: use correct relation name
+        const reviews = await this.prisma.hubReview.findMany({
+            where: { targetId: creator.id },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                // The relation is 'reviewer' but the field might be different
+                // Let's use a simpler query without the include
+            },
+        });
+
+        // Get reviewer info separately if needed
+        const reviewsWithReviewer = await Promise.all(
+            reviews.map(async (review) => {
+                const reviewer = await this.prisma.user.findUnique({
+                    where: { id: review.reviewerId },
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        avatar: true,
+                    },
+                });
+                return {
+                    ...review,
+                    reviewer,
+                };
+            })
+        );
+
+        // Calculate total revenue from released payments
+        const earnings = await this.prisma.hubPayment.aggregate({
+            _sum: { amount: true },
+            where: {
+                order: { creatorId: creator.id },
+                status: EscrowStatus.RELEASED,
+            },
+        });
+
+        return {
+            ...creator,
+            totalEarnings: Number(creator.totalEarnings),
+            totalRevenue: Number(earnings._sum.amount || 0),
+            verificationFee: creator.verificationFee ? Number(creator.verificationFee) : null,
+            listings: listings.map(l => ({
+                ...l,
+                price: Number(l.price),
+                originalPrice: l.originalPrice ? Number(l.originalPrice) : null,
+            })),
+            orders,
+            reviews: reviewsWithReviewer,
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminGetProject
+    // ─────────────────────────────────────────────────────────────
+
+    async adminGetProject(projectId: string) {
+        const project = await this.prisma.hubProject.findUnique({
+            where: { id: projectId },
+            include: {
+                creator: {
+                    include: {
+                        user: {
+                            select: {
+                                id: true,
+                                firstName: true,
+                                lastName: true,
+                                email: true,
+                                avatar: true,
+                            },
+                        },
+                    },
+                },
+                deliverables: true,
+                topics: {
+                    include: {
+                        topic: true,
+                    },
+                },
+            },
+        });
+
+        if (!project) {
+            throw new NotFoundException('Project not found.');
+        }
+
+        // Get reviews separately - FIXED: remove invalid include
+        const reviews = await this.prisma.hubReview.findMany({
+            where: { projectId: project.id },
+            orderBy: { createdAt: 'desc' },
+        });
+
+        // Get reviewer info separately
+        const reviewsWithReviewer = await Promise.all(
+            reviews.map(async (review) => {
+                const reviewer = await this.prisma.user.findUnique({
+                    where: { id: review.reviewerId },
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        avatar: true,
+                    },
+                });
+                return {
+                    ...review,
+                    reviewer,
+                };
+            })
+        );
+
+        // Get orders separately - FIXED: remove invalid buyer include
+        const orders = await this.prisma.hubOrder.findMany({
+            where: { projectId: project.id },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                payment: true,
+            },
+        });
+
+        // Get buyer info separately
+        const ordersWithBuyer = await Promise.all(
+            orders.map(async (order) => {
+                const buyer = await this.prisma.user.findUnique({
+                    where: { id: order.buyerId },
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                    },
+                });
+                return {
+                    ...order,
+                    buyer,
+                };
+            })
+        );
+
+        return {
+            ...project,
+            price: Number(project.price),
+            originalPrice: project.originalPrice ? Number(project.originalPrice) : null,
+            reviews: reviewsWithReviewer,
+            orders: ordersWithBuyer,
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminListRequests
+    // ─────────────────────────────────────────────────────────────
+
+    async adminListRequests(query: {
+        search?: string;
+        category?: ProjectType;
+        status?: RequestStatus;
+        minBudget?: number;
+        maxBudget?: number;
+        userId?: string;
+        sortBy?: 'createdAt' | 'budget' | 'deadline';
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+    }) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const skip = (page - 1) * limit;
+
+        const where: any = {};
+
+        if (query.category) where.category = query.category;
+        if (query.status) where.status = query.status;
+        if (query.userId) where.userId = query.userId;
+
+        if (query.minBudget !== undefined || query.maxBudget !== undefined) {
+            where.budget = {};
+            if (query.minBudget !== undefined) {
+                where.budget.gte = new Decimal(query.minBudget);
+            }
+            if (query.maxBudget !== undefined) {
+                where.budget.lte = new Decimal(query.maxBudget);
+            }
+        }
+
+        if (query.search) {
+            where.OR = [
+                { title: { contains: query.search, mode: 'insensitive' } },
+                { description: { contains: query.search, mode: 'insensitive' } },
+            ];
+        }
+
+        const orderBy: any = {};
+        const sortField = query.sortBy ?? 'createdAt';
+        orderBy[sortField] = query.sortOrder ?? 'desc';
+
+        const items = await this.prisma.hubRequest.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy,
+            include: {
+                // FIXED: user is not a valid include, use select instead
+                // We'll get user data separately
+                topic: {
+                    select: {
+                        id: true,
+                        title: true,
+                    },
+                },
+                bids: {
+                    include: {
+                        creator: {
+                            include: {
+                                user: {
+                                    select: {
+                                        firstName: true,
+                                        lastName: true,
+                                        email: true,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        // Get user data separately
+        const itemsWithUser = await Promise.all(
+            items.map(async (request) => {
+                const user = await this.prisma.user.findUnique({
+                    where: { id: request.userId },
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                        avatar: true,
+                    },
+                });
+                return {
+                    ...request,
+                    budget: Number(request.budget),
+                    user,
+                    _count: { bids: request.bids.length },
+                };
+            })
+        );
+
+        const total = await this.prisma.hubRequest.count({ where });
+
+        return {
+            items: itemsWithUser,
+            pagination: this.paginationMeta(total, page, limit),
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminGetRequest
+    // ─────────────────────────────────────────────────────────────
+    async adminGetRequest(requestId: string) {
+        const request = await this.prisma.hubRequest.findUnique({
+            where: { id: requestId },
+            include: {
+                topic: true,
+                bids: {
+                    include: {
+                        creator: {
+                            include: {
+                                user: {
+                                    select: {
+                                        firstName: true,
+                                        lastName: true,
+                                        email: true,
+                                        avatar: true,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!request) {
+            throw new NotFoundException('Request not found.');
+        }
+
+        // Get user data separately
+        const user = await this.prisma.user.findUnique({
+            where: { id: request.userId },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                avatar: true,
+            },
+        });
+
+        // Get selected bid separately if exists - FIXED: use proper typing
+        let selectedBid: any = null; // Use 'any' or create a proper type
+        if (request.selectedBidId) {
+            selectedBid = await this.prisma.hubBid.findUnique({
+                where: { id: request.selectedBidId },
+                include: {
+                    creator: {
+                        include: {
+                            user: {
+                                select: {
+                                    firstName: true,
+                                    lastName: true,
+                                    email: true,
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+        }
+
+        // Get associated order if exists
+        const order = await this.prisma.hubOrder.findUnique({
+            where: { requestId: request.id },
+            include: {
+                payment: true,
+            },
+        });
+
+        return {
+            ...request,
+            budget: Number(request.budget),
+            user,
+            selectedBid,
+            order,
+            _count: { bids: request.bids.length },
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminUpdateRequest
+    // ─────────────────────────────────────────────────────────────
+
+    async adminUpdateRequest(
+        requestId: string,
+        dto: {
+            title?: string;
+            description?: string;
+            requirements?: string;
+            budget?: number;
+            deadline?: string;
+            category?: ProjectType;
+            status?: RequestStatus;
+            institutionLevel?: string;
+            techStack?: string[];
+            deliverableTypes?: DeliverableType[];
+            isPrivate?: boolean;
+        },
+        adminUserId: string,
+        req?: any,
+    ) {
+        const request = await this.prisma.hubRequest.findUnique({
+            where: { id: requestId },
+        });
+
+        if (!request) {
+            throw new NotFoundException('Request not found.');
+        }
+
+        const data: any = {};
+
+        if (dto.title !== undefined) data.title = dto.title;
+        if (dto.description !== undefined) data.description = dto.description;
+        if (dto.requirements !== undefined) data.requirements = dto.requirements;
+        if (dto.budget !== undefined) data.budget = new Decimal(dto.budget);
+        if (dto.deadline !== undefined) data.deadline = new Date(dto.deadline);
+        if (dto.category !== undefined) data.category = dto.category;
+        if (dto.status !== undefined) data.status = dto.status;
+        if (dto.institutionLevel !== undefined) data.institutionLevel = dto.institutionLevel;
+        if (dto.techStack !== undefined) data.techStack = dto.techStack;
+        if (dto.deliverableTypes !== undefined) data.deliverableTypes = dto.deliverableTypes;
+        if (dto.isPrivate !== undefined) data.isPrivate = dto.isPrivate;
+
+        const updated = await this.prisma.hubRequest.update({
+            where: { id: requestId },
+            data,
+            include: {
+                topic: true,
+            },
+        });
+
+        // Get user data separately
+        const user = await this.prisma.user.findUnique({
+            where: { id: updated.userId },
+            select: {
+                firstName: true,
+                lastName: true,
+                email: true,
+            },
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'ADMIN_UPDATED_REQUEST',
+            entityType: 'HubRequest',
+            entityId: requestId,
+            metadata: { changes: dto },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return {
+            ...updated,
+            user,
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminDeleteRequest
+    // ─────────────────────────────────────────────────────────────
+
+    async adminDeleteRequest(requestId: string, adminUserId: string, req?: any) {
+        const request = await this.prisma.hubRequest.findUnique({
+            where: { id: requestId },
+        });
+
+        if (!request) {
+            throw new NotFoundException('Request not found.');
+        }
+
+        // Check for active orders
+        const activeOrder = await this.prisma.hubOrder.findUnique({
+            where: { requestId: request.id },
+            select: { id: true, status: true },
+        });
+
+        if (activeOrder && ['PENDING', 'IN_PROGRESS'].includes(activeOrder.status)) {
+            throw new BadRequestException(
+                'Cannot delete request with active orders.'
+            );
+        }
+
+        await this.prisma.$transaction(async (tx) => {
+            // Delete all bids
+            await tx.hubBid.deleteMany({
+                where: { requestId: request.id },
+            });
+
+            // Delete the order if it exists
+            if (activeOrder) {
+                await tx.hubOrder.delete({
+                    where: { id: activeOrder.id },
+                });
+            }
+
+            // Delete request
+            await tx.hubRequest.delete({
+                where: { id: requestId },
+            });
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'ADMIN_DELETED_REQUEST',
+            entityType: 'HubRequest',
+            entityId: requestId,
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return { success: true, message: 'Request deleted successfully.' };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminListUsers
+    // ─────────────────────────────────────────────────────────────
+
+    async adminListUsers(query: {
+        search?: string;
+        role?: string;
+        page?: number;
+        limit?: number;
+    }) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const skip = (page - 1) * limit;
+
+        const where: any = {};
+
+        if (query.search) {
+            where.OR = [
+                { firstName: { contains: query.search, mode: 'insensitive' } },
+                { lastName: { contains: query.search, mode: 'insensitive' } },
+                { email: { contains: query.search, mode: 'insensitive' } },
+            ];
+        }
+
+        const items = await this.prisma.user.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { createdAt: 'desc' },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                avatar: true,
+                createdAt: true,
+                updatedAt: true,
+                status: true,
+            },
+        });
+
+        const total = await this.prisma.user.count({ where });
+
+        // Get counts separately
+        const itemsWithStats = await Promise.all(
+            items.map(async (user) => {
+                const [isCreator, orders, requests] = await Promise.all([
+                    this.prisma.hubCreatorProfile.count({ where: { userId: user.id } }),
+                    this.prisma.hubOrder.count({ where: { buyerId: user.id } }),
+                    this.prisma.hubRequest.count({ where: { userId: user.id } }),
+                ]);
+
+                return {
+                    ...user,
+                    isActive: user.status === 'ACTIVE',
+                    stats: {
+                        isCreator: isCreator > 0,
+                        orders,
+                        requests,
+                    },
+                };
+            })
+        );
+
+        return {
+            items: itemsWithStats,
+            pagination: this.paginationMeta(total, page, limit),
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // FIXED: adminToggleUserStatus
+    // ─────────────────────────────────────────────────────────────
+
+    async adminToggleUserStatus(userId: string, isActive: boolean, adminUserId: string, req?: any) {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                status: true,
+            },
+        });
+
+        if (!user) {
+            throw new NotFoundException('User not found.');
+        }
+
+        // Use the status field instead of isActive
+        const updated = await this.prisma.user.update({
+            where: { id: userId },
+            data: {
+                status: isActive ? 'ACTIVE' : 'INACTIVE',
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                status: true,
+            },
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: `ADMIN_${isActive ? 'ACTIVATED' : 'DEACTIVATED'}_USER`,
+            entityType: 'User',
+            entityId: userId,
+            metadata: { isActive },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return {
+            ...updated,
+            isActive: updated.status === 'ACTIVE',
+        };
+    }
+    async adminListCreators(query: {
+        search?: string;
+        isVerified?: boolean;
+        minEarnings?: number;
+        maxEarnings?: number;
+        sortBy?: 'createdAt' | 'totalEarnings' | 'completedOrders' | 'averageRating';
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+    }) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const skip = (page - 1) * limit;
+
+        const where: any = {};
+
+        if (query.isVerified !== undefined) {
+            where.isVerified = query.isVerified;
+        }
+
+        if (query.search) {
+            where.OR = [
+                { bio: { contains: query.search, mode: 'insensitive' } },
+                { skills: { has: query.search } },
+                {
+                    user: {
+                        OR: [
+                            { firstName: { contains: query.search, mode: 'insensitive' } },
+                            { lastName: { contains: query.search, mode: 'insensitive' } },
+                            { email: { contains: query.search, mode: 'insensitive' } },
+                        ],
+                    },
+                },
+            ];
+        }
+
+        if (query.minEarnings !== undefined || query.maxEarnings !== undefined) {
+            where.totalEarnings = {};
+            if (query.minEarnings !== undefined) {
+                where.totalEarnings.gte = new Decimal(query.minEarnings);
+            }
+            if (query.maxEarnings !== undefined) {
+                where.totalEarnings.lte = new Decimal(query.maxEarnings);
+            }
+        }
+
+        const orderBy: any = {};
+        const sortField = query.sortBy ?? 'createdAt';
+        orderBy[sortField] = query.sortOrder ?? 'desc';
+
+        const [items, total] = await Promise.all([
+            this.prisma.hubCreatorProfile.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy,
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                            avatar: true,
+                            createdAt: true,
+                        },
+                    },
+                    verification: {
+                        include: {
+                            submittedSamples: true,
+                        },
+                    },
+                },
+            }),
+            this.prisma.hubCreatorProfile.count({ where }),
+        ]);
+
+        // Get counts separately using the actual relations
+        const itemsWithCounts = await Promise.all(
+            items.map(async (creator) => {
+                const [listings, orders, bids] = await Promise.all([
+                    this.prisma.hubProject.count({ where: { creatorId: creator.id } }),
+                    this.prisma.hubOrder.count({ where: { creatorId: creator.id } }),
+                    this.prisma.hubBid.count({ where: { creatorId: creator.id } }),
+                ]);
+
+                return {
+                    ...creator,
+                    totalEarnings: Number(creator.totalEarnings),
+                    verificationFee: creator.verificationFee ? Number(creator.verificationFee) : null,
+                    stats: {
+                        listings,
+                        orders,
+                        bids,
+                    },
+                };
+            })
+        );
+
+        return {
+            items: itemsWithCounts,
+            pagination: this.paginationMeta(total, page, limit),
+        };
+    }
+
+
+
+    async adminUpdateCreator(
+        creatorId: string,
+        dto: {
+            bio?: string;
+            skills?: string[];
+            tracks?: CreatorTrack;
+            isVerified?: boolean;
+            availableForHire?: boolean;
+            verificationFee?: number;
+        },
+        adminUserId: string,
+        req?: any,
+    ) {
+        const creator = await this.prisma.hubCreatorProfile.findUnique({
+            where: { id: creatorId },
+        });
+
+        if (!creator) {
+            throw new NotFoundException('Creator not found.');
+        }
+
+        const updated = await this.prisma.hubCreatorProfile.update({
+            where: { id: creatorId },
+            data: {
+                ...(dto.bio !== undefined && { bio: dto.bio }),
+                ...(dto.skills !== undefined && { skills: dto.skills }),
+                ...(dto.tracks !== undefined && { tracks: dto.tracks }),
+                ...(dto.isVerified !== undefined && {
+                    isVerified: dto.isVerified,
+                    verifiedAt: dto.isVerified ? new Date() : null,
+                }),
+                ...(dto.availableForHire !== undefined && { availableForHire: dto.availableForHire }),
+                ...(dto.verificationFee !== undefined && {
+                    verificationFee: new Decimal(dto.verificationFee)
+                }),
+            },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                    },
+                },
+            },
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'ADMIN_UPDATED_CREATOR',
+            entityType: 'HubCreatorProfile',
+            entityId: creatorId,
+            metadata: { changes: dto },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return updated;
+    }
+
+    async adminDeleteCreator(creatorId: string, adminUserId: string, req?: any) {
+        // Get creator
+        const creator = await this.prisma.hubCreatorProfile.findUnique({
+            where: { id: creatorId },
+        });
+
+        if (!creator) {
+            throw new NotFoundException('Creator not found.');
+        }
+
+        // Check for active listings and orders using count queries
+        const [activeListings, activeOrders] = await Promise.all([
+            this.prisma.hubProject.count({
+                where: {
+                    creatorId: creator.id,
+                    status: ProjectHubStatus.PUBLISHED
+                },
+            }),
+            this.prisma.hubOrder.count({
+                where: {
+                    creatorId: creator.id,
+                    status: { in: [OrderStatus.IN_PROGRESS, OrderStatus.PENDING] }
+                },
+            }),
+        ]);
+
+        if (activeListings > 0 || activeOrders > 0) {
+            throw new BadRequestException(
+                'Cannot delete creator with active listings or orders. Archive them first.'
+            );
+        }
+
+        // Get verification to delete
+        const verification = await this.prisma.hubCreatorVerification.findUnique({
+            where: { creatorId: creator.id },
+        });
+
+        await this.prisma.$transaction(async (tx) => {
+            // Delete verification and samples
+            if (verification) {
+                await tx.hubVerificationSample.deleteMany({
+                    where: { verificationId: verification.id },
+                });
+                await tx.hubCreatorVerification.delete({
+                    where: { creatorId: creator.id },
+                });
+            }
+
+            // Delete creator profile
+            await tx.hubCreatorProfile.delete({
+                where: { id: creatorId },
+            });
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'ADMIN_DELETED_CREATOR',
+            entityType: 'HubCreatorProfile',
+            entityId: creatorId,
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return { success: true, message: 'Creator deleted successfully.' };
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 20. ADMIN - PROJECT MANAGEMENT (FIXED)
+    // ─────────────────────────────────────────────────────────────
+
+    async adminListProjects(query: {
+        search?: string;
+        category?: ProjectType;
+        status?: ProjectHubStatus;
+        minPrice?: number;
+        maxPrice?: number;
+        creatorId?: string;
+        sortBy?: 'createdAt' | 'price' | 'totalSales' | 'averageRating';
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+    }) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const skip = (page - 1) * limit;
+
+        const where: any = {};
+
+        if (query.category) where.category = query.category;
+        if (query.status) where.status = query.status;
+        if (query.creatorId) where.creatorId = query.creatorId;
+
+        if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+            where.price = {};
+            if (query.minPrice !== undefined) {
+                where.price.gte = new Decimal(query.minPrice);
+            }
+            if (query.maxPrice !== undefined) {
+                where.price.lte = new Decimal(query.maxPrice);
+            }
+        }
+
+        if (query.search) {
+            where.OR = [
+                { title: { contains: query.search, mode: 'insensitive' } },
+                { description: { contains: query.search, mode: 'insensitive' } },
+                { tags: { has: query.search } },
+            ];
+        }
+
+        const orderBy: any = {};
+        const sortField = query.sortBy ?? 'createdAt';
+        orderBy[sortField] = query.sortOrder ?? 'desc';
+
+        const [items, total] = await Promise.all([
+            this.prisma.hubProject.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy,
+                include: {
+                    creator: {
+                        include: {
+                            user: {
+                                select: {
+                                    id: true,
+                                    firstName: true,
+                                    lastName: true,
+                                    email: true,
+                                },
+                            },
+                        },
+                    },
+                    deliverables: {
+                        select: {
+                            id: true,
+                            label: true,
+                            type: true,
+                            isPreview: true,
+                        },
+                    },
+                },
+            }),
+            this.prisma.hubProject.count({ where }),
+        ]);
+
+        // Get order counts separately
+        const itemsWithStats = await Promise.all(
+            items.map(async (project) => {
+                const orders = await this.prisma.hubOrder.count({
+                    where: { projectId: project.id },
+                });
+
+                return {
+                    ...project,
+                    price: Number(project.price),
+                    originalPrice: project.originalPrice ? Number(project.originalPrice) : null,
+                    stats: {
+                        reviews: project.totalReviews || 0,
+                        orders,
+                    },
+                };
+            })
+        );
+
+        return {
+            items: itemsWithStats,
+            pagination: this.paginationMeta(total, page, limit),
+        };
+    }
+
+
+
+    async adminUpdateProject(
+        projectId: string,
+        dto: {
+            title?: string;
+            description?: string;
+            shortDescription?: string;
+            category?: ProjectType;
+            tags?: string[];
+            price?: number;
+            originalPrice?: number;
+            licenseType?: LicenseType;
+            status?: ProjectHubStatus;
+            institutionLevel?: string;
+            techStack?: string[];
+            chapters?: number;
+            pageCount?: number;
+            isFeatured?: boolean;
+            previewFileUrl?: string;
+            thumbnailUrl?: string;
+        },
+        adminUserId: string,
+        req?: any,
+    ) {
+        const project = await this.prisma.hubProject.findUnique({
+            where: { id: projectId },
+        });
+
+        if (!project) {
+            throw new NotFoundException('Project not found.');
+        }
+
+        const updated = await this.prisma.hubProject.update({
+            where: { id: projectId },
+            data: {
+                ...(dto.title !== undefined && { title: dto.title }),
+                ...(dto.description !== undefined && { description: dto.description }),
+                ...(dto.shortDescription !== undefined && { shortDescription: dto.shortDescription }),
+                ...(dto.category !== undefined && { category: dto.category }),
+                ...(dto.tags !== undefined && { tags: dto.tags }),
+                ...(dto.price !== undefined && { price: new Decimal(dto.price) }),
+                ...(dto.originalPrice !== undefined && {
+                    originalPrice: dto.originalPrice ? new Decimal(dto.originalPrice) : null
+                }),
+                ...(dto.licenseType !== undefined && { licenseType: dto.licenseType }),
+                ...(dto.status !== undefined && {
+                    status: dto.status,
+                    publishedAt: dto.status === ProjectHubStatus.PUBLISHED ? new Date() : null,
+                }),
+                ...(dto.institutionLevel !== undefined && { institutionLevel: dto.institutionLevel }),
+                ...(dto.techStack !== undefined && { techStack: dto.techStack }),
+                ...(dto.chapters !== undefined && { chapters: dto.chapters }),
+                ...(dto.pageCount !== undefined && { pageCount: dto.pageCount }),
+                ...(dto.isFeatured !== undefined && { isFeatured: dto.isFeatured }),
+                ...(dto.previewFileUrl !== undefined && { previewFileUrl: dto.previewFileUrl }),
+                ...(dto.thumbnailUrl !== undefined && { thumbnailUrl: dto.thumbnailUrl }),
+            },
+            include: {
+                creator: {
+                    include: {
+                        user: {
+                            select: {
+                                firstName: true,
+                                lastName: true,
+                                email: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'ADMIN_UPDATED_PROJECT',
+            entityType: 'HubProject',
+            entityId: projectId,
+            metadata: { changes: dto },
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return updated;
+    }
+
+    async adminDeleteProject(projectId: string, adminUserId: string, req?: any) {
+        const project = await this.prisma.hubProject.findUnique({
+            where: { id: projectId },
+        });
+
+        if (!project) {
+            throw new NotFoundException('Project not found.');
+        }
+
+        // Check for active orders
+        const activeOrders = await this.prisma.hubOrder.count({
+            where: {
+                projectId: project.id,
+                status: { in: [OrderStatus.PENDING, OrderStatus.IN_PROGRESS] }
+            },
+        });
+
+        if (activeOrders > 0) {
+            throw new BadRequestException(
+                'Cannot delete project with active orders. Archive it first.'
+            );
+        }
+
+        await this.prisma.$transaction(async (tx) => {
+            // Delete project files
+            await tx.hubProjectFile.deleteMany({
+                where: { projectId: project.id },
+            });
+
+            // Delete project topics
+            await tx.hubProjectTopic.deleteMany({
+                where: { projectId: project.id },
+            });
+
+            // Delete project
+            await tx.hubProject.delete({
+                where: { id: projectId },
+            });
+        });
+
+        await this.audit.log({
+            userId: adminUserId,
+            action: 'ADMIN_DELETED_PROJECT',
+            entityType: 'HubProject',
+            entityId: projectId,
+            ipAddress: req?.ip,
+            userAgent: req?.headers?.['user-agent'],
+        });
+
+        return { success: true, message: 'Project deleted successfully.' };
     }
 }

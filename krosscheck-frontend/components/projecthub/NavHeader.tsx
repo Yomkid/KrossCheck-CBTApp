@@ -21,6 +21,13 @@ import {
   ChevronDown,
   X,
   ArrowLeft,
+  ShoppingBag,
+  Star,
+  MessageSquare,
+  User,
+  DiamondIcon,
+  ArrowUpCircle,
+  Crown,
 } from 'lucide-react'
 
 import { useProjectHubAccess } from '@/hooks/useProjectHubAccess'
@@ -57,8 +64,8 @@ const PUBLIC_NAV: NavItem[] = [
   },
   {
     href: '/projecthub/projects',
-    label: 'Store',
-    icon: Package,
+    label: 'Protect Store',
+    icon: ShoppingBag,
   },
   {
     href: '/projecthub/requests/feed',
@@ -74,6 +81,31 @@ const PUBLIC_NAV: NavItem[] = [
     href: '/projecthub/creators',
     label: 'Creators',
     icon: Users,
+  },
+  {
+    href: '/projecthub/orders?role=buyer',
+    label: 'My Orders',
+    icon: Package,
+  },
+  {
+    href: '/projecthub/request/mine',
+    label: 'My Requests',
+    icon: Briefcase,
+  },
+  {
+    href: '#',
+    label: 'Saved',
+    icon: Star,
+  },
+  {
+    href: '#',
+    label: 'Messages',
+    icon: Users,
+  },
+  {
+    href: '/dashboard/wallet',
+    label: 'PeakPay Wallet',
+    icon: Wallet,
   },
 ]
 
@@ -98,20 +130,47 @@ const CREATOR_NAV: NavItem[] = [
     icon: Package,
   },
   {
-    href: '/projecthub/creator/requests',
-    label: 'Requests',
-    icon: Briefcase,
+    href: '/projecthub/creator/featured',
+    label: 'Featured',
+    icon: Star,
   },
   {
-    href: '/projecthub/creator/earnings',
-    label: 'Earnings',
-    icon: Wallet,
+    href: '/projecthub/creator/upgrade',
+    label: 'Upgrade',
+    icon: Crown,
   },
   {
-    href: '/projecthub/creator/analytics',
-    label: 'Analytics',
-    icon: BarChart3,
+    href: '/projecthub/creator/profile',
+    label: 'My Profile',
+    icon: User,
   },
+
+  
+  // {
+  //   href: '#/projecthub/creator/requests',
+  //   label: 'Requests',
+  //   icon: Briefcase,
+  // },
+  // {
+  //   href: '/projecthub/creator/earnings',
+  //   label: 'Earnings',
+  //   icon: Wallet,
+  // },
+  // {
+  //   href: '/projecthub/creator/analytics',
+  //   label: 'Analytics',
+  //   icon: BarChart3,
+  // },
+  // {
+  //   href: '/projecthub/creator/messages',
+  //   label: 'Messages',
+  //   icon: MessageSquare,
+  // },
+  // {
+  //   href: '/projecthub/creator/review',
+  //   label: 'Reviews',
+  //   icon: Stars,
+  // },
 ]
 
 /* -------------------------------------------------------------------------- */
@@ -140,10 +199,16 @@ const ADMIN_NAV: NavItem[] = [
     icon: Wallet,
   },
   {
+    href: '/projecthub/admin/analytics',
+    label: 'Analytics',
+    icon: Settings,
+  },
+  {
     href: '/projecthub/admin/settings',
     label: 'Settings',
     icon: Settings,
   },
+  
 ]
 
 /* -------------------------------------------------------------------------- */
@@ -554,13 +619,13 @@ function WorkspaceSwitcher({
             items-center
             gap-2
             font-semibold
-            text-blue-700
+            text-white
             transition-colors
           `,
           mobile
             ? 'rounded-lg px-2.5 py-1.5 text-[11px]'
             : 'h-full rounded-none px-4 text-[12px]',
-          'bg-blue-50 hover:bg-blue-100',
+          'bg-blue-600 hover:bg-blue-700',
         )}
       >
         <ShieldCheck className="h-3.5 w-3.5" />

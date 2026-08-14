@@ -16,6 +16,7 @@ import {
     HttpCode,
     HttpStatus,
     UnauthorizedException,
+    ForbiddenException,
 } from '@nestjs/common';
 import { ProjecthubService } from './projecthub.service';
 import {
@@ -58,10 +59,14 @@ import { OrgContextGuard } from '../auth/guards/org-context.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permissions } from '../auth/decorators/permissions.decorator';
 import { UpdateHubSettingsDto } from './dto/settings.dto';
+import { PrismaService } from 'src/prisma/prisma.service';
 
 @Controller('projecthub')
 export class ProjecthubController {
-    constructor(private readonly projecthubService: ProjecthubService) { }
+    constructor(
+        private readonly projecthubService: ProjecthubService,
+        private readonly prisma: PrismaService
+    ) { }
 
     // ============================================================
     // 🔓 PUBLIC ENDPOINTS - No Authentication Required
@@ -104,6 +109,18 @@ export class ProjecthubController {
     @Get('projects/:id')
     getProjectById(@Param('id', ParseUUIDPipe) id: string) {
         return this.projecthubService.getProjectById(id);
+    }
+
+    @Post('projects/:id/feature')
+    @UseGuards(JwtAuthGuard)
+    purchaseFeatured(@Param('id', ParseUUIDPipe) id: string, @Body('days') days: number, @Req() req: any) {
+        return this.projecthubService.purchaseFeaturedPlacement(req.user.id, id, days);
+    }
+
+    @Get('creator/featured')
+    @UseGuards(JwtAuthGuard)
+    getMyFeatured(@Req() req: any) {
+        return this.projecthubService.getMyFeaturedPlacements(req.user.id);
     }
 
     /** List topics (public) */
@@ -219,6 +236,36 @@ export class ProjecthubController {
     @Permissions('PROJECTHUB_MANAGE_SETTINGS')
     updateSettings(@Body() dto: UpdateHubSettingsDto, @Req() req: any) {
         return this.projecthubService.updateSettings(dto, req.user.id);
+    }
+
+    // In your admin controller
+    @Get('admin/dashboard/stats')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @Permissions('PROJECTHUB_MANAGE_SETTINGS')
+    async getAdminStats(@Req() req: any) {
+        const stats = await this.projecthubService.getAdminStats();
+        return {
+            success: true,
+            data: stats,
+            timestamp: new Date().toISOString()
+        };
+    }
+
+    // In your admin controller
+    @Get('admin/analytics')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @Permissions('PROJECTHUB_MANAGE_SETTINGS')
+    async getAnalytics(
+        @Req() req: any,
+        @Query('timeframe') timeframe: '7d' | '30d' | '90d' | '1y' | 'all' = '30d',
+    ) {
+        const analytics = await this.projecthubService.getAnalytics(timeframe);
+        return {
+            success: true,
+            data: analytics,
+            timeframe,
+            timestamp: new Date().toISOString(),
+        };
     }
 
     // ============================================================
@@ -543,5 +590,146 @@ export class ProjecthubController {
     @Permissions('PROJECTHUB_MANAGE_DISPUTES')
     async reconcilePayments(@Query('apply') apply: string, @Req() req: any) {
         return this.projecthubService.reconcilePayments(apply === 'true', req.user.id);
+    }
+
+
+    // ─────────────────────────────────────────────────────────────
+    // CREATOR MANAGEMENT
+    // ─────────────────────────────────────────────────────────────
+
+    @Get('admin/creators')
+    async adminListCreators(@Query() query: any, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminListCreators(query);
+    }
+
+    @Get('admin/creators/:id')
+    async adminGetCreator(@Param('id') id: string, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminGetCreator(id);
+    }
+
+    @Put('admin/creators/:id')
+    async adminUpdateCreator(
+        @Param('id') id: string,
+        @Body() dto: any,
+        @Req() req: any,
+    ) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminUpdateCreator(id, dto, req.user.id, req);
+    }
+
+    @Delete('admin/creators/:id')
+    async adminDeleteCreator(@Param('id') id: string, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminDeleteCreator(id, req.user.id, req);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // PROJECT MANAGEMENT
+    // ─────────────────────────────────────────────────────────────
+
+    @Get('admin/projects')
+    async adminListProjects(@Query() query: any, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminListProjects(query);
+    }
+
+    @Get('admin/projects/:id')
+    async adminGetProject(@Param('id') id: string, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminGetProject(id);
+    }
+
+    @Put('admin/projects/:id')
+    async adminUpdateProject(
+        @Param('id') id: string,
+        @Body() dto: any,
+        @Req() req: any,
+    ) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminUpdateProject(id, dto, req.user.id, req);
+    }
+
+    @Delete('admin/projects/:id')
+    async adminDeleteProject(@Param('id') id: string, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminDeleteProject(id, req.user.id, req);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // REQUEST MANAGEMENT
+    // ─────────────────────────────────────────────────────────────
+
+    @Get('admin/requests')
+    async adminListRequests(@Query() query: any, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminListRequests(query);
+    }
+
+    @Get('admin/requests/:id')
+    async adminGetRequest(@Param('id') id: string, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminGetRequest(id);
+    }
+
+    @Put('admin/requests/:id')
+    async adminUpdateRequest(
+        @Param('id') id: string,
+        @Body() dto: any,
+        @Req() req: any,
+    ) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminUpdateRequest(id, dto, req.user.id, req);
+    }
+
+    @Delete('admin/requests/:id')
+    async adminDeleteRequest(@Param('id') id: string, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminDeleteRequest(id, req.user.id, req);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // USER MANAGEMENT
+    // ─────────────────────────────────────────────────────────────
+
+    @Get('admin/users')
+    async adminListUsers(@Query() query: any, @Req() req: any) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminListUsers(query);
+    }
+
+    @Patch('admin/users/:id/toggle')
+    async adminToggleUserStatus(
+        @Param('id') id: string,
+        @Body('isActive') isActive: boolean,
+        @Req() req: any,
+    ) {
+        await this.requireAdmin(req.user.id);
+        return this.projecthubService.adminToggleUserStatus(id, isActive, req.user.id, req);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // HELPER
+    // ─────────────────────────────────────────────────────────────
+
+    private async requireAdmin(userId: string) {
+        // Check if user is a system admin
+        const membership = await this.prisma.membership.findFirst({
+            where: {
+                userId,
+                org: { isSystem: true },
+                role: { isSystem: true },
+            },
+        });
+
+        if (!membership) {
+            throw new ForbiddenException('Admin access required.');
+        }
+    }
+
+    @Get('settings/public')
+    getPublicSettings() {
+        return this.projecthubService.getPublicSettings();
     }
 }

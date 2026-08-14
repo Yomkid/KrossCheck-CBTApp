@@ -134,18 +134,18 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
           </p>
         </div>
 
-        <div className="absolute right-6 top-1/2 -translate-y-1/2 hidden xl:flex gap-6">
+        {/* <div className="absolute right-6 top-1/2 -translate-y-1/2 hidden xl:flex gap-6">
           {[
             { label: 'Projects', value: projects.length > 0 ? `${projects.length}+` : '...' },
-            { label: 'Verified creators', value: '120+' },
-            { label: 'Completed orders', value: '1.2k' },
+            { label: 'Verified creators', value: '...' },
+            { label: 'Completed orders', value: '...' },
           ].map(s => (
             <div key={s.label} className="text-center">
               <p className="text-2xl font-bold">{s.value}</p>
               <p className="text-xs text-blue-800/70">{s.label}</p>
             </div>
           ))}
-        </div>
+        </div> */}
       </div>
       <div className="space-y-6">
 

@@ -618,11 +618,49 @@ export interface TopicQueryInput {
     limit?: number
 }
 
+export interface HubFeaturedPlacement {
+    id: string
+    projectId: string
+    creatorId: string
+    startedAt: string
+    expiresAt: string
+    amountPaid: number
+    source: 'PURCHASE' | 'SUBSCRIPTION_CREDIT'
+    paymentReference: string | null
+    createdAt: string
+    project?: { id: string; title: string; thumbnailUrl: string | null }
+}
+
+export interface HubPublicSettings {
+    featuredListingPricePerDay: number
+    maxFeaturedDurationDays: number
+}
+
 // ============================================================
 // SERVICE
 // ============================================================
 
 export const projecthubService = {
+
+    // add as a new top-level key on the projecthubService object:
+    featured: {
+        purchase(projectId: string, days: number) {
+            return apiClient
+                .post<{ success: boolean; expiresAt: string; amountPaid: number; usedCredit: boolean }>(
+                    `/projecthub/projects/${projectId}/feature`,
+                    { days },
+                )
+                .then((r) => r.data)
+        },
+        getMine() {
+            return apiClient.get<HubFeaturedPlacement[]>('/projecthub/creator/featured').then((r) => r.data)
+        },
+    },
+    publicSettings: {
+        get() {
+            return apiClient.get<HubPublicSettings>('/projecthub/settings/public').then((r) => r.data)
+        },
+    },
 
     // ──────────────────────────────────────────────────────────
     // CREATOR PROFILE
@@ -1044,6 +1082,101 @@ export const projecthubService = {
                 .then((r) => r.data)
         },
 
+        /** [ADMIN] Get comprehensive dashboard stats */
+        getDashboardStats() {
+            return apiClient
+                .get<{
+                    success: boolean;
+                    data: {
+                        stats: {
+                            creators: {
+                                total: number;
+                                verified: number;
+                                pendingVerification: number;
+                                verificationRate: number;
+                            };
+                            projects: {
+                                total: number;
+                                published: number;
+                                draftRate: number;
+                            };
+                            requests: {
+                                total: number;
+                                open: number;
+                                fulfillmentRate: number;
+                            };
+                            orders: {
+                                total: number;
+                                completed: number;
+                                completionRate: number;
+                            };
+                            revenue: {
+                                total: number;
+                                platformFees: number;
+                                averageOrderValue: number;
+                            };
+                            disputes: {
+                                open: number;
+                                resolutionRate: number;
+                            };
+                            bids: {
+                                total: number;
+                                active: number;
+                                conversionRate: number;
+                            };
+                        };
+                        monthlyRevenue: Array<{
+                            month: string;
+                            total: number;
+                            fees: number;
+                        }>;
+                        recentActivity: {
+                            recentOrders: HubOrder[];
+                            recentVerifications: HubCreatorVerification[];
+                            recentDisputes: HubDispute[];
+                        };
+                        topCreators: Array<{
+                            id: string;
+                            name: string;
+                            avatar: string | null;
+                            earnings: number;
+                            completedOrders: number;
+                            rating: number;
+                            isVerified: boolean;
+                        }>;
+                        popularProjects: Array<{
+                            id: string;
+                            title: string;
+                            price: number;
+                            sales: number;
+                            rating: number | null;
+                            creator: string;
+                        }>;
+                        feeDistribution: {
+                            average: number;
+                            min: number;
+                            max: number;
+                        };
+                    };
+                    timestamp: string;
+                }>('/projecthub/admin/dashboard/stats')
+                .then((r) => r.data.data);
+        },
+
+        /** [ADMIN] Get comprehensive analytics data */
+        getAnalytics(timeframe: '7d' | '30d' | '90d' | '1y' | 'all' = '30d') {
+            return apiClient
+                .get<{
+                    success: boolean;
+                    data: AnalyticsData;
+                    timeframe: string;
+                    timestamp: string;
+                }>('/projecthub/admin/analytics', {
+                    params: { timeframe }
+                })
+                .then((r) => r.data.data);
+        },
+
     },
     // add under the existing `admin: {...}` object:
     settings: {
@@ -1072,5 +1205,143 @@ export const projecthubService = {
                 .get<CreatorDashboard>('/projecthub/dashboard/creator')
                 .then((r) => r.data)
         },
+    },
+
+
+    // ──────────────────────────────────────────────────────────
+    // CREATOR MANAGEMENT
+    // ──────────────────────────────────────────────────────────
+
+    listCreators(params?: {
+        search?: string;
+        isVerified?: boolean;
+        minEarnings?: number;
+        maxEarnings?: number;
+        sortBy?: string;
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+    }) {
+        return apiClient
+            .get<PaginatedResponse<HubCreatorProfile>>('/projecthub/admin/creators', { params })
+            .then((r) => r.data);
+    },
+
+    getCreator(id: string) {
+        return apiClient
+            .get<HubCreatorProfile>(`/projecthub/admin/creators/${id}`)
+            .then((r) => r.data);
+    },
+
+    updateCreator(id: string, dto: any) {
+        return apiClient
+            .put<HubCreatorProfile>(`/projecthub/admin/creators/${id}`, dto)
+            .then((r) => r.data);
+    },
+
+    deleteCreator(id: string) {
+        return apiClient
+            .delete<{ success: boolean; message: string }>(`/projecthub/admin/creators/${id}`)
+            .then((r) => r.data);
+    },
+
+    // ──────────────────────────────────────────────────────────
+    // PROJECT MANAGEMENT
+    // ──────────────────────────────────────────────────────────
+
+    listProjects(params?: {
+        search?: string;
+        category?: ProjectType;
+        status?: ProjectHubStatus;
+        minPrice?: number;
+        maxPrice?: number;
+        creatorId?: string;
+        sortBy?: string;
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+    }) {
+        return apiClient
+            .get<PaginatedResponse<HubProject>>('/projecthub/admin/projects', { params })
+            .then((r) => r.data);
+    },
+
+    getProject(id: string) {
+        return apiClient
+            .get<HubProject>(`/projecthub/admin/projects/${id}`)
+            .then((r) => r.data);
+    },
+
+    updateProject(id: string, dto: any) {
+        return apiClient
+            .put<HubProject>(`/projecthub/admin/projects/${id}`, dto)
+            .then((r) => r.data);
+    },
+
+    deleteProject(id: string) {
+        return apiClient
+            .delete<{ success: boolean; message: string }>(`/projecthub/admin/projects/${id}`)
+            .then((r) => r.data);
+    },
+
+    // ──────────────────────────────────────────────────────────
+    // REQUEST MANAGEMENT
+    // ──────────────────────────────────────────────────────────
+
+    listRequests(params?: {
+        search?: string;
+        category?: ProjectType;
+        status?: RequestStatus;
+        minBudget?: number;
+        maxBudget?: number;
+        userId?: string;
+        sortBy?: string;
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+    }) {
+        return apiClient
+            .get<PaginatedResponse<HubRequest>>('/projecthub/admin/requests', { params })
+            .then((r) => r.data);
+    },
+
+    getRequest(id: string) {
+        return apiClient
+            .get<HubRequest>(`/projecthub/admin/requests/${id}`)
+            .then((r) => r.data);
+    },
+
+    updateRequest(id: string, dto: any) {
+        return apiClient
+            .put<HubRequest>(`/projecthub/admin/requests/${id}`, dto)
+            .then((r) => r.data);
+    },
+
+    deleteRequest(id: string) {
+        return apiClient
+            .delete<{ success: boolean; message: string }>(`/projecthub/admin/requests/${id}`)
+            .then((r) => r.data);
+    },
+
+    // ──────────────────────────────────────────────────────────
+    // USER MANAGEMENT
+    // ──────────────────────────────────────────────────────────
+
+    listUsers(params?: {
+        search?: string;
+        role?: string;
+        isActive?: boolean;
+        page?: number;
+        limit?: number;
+    }) {
+        return apiClient
+            .get<PaginatedResponse<any>>('/projecthub/admin/users', { params })
+            .then((r) => r.data);
+    },
+
+    toggleUserStatus(userId: string, isActive: boolean) {
+        return apiClient
+            .patch<any>(`/projecthub/admin/users/${userId}/toggle`, { isActive })
+            .then((r) => r.data);
     },
 }

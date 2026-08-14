@@ -1,5 +1,14 @@
 import apiClient from '@/lib/api/client';
 
+export interface PlanEntitlement {
+    key: string
+    valueType: 'NUMBER' | 'BOOLEAN' | 'STRING' | 'JSON'
+    numberValue: number | null
+    booleanValue: boolean | null
+    stringValue: string | null
+    jsonValue: any
+}
+
 export interface Plan {
     id: string;
     name: string;
@@ -9,10 +18,22 @@ export interface Plan {
     description?: string;
     features?: any;
     isActive?: boolean;
+    entitlements: PlanEntitlement[]
     createdAt: string;
     updatedAt: string;
 }
 
+export function getEntitlementValue<T = any>(plan: Plan, key: string, fallback: T): T {
+    const ent = plan.entitlements?.find((e) => e.key === key)
+    if (!ent) return fallback
+    switch (ent.valueType) {
+        case 'NUMBER': return (ent.numberValue ?? fallback) as T
+        case 'BOOLEAN': return (ent.booleanValue ?? fallback) as T
+        case 'STRING': return (ent.stringValue ?? fallback) as T
+        case 'JSON': return (ent.jsonValue ?? fallback) as T
+        default: return fallback
+    }
+}
 export interface SubscriptionResponse {
     message: string;
     subscription: any;
@@ -807,6 +828,20 @@ export class SubscriptionService {
      */
     getCurrentPaymentReference(): string | null {
         return this.currentReference;
+    }
+
+    getPlans(productKey: string) {
+        return apiClient
+            .get<Plan[]>('/plans', { params: { productKey, isActive: true } })
+            .then((r) => r.data)
+    }
+    subscribe(planId: string, resourceType?: string, resourceId?: string) {
+        return apiClient
+            .post<SubscriptionResponse>('/subscriptions/subscribe', { planId, resourceType, resourceId })
+            .then((r) => r.data)
+    }
+    getMine() {
+        return apiClient.get('/subscriptions/mine').then((r) => r.data)
     }
 }
 

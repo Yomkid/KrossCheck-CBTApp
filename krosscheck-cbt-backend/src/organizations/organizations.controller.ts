@@ -7,6 +7,7 @@ import { OrgContextGuard } from '../auth/guards/org-context.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permissions } from '../auth/decorators/permissions.decorator';
 import { Request } from 'express';
+import { RegisterOrgWithPlanDto } from './dto/register-org-with-plan.dto';
 
 // Extend Express Request interface to include 'user'
 declare module 'express' {
@@ -19,16 +20,37 @@ declare module 'express' {
 export class OrganizationsController {
   constructor(private readonly orgService: OrganizationsService) { }
 
+  // @UseGuards(JwtAuthGuard)
+  // @Post()
+  // async createOrganization(@Req() req: Request, @Body() dto: CreateOrganizationDto) {
+  //   const userId = req.user?.id; // make sure your JWT strategy sets req.user
+  //   if (!userId) {
+  //     throw new BadRequestException('Authenticated user not found on request');
+  //   }
+
+  //   return this.orgService.createOrgByUser(userId, dto, req);
+  // }
+
+  // new endpoint — self-serve, any authenticated user
   @UseGuards(JwtAuthGuard)
+  @Post('register-with-plan')
+  async registerOrganizationWithPlan(@Req() req: Request, @Body() dto: RegisterOrgWithPlanDto) {
+    const userId = req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user not found on request');
+    return this.orgService.registerOrganizationWithPlan(userId, dto, req);
+  }
+
+  // existing endpoint — gate to admins only
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions('MENU_SYSTEM_CREATE')
   @Post()
   async createOrganization(@Req() req: Request, @Body() dto: CreateOrganizationDto) {
-    const userId = req.user?.id; // make sure your JWT strategy sets req.user
-    if (!userId) {
-      throw new BadRequestException('Authenticated user not found on request');
-    }
-
+    const userId = req.user?.id;
+    if (!userId) throw new BadRequestException('Authenticated user not found on request');
     return this.orgService.createOrgByUser(userId, dto, req);
   }
+
+
 
   @UseGuards(JwtAuthGuard, OrgContextGuard)
   @Get('me')

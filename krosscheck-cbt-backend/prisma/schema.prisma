@@ -3374,11 +3374,12 @@ model HubProject {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  creator      HubCreatorProfile @relation(fields: [creatorId], references: [id])
-  deliverables HubProjectFile[] // The actual files buyers download
-  orders       HubOrder[]        @relation("OrderProject")
-  reviews      HubReview[]       @relation("ProjectReview")
-  topics       HubProjectTopic[] // Links to topic ideas
+  creator               HubCreatorProfile      @relation(fields: [creatorId], references: [id])
+  deliverables          HubProjectFile[] // The actual files buyers download
+  orders                HubOrder[]             @relation("OrderProject")
+  reviews               HubReview[]            @relation("ProjectReview")
+  topics                HubProjectTopic[] // Links to topic ideas
+  hubFeaturedPlacements HubFeaturedPlacement[]
 
   @@unique([orgId, slug])
   @@index([orgId])
@@ -3493,6 +3494,24 @@ model HubRequest {
   @@index([status])
   @@index([category])
   @@index([deadline])
+}
+
+model HubFeaturedPlacement {
+  id               String   @id @default(uuid())
+  projectId        String
+  creatorId        String
+  startedAt        DateTime @default(now())
+  expiresAt        DateTime
+  amountPaid       Decimal
+  source           String // "PURCHASE" | "SUBSCRIPTION_CREDIT"
+  paymentReference String?  @unique
+  createdAt        DateTime @default(now())
+
+  project HubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([creatorId])
+  @@index([expiresAt])
 }
 
 // ============================================
@@ -3742,6 +3761,9 @@ model HubSettings {
 
   allowPublicStore  Boolean @default(true)
   allowOpenRequests Boolean @default(true)
+
+  featuredListingPricePerDay Decimal @default(500)
+  maxFeaturedDurationDays    Int     @default(14)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

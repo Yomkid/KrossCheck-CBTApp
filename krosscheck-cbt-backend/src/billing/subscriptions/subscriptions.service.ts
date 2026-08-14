@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../../prisma/prisma.service';
 import { Sector, Plan } from '@prisma/client';
 import { PaymentsService } from '../payments/payments.service';
+import { Cron, CronExpression } from '@nestjs/schedule';
 
 // 👇 Export these interfaces
 export interface SectorWithCounts extends Sector {
@@ -560,5 +561,17 @@ export class SubscriptionsService {
         const paymentInit = await this.paymentsService.initializePayment(invoice.id, entityId, userEmail);
 
         return { message: 'Subscription created. Proceed to payment.', subscription, invoice, payment: paymentInit };
+    }
+
+    // add @Cron method to the class:
+    @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+    async expireLapsedSubscriptions() {
+        const result = await this.prisma.subscription.updateMany({
+            where: { status: 'ACTIVE', endDate: { lte: new Date() } },
+            data: { status: 'EXPIRED' },
+        });
+        if (result.count > 0) {
+            console.log(`Expired ${result.count} lapsed subscriptions.`);
+        }
     }
 }

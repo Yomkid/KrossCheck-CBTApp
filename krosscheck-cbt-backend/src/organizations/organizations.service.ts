@@ -13,6 +13,8 @@ import slugify from 'slugify';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { DEFAULT_ORG_ROLES } from '../config/organization';
 import { Role, Organization, OrgStatus } from '@prisma/client';
+import { RegisterOrgWithPlanDto } from './dto/register-org-with-plan.dto';
+import { SubscriptionsService } from 'src/billing/subscriptions/subscriptions.service';
 
 @Injectable()
 export class OrganizationsService implements OnModuleInit {
@@ -40,6 +42,7 @@ export class OrganizationsService implements OnModuleInit {
     private prisma: PrismaService,
     private auditLogs: AuditLogsService,
     private mail: MailService,
+    private subscriptionsService: SubscriptionsService,
   ) { }
 
   async onModuleInit() {
@@ -312,4 +315,27 @@ export class OrganizationsService implements OnModuleInit {
       averageScore: Math.round(avgScoreAgg._avg.score || 0),
     };
   }
+
+
+  // new method:
+  async registerOrganizationWithPlan(userId: string, dto: RegisterOrgWithPlanDto, req?: any) {
+    const plan = await this.prisma.plan.findUnique({
+      where: { id: dto.planId },
+      include: { subscriptionProduct: true },
+    });
+    if (!plan) throw new BadRequestException('Plan not found');
+    if (plan.subscriptionProduct?.key !== 'PLATFORM_ORG') {
+      throw new BadRequestException('This plan is not an organization plan');
+    }
+
+    const org = await this.createOrgByUser(userId, dto, req);
+
+    const subscriptionResult = await this.subscriptionsService.subscribeToProductPlan({
+      orgId: org.id,
+      planId: dto.planId,
+    });
+
+    return { org, ...subscriptionResult };
+  }
+
 }

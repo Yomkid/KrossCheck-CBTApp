@@ -1,1120 +1,914 @@
+// app/projecthub/admin/page.tsx
 'use client'
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  FileCheck2,
-  Settings,
-  ShieldCheck,
-  Store,
-  Users,
-  Wallet,
-  Activity,
-  RefreshCw,
-  ChevronRight,
+    AlertTriangle,
+    ArrowRight,
+    CheckCircle2,
+    Clock3,
+    FileCheck2,
+    Settings,
+    ShieldCheck,
+    Users,
+    Wallet,
+    Activity,
+    RefreshCw,
+    ChevronRight,
+    TrendingUp,
+    TrendingDown,
+    DollarSign,
+    ShoppingCart,
+    Briefcase,
+    FileText,
+    Award,
+    BarChart3,
+    PieChart,
+    Calendar,
+    UserCheck,
+    UserX,
+    BookOpen,
+    CheckSquare,
+    XCircle,
+    Clock,
+    Star,
+    Zap,
+    Eye,
+    MessageSquare,
 } from 'lucide-react'
 
 import { projecthubService } from '@/lib/services/projecthub.service'
 import type {
-  HubCreatorVerification,
-  HubDispute,
-  HubSettingsData,
+    HubCreatorVerification,
+    HubDispute,
+    HubSettingsData,
+    HubOrder,
 } from '@/lib/services/projecthub.service'
 
 import { cn } from '@/lib/utils/projecthub'
 import { useProjectHubAccess } from '@/hooks/useProjectHubAccess'
 
+// Chart.js components (install: npm install chart.js react-chartjs-2)
+import {
+    Chart as ChartJS,
+    CategoryScale,
+    LinearScale,
+    BarElement,
+    Title,
+    Tooltip,
+    Legend,
+    ArcElement,
+    PointElement,
+    LineElement,
+} from 'chart.js'
+import { Bar, Line, Doughnut } from 'react-chartjs-2'
 
-interface PaginatedResponse<T> {
-  items: T[]
-  total: number
-  page: number
-  limit: number
-  totalPages?: number
+ChartJS.register(
+    CategoryScale,
+    LinearScale,
+    BarElement,
+    Title,
+    Tooltip,
+    Legend,
+    ArcElement,
+    PointElement,
+    LineElement
+)
+
+interface DashboardStats {
+    stats: {
+        creators: {
+            total: number;
+            verified: number;
+            pendingVerification: number;
+            verificationRate: number;
+        };
+        projects: {
+            total: number;
+            published: number;
+            draftRate: number;
+        };
+        requests: {
+            total: number;
+            open: number;
+            fulfillmentRate: number;
+        };
+        orders: {
+            total: number;
+            completed: number;
+            completionRate: number;
+        };
+        revenue: {
+            total: number;
+            platformFees: number;
+            averageOrderValue: number;
+        };
+        disputes: {
+            open: number;
+            resolutionRate: number;
+        };
+        bids: {
+            total: number;
+            active: number;
+            conversionRate: number;
+        };
+    };
+    monthlyRevenue: Array<{
+        month: string;
+        total: number;
+        fees: number;
+    }>;
+    recentActivity: {
+        recentOrders: HubOrder[];
+        recentVerifications: HubCreatorVerification[];
+        recentDisputes: HubDispute[];
+    };
+    topCreators: Array<{
+        id: string;
+        name: string;
+        avatar: string | null;
+        earnings: number;
+        completedOrders: number;
+        rating: number;
+        isVerified: boolean;
+    }>;
+    popularProjects: Array<{
+        id: string;
+        title: string;
+        price: number;
+        sales: number;
+        rating: number | null;
+        creator: string;
+    }>;
+    feeDistribution: {
+        average: number;
+        min: number;
+        max: number;
+    };
 }
-
 
 export default function ProjectHubAdminPage() {
-  const {
-    loading: accessLoading,
-    isAdmin,
-  } = useProjectHubAccess()
+    const { loading: accessLoading, isAdmin } = useProjectHubAccess()
+    
+    const [stats, setStats] = useState<DashboardStats | null>(null)
+    const [settings, setSettings] = useState<HubSettingsData | null>(null)
+    const [loading, setLoading] = useState(true)
+    const [refreshing, setRefreshing] = useState(false)
+    const [error, setError] = useState<string | null>(null)
 
-  const [verifications, setVerifications] = useState<
-    PaginatedResponse<HubCreatorVerification> | null
-  >(null)
+    const loadDashboard = async (refresh = false) => {
+        try {
+            setError(null)
+            if (refresh) setRefreshing(true)
+            else setLoading(true)
 
-  const [disputes, setDisputes] = useState<
-    PaginatedResponse<HubDispute> | null
-  >(null)
+            const [statsData, settingsData] = await Promise.all([
+                projecthubService.admin.getDashboardStats(),
+                projecthubService.settings.get(),
+            ])
 
-  const [settings, setSettings] = useState<HubSettingsData | null>(null)
-
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-
-  const loadDashboard = async (refresh = false) => {
-    try {
-      setError(null)
-
-      if (refresh) {
-        setRefreshing(true)
-      } else {
-        setLoading(true)
-      }
-
-      const [
-        verificationResponse,
-        disputeResponse,
-        settingsResponse,
-      ] = await Promise.all([
-        projecthubService.admin.listVerifications({
-          page: 1,
-          limit: 5,
-        }),
-
-        projecthubService.admin.listDisputes({
-          page: 1,
-          limit: 5,
-        }),
-
-        projecthubService.settings.get(),
-      ])
-
-      setVerifications(
-        verificationResponse as PaginatedResponse<HubCreatorVerification>,
-      )
-
-      setDisputes(
-        disputeResponse as PaginatedResponse<HubDispute>,
-      )
-
-      setSettings(settingsResponse)
-    } catch (err) {
-      console.error('Failed to load ProjectHub admin dashboard:', err)
-      setError(
-        'We could not load the ProjectHub admin dashboard. Please try again.',
-      )
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
+            setStats(statsData)
+            setSettings(settingsData)
+        } catch (err) {
+            console.error('Failed to load admin dashboard:', err)
+            setError('Failed to load dashboard data. Please try again.')
+        } finally {
+            setLoading(false)
+            setRefreshing(false)
+        }
     }
-  }
 
+    useEffect(() => {
+        if (!accessLoading && isAdmin) {
+            loadDashboard()
+        }
+    }, [accessLoading, isAdmin])
 
-  useEffect(() => {
-    if (!accessLoading && isAdmin) {
-      loadDashboard()
-    }
-  }, [accessLoading, isAdmin])
+    if (accessLoading) return <AdminLoading />
+    if (!isAdmin) return <AccessDenied />
 
-
-  if (accessLoading) {
-    return <AdminLoading />
-  }
-
-
-  if (!isAdmin) {
-    return <AccessDenied />
-  }
-
-
-  const verificationCount = verifications?.total ?? 0
-  const disputeCount = disputes?.total ?? 0
-
-  const openDisputes =
-    disputes?.items.filter(
-      (item) =>
-        item.status === 'OPEN' ||
-        item.status === 'UNDER_REVIEW',
-    ).length ?? 0
-
-
-  const pendingVerifications =
-    verifications?.items.filter(
-      (item) => item.status === 'PENDING',
-    ).length ?? verificationCount
-
-
-  return (
-    <div className="space-y-8">
-
-      {/* =====================================================
-          HEADER
-      ====================================================== */}
-
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-
-        <div>
-          {/* <div className="mb-2 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              PLATFORM ADMIN
-            </span>
-          </div> */}
-
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-            ProjectHub Admin
-          </h1>
-
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-500">
-            Monitor creator verification, resolve marketplace disputes,
-            and manage ProjectHub configuration.
-          </p>
-        </div>
-
-
-        <button
-          type="button"
-          onClick={() => loadDashboard(true)}
-          disabled={refreshing}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <RefreshCw
-            className={cn(
-              'h-4 w-4',
-              refreshing && 'animate-spin',
-            )}
-          />
-
-          {refreshing ? 'Refreshing...' : 'Refresh'}
-        </button>
-
-      </div>
-
-
-      {/* =====================================================
-          ERROR
-      ====================================================== */}
-
-      {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-
-          <div>
-            <p className="font-semibold">
-              Something went wrong
-            </p>
-
-            <p className="mt-1">
-              {error}
-            </p>
-          </div>
-        </div>
-      )}
-
-
-      {/* =====================================================
-          OVERVIEW
-      ====================================================== */}
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-        <AdminStatCard
-          label="Pending verification"
-          value={loading ? '—' : pendingVerifications}
-          description="Creators awaiting review"
-          icon={FileCheck2}
-          href="/projecthub/admin/verifications"
-          tone="blue"
-        />
-
-        <AdminStatCard
-          label="Open disputes"
-          value={loading ? '—' : openDisputes}
-          description="Issues requiring attention"
-          icon={AlertTriangle}
-          href="/projecthub/admin/disputes"
-          tone="amber"
-        />
-
-        <AdminStatCard
-          label="Verification queue"
-          value={loading ? '—' : verificationCount}
-          description="Total verification records"
-          icon={Users}
-          href="/projecthub/admin/verifications"
-          tone="emerald"
-        />
-
-        <AdminStatCard
-          label="Platform settings"
-          value={settings ? 'Active' : '—'}
-          description="ProjectHub configuration"
-          icon={Settings}
-          href="/projecthub/admin/settings"
-          tone="slate"
-        />
-
-      </section>
-
-
-      {/* =====================================================
-          ACTION CENTER
-      ====================================================== */}
-
-      <section>
-
-        <div className="mb-4">
-          <h2 className="text-base font-bold text-slate-900">
-            Action center
-          </h2>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Administrative tasks that may require your attention.
-          </p>
-        </div>
-
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-
-          <ActionCard
-            href="/projecthub/admin/verifications"
-            icon={FileCheck2}
-            title="Review creator verifications"
-            description="Review submitted creator samples and approve or reject applications."
-            count={pendingVerifications}
-            countLabel="pending"
-            tone="blue"
-          />
-
-          <ActionCard
-            href="/projecthub/admin/disputes"
-            icon={AlertTriangle}
-            title="Handle marketplace disputes"
-            description="Review buyer and creator disputes and record the appropriate resolution."
-            count={openDisputes}
-            countLabel="requiring attention"
-            tone="amber"
-          />
-
-        </div>
-
-      </section>
-
-
-      {/* =====================================================
-          TWO COLUMN AREA
-      ====================================================== */}
-
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.6fr)]">
-
-
-        {/* ---------------------------------------------------
-            VERIFICATIONS
-        ---------------------------------------------------- */}
-
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-
-            <div>
-              <div className="flex items-center gap-2">
-                <FileCheck2 className="h-4 w-4 text-blue-600" />
-
-                <h2 className="text-sm font-bold text-slate-900">
-                  Verification queue
-                </h2>
-              </div>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Latest creator verification requests
-              </p>
+    return (
+        <div className="space-y-8 pb-8">
+            {/* Header */}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+                        ProjectHub Analytics
+                    </h1>
+                    <p className="mt-1.5 text-sm text-slate-500">
+                        Comprehensive overview of marketplace performance, creator activity, and platform revenue.
+                    </p>
+                </div>
+                <button
+                    onClick={() => loadDashboard(true)}
+                    disabled={refreshing}
+                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                    <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+                    {refreshing ? 'Refreshing...' : 'Refresh Data'}
+                </button>
             </div>
 
-
-            <Link
-              href="/projecthub/admin/verifications"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
-            >
-              View all
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-
-          </div>
-
-
-          <div className="divide-y divide-slate-100">
+            {error && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+                    <AlertTriangle className="inline h-5 w-5 mr-2" />
+                    {error}
+                </div>
+            )}
 
             {loading ? (
-              <ListSkeleton count={5} />
-            ) : verifications?.items?.length ? (
-              verifications.items.map((verification) => (
-                <VerificationRow
-                  key={verification.id}
-                  verification={verification}
-                />
-              ))
+                <DashboardSkeleton />
+            ) : stats ? (
+                <>
+                    {/* KPI Cards */}
+                    <KpiCards stats={stats.stats} />
+
+                    {/* Charts Row */}
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                        <RevenueChart data={stats.monthlyRevenue} />
+                        <ActivityChart stats={stats.stats} />
+                    </div>
+
+                    {/* More Stats */}
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                        <CreatorStats stats={stats.stats.creators} />
+                        <ProjectStats stats={stats.stats.projects} />
+                        <OrderStats stats={stats.stats.orders} />
+                    </div>
+
+                    {/* Top Creators & Popular Projects */}
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                        <TopCreators creators={stats.topCreators} />
+                        <PopularProjects projects={stats.popularProjects} />
+                    </div>
+
+                    {/* Recent Activity */}
+                    <RecentActivity activity={stats.recentActivity} />
+
+                    {/* Quick Actions */}
+                    <QuickActions 
+                        pendingVerifications={stats.stats.creators.pendingVerification}
+                        openDisputes={stats.stats.disputes.open}
+                        settings={settings}
+                    />
+                </>
             ) : (
-              <EmptyState
-                icon={CheckCircle2}
-                title="No verification requests"
-                description="There are no creator verification requests to review."
-              />
+                <EmptyState />
             )}
+        </div>
+    )
+}
 
-          </div>
+// ──────────────────────────────────────────────────────────────
+// KPI CARDS
+// ──────────────────────────────────────────────────────────────
 
-        </section>
+function KpiCards({ stats }: { stats: DashboardStats['stats'] }) {
+    const cards: Array<{
+        label: string
+        value: string | number
+        change: string
+        trend: 'up' | 'down'
+        icon: React.ElementType
+        color: 'emerald' | 'blue' | 'purple' | 'amber' | 'cyan' | 'red'
+        description: string
+    }> = [
+        {
+            label: 'Total Revenue',
+            value: `₦${formatNumber(stats.revenue.total)}`,
+            change: '+12.5%',
+            trend: 'up',
+            icon: DollarSign,
+            color: 'emerald',
+            description: `${formatNumber(stats.revenue.platformFees)} in platform fees`,
+        },
+        {
+            label: 'Total Orders',
+            value: formatNumber(stats.orders.total),
+            change: `${stats.orders.completionRate}% completed`,
+            trend: stats.orders.completionRate > 70 ? 'up' : 'down',
+            icon: ShoppingCart,
+            color: 'blue',
+            description: `${formatNumber(stats.orders.completed)} completed orders`,
+        },
+        {
+            label: 'Verified Creators',
+            value: formatNumber(stats.creators.verified),
+            change: `${stats.creators.verificationRate}% verification rate`,
+            trend: stats.creators.verificationRate > 50 ? 'up' : 'down',
+            icon: Users,
+            color: 'purple',
+            description: `${formatNumber(stats.creators.pendingVerification)} pending`,
+        },
+        {
+            label: 'Open Requests',
+            value: formatNumber(stats.requests.open),
+            change: `${stats.requests.fulfillmentRate}% fulfilled`,
+            trend: stats.requests.fulfillmentRate > 50 ? 'up' : 'down',
+            icon: Briefcase,
+            color: 'amber',
+            description: `${formatNumber(stats.requests.total)} total requests`,
+        },
+        {
+            label: 'Active Bids',
+            value: formatNumber(stats.bids.active),
+            change: `${stats.bids.conversionRate}% conversion`,
+            trend: stats.bids.conversionRate > 30 ? 'up' : 'down',
+            icon: FileCheck2,
+            color: 'cyan',
+            description: `${formatNumber(stats.bids.total)} total bids`,
+        },
+        {
+            label: 'Open Disputes',
+            value: formatNumber(stats.disputes.open),
+            change: `${stats.disputes.resolutionRate}% of orders`,
+            trend: stats.disputes.resolutionRate < 5 ? 'up' : 'down',
+            icon: AlertTriangle,
+            color: 'red',
+            description: 'Requires attention',
+        },
+    ]
 
+    return (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+            {cards.map((card, i) => (
+                <KpiCard key={i} {...card} />
+            ))}
+        </div>
+    )
+}
 
-        {/* ---------------------------------------------------
-            SETTINGS
-        ---------------------------------------------------- */}
+function KpiCard({
+    label,
+    value,
+    change,
+    trend,
+    icon: Icon,
+    color,
+    description,
+}: {
+    label: string
+    value: string | number
+    change: string
+    trend: 'up' | 'down'
+    icon: React.ElementType
+    color: 'emerald' | 'blue' | 'purple' | 'amber' | 'cyan' | 'red'
+    description: string
+}) {
+    const colors = {
+        emerald: 'bg-emerald-50 text-emerald-600',
+        blue: 'bg-blue-50 text-blue-600',
+        purple: 'bg-purple-50 text-purple-600',
+        amber: 'bg-amber-50 text-amber-600',
+        cyan: 'bg-cyan-50 text-cyan-600',
+        red: 'bg-red-50 text-red-600',
+    }
 
-        <section className="rounded-2xl border border-slate-200 bg-white">
-
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-
-            <div>
-              <div className="flex items-center gap-2">
-                <Settings className="h-4 w-4 text-slate-600" />
-
-                <h2 className="text-sm font-bold text-slate-900">
-                  Platform configuration
-                </h2>
-              </div>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Current ProjectHub rules
-              </p>
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-sm">
+            <div className="flex items-start justify-between">
+                <div className={cn('flex h-10 w-10 items-center justify-center rounded-xl', colors[color])}>
+                    <Icon className="h-5 w-5" />
+                </div>
+                <span className={cn(
+                    'inline-flex items-center gap-1 text-xs font-semibold',
+                    trend === 'up' ? 'text-emerald-600' : 'text-red-600'
+                )}>
+                    {trend === 'up' ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                    {change}
+                </span>
             </div>
-
-
-            <Link
-              href="/projecthub/admin/settings"
-              className="rounded-lg p-2 text-slate-400 hover:bg-slate-50 hover:text-slate-700"
-              aria-label="Open settings"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Link>
-
-          </div>
-
-
-          <div className="space-y-1 p-3">
-
-            <SettingRow
-              label="Platform fee"
-              value={
-                settings
-                  ? `${settings.platformFeePercent}%`
-                  : '—'
-              }
-            />
-
-            <SettingRow
-              label="Verification fee"
-              value={
-                settings
-                  ? formatCurrency(settings.verificationFee)
-                  : '—'
-              }
-            />
-
-            <SettingRow
-              label="Auto release"
-              value={
-                settings
-                  ? `${settings.autoReleaseAfterDays} days`
-                  : '—'
-              }
-            />
-
-            <SettingRow
-              label="Maximum revisions"
-              value={
-                settings
-                  ? `${settings.maxRevisions}`
-                  : '—'
-              }
-            />
-
-            <SettingRow
-              label="Maximum bids"
-              value={
-                settings
-                  ? `${settings.maxBidsPerRequest}`
-                  : '—'
-              }
-            />
-
-            <SettingRow
-              label="Request expiry"
-              value={
-                settings
-                  ? `${settings.requestExpiryDays} days`
-                  : '—'
-              }
-            />
-
-
-            <div className="mt-3 border-t border-slate-100 pt-3">
-
-              <BooleanSetting
-                label="Public store"
-                enabled={settings?.allowPublicStore ?? false}
-              />
-
-              <BooleanSetting
-                label="Open requests"
-                enabled={settings?.allowOpenRequests ?? false}
-              />
-
+            <div className="mt-4">
+                <p className="text-xs font-medium text-slate-500">{label}</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{value}</p>
+                <p className="mt-1 text-xs text-slate-400">{description}</p>
             </div>
+        </div>
+    )
+}
 
-          </div>
+// ──────────────────────────────────────────────────────────────
+// CHARTS
+// ──────────────────────────────────────────────────────────────
 
-        </section>
+function RevenueChart({ data }: { data: DashboardStats['monthlyRevenue'] }) {
+    const chartData = {
+        labels: data.map(d => new Date(d.month).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })),
+        datasets: [
+            {
+                label: 'Total Revenue',
+                data: data.map(d => d.total),
+                backgroundColor: 'rgba(16, 185, 129, 0.5)',
+                borderColor: 'rgb(16, 185, 129)',
+                borderWidth: 2,
+            },
+            {
+                label: 'Platform Fees',
+                data: data.map(d => d.fees),
+                backgroundColor: 'rgba(59, 130, 246, 0.5)',
+                borderColor: 'rgb(59, 130, 246)',
+                borderWidth: 2,
+            },
+        ],
+    }
 
-      </div>
+    const options = {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'top' as const,
+            },
+            title: {
+                display: true,
+                text: 'Monthly Revenue & Platform Fees',
+            },
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    callback: (value: any) => `₦${formatNumber(value)}`,
+                },
+            },
+        },
+    }
 
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h3 className="text-sm font-bold text-slate-900">Revenue Trend</h3>
+            <div className="mt-4 h-64">
+                <Bar data={chartData} options={options} />
+            </div>
+        </div>
+    )
+}
 
-      {/* =====================================================
-          DISPUTES
-      ====================================================== */}
+function ActivityChart({ stats }: { stats: DashboardStats['stats'] }) {
+    const data = {
+        labels: ['Creators', 'Projects', 'Requests', 'Orders', 'Bids'],
+        datasets: [
+            {
+                label: 'Total',
+                data: [
+                    stats.creators.total,
+                    stats.projects.total,
+                    stats.requests.total,
+                    stats.orders.total,
+                    stats.bids.total,
+                ],
+                backgroundColor: [
+                    'rgba(139, 92, 246, 0.5)',
+                    'rgba(59, 130, 246, 0.5)',
+                    'rgba(245, 158, 11, 0.5)',
+                    'rgba(16, 185, 129, 0.5)',
+                    'rgba(6, 182, 212, 0.5)',
+                ],
+                borderColor: [
+                    'rgb(139, 92, 246)',
+                    'rgb(59, 130, 246)',
+                    'rgb(245, 158, 11)',
+                    'rgb(16, 185, 129)',
+                    'rgb(6, 182, 212)',
+                ],
+                borderWidth: 2,
+            },
+        ],
+    }
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    const options = {
+        responsive: true,
+        plugins: {
+            legend: {
+                display: false,
+            },
+            title: {
+                display: true,
+                text: 'Platform Activity Overview',
+            },
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+            },
+        },
+    }
 
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h3 className="text-sm font-bold text-slate-900">Activity Overview</h3>
+            <div className="mt-4 h-64">
+                <Bar data={data} options={options} />
+            </div>
+        </div>
+    )
+}
 
-          <div>
+// ──────────────────────────────────────────────────────────────
+// STATS CARDS
+// ──────────────────────────────────────────────────────────────
+
+function CreatorStats({ stats }: { stats: DashboardStats['stats']['creators'] }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-
-              <h2 className="text-sm font-bold text-slate-900">
-                Dispute activity
-              </h2>
+                <Users className="h-5 w-5 text-purple-600" />
+                <h3 className="font-bold text-slate-900">Creator Stats</h3>
             </div>
-
-            <p className="mt-1 text-xs text-slate-500">
-              Recent marketplace disputes
-            </p>
-          </div>
-
-
-          <Link
-            href="/projecthub/admin/disputes"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
-          >
-            Manage disputes
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-
-        </div>
-
-
-        <div className="divide-y divide-slate-100">
-
-          {loading ? (
-            <ListSkeleton count={5} />
-          ) : disputes?.items?.length ? (
-            disputes.items.map((dispute) => (
-              <DisputeRow
-                key={dispute.id}
-                dispute={dispute}
-              />
-            ))
-          ) : (
-            <EmptyState
-              icon={CheckCircle2}
-              title="No disputes"
-              description="There are currently no disputes to review."
-            />
-          )}
-
-        </div>
-
-      </section>
-
-
-      {/* =====================================================
-          SYSTEM STATUS
-      ====================================================== */}
-
-      <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5">
-
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-          <div className="flex items-center gap-3">
-
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50">
-              <Activity className="h-5 w-5 text-emerald-600" />
+            <div className="mt-4 space-y-3">
+                <StatRow label="Total Creators" value={formatNumber(stats.total)} />
+                <StatRow label="Verified" value={formatNumber(stats.verified)} />
+                <StatRow label="Pending Verification" value={formatNumber(stats.pendingVerification)} />
+                <StatRow label="Verification Rate" value={`${stats.verificationRate}%`} />
             </div>
+        </div>
+    )
+}
 
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                ProjectHub operational
-              </p>
-
-              <p className="text-xs text-slate-500">
-                Administrative services are responding normally.
-              </p>
+function ProjectStats({ stats }: { stats: DashboardStats['stats']['projects'] }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-blue-600" />
+                <h3 className="font-bold text-slate-900">Project Stats</h3>
             </div>
-
-          </div>
-
-
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
-
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-
-            Operational
-
-          </div>
-
+            <div className="mt-4 space-y-3">
+                <StatRow label="Total Projects" value={formatNumber(stats.total)} />
+                <StatRow label="Published" value={formatNumber(stats.published)} />
+                <StatRow label="Draft Rate" value={`${stats.draftRate}%`} />
+            </div>
         </div>
-
-      </section>
-
-    </div>
-  )
+    )
 }
 
+function OrderStats({ stats }: { stats: DashboardStats['stats']['orders'] }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2">
+                <ShoppingCart className="h-5 w-5 text-emerald-600" />
+                <h3 className="font-bold text-slate-900">Order Stats</h3>
+            </div>
+            <div className="mt-4 space-y-3">
+                <StatRow label="Total Orders" value={formatNumber(stats.total)} />
+                <StatRow label="Completed" value={formatNumber(stats.completed)} />
+                <StatRow label="Completion Rate" value={`${stats.completionRate}%`} />
+            </div>
+        </div>
+    )
+}
 
-/* ============================================================
-   STAT CARD
-============================================================ */
+function StatRow({ label, value }: { label: string; value: string | number }) {
+    return (
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2 last:border-0">
+            <span className="text-sm text-slate-500">{label}</span>
+            <span className="text-sm font-semibold text-slate-900">{value}</span>
+        </div>
+    )
+}
 
-function AdminStatCard({
-  label,
-  value,
-  description,
-  icon: Icon,
-  href,
-  tone,
-}: {
-  label: string
-  value: string | number
-  description: string
-  icon: React.ElementType
-  href: string
-  tone: 'blue' | 'emerald' | 'amber' | 'slate'
+// ──────────────────────────────────────────────────────────────
+// TOP CREATORS
+// ──────────────────────────────────────────────────────────────
+
+function TopCreators({ creators }: { creators: DashboardStats['topCreators'] }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <Award className="h-5 w-5 text-amber-600" />
+                    <h3 className="font-bold text-slate-900">Top Creators</h3>
+                </div>
+                <span className="text-xs text-slate-400">By earnings</span>
+            </div>
+            <div className="mt-4 space-y-3">
+                {creators.slice(0, 5).map((creator, i) => (
+                    <div key={creator.id} className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50">
+                        <span className="text-sm font-bold text-slate-400">#{i + 1}</span>
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-600">
+                            {creator.avatar ? (
+                                <img src={creator.avatar} alt={creator.name} className="h-8 w-8 rounded-full" />
+                            ) : (
+                                creator.name.charAt(0).toUpperCase()
+                            )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <p className="truncate text-sm font-medium text-slate-900">{creator.name}</p>
+                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                                <span>{creator.completedOrders} orders</span>
+                                {creator.isVerified && (
+                                    <span className="flex items-center gap-1 text-emerald-600">
+                                        <CheckCircle2 className="h-3 w-3" /> Verified
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <p className="text-sm font-bold text-emerald-600">₦{formatNumber(creator.earnings)}</p>
+                            <div className="flex items-center gap-1 text-xs text-slate-400">
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                {creator.rating.toFixed(1)}
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+// ──────────────────────────────────────────────────────────────
+// POPULAR PROJECTS
+// ──────────────────────────────────────────────────────────────
+
+function PopularProjects({ projects }: { projects: DashboardStats['popularProjects'] }) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2">
+                <Zap className="h-5 w-5 text-amber-600" />
+                <h3 className="font-bold text-slate-900">Popular Projects</h3>
+            </div>
+            <div className="mt-4 space-y-3">
+                {projects.map((project) => (
+                    <div key={project.id} className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50">
+                        <BookOpen className="h-8 w-8 text-blue-600" />
+                        <div className="flex-1 min-w-0">
+                            <p className="truncate text-sm font-medium text-slate-900">{project.title}</p>
+                            <p className="text-xs text-slate-400">by {project.creator}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="text-sm font-bold text-slate-900">₦{formatNumber(project.price)}</p>
+                            <div className="flex items-center gap-1 text-xs text-slate-400">
+                                <ShoppingCart className="h-3 w-3" />
+                                {project.sales} sales
+                                {project.rating && (
+                                    <>
+                                        <Star className="h-3 w-3 fill-amber-400 text-amber-400 ml-1" />
+                                        {project.rating.toFixed(1)}
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+// ──────────────────────────────────────────────────────────────
+// RECENT ACTIVITY
+// ──────────────────────────────────────────────────────────────
+
+function RecentActivity({ activity }: { activity: DashboardStats['recentActivity'] }) {
+    const allActivity = [
+        ...activity.recentOrders.map(o => ({
+            id: o.id,
+            type: 'order' as const,
+            title: o.project?.title || o.request?.title || 'Order',
+            status: o.status,
+            date: o.createdAt,
+            icon: ShoppingCart,
+            color: 'blue',
+        })),
+        ...activity.recentVerifications.map(v => ({
+            id: v.id,
+            type: 'verification' as const,
+            title: `Verification ${v.status}`,
+            status: v.status,
+            date: v.createdAt,
+            icon: ShieldCheck,
+            color: 'purple',
+        })),
+        ...activity.recentDisputes.map(d => ({
+            id: d.id,
+            type: 'dispute' as const,
+            title: d.reason,
+            status: d.status,
+            date: d.createdAt,
+            icon: AlertTriangle,
+            color: 'red',
+        })),
+    ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 10)
+
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-slate-600" />
+                <h3 className="font-bold text-slate-900">Recent Activity</h3>
+            </div>
+            <div className="mt-4 space-y-3">
+                {allActivity.map((item) => (
+                    <div key={item.id} className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50">
+                        <div className={cn(
+                            'flex h-8 w-8 items-center justify-center rounded-lg',
+                            item.color === 'blue' && 'bg-blue-50 text-blue-600',
+                            item.color === 'purple' && 'bg-purple-50 text-purple-600',
+                            item.color === 'red' && 'bg-red-50 text-red-600',
+                        )}>
+                            <item.icon className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <p className="truncate text-sm text-slate-900">{item.title}</p>
+                            <p className="text-xs text-slate-400">
+                                {new Date(item.date).toLocaleDateString('en-NG', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                })}
+                            </p>
+                        </div>
+                        <StatusBadge status={item.status} />
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+// ──────────────────────────────────────────────────────────────
+// QUICK ACTIONS
+// ──────────────────────────────────────────────────────────────
+
+function QuickActions({ 
+    pendingVerifications, 
+    openDisputes, 
+    settings 
+}: { 
+    pendingVerifications: number
+    openDisputes: number
+    settings: HubSettingsData | null
 }) {
-  const tones = {
-    blue: {
-      icon: 'bg-blue-50 text-blue-600',
-      value: 'text-blue-700',
-    },
-    emerald: {
-      icon: 'bg-emerald-50 text-emerald-600',
-      value: 'text-emerald-700',
-    },
-    amber: {
-      icon: 'bg-amber-50 text-amber-600',
-      value: 'text-amber-700',
-    },
-    slate: {
-      icon: 'bg-slate-100 text-slate-600',
-      value: 'text-slate-800',
-    },
-  }
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h3 className="font-bold text-slate-900">Quick Actions</h3>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <QuickAction
+                    href="/projecthub/admin/verifications"
+                    icon={FileCheck2}
+                    title="Review Verifications"
+                    count={pendingVerifications}
+                    color="blue"
+                />
+                <QuickAction
+                    href="/projecthub/admin/disputes"
+                    icon={AlertTriangle}
+                    title="Resolve Disputes"
+                    count={openDisputes}
+                    color="amber"
+                />
+                <QuickAction
+                    href="/projecthub/admin/settings"
+                    icon={Settings}
+                    title="Platform Settings"
+                    count={settings ? 0 : 1}
+                    color="slate"
+                />
+                <QuickAction
+                    href="/projecthub/admin/analytics"
+                    icon={BarChart3}
+                    title="Full Analytics"
+                    count={0}
+                    color="purple"
+                />
+            </div>
+        </div>
+    )
+}
 
-  const styles = tones[tone]
+function QuickAction({
+    href,
+    icon: Icon,
+    title,
+    count,
+    color,
+}: {
+    href: string
+    icon: React.ElementType
+    title: string
+    count: number
+    color: 'blue' | 'amber' | 'slate' | 'purple'
+}) {
+    const colors = {
+        blue: 'bg-blue-50 text-blue-600 hover:bg-blue-100',
+        amber: 'bg-amber-50 text-amber-600 hover:bg-amber-100',
+        slate: 'bg-slate-50 text-slate-600 hover:bg-slate-100',
+        purple: 'bg-purple-50 text-purple-600 hover:bg-purple-100',
+    }
 
-  return (
-    <Link
-      href={href}
-      className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
-    >
-
-      <div className="flex items-start justify-between">
-
-        <div
-          className={cn(
-            'flex h-10 w-10 items-center justify-center rounded-xl',
-            styles.icon,
-          )}
+    return (
+        <Link
+            href={href}
+            className={cn(
+                'flex items-center gap-3 rounded-xl p-4 transition group',
+                colors[color]
+            )}
         >
-          <Icon className="h-5 w-5" />
+            <Icon className="h-5 w-5" />
+            <div className="flex-1">
+                <p className="text-sm font-semibold">{title}</p>
+                {count > 0 && (
+                    <span className="text-xs opacity-70">{count} items need attention</span>
+                )}
+            </div>
+            <ArrowRight className="h-4 w-4 opacity-50 transition group-hover:translate-x-0.5" />
+        </Link>
+    )
+}
+
+// ──────────────────────────────────────────────────────────────
+// STATUS BADGE
+// ──────────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: string }) {
+    const normalized = status.toUpperCase()
+    const styles: Record<string, string> = {
+        PENDING: 'bg-amber-50 text-amber-700',
+        OPEN: 'bg-amber-50 text-amber-700',
+        UNDER_REVIEW: 'bg-blue-50 text-blue-700',
+        APPROVED: 'bg-emerald-50 text-emerald-700',
+        REJECTED: 'bg-red-50 text-red-700',
+        RESOLVED: 'bg-emerald-50 text-emerald-700',
+        CLOSED: 'bg-slate-100 text-slate-600',
+        IN_PROGRESS: 'bg-blue-50 text-blue-700',
+        COMPLETED: 'bg-emerald-50 text-emerald-700',
+        SUBMITTED: 'bg-purple-50 text-purple-700',
+        REVISION: 'bg-amber-50 text-amber-700',
+    }
+
+    return (
+        <span className={cn(
+            'rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide',
+            styles[normalized] || 'bg-slate-100 text-slate-600'
+        )}>
+            {normalized.replaceAll('_', ' ')}
+        </span>
+    )
+}
+
+// ──────────────────────────────────────────────────────────────
+// HELPERS
+// ──────────────────────────────────────────────────────────────
+
+function formatNumber(num: number): string {
+    if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`
+    if (num >= 1000) return `${(num / 1000).toFixed(1)}K`
+    return num.toString()
+}
+
+// ──────────────────────────────────────────────────────────────
+// SKELETONS
+// ──────────────────────────────────────────────────────────────
+
+function DashboardSkeleton() {
+    return (
+        <div className="space-y-6 animate-pulse">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+                {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="h-40 rounded-2xl border border-slate-200 bg-white" />
+                ))}
+            </div>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="h-80 rounded-2xl border border-slate-200 bg-white" />
+                <div className="h-80 rounded-2xl border border-slate-200 bg-white" />
+            </div>
         </div>
-
-        <ArrowRight
-          className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500"
-        />
-
-      </div>
-
-
-      <div className="mt-5">
-
-        <p className="text-xs font-semibold text-slate-500">
-          {label}
-        </p>
-
-        <p
-          className={cn(
-            'mt-1 text-2xl font-bold tracking-tight',
-            styles.value,
-          )}
-        >
-          {value}
-        </p>
-
-        <p className="mt-1 text-xs text-slate-400">
-          {description}
-        </p>
-
-      </div>
-
-    </Link>
-  )
+    )
 }
-
-
-/* ============================================================
-   ACTION CARD
-============================================================ */
-
-function ActionCard({
-  href,
-  icon: Icon,
-  title,
-  description,
-  count,
-  countLabel,
-  tone,
-}: {
-  href: string
-  icon: React.ElementType
-  title: string
-  description: string
-  count: number
-  countLabel: string
-  tone: 'blue' | 'amber'
-}) {
-  const isBlue = tone === 'blue'
-
-  return (
-    <Link
-      href={href}
-      className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-slate-300 hover:shadow-sm"
-    >
-
-      <div className="flex gap-4">
-
-        <div
-          className={cn(
-            'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
-            isBlue
-              ? 'bg-blue-50 text-blue-600'
-              : 'bg-amber-50 text-amber-600',
-          )}
-        >
-          <Icon className="h-5 w-5" />
-        </div>
-
-
-        <div className="min-w-0 flex-1">
-
-          <div className="flex items-start justify-between gap-3">
-
-            <h3 className="text-sm font-bold text-slate-900">
-              {title}
-            </h3>
-
-            <ArrowRight
-              className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-600"
-            />
-
-          </div>
-
-          <p className="mt-1.5 text-xs leading-5 text-slate-500">
-            {description}
-          </p>
-
-          <div className="mt-3">
-
-            <span
-              className={cn(
-                'inline-flex rounded-full px-2 py-1 text-[10px] font-bold',
-                isBlue
-                  ? 'bg-blue-50 text-blue-700'
-                  : 'bg-amber-50 text-amber-700',
-              )}
-            >
-              {count} {countLabel}
-            </span>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </Link>
-  )
-}
-
-
-/* ============================================================
-   VERIFICATION ROW
-============================================================ */
-
-function VerificationRow({
-  verification,
-}: {
-  verification: HubCreatorVerification
-}) {
-  const status = verification.status
-
-  return (
-    <Link
-      href="/projecthub/admin/verifications"
-      className="flex items-center gap-4 px-5 py-4 transition hover:bg-slate-50"
-    >
-
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-        <ShieldCheck className="h-4 w-4" />
-      </div>
-
-
-      <div className="min-w-0 flex-1">
-
-        <div className="flex items-center gap-2">
-
-          <p className="truncate text-sm font-semibold text-slate-800">
-            Creator verification
-          </p>
-
-          <StatusBadge status={status} />
-
-        </div>
-
-        <p className="mt-1 text-xs text-slate-400">
-          Creator ID: {verification.creatorId}
-        </p>
-
-      </div>
-
-
-      <div className="hidden items-center gap-1 text-xs text-slate-400 sm:flex">
-        <Clock3 className="h-3.5 w-3.5" />
-        {formatDate(verification.id)}
-      </div>
-
-
-      <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-
-    </Link>
-  )
-}
-
-
-/* ============================================================
-   DISPUTE ROW
-============================================================ */
-
-function DisputeRow({
-  dispute,
-}: {
-  dispute: HubDispute
-}) {
-  return (
-    <Link
-      href="/projecthub/admin/disputes"
-      className="flex items-center gap-4 px-5 py-4 transition hover:bg-slate-50"
-    >
-
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-        <AlertTriangle className="h-4 w-4" />
-      </div>
-
-
-      <div className="min-w-0 flex-1">
-
-        <div className="flex items-center gap-2">
-
-          <p className="truncate text-sm font-semibold text-slate-800">
-            {dispute.reason || 'Marketplace dispute'}
-          </p>
-
-          <StatusBadge status={dispute.status} />
-
-        </div>
-
-        <p className="mt-1 truncate text-xs text-slate-400">
-          Order: {dispute.orderId}
-        </p>
-
-      </div>
-
-
-      <div className="hidden text-xs text-slate-400 sm:block">
-        {formatDate(dispute.createdAt)}
-      </div>
-
-
-      <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-
-    </Link>
-  )
-}
-
-
-/* ============================================================
-   STATUS BADGE
-============================================================ */
-
-function StatusBadge({
-  status,
-}: {
-  status: string
-}) {
-  const normalized = status.toUpperCase()
-
-  const styles: Record<string, string> = {
-    PENDING: 'bg-amber-50 text-amber-700',
-    OPEN: 'bg-amber-50 text-amber-700',
-    UNDER_REVIEW: 'bg-blue-50 text-blue-700',
-    APPROVED: 'bg-emerald-50 text-emerald-700',
-    REJECTED: 'bg-red-50 text-red-700',
-    RESOLVED: 'bg-emerald-50 text-emerald-700',
-    CLOSED: 'bg-slate-100 text-slate-600',
-  }
-
-  return (
-    <span
-      className={cn(
-        'rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide',
-        styles[normalized] || 'bg-slate-100 text-slate-600',
-      )}
-    >
-      {normalized.replaceAll('_', ' ')}
-    </span>
-  )
-}
-
-
-/* ============================================================
-   SETTINGS ROWS
-============================================================ */
-
-function SettingRow({
-  label,
-  value,
-}: {
-  label: string
-  value: string
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5 hover:bg-slate-50">
-
-      <span className="text-xs text-slate-500">
-        {label}
-      </span>
-
-      <span className="text-xs font-bold text-slate-800">
-        {value}
-      </span>
-
-    </div>
-  )
-}
-
-
-function BooleanSetting({
-  label,
-  enabled,
-}: {
-  label: string
-  enabled: boolean
-}) {
-  return (
-    <div className="flex items-center justify-between px-3 py-2.5">
-
-      <span className="text-xs text-slate-500">
-        {label}
-      </span>
-
-      <span
-        className={cn(
-          'inline-flex items-center gap-1.5 text-xs font-bold',
-          enabled
-            ? 'text-emerald-600'
-            : 'text-slate-400',
-        )}
-      >
-        <span
-          className={cn(
-            'h-1.5 w-1.5 rounded-full',
-            enabled
-              ? 'bg-emerald-500'
-              : 'bg-slate-300',
-          )}
-        />
-
-        {enabled ? 'Enabled' : 'Disabled'}
-      </span>
-
-    </div>
-  )
-}
-
-
-/* ============================================================
-   EMPTY STATE
-============================================================ */
-
-function EmptyState({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: React.ElementType
-  title: string
-  description: string
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-        <Icon className="h-5 w-5" />
-      </div>
-
-      <p className="mt-3 text-sm font-semibold text-slate-700">
-        {title}
-      </p>
-
-      <p className="mt-1 max-w-sm text-xs text-slate-400">
-        {description}
-      </p>
-
-    </div>
-  )
-}
-
-
-/* ============================================================
-   LOADING
-============================================================ */
 
 function AdminLoading() {
-  return (
-    <div className="space-y-6 animate-pulse">
-
-      <div>
-        <div className="h-3 w-28 rounded bg-slate-200" />
-        <div className="mt-3 h-8 w-64 rounded bg-slate-200" />
-        <div className="mt-2 h-4 w-96 max-w-full rounded bg-slate-100" />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div
-            key={index}
-            className="h-36 rounded-2xl border border-slate-200 bg-white"
-          />
-        ))}
-      </div>
-
-      <div className="h-72 rounded-2xl border border-slate-200 bg-white" />
-
-    </div>
-  )
+    return (
+        <div className="space-y-6 animate-pulse">
+            <div className="h-12 w-64 rounded bg-slate-200" />
+            <DashboardSkeleton />
+        </div>
+    )
 }
-
-
-/* ============================================================
-   ACCESS DENIED
-============================================================ */
 
 function AccessDenied() {
-  return (
-    <div className="flex min-h-[60vh] items-center justify-center px-4">
-
-      <div className="max-w-md text-center">
-
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
-          <ShieldCheck className="h-7 w-7" />
+    return (
+        <div className="flex min-h-[60vh] items-center justify-center">
+            <div className="text-center">
+                <ShieldCheck className="mx-auto h-14 w-14 text-red-600" />
+                <h1 className="mt-5 text-xl font-bold text-slate-900">Admin Access Required</h1>
+                <p className="mt-2 text-sm text-slate-500">You don't have permission to view this page.</p>
+                <Link href="/projecthub" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+                    Return to ProjectHub <ArrowRight className="h-4 w-4" />
+                </Link>
+            </div>
         </div>
-
-        <h1 className="mt-5 text-xl font-bold text-slate-900">
-          Admin access required
-        </h1>
-
-        <p className="mt-2 text-sm leading-6 text-slate-500">
-          You don't have permission to access the ProjectHub
-          administration area.
-        </p>
-
-        <Link
-          href="/projecthub"
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-        >
-          Return to ProjectHub
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-
-      </div>
-
-    </div>
-  )
+    )
 }
 
-
-/* ============================================================
-   LIST SKELETON
-============================================================ */
-
-function ListSkeleton({
-  count,
-}: {
-  count: number
-}) {
-  return (
-    <>
-      {Array.from({ length: count }).map((_, index) => (
-        <div
-          key={index}
-          className="flex animate-pulse items-center gap-4 px-5 py-4"
-        >
-          <div className="h-9 w-9 rounded-lg bg-slate-100" />
-
-          <div className="flex-1">
-            <div className="h-3 w-40 rounded bg-slate-100" />
-            <div className="mt-2 h-2.5 w-24 rounded bg-slate-50" />
-          </div>
-
-          <div className="h-3 w-16 rounded bg-slate-100" />
+function EmptyState() {
+    return (
+        <div className="flex min-h-[60vh] items-center justify-center">
+            <div className="text-center">
+                <BarChart3 className="mx-auto h-14 w-14 text-slate-400" />
+                <h3 className="mt-4 text-lg font-semibold text-slate-900">No Data Available</h3>
+                <p className="mt-2 text-sm text-slate-500">Start using ProjectHub to see analytics here.</p>
+            </div>
         </div>
-      ))}
-    </>
-  )
-}
-
-
-/* ============================================================
-   HELPERS
-============================================================ */
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    maximumFractionDigits: 0,
-  }).format(value)
-}
-
-
-function formatDate(value: string) {
-  if (!value) return '—'
-
-  const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) {
-    return '—'
-  }
-
-  return date.toLocaleDateString('en-NG', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
+    )
 }

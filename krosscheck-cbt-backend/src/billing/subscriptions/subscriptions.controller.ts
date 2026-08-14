@@ -215,6 +215,24 @@ export class SubscriptionsController {
         return this.subscriptionsService.findAll();
     }
 
+    @Post('subscribe')
+    async subscribeToPlan(@Req() req, @Body() body: { planId: string; resourceType?: string; resourceId?: string }) {
+        const user = req.user;
+        return this.subscriptionsService.subscribeToProductPlan({
+            userId: user.orgId ? undefined : user.id,
+            orgId: user.orgId,
+            planId: body.planId,
+            resourceType: body.resourceType,
+            resourceId: body.resourceId,
+        });
+    }
+
+    // subscriptions.controller.ts
+    @Get('mine')
+    getMine(@Req() req) {
+        return this.subscriptionsService.getUserSubscriptions(req.user.id, req.user.orgId);
+    }
+
     // ==========================================
     // ⚠️ DYNAMIC ROUTE - MUST BE LAST!
     // This catches anything that doesn't match above routes
@@ -234,15 +252,4 @@ export class SubscriptionsController {
         return this.subscriptionsService.findOne(id);
     }
 
-    @Post('subscribe')
-    async subscribeToPlan(@Req() req, @Body() body: { planId: string; resourceType?: string; resourceId?: string }) {
-        const user = req.user;
-        return this.subscriptionsService.subscribeToProductPlan({
-            userId: user.orgId ? undefined : user.id,
-            orgId: user.orgId,
-            planId: body.planId,
-            resourceType: body.resourceType,
-            resourceId: body.resourceId,
-        });
-    }
 }

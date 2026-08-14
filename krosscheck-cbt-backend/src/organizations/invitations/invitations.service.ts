@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../../audit-logs/audit-logs.service';
 import { MailService } from '../../mail/mail.service';
 import { InviteUserDto } from '../dto/invite-user';
+import { EntitlementsService } from '../../entitlements/entitlements.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as crypto from 'crypto';
 
@@ -29,6 +30,7 @@ export class OrganizationInvitationsService {
     private prisma: PrismaService,
     private mail: MailService,
     private auditLogs: AuditLogsService,
+    private entitlementsService: EntitlementsService,
   ) { }
 
   /** ✅ Ensure the actor is Admin/Owner of an org */
@@ -150,6 +152,15 @@ export class OrganizationInvitationsService {
         'This invitation was sent to a different email address',
       );
     }
+
+    const currentMemberCount = await this.prisma.membership.count({
+      where: { orgId: invitation.orgId, status: 'ACTIVE' },
+    });
+    await this.entitlementsService.assertWithinLimit(
+      { orgId: invitation.orgId, productKey: 'PLATFORM_ORG' },
+      'maxStaff',
+      currentMemberCount,
+    );
 
     const membership = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.membership.findUnique({
