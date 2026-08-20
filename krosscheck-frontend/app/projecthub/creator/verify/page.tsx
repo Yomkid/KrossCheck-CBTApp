@@ -549,13 +549,13 @@ export default function CreatorVerifyPage() {
           </div>
 
           {/* Fee note */}
-          <div className="rounded-xl border bg-amber-50 border-amber-200 p-4 flex items-start gap-3">
+          {/* <div className="rounded-xl border bg-amber-50 border-amber-200 p-4 flex items-start gap-3">
             <ShieldCheck className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
             <div className="text-xs text-amber-700 space-y-1">
               <p className="font-medium text-amber-800">Verification fee — ₦5,000</p>
               <p>This fee is only charged <strong>after your samples are approved</strong>. If rejected, you pay nothing. The fee is a one-time payment to join as a verified creator.</p>
             </div>
-          </div>
+          </div> */}
 
           <div className="flex gap-3">
             <Button variant="outline" onClick={() => goToStep(2)}>← Back</Button>
