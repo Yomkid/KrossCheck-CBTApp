@@ -118,12 +118,12 @@ export function Header({ onMenuClick }: HeaderProps) {
             <Icons.projectHubLogo />
           </span>
 
-          <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
-            [G<span className="text-blue-600">i</span>GHub]
-          </span>
           {/* <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
-            ProjectHub
+            [G<span className="text-blue-600">i</span>GHub]
           </span> */}
+          <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
+            ProjectHub
+          </span>
         </Link>
 
         {/* =========================================

@@ -142,7 +142,7 @@ export default function ProjectsListingPage() {
                                 value={searchInput}
                                 onChange={(e) => setSearchInput(e.target.value)}
                                 placeholder="Search projects, tags, tech stack..."
-                                className="pl-9"
+                                className="pl-9 rounded-none shadow-none"
                             />
                         </form>
 
@@ -150,7 +150,7 @@ export default function ProjectsListingPage() {
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="rounded-full lg:hidden"
+                                className=" lg:hidden"
                                 onClick={() => setShowFilters((v) => !v)}
                             >
                                 <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> Filters
@@ -160,7 +160,7 @@ export default function ProjectsListingPage() {
                                 <select
                                     value={sortId}
                                     onChange={(e) => setSortId(e.target.value)}
-                                    className="h-9 appearance-none rounded-full border bg-card pl-3 pr-8 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+                                    className="h-9 appearance-none  border bg-card pl-3 pr-8 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
                                 >
                                     {SORT_OPTIONS.map((opt) => (
                                         <option key={opt.id} value={opt.id}>
@@ -179,7 +179,7 @@ export default function ProjectsListingPage() {
                             <button
                                 key={cat.id}
                                 onClick={() => setCategory(cat.id)}
-                                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${category === cat.id
+                                className={` border px-3.5 py-1.5 text-xs font-medium transition-colors ${category === cat.id
                                     ? 'border-primary bg-primary text-primary-foreground'
                                     : 'border-border bg-card text-muted-foreground hover:text-foreground'
                                     }`}
@@ -197,7 +197,7 @@ export default function ProjectsListingPage() {
                     {loading ? (
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             {Array.from({ length: 6 }).map((_, i) => (
-                                <div key={i} className="h-64 animate-pulse rounded-xl border bg-muted/40" />
+                                <div key={i} className="h-64 animate-pulse  border bg-muted/40" />
                             ))}
                         </div>
                     ) : error ? (
@@ -225,7 +225,7 @@ export default function ProjectsListingPage() {
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="rounded-full"
+                                        className=""
                                         disabled={page <= 1}
                                         onClick={() => setPage((p) => Math.max(1, p - 1))}
                                     >
@@ -237,7 +237,7 @@ export default function ProjectsListingPage() {
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="rounded-full"
+                                        className=""
                                         disabled={page >= pages}
                                         onClick={() => setPage((p) => Math.min(pages, p + 1))}
                                     >
@@ -251,7 +251,7 @@ export default function ProjectsListingPage() {
 
                 {/* Filter sidebar */}
                 <aside className={`${showFilters ? 'block' : 'hidden'} lg:sticky lg:top-4 lg:block`}>
-                    <div className="space-y-4 rounded-xl border bg-card p-4">
+                    <div className="space-y-4  border bg-card p-4">
                         <div className="flex items-center justify-between">
                             <h2 className="text-sm font-semibold text-foreground">Filters</h2>
                             {hasActiveFilters && (
@@ -296,7 +296,7 @@ export default function ProjectsListingPage() {
                                     <button
                                         key={cat.id}
                                         onClick={() => setCategory(cat.id)}
-                                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${category === cat.id
+                                        className={`flex w-full items-center justify-between  px-2.5 py-1.5 text-left text-xs font-medium ${category === cat.id
                                             ? 'bg-muted text-foreground'
                                             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                                             }`}
@@ -308,12 +308,12 @@ export default function ProjectsListingPage() {
                         </div>
                     </div>
 
-                    <div className="mt-4 rounded-xl border bg-muted/30 p-4">
+                    <div className="mt-4  border bg-muted/30 p-4">
                         <p className="text-sm font-semibold text-foreground">Can't find what you need?</p>
                         <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
                             Post a request and let creators bid on your project.
                         </p>
-                        <Button size="sm" className="mt-3 w-full rounded-full" asChild>
+                        <Button size="sm" className="mt-3 w-full " asChild>
                             <Link href="/projecthub/requests/new">
                                 <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Post a request
                             </Link>
