@@ -39,7 +39,7 @@ export default function ProjectHubLayout({
     ========================================== */}
         <div className="w-full px-0 lg:px-24">
 
-          <div className="w-full overflow-hidden bg-white shadow-sm">
+          <div className="w-full overflow-hidden bg-white shadow-lg">
 
             {/* Header */}
             <Header
@@ -71,14 +71,18 @@ export default function ProjectHubLayout({
 
         </div>
 
-        
-              <button
-                onClick={e => { e.preventDefault(); setIsFeedbackModalOpen(true) }}
-                className="sticky bg-blue-600 right-0 bottom-0 space-y-1 group flex justify-center items-center gap-x-3 rounded-md p-2 text-sm font-medium transition-colors text-slate-700 hover:bg-slate-100 hover:text-blue-600"
-              >
-                <MessageSquare className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
-                <span className="truncate">Give Feedback</span>
-              </button>
+
+        {/* Floating Feedback Button - Left Side */}
+        <div className="fixed bottom-8 left-8 z-50">
+          <button
+            onClick={() => setIsFeedbackModalOpen(true)}
+            className="group flex items-center gap-3 rounded-full bg-blue-600 px-5 py-3 text-sm font-medium text-white shadow-lg transition-all duration-300 hover:bg-blue-700 hover:shadow-xl hover:scale-105 active:scale-95"
+            aria-label="Give Feedback"
+          >
+            <MessageSquare className="h-5 w-5 transition-transform duration-300 group-hover:rotate-12" />
+            <span className="hidden sm:inline">Give Feedback</span>
+          </button>
+        </div>
 
 
         <FeedbackFormModal isOpen={isFeedbackModalOpen} onClose={() => setIsFeedbackModalOpen(false)} />

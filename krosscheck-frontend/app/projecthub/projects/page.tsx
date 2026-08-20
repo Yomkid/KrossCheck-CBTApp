@@ -17,10 +17,11 @@ import {
 import { Button } from '@/components/system/button'
 import { Input } from '@/components/system/input'
 import { Separator } from '@/components/system/separator'
-import { ProjectCard } from '@/components/projecthub/ProjectCard'
+import { InlineProjectCard } from '@/components/projecthub/InlineProjectCard'
 import { EmptyState } from '@/components/projecthub/EmptyState'
 import { projecthubService } from '@/lib/services/projecthub.service'
 import type { HubProject, ProjectType, ProjectQueryInput } from '@/lib/services/projecthub.service'
+import { CompactProjectCard } from '@/components/projecthub/CompactProjectCard'
 
 const CATEGORIES: { id: ProjectType | 'ALL'; label: string }[] = [
     { id: 'ALL', label: 'All' },
@@ -119,76 +120,79 @@ export default function ProjectsListingPage() {
     return (
         <div className="mx-auto w-full max-w-6xl pb-10">
             {/* Header */}
-            <div className="mb-5">
+            <div className="mb-3">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">Projects</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
                     Ready-made academic and developer work from verified creators
                 </p>
             </div>
 
-            {/* Search + sort */}
-            <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                <form onSubmit={handleSearchSubmit} className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
-                        placeholder="Search projects, tags, tech stack..."
-                        className="pl-9"
-                    />
-                </form>
+            <Separator />
 
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="rounded-full lg:hidden"
-                        onClick={() => setShowFilters((v) => !v)}
-                    >
-                        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> Filters
-                    </Button>
-
-                    <div className="relative">
-                        <select
-                            value={sortId}
-                            onChange={(e) => setSortId(e.target.value)}
-                            className="h-9 appearance-none rounded-full border bg-card pl-3 pr-8 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-                        >
-                            {SORT_OPTIONS.map((opt) => (
-                                <option key={opt.id} value={opt.id}>
-                                    {opt.label}
-                                </option>
-                            ))}
-                        </select>
-                        <ArrowUpDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
-                    </div>
-                </div>
-            </div>
-
-            {/* Category pills */}
-            <div className="mb-5 flex flex-wrap gap-2">
-                {CATEGORIES.map((cat) => (
-                    <button
-                        key={cat.id}
-                        onClick={() => setCategory(cat.id)}
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${category === cat.id
-                                ? 'border-primary bg-primary text-primary-foreground'
-                                : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        {cat.label}
-                    </button>
-                ))}
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px] mt-3">
 
 
                 {/* Results */}
                 <main className="min-w-0">
-                    <div className="mb-3 text-xs text-muted-foreground">
-                        {loading ? 'Loading...' : `${total} project${total === 1 ? '' : 's'} found`}
+                    {/* Search + sort */}
+                    <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        <form onSubmit={handleSearchSubmit} className="relative flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={searchInput}
+                                onChange={(e) => setSearchInput(e.target.value)}
+                                placeholder="Search projects, tags, tech stack..."
+                                className="pl-9"
+                            />
+                        </form>
+
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="rounded-full lg:hidden"
+                                onClick={() => setShowFilters((v) => !v)}
+                            >
+                                <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> Filters
+                            </Button>
+
+                            <div className="relative">
+                                <select
+                                    value={sortId}
+                                    onChange={(e) => setSortId(e.target.value)}
+                                    className="h-9 appearance-none rounded-full border bg-card pl-3 pr-8 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+                                >
+                                    {SORT_OPTIONS.map((opt) => (
+                                        <option key={opt.id} value={opt.id}>
+                                            {opt.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                <ArrowUpDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+                            </div>
+                        </div>
                     </div>
+
+                    {/* Category pills */}
+                    <div className="mb-3 flex flex-wrap gap-2">
+                        {CATEGORIES.map((cat) => (
+                            <button
+                                key={cat.id}
+                                onClick={() => setCategory(cat.id)}
+                                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${category === cat.id
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                                    }`}
+                            >
+                                {cat.label}
+                            </button>
+                        ))}
+                    </div>
+                    {/* <div className="mb-3 text-xs text-muted-foreground">
+                        {loading ? 'Loading...' : `${total} project${total === 1 ? '' : 's'} found`}
+                    </div> */}
+                    <Separator />
+
 
                     {loading ? (
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -210,9 +214,9 @@ export default function ProjectsListingPage() {
                         />
                     ) : (
                         <>
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                            <div className="mt-3 space-y-6">
                                 {projects.map((project) => (
-                                    <ProjectCard key={project.id} project={project} />
+                                    <CompactProjectCard key={project.id} project={project} />
                                 ))}
                             </div>
 
@@ -293,8 +297,8 @@ export default function ProjectsListingPage() {
                                         key={cat.id}
                                         onClick={() => setCategory(cat.id)}
                                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium ${category === cat.id
-                                                ? 'bg-muted text-foreground'
-                                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            ? 'bg-muted text-foreground'
+                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                                             }`}
                                     >
                                         {cat.label}

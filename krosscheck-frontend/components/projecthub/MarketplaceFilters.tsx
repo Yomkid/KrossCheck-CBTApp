@@ -3,8 +3,8 @@
 'use client'
 
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
-import { useCallback } from 'react'
-import { Search, SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useState, useEffect } from 'react'
+import { Search, SlidersHorizontal, X, ChevronDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -41,11 +41,18 @@ export function MarketplaceFilters({ tab }: MarketplaceFiltersProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  
+  // ✅ Client-side only state to prevent hydration mismatches
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const setParam = useCallback(
     (key: string, value: string | null) => {
       const params = new URLSearchParams(searchParams.toString())
-      if (!value || value === 'ALL') {
+      if (!value || value === 'ALL' || value === '') {
         params.delete(key)
       } else {
         params.set(key, value)
@@ -60,10 +67,17 @@ export function MarketplaceFilters({ tab }: MarketplaceFiltersProps) {
   const category = searchParams.get('category') ?? 'ALL'
   const level = searchParams.get('level') ?? ''
   const sort = searchParams.get('sort') ?? ''
-  const hasFilters = !!(searchParams.get('category') || searchParams.get('level') || searchParams.get('search') || searchParams.get('sort'))
+  const budget = searchParams.get('budget') ?? ''
+  
+  const hasFilters = !!(searchParams.get('category') || searchParams.get('level') || searchParams.get('search') || searchParams.get('sort') || searchParams.get('budget'))
 
   function clearAll() {
     router.push(pathname, { scroll: false })
+  }
+
+  // Don't render on server to prevent hydration mismatches
+  if (!mounted) {
+    return <div className="flex flex-col gap-3 min-h-[100px]" />
   }
 
   return (
@@ -118,35 +132,32 @@ export function MarketplaceFilters({ tab }: MarketplaceFiltersProps) {
         ))}
 
         <div className="h-4 w-px bg-border mx-1" />
+        
         <div className="flex gap-3">
-          {/* Institution level */}
-          <Select value={level || 'ALL'} onValueChange={v => setParam('level', v)}>
-            <SelectTrigger className="h-9 w-[110px] text-xs rounded-full">
-              <SelectValue placeholder="Level" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All levels</SelectItem>
-              {LEVEL_OPTIONS.map(l => (
-                <SelectItem key={l} value={l}>{l}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Institution level - Using native select to avoid hydration issues */}
+          <select
+            value={level || 'ALL'}
+            onChange={(e) => setParam('level', e.target.value)}
+            className="h-9 rounded-full border border-border bg-transparent px-3 pr-8 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/40 focus:outline-none focus:ring-2 focus:ring-primary/20 appearance-none cursor-pointer"
+          >
+            <option value="ALL">All levels</option>
+            {LEVEL_OPTIONS.map(l => (
+              <option key={l} value={l}>{l}</option>
+            ))}
+          </select>
 
-          {/* Sort — only for store */}
+          {/* Sort — only for store - Using native select */}
           {tab === 'store' && (
-            <Select value={sort || 'createdAt_desc'} onValueChange={v => setParam('sort', v)}>
-              <SelectTrigger className="h-9 w-[130px] text-xs rounded-full">
-                <SlidersHorizontal className="h-3 w-3 mr-1.5 text-muted-foreground" />
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                {SORT_OPTIONS.map(o => (
-                  <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <select
+              value={sort || 'createdAt_desc'}
+              onChange={(e) => setParam('sort', e.target.value)}
+              className="h-9 rounded-full border border-border bg-transparent pl-3 pr-8 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/40 focus:outline-none focus:ring-2 focus:ring-primary/20 appearance-none cursor-pointer"
+            >
+              {SORT_OPTIONS.map(o => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
           )}
-
         </div>
 
         {/* Budget range — only for requests */}
@@ -163,7 +174,7 @@ export function MarketplaceFilters({ tab }: MarketplaceFiltersProps) {
                 onClick={() => setParam('budget', b.value)}
                 className={cn(
                   'h-9 rounded-full border px-3 text-xs font-medium transition-colors whitespace-nowrap',
-                  searchParams.get('budget') === b.value
+                  budget === b.value
                     ? 'bg-foreground text-background border-foreground'
                     : 'bg-transparent text-muted-foreground border-border hover:border-foreground/40',
                 )}

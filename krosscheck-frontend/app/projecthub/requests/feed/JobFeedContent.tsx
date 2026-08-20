@@ -1,4 +1,8 @@
-// /src/app/projecthub/requests/feed/page.tsx
+// /src/app/projecthub/requests/feed/JobFeedContent.tsx
+'use client'
+
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronRight, ShieldCheck, Briefcase } from 'lucide-react'
 import { Button } from '@/components/system/button'
@@ -6,63 +10,91 @@ import { RequestCard } from '@/components/projecthub/RequestCard'
 import { EmptyState } from '@/components/projecthub/EmptyState'
 import { MarketplaceFilters } from '@/components/projecthub/MarketplaceFilters'
 import { projecthubService } from '@/lib/services/projecthub.service'
-import type { HubRequest } from '@/types/projecthub' 
-import { Suspense } from 'react'
+import type { HubRequest } from '@/types/projecthub'
 
-interface PageProps {
-  searchParams: { 
-    category?: string
-    level?: string
-    search?: string
-    budget?: string
-    page?: string
-  }
-}
+export default function JobFeedContent() {
+  const searchParams = useSearchParams()
+  const [requests, setRequests] = useState<HubRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-// ============================================================
-// ✅ REAL DATA FETCHING
-// ============================================================
-async function getRequests(params: PageProps['searchParams']) {
-  try {
-    // Map budget filter to min/max for API
-    let minBudget: number | undefined
-    let maxBudget: number | undefined
-    
-    if (params.budget === 'under10k') {
-      maxBudget = 9999
-    } else if (params.budget === '10k_30k') {
-      minBudget = 10000
-      maxBudget = 30000
-    } else if (params.budget === 'above30k') {
-      minBudget = 30001
+  useEffect(() => {
+    const fetchRequests = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        // ✅ Get params safely
+        const category = searchParams?.get('category') || undefined
+        const level = searchParams?.get('level') || undefined
+        const search = searchParams?.get('search') || undefined
+        const budget = searchParams?.get('budget') || undefined
+        const page = parseInt(searchParams?.get('page') || '1')
+
+        // Map budget
+        let minBudget: number | undefined
+        let maxBudget: number | undefined
+        
+        if (budget === 'under10k') {
+          maxBudget = 9999
+        } else if (budget === '10k_30k') {
+          minBudget = 10000
+          maxBudget = 30000
+        } else if (budget === 'above30k') {
+          minBudget = 30001
+        }
+
+        console.log('🔍 Client: Fetching requests with:', { category, level, search, minBudget, maxBudget })
+
+        const response = await projecthubService.requests.feed({
+          search,
+          category: category && category !== 'ALL' ? category as any : undefined,
+          institutionLevel: level,
+          minBudget,
+          maxBudget,
+          page,
+          limit: 20,
+        })
+
+        const items = response?.items || []
+        setRequests(items)
+      } catch (err: any) {
+        console.error('❌ Client: Failed to fetch:', err)
+        setError(err.message || 'Failed to load requests')
+      } finally {
+        setLoading(false)
+      }
     }
 
-    const response = await projecthubService.requests.feed({
-      search: params.search,
-      category: params.category && params.category !== 'ALL' 
-        ? params.category as any 
-        : undefined,
-      institutionLevel: params.level,
-      minBudget,
-      maxBudget,
-      page: parseInt(params.page || '1'),
-      limit: 20,
-    })
+    fetchRequests()
+  }, [searchParams])
 
-    return response.items
-  } catch (error) {
-    console.error('Failed to fetch requests:', error)
-    return [] // Return empty array on error
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-sm text-muted-foreground">Loading requests...</p>
+        </div>
+      </div>
+    )
   }
-}
 
-// ============================================================
-// PAGE COMPONENT
-// ============================================================
-export default async function JobFeedPage({ searchParams }: PageProps) {
-  const requests = await getRequests(searchParams)
+  if (error) {
+    return (
+      <EmptyState
+        icon={Briefcase}
+        title="Error loading requests"
+        description={error}
+        action={
+          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        }
+      />
+    )
+  }
 
-  // Count active bids for display (optional)
   const totalBids = requests.reduce((sum, r) => sum + (r._count?.bids || 0), 0)
 
   return (
@@ -104,9 +136,7 @@ export default async function JobFeedPage({ searchParams }: PageProps) {
       </div>
 
       {/* Filters */}
-      <Suspense>
-        <MarketplaceFilters tab="requests" />
-      </Suspense>
+      <MarketplaceFilters tab="requests" />
 
       {/* Results */}
       <div>
@@ -134,10 +164,10 @@ export default async function JobFeedPage({ searchParams }: PageProps) {
           />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {requests.map(r => (
+            {requests.map((r) => (
               <RequestCard 
                 key={r.id} 
-                request={r as HubRequest} 
+                request={r} 
                 showBidCta={true} 
               />
             ))}

@@ -16,12 +16,11 @@ import { RequestCard } from '@/components/projecthub/RequestCard'
 import { EmptyState } from '@/components/projecthub/EmptyState'
 import { Button } from '@/components/ui/button'
 import { projecthubService } from '@/lib/services/projecthub.service'
-// ✅ Import types from the correct location for the components
 import type { HubProject, HubRequest, HubTopic } from '@/types/projecthub'
 import type { MarketplaceTab } from '@/types/projecthub'
 
 interface PageProps {
-  searchParams: {
+  searchParams: Promise<{
     tab?: string
     category?: string
     level?: string
@@ -29,7 +28,7 @@ interface PageProps {
     sort?: string
     budget?: string
     page?: string
-  }
+  }>
 }
 
 function resolveTab(tab?: string): MarketplaceTab {
@@ -37,7 +36,7 @@ function resolveTab(tab?: string): MarketplaceTab {
   return 'store'
 }
 
-async function getProjects(params: PageProps['searchParams']): Promise<HubProject[]> {
+async function getProjects(params: Awaited<PageProps['searchParams']>): Promise<HubProject[]> {
   try {
     const sortMap: Record<string, { sortBy?: 'price' | 'rating' | 'sales' | 'createdAt'; sortOrder?: 'asc' | 'desc' }> = {
       'createdAt_desc': { sortBy: 'createdAt', sortOrder: 'desc' },
@@ -59,7 +58,6 @@ async function getProjects(params: PageProps['searchParams']): Promise<HubProjec
       status: 'PUBLISHED',
     })
 
-    // ✅ Cast the response items to the expected type
     return response.items as HubProject[]
   } catch (error) {
     console.error('Failed to fetch projects:', error)
@@ -67,7 +65,7 @@ async function getProjects(params: PageProps['searchParams']): Promise<HubProjec
   }
 }
 
-async function getTopics(params: PageProps['searchParams']): Promise<HubTopic[]> {
+async function getTopics(params: Awaited<PageProps['searchParams']>): Promise<HubTopic[]> {
   try {
     const response = await projecthubService.topics.list({
       search: params.search,
@@ -82,7 +80,7 @@ async function getTopics(params: PageProps['searchParams']): Promise<HubTopic[]>
   }
 }
 
-async function getRequests(params: PageProps['searchParams']): Promise<HubRequest[]> {
+async function getRequests(params: Awaited<PageProps['searchParams']>): Promise<HubRequest[]> {
   try {
     let minBudget: number | undefined
     let maxBudget: number | undefined
@@ -112,11 +110,14 @@ async function getRequests(params: PageProps['searchParams']): Promise<HubReques
 }
 
 export default async function MarketplacePage({ searchParams }: PageProps) {
-  const tab = resolveTab(searchParams.tab)
+  // ✅ AWAIT searchParams before using it
+  const params = await searchParams
+  
+  const tab = resolveTab(params.tab)
   const [projects, topics, requests] = await Promise.all([
-    tab === 'store' ? getProjects(searchParams) : Promise.resolve([]),
-    tab === 'topics' ? getTopics(searchParams) : Promise.resolve([]),
-    tab === 'requests' ? getRequests(searchParams) : Promise.resolve([]),
+    tab === 'store' ? getProjects(params) : Promise.resolve([]),
+    tab === 'topics' ? getTopics(params) : Promise.resolve([]),
+    tab === 'requests' ? getRequests(params) : Promise.resolve([]),
   ])
 
   const featured = projects.filter(p => p.isFeatured)
@@ -125,7 +126,8 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
   return (
     <div className="">
       {/* Hero Banner */}
-<div className="relative -mx-4 -mt-6 mb-6 overflow-hidden bg-blue-50 px-4 py-8 text-blue-950 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">        <div className="relative z-10 max-w-xl">
+      <div className="relative -mx-4 -mt-6 mb-6 overflow-hidden bg-blue-50 px-4 py-8 text-blue-950 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="relative z-10 max-w-xl">
           <h1 className="text-2xl font-bold leading-tight mb-2">
             Academic & software projects,<br />built and delivered by experts
           </h1>
@@ -133,23 +135,9 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
             Access reference projects, research materials, software source code, templates, and educational resources to guide your own work.
           </p>
         </div>
-
-        {/* <div className="absolute right-6 top-1/2 -translate-y-1/2 hidden xl:flex gap-6">
-          {[
-            { label: 'Projects', value: projects.length > 0 ? `${projects.length}+` : '...' },
-            { label: 'Verified creators', value: '...' },
-            { label: 'Completed orders', value: '...' },
-          ].map(s => (
-            <div key={s.label} className="text-center">
-              <p className="text-2xl font-bold">{s.value}</p>
-              <p className="text-xs text-blue-800/70">{s.label}</p>
-            </div>
-          ))}
-        </div> */}
       </div>
+      
       <div className="space-y-6">
-
-
         {/* Tabs & Filters */}
         <div className="border p-4 rounded-lg bg-white">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -175,7 +163,7 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
         {/* ── STORE TAB ── */}
         {tab === 'store' && (
           <div className="space-y-8">
-            {featured.length > 0 && !searchParams.search && !searchParams.category && !searchParams.level && (
+            {featured.length > 0 && !params.search && !params.category && !params.level && (
               <section>
                 <div className="flex items-center justify-between mb-4">
                   <div>
@@ -196,11 +184,11 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">
-                    {searchParams.search || searchParams.category || searchParams.level
+                    {params.search || params.category || params.level
                       ? `Results (${projects.length})`
                       : 'Projects'}
                   </h2>
-                  {!searchParams.search && (
+                  {!params.search && (
                     <p className="text-xs text-muted-foreground">{projects.length} projects available</p>
                   )}
                 </div>
@@ -219,7 +207,7 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {(searchParams.search || searchParams.category || searchParams.level ? projects : nonFeatured).map(p => (
+                  {(params.search || params.category || params.level ? projects : nonFeatured).map(p => (
                     <ProjectCard key={p.id} project={p} />
                   ))}
                 </div>
@@ -231,7 +219,7 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
         {/* ── TOPICS TAB ── */}
         {tab === 'topics' && (
           <div className="space-y-6">
-            {!searchParams.search && !searchParams.category && (
+            {!params.search && !params.category && (
               <div className="rounded-xl border bg-muted/40 p-4 flex items-start gap-3">
                 <TrendingUp className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
                 <div>
@@ -261,7 +249,7 @@ export default async function MarketplacePage({ searchParams }: PageProps) {
         {/* ── REQUESTS TAB ── */}
         {tab === 'requests' && (
           <div className="space-y-4">
-            {!searchParams.search && (
+            {!params.search && (
               <div className="rounded-xl border bg-amber-50 border-amber-200 p-4 flex items-start gap-3">
                 <ShieldCheck className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
                 <div>

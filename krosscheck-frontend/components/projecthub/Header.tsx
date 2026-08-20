@@ -104,7 +104,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   }
 
   return (
-    <header className="w-full border-b border-slate-200 bg-white">
+    <header className="hidden md:block w-full border-b border-slate-200 bg-white">
       <div className="mx-auto flex h-16 w-full items-center px-4 sm:px-6 lg:px-0">
 
         {/* =========================================
@@ -119,8 +119,11 @@ export function Header({ onMenuClick }: HeaderProps) {
           </span>
 
           <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
-            ProjectHub
+            [G<span className="text-blue-600">i</span>GHub]
           </span>
+          {/* <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
+            ProjectHub
+          </span> */}
         </Link>
 
         {/* =========================================

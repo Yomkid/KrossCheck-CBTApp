@@ -31,7 +31,7 @@ import {
 
 @ApiTags('discussions')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, OrgContextGuard)  // PermissionsGuard at method level
+@UseGuards(JwtAuthGuard, PermissionsGuard)  // PermissionsGuard at method level
 @Controller('orgs/:orgId/discussions')  // ← Changed to match pattern
 export class DiscussionController {
   constructor(private readonly discussionService: DiscussionService) {}

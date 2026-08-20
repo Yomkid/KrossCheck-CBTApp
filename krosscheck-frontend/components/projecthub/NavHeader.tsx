@@ -32,6 +32,7 @@ import {
 
 import { useProjectHubAccess } from '@/hooks/useProjectHubAccess'
 import { cn } from '@/lib/utils/projecthub'
+import { Icons } from '../icons'
 
 interface NavHeaderProps {
   onMenuClick?: () => void
@@ -145,7 +146,7 @@ const CREATOR_NAV: NavItem[] = [
     icon: User,
   },
 
-  
+
   // {
   //   href: '#/projecthub/creator/requests',
   //   label: 'Requests',
@@ -208,7 +209,7 @@ const ADMIN_NAV: NavItem[] = [
     label: 'Settings',
     icon: Settings,
   },
-  
+
 ]
 
 /* -------------------------------------------------------------------------- */
@@ -503,7 +504,25 @@ export function NavHeader({ onMenuClick }: NavHeaderProps) {
             <div className="flex min-w-0 items-center">
               {activeMode === 'public' ? (
                 <span className="text-[12px] font-bold tracking-tight text-slate-800">
-                  ProjectHub
+                  {/* ProjectHub */}
+                  {/* =========================================
+            LOGO
+        ========================================== */}
+                  <Link
+                    href="/projecthub"
+                    className="flex shrink-0 items-center gap-2.5"
+                  >
+                    <span className="flex items-center justify-center">
+                      <Icons.projectHubLogo />
+                    </span>
+
+                    <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
+                      [G<span className="text-blue-600">i</span>GHub]
+                    </span>
+                    {/* <span className="border-l border-slate-200 pl-2.5 text-[18px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[20px]">
+            ProjectHub
+          </span> */}
+                  </Link>
                 </span>
               ) : (
                 <button
@@ -870,7 +889,7 @@ function MobileNavigation({
                 ? 'Administration'
                 : mode === 'creator'
                   ? 'Creator workspace'
-                  : 'Navigation'}
+                  : ''}
             </p>
           </div>
 

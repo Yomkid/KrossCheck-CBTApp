@@ -2,7 +2,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import {
   ChevronRight, Clock, Users, Banknote, FileText,
@@ -31,14 +31,11 @@ const DELIVERABLE_ICONS: Record<string, React.ElementType> = {
   OTHER: FileText,
 }
 
-interface PageProps {
-  params: {
-    id: string
-  }
-}
-
-export default function RequestDetailPage({ params }: PageProps) {
+export default function RequestDetailPage() {
   const router = useRouter()
+  const params = useParams()
+  const id = params.id as string
+  
   const { user, isLoading } = useAuth()
   const isAuthenticated = !!user?.id
 
@@ -70,7 +67,7 @@ export default function RequestDetailPage({ params }: PageProps) {
     const fetchRequest = async () => {
       try {
         setLoading(true)
-        const data = await projecthubService.requests.getOne(params.id)
+        const data = await projecthubService.requests.getOne(id)
         setRequest(data)
         
         // Bids are included in the request response
@@ -85,8 +82,10 @@ export default function RequestDetailPage({ params }: PageProps) {
       }
     }
 
-    fetchRequest()
-  }, [params.id])
+    if (id) {
+      fetchRequest()
+    }
+  }, [id])
 
   // Check authentication for bid submission
   const canBid = isAuthenticated && request?.status === 'OPEN' && !isBuyer
@@ -102,7 +101,7 @@ export default function RequestDetailPage({ params }: PageProps) {
     setSubmitting(true)
     try {
       await projecthubService.bids.submit({
-        requestId: params.id,
+        requestId: id,
         price: parseFloat(bidForm.price),
         deliveryDays: parseInt(bidForm.deliveryDays),
         proposal: bidForm.proposal.trim(),
@@ -113,7 +112,7 @@ export default function RequestDetailPage({ params }: PageProps) {
       setShowBidForm(false)
       
       // Refresh bids
-      const updated = await projecthubService.requests.getOne(params.id)
+      const updated = await projecthubService.requests.getOne(id)
       if (updated.bids) {
         setBids(updated.bids)
       }
@@ -524,7 +523,7 @@ export default function RequestDetailPage({ params }: PageProps) {
 
           {!isAuthenticated && (
             <Button className="w-full" asChild>
-              <Link href={`/login?redirect=/projecthub/requests/${params.id}`}>
+              <Link href={`/login?redirect=/projecthub/requests/${id}`}>
                 Sign in to submit a bid
               </Link>
             </Button>
