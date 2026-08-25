@@ -5,6 +5,7 @@ import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { Toaster } from '@/components/ui/toaster';
 import InstallPWAButton from '@/components/InstallPWAButton';
+import TawkToChat from '@/components/TawkToChat';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -22,14 +23,14 @@ const FOUNDER = {
   twitter: '@OPMayomi',
   github: 'https://github.com/mayomi',
   website: 'https://mayomi.dev',
-  
+
   // Companies founded
   companies: {
     krosscheck: { name: 'KrossCheck', year: 2024, role: 'Founder & CEO' },
     learnxa: { name: 'LearnXa', year: 2023, role: 'Founder' },
     omppeak: { name: 'OMPPEAK TECHNOLOGY Inc.', year: 2020, role: 'Founder & CEO' },
   },
-  
+
   // Other ventures
   ventures: [
     'PeakPay Wallet',
@@ -38,14 +39,14 @@ const FOUNDER = {
     'MallKet',
     'The Peak Circle (Mentorship Platform)',
   ],
-  
+
   // Education
   education: {
     school: 'Federal Polytechnic Ilaro (now Federal University of Technology Ilaro)',
     degree: 'Computer Engineering',
     year: '2024',
   },
-  
+
   // Bio
   bio: `Odewaye Mayomi is a dynamic and accomplished Software Developer, Data Analyst, and Project Manager who has made significant contributions to the fields of Python programming, Machine Learning, Web Development, and PHP. 
   
@@ -56,15 +57,15 @@ const FOUNDER = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
-  
+
   title: {
     default: 'KrossCheck | Modern CBT & EdTech Platform',
     template: '%s | KrossCheck',
   },
-  
+
   description:
     'KrossCheck is a comprehensive educational technology platform founded by Odewaye Mayomi. Offering CBT practice, exam simulators, e-learning courses, project collaboration, community forums, school verification, and course eligibility checks.',
-  
+
   keywords: [
     'KrossCheck',
     'CBT practice',
@@ -87,35 +88,35 @@ export const metadata: Metadata = {
     'post-utme practice',
     'Federal University of Technology Ilaro'
   ].join(', '),
-  
+
   authors: [
-    { 
+    {
       name: 'Odewaye Mayomi Peter',
       url: 'https://mayomi.dev'
     },
-    { 
+    {
       name: 'KrossCheck Team',
-      url: baseUrl 
+      url: baseUrl
     }
   ],
-  
+
   creator: 'Odewaye Mayomi Peter',
   publisher: 'OMPPEAK TECHNOLOGY Inc.',
-  
+
   applicationName: 'KrossCheck',
-  
+
   formatDetection: {
     telephone: false,
     email: false,
     address: false,
   },
-  
+
   appleWebApp: {
     capable: true,
     title: 'KrossCheck',
     statusBarStyle: 'black-translucent',
   },
-  
+
   openGraph: {
     type: 'website',
     siteName: 'KrossCheck',
@@ -136,7 +137,7 @@ export const metadata: Metadata = {
     determiner: 'the',
     emails: ['support@krosscheckapp.com', FOUNDER.email],
   },
-  
+
   twitter: {
     card: 'summary_large_image',
     title: 'KrossCheck | Modern CBT & EdTech Platform by Odewaye Mayomi',
@@ -146,7 +147,7 @@ export const metadata: Metadata = {
     site: '@krosscheckapp',
     creator: '@OPMayomi',
   },
-  
+
   robots: {
     index: true,
     follow: true,
@@ -158,14 +159,14 @@ export const metadata: Metadata = {
       'max-snippet': -1,
     },
   },
-  
+
   alternates: {
     canonical: baseUrl,
     languages: {
       'en-US': baseUrl,
     },
   },
-  
+
   manifest: '/manifest.json',
   category: 'Education',
   classification: 'Educational Technology | CBT Platform',
@@ -191,7 +192,7 @@ export default function RootLayout({
         {/* Preconnect for performance */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        
+
         {/* PWA Meta Tags */}
         <meta name="application-name" content="KrossCheck" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -200,22 +201,22 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="msapplication-TileColor" content="#0f172a" />
         <meta name="msapplication-tap-highlight" content="no" />
-        
+
         {/* Apple Touch Icons */}
         <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
         <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-192x192.png" />
         <link rel="apple-touch-icon" sizes="167x167" href="/icons/icon-192x192.png" />
-        
+
         {/* Favicon */}
         <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16x16.png" />
         <link rel="shortcut icon" href="/favicon.ico" />
-        
+
         {/* Meta tags */}
         <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-        
+
         {/* Enhanced OG tags */}
         <meta property="og:image:secure_url" content="https://krosscheckapp.com/assets/img/krosscheck-og.jpg" />
         <meta property="og:image:width" content="1200" />
@@ -224,12 +225,12 @@ export default function RootLayout({
         <meta property="og:image:type" content="image/jpeg" />
         <meta property="og:locale" content="en_US" />
         <meta property="og:site_name" content="KrossCheck" />
-        
+
         {/* Twitter additional tags */}
         <meta name="twitter:image:alt" content="KrossCheck - Founded by Odewaye Mayomi" />
         <meta name="twitter:site" content="@krosscheckapp" />
         <meta name="twitter:creator" content="@OPMayomi" />
-        
+
         {/* JSON-LD Structured Data with Founder Info */}
         <script
           type="application/ld+json"
@@ -320,7 +321,10 @@ export default function RootLayout({
         />
       </head>
       <body className={`${geistSans.variable} antialiased`}>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          {children}
+          <TawkToChat />
+        </AuthProvider>
         <Toaster />
         <InstallPWAButton />
       </body>
