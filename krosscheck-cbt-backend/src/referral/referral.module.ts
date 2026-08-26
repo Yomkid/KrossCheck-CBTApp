@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 
-import { ReferralService } from './referral.service';
 import { ReferralController } from './referral.controller';
+import { ReferralService } from './referral.service';
 
 import { PrismaModule } from 'src/prisma/prisma.module';
 import { WalletModule } from 'src/wallet/wallet.module';

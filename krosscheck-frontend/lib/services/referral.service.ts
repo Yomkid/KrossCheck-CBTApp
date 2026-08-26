@@ -16,17 +16,17 @@ interface UpdateCommissionRuleInput {
 
 export const referralAdminService = {
   async list(): Promise<CommissionRule[]> {
-    const res = await apiClient.get<CommissionRule[]>('/admin/referral/commission-rules')
+    const res = await apiClient.get<CommissionRule[]>('/referral/admin/commission-rules')
     return res.data
   },
 
   async create(input: CreateCommissionRuleInput): Promise<CommissionRule> {
-    const res = await apiClient.post<CommissionRule>('/admin/referral/commission-rules', input)
+    const res = await apiClient.post<CommissionRule>('/referral/admin/commission-rules', input)
     return res.data
   },
 
   async update(id: string, input: UpdateCommissionRuleInput): Promise<CommissionRule> {
-    const res = await apiClient.patch<CommissionRule>(`/admin/referral/commission-rules/${id}`, input)
+    const res = await apiClient.patch<CommissionRule>(`/referral/admin/commission-rules/${id}`, input)
     return res.data
   },
 }
