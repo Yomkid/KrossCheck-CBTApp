@@ -12,6 +12,7 @@ interface NormalizedOrgsResponse {
 interface UpdateProfileData {
   firstName?: string
   lastName?: string
+  phone?: string
   timezone?: string
   locale?: string
 }

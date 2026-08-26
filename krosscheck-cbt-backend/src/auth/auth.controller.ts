@@ -5,6 +5,7 @@ import { RegisterDto, LoginDto } from './dto';
 import { Request } from 'express';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { UseGuards, Patch, Param } from '@nestjs/common/decorators';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -84,10 +85,10 @@ export class AuthController {
     @Req() req: any,
   ) {
     return this.auth.sendUserInvitation(
-      userId, 
-      email, 
-      { firstName, lastName }, 
-      orgId, 
+      userId,
+      email,
+      { firstName, lastName },
+      orgId,
       req
     );
   }
@@ -101,4 +102,10 @@ export class AuthController {
     return this.auth.acceptInvitation(token, password, req);
   }
 
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('profile')
+  async updateProfile(@Req() req: any, @Body() dto: UpdateProfileDto) {
+    return this.auth.updateProfile(req.user.id, dto);
+  }
 }

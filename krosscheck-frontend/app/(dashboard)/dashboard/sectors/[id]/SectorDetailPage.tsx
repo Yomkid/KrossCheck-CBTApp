@@ -148,6 +148,7 @@ export default function SectorDetailPage() {
   const [subscriptionLoading, setSubscriptionLoading] = useState(false);
   const [freePlan, setFreePlan] = useState<Plan | null>(null);
   const [premiumPlan, setPremiumPlan] = useState<Plan | null>(null);
+  const [activeTab, setActiveTab] = useState('overview');
 
   const subscribed = accessCheck?.hasAccess || false;
 
@@ -217,9 +218,12 @@ export default function SectorDetailPage() {
   };
 
   const handleStartExams = () => {
-    if (!subscribed && sector?.isRestricted) { handleSubscription(); return; }
-    // Navigate to exams tab — click the Radix trigger
-    (document.querySelector('[data-radix-tab="exams"]') as HTMLElement)?.click();
+    if (!subscribed && sector?.isRestricted) {
+      handleSubscription();
+      return;
+    }
+
+    setActiveTab('exams');
   };
 
   const handleStartExam = (examId: string, attemptId?: string) => {
@@ -301,7 +305,11 @@ export default function SectorDetailPage() {
         ══ THE TABS WRAPPER MUST WRAP BOTH THE STICKY HEADER AND THE BODY
            so TabsList and TabsContent share the same Tabs context.
       ══════════════════════════════════════════════════════════════════ */}
-      <Tabs defaultValue="overview" className="flex flex-col min-h-screen">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="flex flex-col min-h-screen"
+      >
 
         {/* ══ STICKY HEADER ════════════════════════════════════════ */}
         <div className="sticky top-0 z-40">
@@ -561,7 +569,10 @@ export default function SectorDetailPage() {
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                     <div className="flex items-center justify-between mb-3">
                       <h3 className="font-semibold text-slate-900 text-sm">Recent Exams</h3>
-                      <button className="text-xs text-blue-600 hover:underline flex items-center gap-0.5">
+                      <button
+                        onClick={() => setActiveTab('exams')}
+                        className="text-xs text-blue-600 hover:underline flex items-center gap-0.5"
+                      >
                         View all <ChevronRight className="h-3 w-3" />
                       </button>
                     </div>

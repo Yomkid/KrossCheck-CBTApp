@@ -8,6 +8,7 @@ export interface SignupRequest {
   firstName: string
   lastName: string
   email: string
+  phone?: string
   password: string
   organization?: string
   studentId?: string // Added common signup fields
@@ -120,6 +121,16 @@ export interface User {
   email: string
   firstName: string
   lastName: string
+  phone?: string
+  timezone?: string
+  locale?: string
+  name: string
+  emailVerified?: boolean
+  createdAt?: string
+  updatedAt?: string
+  memberships?: Membership[]
+  organizations?: Organization[]
+  roles?: Role[]
   role?: string
   studentId?: string
   image?: string
@@ -133,6 +144,14 @@ export interface ProfileResponse {
     email: string
     firstName: string | null
     lastName: string | null
+    name: string
+    emailVerified: boolean
+    phone?: string | null
+    timezone?: string
+    locale?: string
+    lastLoginAt?: string
+    createdAt?: string
+    updatedAt?: string
     avatar?: string | null
     status?: string
   }

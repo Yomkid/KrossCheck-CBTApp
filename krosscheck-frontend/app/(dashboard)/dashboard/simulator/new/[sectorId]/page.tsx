@@ -18,20 +18,22 @@ import { Sector } from '@/types/sector';
 import SectorHero from '../../components/SectorHero';
 import { ExamSelector } from '@/components/simulator/ExamSelector';
 import { ConfigurationPanel } from '@/components/simulator/ConfigurationPanel';
+import { useRequirePhone } from '@/hooks/useRequirePhone';
+import { PhoneCollectionModal } from '@/components/PhoneCollectionModal';
 
 export default function SectorSimulatorPage() {
-  const params  = useParams();
-  const router  = useRouter();
+  const params = useParams();
+  const router = useRouter();
   const { toast } = useToast();
 
   /* ── Remote data ─────────────────────────────────────────── */
-  const [sector,         setSector]         = useState<Sector | null>(null);
+  const [sector, setSector] = useState<Sector | null>(null);
   const [availableExams, setAvailableExams] = useState<SectorExam[]>([]);
-  const [availability,   setAvailability]   = useState<SimulatorAvailability | null>(null);
-  const [hasSubscription,setHasSubscription]= useState(false);
-  const [loading,        setLoading]        = useState(true);
-  const [loadingExams,   setLoadingExams]   = useState(false);
-  const [starting,       setStarting]       = useState(false);
+  const [availability, setAvailability] = useState<SimulatorAvailability | null>(null);
+  const [hasSubscription, setHasSubscription] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingExams, setLoadingExams] = useState(false);
+  const [starting, setStarting] = useState(false);
 
   /* ── Exam selection ──────────────────────────────────────── */
   const [selectedExamIds, setSelectedExamIds] = useState<string[]>([]);
@@ -40,16 +42,18 @@ export default function SectorSimulatorPage() {
   const selectedExams = availableExams.filter(e => selectedExamIds.includes(e.id));
 
   /* ── Simulator config ────────────────────────────────────── */
-  const [totalQuestions,       setTotalQuestions]       = useState(40);
-  const [duration,             setDuration]             = useState(60);
-  const [timed,                setTimed]                = useState(true);
-  const [practiceMode,         setPracticeMode]         = useState(false);
-  const [difficultyMode,       setDifficultyMode]       = useState<
+  const [totalQuestions, setTotalQuestions] = useState(40);
+  const [duration, setDuration] = useState(60);
+  const [timed, setTimed] = useState(true);
+  const [practiceMode, setPracticeMode] = useState(false);
+  const [difficultyMode, setDifficultyMode] = useState<
     'BALANCED' | 'REALISTIC' | 'CUSTOM' | 'ALL_DIFFICULTIES' | 'CHALLENGING' | 'EASY_PRACTICE'
   >('BALANCED');
 
+  const { requirePhone, showModal, setShowModal, handlePhoneSaved } = useRequirePhone();
+
   // Per-exam question distribution  (examId → count)  — empty = auto
-  const [distribution,         setDistribution]         = useState<Record<string, number>>({});
+  const [distribution, setDistribution] = useState<Record<string, number>>({});
 
   // Custom difficulty split  (only used when difficultyMode === 'CUSTOM')
   const [difficultyDistribution, setDifficultyDistribution] = useState<{
@@ -104,8 +108,8 @@ export default function SectorSimulatorPage() {
 
   /* ── Exam toggle ─────────────────────────────────────────── */
   const handleExamSelect = (examId: string) => {
-    const exam      = availableExams.find(e => e.id === examId);
-    const isJAMB    = sector?.code === 'JAMB';
+    const exam = availableExams.find(e => e.id === examId);
+    const isJAMB = sector?.code === 'JAMB';
     const isEnglish = exam &&
       (exam.code === 'ENG' || exam.title.toLowerCase().includes('english'));
 
@@ -128,8 +132,8 @@ export default function SectorSimulatorPage() {
 
   /* ── Validation + start ──────────────────────────────────── */
   const validate = (): string | null => {
-    if (!sector)                       return 'Sector not found';
-    if (selectedExamIds.length < 2)    return 'Select at least 2 exams';
+    if (!sector) return 'Sector not found';
+    if (selectedExamIds.length < 2) return 'Select at least 2 exams';
     if (sector.code === 'JAMB' && selectedExamIds.length !== 4)
       return 'JAMB requires exactly 4 subjects (English + 3 others)';
 
@@ -166,15 +170,15 @@ export default function SectorSimulatorPage() {
         : totalQuestions;
 
       const dto: StartSimulatorDto = {
-        sectorId:    sector.id,
-        examIds:     selectedExamIds,
+        sectorId: sector.id,
+        examIds: selectedExamIds,
         totalQuestions: effectiveTotal,
         difficultyMode,
         practiceMode,
         allowReview: true,
         timed,
-        ...(timed && duration    ? { duration: duration * 60 }  : {}),
-        ...(hasCustomDist        ? { distribution }              : {}),
+        ...(timed && duration ? { duration: duration * 60 } : {}),
+        ...(hasCustomDist ? { distribution } : {}),
         ...(difficultyMode === 'CUSTOM' ? { difficultyDistribution } : {}),
       };
 
@@ -199,6 +203,10 @@ export default function SectorSimulatorPage() {
   };
 
   const handleSubscribe = () => {
+    // 🔒 Check phone before subscription
+    if (!requirePhone()) {
+      return; // Modal will show
+    }
     if (!sector) return;
     router.push(`/subscription?sectorId=${sector.id}&returnUrl=/dashboard/simulator/new/${sector.id}`);
   };
@@ -219,7 +227,7 @@ export default function SectorSimulatorPage() {
     </div>
   );
 
-  const canAccess  = !sector.isPremium || hasSubscription;
+  const canAccess = !sector.isPremium || hasSubscription;
   const englishExam = availableExams.find(
     e => e.code === 'ENG' || e.title.toLowerCase().includes('english')
   );
@@ -338,6 +346,13 @@ export default function SectorSimulatorPage() {
           </div>
         ) : null}
       </div>
+      {/* Phone Collection Modal */}
+      <PhoneCollectionModal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        onSkip={() => setShowModal(false)}
+        onSuccess={handlePhoneSaved}
+      />
     </div>
   );
 }

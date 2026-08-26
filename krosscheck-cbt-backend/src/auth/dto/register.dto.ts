@@ -14,4 +14,7 @@ export class RegisterDto {
 
   @IsOptional()
   lastName?: string;
+
+  @IsOptional()
+  phone?: string;
 }

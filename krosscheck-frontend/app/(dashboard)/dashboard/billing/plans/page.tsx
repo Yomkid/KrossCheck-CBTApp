@@ -10,6 +10,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2, CheckCircle2, Star, Building2, User, Crown } from 'lucide-react';
 import { billingService, Plan, Subscription } from '@/lib/services/billing.service';
+import { useRequirePhone } from '@/hooks/useRequirePhone';
+import { PhoneCollectionModal } from '@/components/PhoneCollectionModal';
 
 export default function PlansPage() {
   const { user, org: activeOrg } = useAuth();
@@ -21,6 +23,7 @@ export default function PlansPage() {
     orgSubscriptions: Subscription[];
   }>({ userSubscriptions: [], orgSubscriptions: [] });
   const [selectedPlanType, setSelectedPlanType] = useState<'personal' | 'organization'>('personal');
+  const { requirePhone, showModal, setShowModal, handlePhoneSaved, isLoading: phoneLoading } = useRequirePhone();
 
   useEffect(() => {
     loadPlans();
@@ -30,15 +33,15 @@ export default function PlansPage() {
     try {
       setLoading(true);
       setError('');
-      
+
       const [plansData, subscriptionsData] = await Promise.all([
         billingService.getPlans(),
         billingService.getSubscriptions()
       ]);
-      
+
       setPlans(plansData);
       setCurrentSubscriptions(subscriptionsData);
-      
+
     } catch (err: any) {
       console.error('Error loading plans:', err);
       setError(err.response?.data?.message || 'Failed to load plans');
@@ -48,17 +51,21 @@ export default function PlansPage() {
   };
 
   const isCurrentPlan = (planId: string, type: 'personal' | 'organization') => {
-    const subscriptions = type === 'personal' 
-      ? currentSubscriptions.userSubscriptions 
+    const subscriptions = type === 'personal'
+      ? currentSubscriptions.userSubscriptions
       : currentSubscriptions.orgSubscriptions;
-    
+
     return subscriptions.some(sub => sub.planId === planId && sub.status === 'ACTIVE');
   };
 
   const handleSubscribe = async (planId: string) => {
+    // 🔒 Check phone first
+    if (!requirePhone()) {
+      return; // Modal will show
+    }
     try {
       setError('');
-      
+
       const subscriptionData: {
         planId: string;
         sectorId?: string;
@@ -70,7 +77,7 @@ export default function PlansPage() {
       };
 
       const result = await billingService.createSubscription(subscriptionData);
-      
+
       // If payment is required, redirect to payment page
       if (result.paymentRequired) {
         // You might want to redirect to a payment page or show a payment modal
@@ -81,7 +88,7 @@ export default function PlansPage() {
         alert('Subscription created successfully!');
         await loadPlans(); // Reload to reflect changes
       }
-      
+
     } catch (err: any) {
       console.error('Error creating subscription:', err);
       setError(err.response?.data?.message || 'Failed to create subscription');
@@ -95,7 +102,7 @@ export default function PlansPage() {
       PREMIUM: Crown,
       ENTERPRISE: Building2,
     };
-    
+
     return iconConfig[planCode as keyof typeof iconConfig] || User;
   };
 
@@ -106,7 +113,7 @@ export default function PlansPage() {
       PREMIUM: 'text-purple-600 bg-purple-100',
       ENTERPRISE: 'text-orange-600 bg-orange-100',
     };
-    
+
     return colorConfig[planCode as keyof typeof colorConfig] || 'text-gray-600 bg-gray-100';
   };
 
@@ -140,8 +147,8 @@ export default function PlansPage() {
 
       {/* Plan Type Selector */}
       <div className="flex justify-center">
-        <Tabs 
-          value={selectedPlanType} 
+        <Tabs
+          value={selectedPlanType}
           onValueChange={(value) => setSelectedPlanType(value as 'personal' | 'organization')}
           className="w-full max-w-md"
         >
@@ -150,8 +157,8 @@ export default function PlansPage() {
               <User className="h-4 w-4" />
               Personal
             </TabsTrigger>
-            <TabsTrigger 
-              value="organization" 
+            <TabsTrigger
+              value="organization"
               className="flex items-center gap-2"
               disabled={!activeOrg}
             >
@@ -180,15 +187,13 @@ export default function PlansPage() {
         {filteredPlans.map((plan) => {
           const Icon = getPlanIcon(plan.code);
           const isCurrent = isCurrentPlan(plan.id, selectedPlanType);
-          
+
           return (
-            <Card 
-              key={plan.id} 
-              className={`relative transition-all hover:scale-105 hover:shadow-xl ${
-                isCurrent ? 'ring-2 ring-blue-500' : ''
-              } ${
-                plan.code === 'PREMIUM' ? 'border-blue-300 shadow-lg' : ''
-              }`}
+            <Card
+              key={plan.id}
+              className={`relative transition-all hover:scale-105 hover:shadow-xl ${isCurrent ? 'ring-2 ring-blue-500' : ''
+                } ${plan.code === 'PREMIUM' ? 'border-blue-300 shadow-lg' : ''
+                }`}
             >
               {isCurrent && (
                 <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
@@ -197,7 +202,7 @@ export default function PlansPage() {
                   </Badge>
                 </div>
               )}
-              
+
               {plan.code === 'PREMIUM' && (
                 <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
                   <Badge variant="secondary" className="px-3 py-1 bg-yellow-100 text-yellow-800">
@@ -213,7 +218,7 @@ export default function PlansPage() {
                 </div>
                 <CardTitle className="text-2xl">{plan.name}</CardTitle>
                 <CardDescription>{plan.description}</CardDescription>
-                
+
                 <div className="mt-4">
                   <span className="text-4xl font-bold text-gray-900">
                     ₦{(Number(plan.price) / 100).toLocaleString()}
@@ -222,7 +227,7 @@ export default function PlansPage() {
                     /{plan.billingCycle === 'yearly' ? 'year' : 'month'}
                   </span>
                 </div>
-                
+
                 {plan.billingCycle === 'yearly' && (
                   <Badge variant="outline" className="mt-2">
                     Save 20% with yearly billing
@@ -252,7 +257,7 @@ export default function PlansPage() {
                 </div>
 
                 {/* Action Button */}
-                <Button 
+                <Button
                   className="w-full"
                   variant={isCurrent ? "outline" : plan.code === 'PREMIUM' ? "default" : "outline"}
                   size="lg"
@@ -327,21 +332,21 @@ export default function PlansPage() {
               Yes, you can upgrade or downgrade your plan at any time. Changes will be prorated.
             </p>
           </div>
-          
+
           <div>
             <h4 className="font-semibold mb-2">Is there a free trial?</h4>
             <p className="text-gray-600 text-sm">
               Yes, most plans come with a 14-day free trial. No credit card required to start.
             </p>
           </div>
-          
+
           <div>
             <h4 className="font-semibold mb-2">What payment methods do you accept?</h4>
             <p className="text-gray-600 text-sm">
               We accept all major credit cards and debit cards through our secure Paystack integration.
             </p>
           </div>
-          
+
           <div>
             <h4 className="font-semibold mb-2">Can I cancel anytime?</h4>
             <p className="text-gray-600 text-sm">
@@ -350,6 +355,14 @@ export default function PlansPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Phone Collection Modal */}
+      <PhoneCollectionModal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        onSkip={() => setShowModal(false)}
+        onSuccess={handlePhoneSaved}
+      />
     </div>
   );
 }

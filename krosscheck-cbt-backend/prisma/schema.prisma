@@ -15,7 +15,9 @@ model User {
   firstName              String?
   lastName               String?
   otherName              String?
-  phone                  String?
+  phone                  String?                  @unique
+  phoneVerified          Boolean                  @default(false)
+  phoneVerifiedAt        DateTime?
   avatar                 String?
   timezone               String                   @default("UTC")
   locale                 String                   @default("en-US")

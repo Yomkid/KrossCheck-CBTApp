@@ -1,14 +1,16 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { authService } from '@/lib/services/auth.service'
 import { menuService, MenuItem, MenusResponse, EMPTY_MENUS } from '@/lib/services/menu.service'
 import { UserProfile, ProfileResponse, Role, User } from '@/types/auth'
 import apiClient from '@/lib/api/client'
+import { PhoneCollectionModal } from '@/components/PhoneCollectionModal'
 
 interface UpdateProfileData {
   firstName?: string
   lastName?: string
+  phone?: string
   timezone?: string
   locale?: string
 }
@@ -76,6 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Flat permission name strings — populated from auth/me permissions array
   const [permissions, setPermissions] = useState<string[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [showPhoneModal, setShowPhoneModal] = useState(false)
+  const [phoneModalSkipped, setPhoneModalSkipped] = useState(false)
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -174,9 +178,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     // ── Misc cached extras ───────────────────────────────────────────────────
-    if (profile.wallet)  localStorage.setItem('auth_me_wallet',   JSON.stringify(profile.wallet))
-    if (profile.metrics) localStorage.setItem('auth_me_metrics',  JSON.stringify(profile.metrics))
-    if (profile.sectors) localStorage.setItem('auth_me_sectors',  JSON.stringify(profile.sectors))
+    if (profile.wallet) localStorage.setItem('auth_me_wallet', JSON.stringify(profile.wallet))
+    if (profile.metrics) localStorage.setItem('auth_me_metrics', JSON.stringify(profile.metrics))
+    if (profile.sectors) localStorage.setItem('auth_me_sectors', JSON.stringify(profile.sectors))
 
     return resolvedOrgId
   }
@@ -195,18 +199,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+
+  // Check if phone is needed
+  const needsPhone = useCallback(() => {
+    if (!user) return false
+    if (phoneModalSkipped) return false
+    return !user.phone || user.phone.trim() === ''
+  }, [user, phoneModalSkipped])
+
+
   // ── refreshProfile ─────────────────────────────────────────────────────────
 
   const refreshProfile = async () => {
     try {
       const profile = await authService.getProfile()
       applyProfile(profile)
+
+      // Check if phone is needed after profile loads
+      const needs = !profile.user?.phone || profile.user.phone.trim() === ''
+      if (needs && !phoneModalSkipped && !isLoading) {
+        setShowPhoneModal(true)
+      }
+
       await refreshMenus()
     } catch (err: any) {
       if (err.response?.status === 401) logout()
       else console.error('Failed to refresh profile:', err)
     }
   }
+
+  // Handle modal actions
+  const handlePhoneModalSkip = () => {
+    setPhoneModalSkipped(true)
+    setShowPhoneModal(false)
+    localStorage.setItem('phone_modal_skipped', 'true')
+  }
+
+  const handlePhoneModalClose = () => {
+    setShowPhoneModal(false)
+    // Refresh to update user data
+    refreshProfile()
+  }
+
+  // On mount, check if user has skipped before
+  useEffect(() => {
+    const skipped = localStorage.getItem('phone_modal_skipped') === 'true'
+    setPhoneModalSkipped(skipped)
+  }, [])
 
   // ── switchOrg ──────────────────────────────────────────────────────────────
 
@@ -253,11 +292,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return
     }
 
-    const cachedUser        = safeParse('user_data', null)
-    const cachedOrg         = safeParse('org_data', null)
-    const cachedRole        = safeParse('role_data', null)
+    const cachedUser = safeParse('user_data', null)
+    const cachedOrg = safeParse('org_data', null)
+    const cachedRole = safeParse('role_data', null)
     const cachedMemberships = safeParse('memberships', [])
-    const cachedMenus       = safeParse('menus', EMPTY_MENUS)
+    const cachedMenus = safeParse('menus', EMPTY_MENUS)
     const cachedPermissions = safeParse('user_permissions', [])
 
     if (cachedUser && typeof cachedUser === 'object') setUser(cachedUser)
@@ -355,6 +394,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+
+      <PhoneCollectionModal
+        open={showPhoneModal}
+        onClose={handlePhoneModalClose}
+        onSkip={handlePhoneModalSkip}
+      />
     </AuthContext.Provider>
   )
 }

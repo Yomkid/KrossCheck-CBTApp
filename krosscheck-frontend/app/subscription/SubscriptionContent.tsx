@@ -16,6 +16,8 @@ import { Loader2, CheckCircle2, XCircle, ArrowLeft, CreditCard, Building2, User 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/system/separator';
 import { useToast } from '@/components/ui/use-toast';
+import { useRequirePhone } from '@/hooks/useRequirePhone';
+import { PhoneCollectionModal } from '@/components/PhoneCollectionModal';
 
 type SubscriptionType = 'user' | 'org';
 
@@ -23,12 +25,14 @@ export default function SubscriptionPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, org } = useAuth();
+  const { requirePhone, showModal, setShowModal, handlePhoneSaved } = useRequirePhone();
+
   const { toast } = useToast();
 
   // Get params from URL
   const returnUrl = searchParams.get('returnUrl') || '/dashboard/simulator/new';
   const sectorId = searchParams.get('sectorId');
-  
+
   // State
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -47,15 +51,15 @@ export default function SubscriptionPage() {
   const loadData = async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       // Load plans
       const plansData = await subscriptionService.getPlans();
       console.log('📊 Loaded plans:', plansData);
       setPlans(plansData);
-      
+
       // Set default selected plan (premium or first paid plan)
-      const premiumPlan = plansData.find(p => 
+      const premiumPlan = plansData.find(p =>
         p.code?.toLowerCase().includes('premium') || Number(p.price) > 0
       );
       if (premiumPlan) {
@@ -78,6 +82,10 @@ export default function SubscriptionPage() {
   };
 
   const handleSubscribe = async () => {
+    // 🔒 Check phone first
+    if (!requirePhone()) {
+      return; // Modal will show
+    }
     if (!selectedPlan) {
       toast({
         title: 'No plan selected',
@@ -105,18 +113,18 @@ export default function SubscriptionPage() {
         {
           onPaymentRedirect: (url, reference) => {
             console.log('🔄 Opening payment window:', { url, reference });
-            
+
             // Open payment window
             const width = 500;
             const height = 700;
             const left = (screen.width - width) / 2;
             const top = (screen.height - height) / 2;
-            
+
             const windowFeatures = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`;
-            
+
             const popup = window.open(url, 'PaystackPayment', windowFeatures);
             setPaymentWindow(popup);
-            
+
             toast({
               title: 'Payment window opened',
               description: 'Please complete your payment in the popup window',
@@ -124,17 +132,17 @@ export default function SubscriptionPage() {
           },
           onPaymentSuccess: (result) => {
             console.log('✅ Payment successful:', result);
-            
+
             toast({
               title: 'Success!',
               description: result.message || 'Subscription activated successfully',
             });
-            
+
             // Close payment window if still open
             if (paymentWindow && !paymentWindow.closed) {
               paymentWindow.close();
             }
-            
+
             // Redirect after success
             setTimeout(() => {
               router.push(returnUrl);
@@ -142,7 +150,7 @@ export default function SubscriptionPage() {
           },
           onPaymentError: (error) => {
             console.error('❌ Payment error:', error);
-            
+
             toast({
               title: 'Payment failed',
               description: error,
@@ -151,7 +159,7 @@ export default function SubscriptionPage() {
           },
           onPaymentPending: (reference) => {
             console.log('⏳ Payment pending:', reference);
-            
+
             toast({
               title: 'Processing payment',
               description: 'Your payment is being processed. This may take a few moments.',
@@ -166,7 +174,7 @@ export default function SubscriptionPage() {
           title: 'Success!',
           description: 'Free subscription activated',
         });
-        
+
         setTimeout(() => {
           router.push(returnUrl);
         }, 1500);
@@ -174,7 +182,7 @@ export default function SubscriptionPage() {
 
     } catch (err: any) {
       console.error('❌ Subscription error:', err);
-      
+
       setError(err.message || 'Failed to process subscription');
       toast({
         title: 'Subscription failed',
@@ -244,13 +252,13 @@ export default function SubscriptionPage() {
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back
           </Button>
-          
+
           <h1 className="text-4xl font-bold text-gray-900 mb-4">
             {sector ? `Subscribe to ${sector.name}` : 'Choose a Plan'}
           </h1>
-          
+
           <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            {sector 
+            {sector
               ? `Get access to ${sector.name} and start simulating`
               : 'Select the perfect plan for your needs'}
           </p>
@@ -266,8 +274,8 @@ export default function SubscriptionPage() {
 
         {/* Subscription Type Tabs (for org-wide subscriptions) */}
         {!sector && (
-          <Tabs 
-            value={subscriptionType} 
+          <Tabs
+            value={subscriptionType}
             onValueChange={(v) => setSubscriptionType(v as SubscriptionType)}
             className="mb-8"
           >
@@ -281,12 +289,12 @@ export default function SubscriptionPage() {
                 Organization
               </TabsTrigger>
             </TabsList>
-            
+
             <TabsContent value="user" className="mt-4 text-center text-sm text-gray-600">
               Subscribe personally with your individual account
               {user && <span className="block font-medium text-gray-900 mt-1">{user.email}</span>}
             </TabsContent>
-            
+
             <TabsContent value="org" className="mt-4 text-center text-sm text-gray-600">
               Subscribe on behalf of your organization
               {org && <span className="block font-medium text-gray-900 mt-1">{org.name}</span>}
@@ -330,14 +338,14 @@ export default function SubscriptionPage() {
               const isFree = price === 0;
               const isSelected = selectedPlan === plan.id;
               const badge = getPlanBadge(plan);
-              
+
               return (
                 <Card
                   key={plan.id}
                   className={`
                     relative cursor-pointer transition-all
-                    ${isSelected 
-                      ? 'border-primary ring-2 ring-primary/20' 
+                    ${isSelected
+                      ? 'border-primary ring-2 ring-primary/20'
                       : 'hover:border-gray-300'
                     }
                     ${isFree ? 'bg-gradient-to-b from-white to-gray-50' : ''}
@@ -351,7 +359,7 @@ export default function SubscriptionPage() {
                       </Badge>
                     </div>
                   )}
-                  
+
                   <CardHeader>
                     <div className="flex justify-between items-start">
                       <div>
@@ -360,7 +368,7 @@ export default function SubscriptionPage() {
                       </div>
                       <Badge variant={badge.variant as any}>{badge.text}</Badge>
                     </div>
-                    
+
                     <div className="mt-4">
                       <span className="text-3xl font-bold">{formatPrice(plan.price)}</span>
                       {!isFree && (
@@ -370,7 +378,7 @@ export default function SubscriptionPage() {
                       )}
                     </div>
                   </CardHeader>
-                  
+
                   <CardContent>
                     <RadioGroup value={selectedPlan} onValueChange={setSelectedPlan}>
                       <div className="flex items-center space-x-2">
@@ -380,9 +388,9 @@ export default function SubscriptionPage() {
                         </Label>
                       </div>
                     </RadioGroup>
-                    
+
                     <Separator className="my-4" />
-                    
+
                     {/* Features */}
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-gray-700">Features:</p>
@@ -400,7 +408,7 @@ export default function SubscriptionPage() {
                       )}
                     </div>
                   </CardContent>
-                  
+
                   <CardFooter>
                     <Button
                       variant={isSelected ? 'default' : 'outline'}
@@ -437,7 +445,7 @@ export default function SubscriptionPage() {
                 </>
               )}
             </Button>
-            
+
             <Button
               size="lg"
               variant="outline"
@@ -461,6 +469,13 @@ export default function SubscriptionPage() {
           </div>
         </div>
       </div>
+      {/* Phone Collection Modal */}
+      <PhoneCollectionModal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        onSkip={() => setShowModal(false)}
+        onSuccess={handlePhoneSaved}
+      />
     </div>
   );
 }

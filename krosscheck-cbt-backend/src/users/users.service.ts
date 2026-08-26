@@ -56,7 +56,7 @@ export class UsersService {
         password: null, // No password initially - user will set via invitation
         firstName: dto.firstName,
         lastName: dto.lastName,
-        phone: dto.phone,
+        phone: dto.phone || null,
         emailVerified: false, // Will be verified when they accept invitation
         memberships: {
           create: { orgId, roleId: defaultRole.id, status: 'ACTIVE' },

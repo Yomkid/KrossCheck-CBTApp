@@ -21,6 +21,7 @@ export default function RegistrationForm({ onSuccess }: RegistrationFormProps) {
     firstName: '',
     lastName: '',
     email: '',
+    phone: '',
     password: '',
     confirmPassword: '',
     organization: '',
@@ -52,6 +53,7 @@ export default function RegistrationForm({ onSuccess }: RegistrationFormProps) {
         firstName: formData.firstName,
         lastName: formData.lastName,
         email: formData.email,
+        phone: formData.phone || undefined,
         password: formData.password,
         organization: formData.organization || undefined,
       })
@@ -143,6 +145,26 @@ export default function RegistrationForm({ onSuccess }: RegistrationFormProps) {
             placeholder="john@example.com"
             disabled={isLoading}
           />
+        </div>
+
+        <div>
+          <Label htmlFor="phone" className="text-sm font-medium text-gray-700">
+            Phone Number <span className="text-gray-400">(Optional)</span>
+          </Label>
+
+          <Input
+            id="phone"
+            type="tel"
+            value={formData.phone}
+            onChange={(e) => handleInputChange('phone', e.target.value)}
+            className="mt-1 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+            placeholder="08012345678"
+            disabled={isLoading}
+          />
+
+          <p className="mt-1 text-xs text-gray-500">
+            Add your phone number to receive important account updates.
+          </p>
         </div>
 
         <div>

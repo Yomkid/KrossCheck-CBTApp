@@ -6,8 +6,11 @@ import { useEffect, useState } from 'react'
 import { Loader2, Check, Sparkles } from 'lucide-react'
 import { Button } from '@/components/system/button'
 import { subscriptionService, Plan, getEntitlementValue } from '@/lib/services/subscriptions'
+import { useRequirePhone } from '@/hooks/useRequirePhone'
+import { PhoneCollectionModal } from '@/components/PhoneCollectionModal'
 
 export default function CreatorUpgradePage() {
+    const { requirePhone, showModal, setShowModal, handlePhoneSaved } = useRequirePhone();
     const [plans, setPlans] = useState<Plan[]>([])
     const [currentPlanCode, setCurrentPlanCode] = useState<string | null>(null)
     const [loading, setLoading] = useState(true)
@@ -31,6 +34,10 @@ export default function CreatorUpgradePage() {
     }, [])
 
     const handleSubscribe = async (planId: string) => {
+        // 🔒 Check phone first
+        if (!requirePhone()) {
+            return; // Modal will show
+        }
         try {
             setSubscribingId(planId)
             setError(null)
@@ -132,6 +139,13 @@ export default function CreatorUpgradePage() {
                     )
                 })}
             </div>
+            {/* Phone Collection Modal */}
+            <PhoneCollectionModal
+                open={showModal}
+                onClose={() => setShowModal(false)}
+                onSkip={() => setShowModal(false)}
+                onSuccess={handlePhoneSaved}
+            />
         </div>
     )
 }
