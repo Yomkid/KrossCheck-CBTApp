@@ -53,14 +53,14 @@ export const SectorForm: React.FC<Props> = ({
     imageUrl: '',
     requiredPlanId: undefined,
   });
-  
+
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState<string>('');
   const [plansLoading, setPlansLoading] = useState(true);
   const [validationError, setValidationError] = useState<string>('');
-  
+
   const { org: activeOrg } = useAuth();
   const [orgError, setOrgError] = useState<string>('');
 
@@ -134,7 +134,7 @@ export const SectorForm: React.FC<Props> = ({
 
     setUploadingImage(true);
     setOrgError('');
-    
+
     try {
       const orgId = activeOrg!.id;
       console.log('Uploading image with orgId:', orgId);
@@ -142,10 +142,10 @@ export const SectorForm: React.FC<Props> = ({
       const uploadResponse = await uploadService.uploadFile(file, orgId);
       console.log('Upload response:', uploadResponse);
 
-      setFormData(prev => ({ 
-        ...prev, 
+      setFormData(prev => ({
+        ...prev,
         imageId: uploadResponse.id,
-        imageUrl: uploadResponse.file.url 
+        imageUrl: uploadResponse.file.url
       }));
 
       const reader = new FileReader();
@@ -181,10 +181,10 @@ export const SectorForm: React.FC<Props> = ({
   };
 
   const removeImage = () => {
-    setFormData(prev => ({ 
-      ...prev, 
+    setFormData(prev => ({
+      ...prev,
       imageId: '',
-      imageUrl: '' 
+      imageUrl: ''
     }));
     setImagePreview('');
     setOrgError('');
@@ -202,10 +202,10 @@ export const SectorForm: React.FC<Props> = ({
 
     // Check if premium sector has available plans
     if (formData.isPremium || formData.type === SectorType.PREMIUM) {
-      const hasPremiumPlans = plans.some(p => 
+      const hasPremiumPlans = plans.some(p =>
         p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
       );
-      
+
       if (!hasPremiumPlans) {
         setValidationError(
           'Cannot create premium sector because no premium plans exist. ' +
@@ -241,10 +241,10 @@ export const SectorForm: React.FC<Props> = ({
 
       // Check for premium plan requirements
       if (formData.isPremium || formData.type === SectorType.PREMIUM) {
-        const premiumPlansExist = plans.some(p => 
+        const premiumPlansExist = plans.some(p =>
           p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
         );
-        
+
         if (!premiumPlansExist) {
           throw new Error('Premium sectors require PREMIUM or PRO plans. Please create these plans first.');
         }
@@ -287,14 +287,18 @@ export const SectorForm: React.FC<Props> = ({
       ...prev,
       [field]: value
     }));
-    
+
     // Clear validation error when user makes changes
     setValidationError('');
   };
 
+  const handleRequiredPlanChange = (value: string) => {
+    handleChange('requiredPlanId', value === 'any' ? undefined : value);
+  };
+
   const handleTypeChange = (value: SectorType) => {
     const isPremium = value === SectorType.PREMIUM;
-    
+
     setFormData(prev => ({
       ...prev,
       type: value,
@@ -305,10 +309,10 @@ export const SectorForm: React.FC<Props> = ({
 
     // Validate premium plan availability
     if (isPremium) {
-      const hasPremiumPlans = plans.some(p => 
+      const hasPremiumPlans = plans.some(p =>
         p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
       );
-      
+
       if (!hasPremiumPlans) {
         setValidationError(
           'Warning: No premium plans exist. Users will not be able to subscribe to this sector.'
@@ -434,13 +438,12 @@ export const SectorForm: React.FC<Props> = ({
             <div
               onDrop={handleDrop}
               onDragOver={handleDragOver}
-              className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
-                !hasOrgAccess 
-                  ? 'border-gray-300 bg-gray-100 cursor-not-allowed' 
-                  : uploadingImage 
-                    ? 'border-blue-300 bg-blue-50 cursor-wait' 
-                    : 'border-gray-300 hover:border-gray-400 cursor-pointer'
-              }`}
+              className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${!hasOrgAccess
+                ? 'border-gray-300 bg-gray-100 cursor-not-allowed'
+                : uploadingImage
+                  ? 'border-blue-300 bg-blue-50 cursor-wait'
+                  : 'border-gray-300 hover:border-gray-400 cursor-pointer'
+                }`}
             >
               <input
                 type="file"
@@ -450,8 +453,8 @@ export const SectorForm: React.FC<Props> = ({
                 id="sector-image"
                 disabled={uploadingImage || !hasOrgAccess}
               />
-              <label 
-                htmlFor="sector-image" 
+              <label
+                htmlFor="sector-image"
                 className={`block ${!hasOrgAccess ? 'cursor-not-allowed' : 'cursor-pointer'}`}
               >
                 {uploadingImage ? (
@@ -484,13 +487,13 @@ export const SectorForm: React.FC<Props> = ({
                 )}
               </label>
             </div>
-            
+
             {formData.imageUrl && (
               <p className="text-xs text-green-600 mt-2">
                 ✓ Image uploaded successfully
               </p>
             )}
-            
+
             <p className="text-xs text-gray-500 mt-1">
               {hasOrgAccess ? `Organization: ${orgName}` : 'No organization selected'}
             </p>
@@ -539,8 +542,8 @@ export const SectorForm: React.FC<Props> = ({
 
         <div className="space-y-2">
           <Label htmlFor="type">Sector Type *</Label>
-          <Select 
-            value={formData.type} 
+          <Select
+            value={formData.type}
             onValueChange={(value) => handleTypeChange(value as SectorType)}
           >
             <SelectTrigger disabled={loading}>
@@ -553,11 +556,11 @@ export const SectorForm: React.FC<Props> = ({
             </SelectContent>
           </Select>
           <p className="text-sm text-gray-500">
-            {formData.type === SectorType.PREMIUM && 
+            {formData.type === SectorType.PREMIUM &&
               "Premium sectors require subscription for access. Users must have PREMIUM or PRO plan."}
-            {formData.type === SectorType.ORGANIZATION && 
+            {formData.type === SectorType.ORGANIZATION &&
               "Organization sectors are specific to your organization"}
-            {formData.type === SectorType.GENERAL && 
+            {formData.type === SectorType.GENERAL &&
               "General sectors are available to all users"}
           </p>
         </div>
@@ -566,9 +569,13 @@ export const SectorForm: React.FC<Props> = ({
         {formData.isPremium && plans.length > 0 && (
           <div className="space-y-2">
             <Label htmlFor="requiredPlan">Required Plan (Optional)</Label>
-            <Select 
-              value={formData.requiredPlanId} 
+            {/* <Select
+              value={formData.requiredPlanId}
               onValueChange={(value) => handleChange('requiredPlanId', value)}
+            > */}
+            <Select
+              value={formData.requiredPlanId ?? 'any'}
+              onValueChange={handleRequiredPlanChange}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select required plan (optional)" />
@@ -650,7 +657,7 @@ export const SectorForm: React.FC<Props> = ({
           <AlertCircle className="h-4 w-4 text-yellow-600" />
           <AlertDescription className="text-yellow-700">
             <strong>Note:</strong> This is a premium sector. Users will need an active{' '}
-            <strong>PREMIUM or PRO</strong> subscription to access it. 
+            <strong>PREMIUM or PRO</strong> subscription to access it.
             Make sure these plans exist in your system.
           </AlertDescription>
         </Alert>

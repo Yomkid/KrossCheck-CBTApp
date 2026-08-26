@@ -34,6 +34,7 @@ export function getEntitlementValue<T = any>(plan: Plan, key: string, fallback: 
         default: return fallback
     }
 }
+
 export interface SubscriptionResponse {
     message: string;
     subscription: any;
@@ -64,7 +65,7 @@ export interface UserSubscriptionsResponse {
 }
 
 /**
- * Enhanced subscription service with complete payment flow handling
+ * Subscription service — redirect-based payment flow (no popups)
  */
 export class SubscriptionService {
     private isProcessing = false;
@@ -100,101 +101,58 @@ export class SubscriptionService {
     }
 
     /**
-     * Get the free plan
+     * Get plans filtered by product key (renamed from the old overloaded getPlans(productKey))
      */
-    async getFreePlan(): Promise<Plan | null> {
-        try {
-            console.log('🔍 Looking for free plan...');
-            const plans = await this.getPlans();
-
-            const freePlan = plans.find(plan => {
-                const price = Number(plan.price);
-                const isFree = price === 0;
-                const isActive = plan.isActive !== false;
-                const isFreeCode = plan.code?.toLowerCase().includes('free');
-                const isFreeName = plan.name?.toLowerCase().includes('free');
-
-                console.log(`   Plan "${plan.name}":`, {
-                    price: plan.price,
-                    numericPrice: price,
-                    isFree,
-                    isActive,
-                    code: plan.code,
-                    matches: isFree || isFreeCode || isFreeName
-                });
-
-                return (isFree || isFreeCode || isFreeName) && isActive;
-            });
-
-            if (freePlan) {
-                console.log('✅ Found free plan:', {
-                    id: freePlan.id,
-                    name: freePlan.name,
-                    price: freePlan.price,
-                    code: freePlan.code
-                });
-            } else {
-                console.log('❌ No free plan found among:', plans.map(p => ({
-                    name: p.name,
-                    price: p.price,
-                    code: p.code,
-                    isActive: p.isActive
-                })));
-            }
-
-            return freePlan || null;
-        } catch (error: any) {
-            console.error('❌ Error finding free plan:', error.message);
-            return null;
-        }
+    getPlansByProduct(productKey: string) {
+        return apiClient
+            .get<Plan[]>('/plans', { params: { productKey, isActive: true } })
+            .then((r) => r.data)
     }
 
     /**
-     * Get the premium plan
+     * Get the free plan
      */
     async getPremiumPlan(): Promise<Plan | null> {
         try {
             console.log('🔍 Looking for premium plan...');
             const plans = await this.getPlans();
 
-            const premiumPlan = plans.find(plan => {
-                const price = Number(plan.price);
-                const isPaid = price > 0;
-                const isActive = plan.isActive !== false;
-                const isPremiumCode = plan.code?.toLowerCase().includes('premium');
-                const isPremiumName = plan.name?.toLowerCase().includes('premium');
-
-                console.log(`   Plan "${plan.name}":`, {
-                    price: plan.price,
-                    numericPrice: price,
-                    isPaid,
-                    isActive,
-                    code: plan.code,
-                    matches: isPaid || isPremiumCode || isPremiumName
-                });
-
-                return (isPaid || isPremiumCode || isPremiumName) && isActive;
-            });
+            // Match the backend's exact check: sector.isPremium requires code PREMIUM or PRO
+            const premiumPlan = plans.find(plan =>
+                plan.isActive !== false && ['PREMIUM', 'PRO'].includes(plan.code)
+            );
 
             if (premiumPlan) {
-                console.log('✅ Found premium plan:', {
-                    id: premiumPlan.id,
-                    name: premiumPlan.name,
-                    price: premiumPlan.price,
-                    code: premiumPlan.code
-                });
+                console.log('✅ Found premium plan:', premiumPlan);
             } else {
-                console.log('❌ No premium plan found among:', plans.map(p => ({
-                    name: p.name,
-                    price: p.price,
-                    code: p.code,
-                    isActive: p.isActive
-                })));
+                console.log('❌ No premium plan found among:', plans.map(p => ({ name: p.name, code: p.code, price: p.price })));
             }
 
             return premiumPlan || null;
         } catch (error: any) {
             console.error('❌ Error finding premium plan:', error.message);
+            return null;
+        }
+    }
+
+    async getFreePlan(): Promise<Plan | null> {
+        try {
+            console.log('🔍 Looking for free plan...');
+            const plans = await this.getPlans();
+
+            const freePlan = plans.find(plan =>
+                plan.isActive !== false && Number(plan.price) === 0
+            );
+
+            if (freePlan) {
+                console.log('✅ Found free plan:', freePlan);
+            } else {
+                console.log('❌ No free plan found among:', plans.map(p => ({ name: p.name, code: p.code, price: p.price })));
+            }
+
+            return freePlan || null;
+        } catch (error: any) {
+            console.error('❌ Error finding free plan:', error.message);
             return null;
         }
     }
@@ -227,7 +185,6 @@ export class SubscriptionService {
 
             console.log(`📊 Access check response:`, data);
 
-            // Handle different response formats
             if (typeof data === 'boolean') {
                 return {
                     hasAccess: data,
@@ -259,80 +216,48 @@ export class SubscriptionService {
     }
 
     /**
-     * Enhanced subscription with reliable payment verification
+     * Subscribe to a sector. For paid plans this performs a full-page redirect
+     * to the Paystack authorization_url — no popup, so no popup-blocker issue
+     * on mobile/in-app browsers. Payment verification happens on the callback
+     * page after Paystack redirects the user back.
      */
     async subscribeToSector(
         sectorId: string,
         planId: string,
-        subscriptionType: 'user' | 'org' = 'user', // 🔥 NEW: Explicit subscription type
+        subscriptionType: 'user' | 'org' = 'user',
         options: {
-            onPaymentRedirect?: (url: string, reference: string) => void;
-            onPaymentSuccess?: (result: PaymentVerificationResult) => void;
             onPaymentError?: (error: string) => void;
-            onPaymentPending?: (reference: string) => void;
+            onFreeActivation?: () => void;
         } = {}
-    ): Promise<SubscriptionResponse> {
-        if (this.isProcessing) {
-            const error = 'Another subscription is being processed. Please wait.';
-            options.onPaymentError?.(error);
-            throw new Error(error);
-        }
-
+    ): Promise<void> {
         try {
-            this.isProcessing = true;
-            console.log(`🚀 Subscribing to sector ${sectorId} with plan ${planId} (type: ${subscriptionType})`);
-
-            // 🔥 FIX: Include subscriptionType in the request
             const { data } = await apiClient.post(
                 '/subscriptions',
-                {
-                    sectorId,
-                    planId,
-                    subscriptionType // 🔥 NEW: Tell backend what type of subscription
-                },
+                { sectorId, planId, subscriptionType },
                 { withCredentials: true }
             );
 
-            console.log('✅ Subscription response:', data);
-
-            // Handle free subscription (no payment needed)
+            // Free plan — no payment needed
             if (!data.payment && data.subscription?.status === 'ACTIVE') {
-                console.log('✅ Free subscription activated without payment');
-                options.onPaymentSuccess?.({
-                    message: 'Free subscription activated',
-                    status: 'verified'
-                });
-                return {
-                    ...data,
-                    payment: null
-                };
+                options.onFreeActivation?.();
+                return;
             }
 
-            // Handle paid subscription
             if (data.payment?.authorization_url) {
-                this.currentReference = data.payment.reference;
-                options.onPaymentPending?.(data.payment.reference);
-                await this.handlePaymentFlow(data.payment, options);
+                // Persist where to come back to — survives the full navigation away
+                sessionStorage.setItem('pendingPayment', JSON.stringify({
+                    reference: data.payment.reference,
+                    returnPath: window.location.pathname,
+                    sectorId,
+                }));
+
+                // Full-page redirect — no popup blocker can touch this
+                window.location.assign(data.payment.authorization_url);
             }
-
-            return data;
-
         } catch (error: any) {
-            console.error('❌ Failed to subscribe:', {
-                sectorId,
-                planId,
-                subscriptionType,
-                message: error.message,
-                response: error.response?.data,
-                status: error.response?.status
-            });
-
-            const errorMessage = error.response?.data?.message || error.response?.data?.error || 'Failed to subscribe to sector';
-            options.onPaymentError?.(errorMessage);
-            throw new Error(errorMessage);
-        } finally {
-            this.isProcessing = false;
-            this.currentReference = null;
+            const msg = error.response?.data?.message || 'Failed to subscribe to sector';
+            options.onPaymentError?.(msg);
+            throw new Error(msg);
         }
     }
 
@@ -342,13 +267,10 @@ export class SubscriptionService {
     async subscribeToOrgFeatures(
         planId: string,
         options: {
-            onPaymentRedirect?: (url: string, reference: string) => void;
-            onPaymentSuccess?: (result: PaymentVerificationResult) => void;
             onPaymentError?: (error: string) => void;
-            onPaymentPending?: (reference: string) => void;
+            onFreeActivation?: () => void;
         } = {}
-    ): Promise<SubscriptionResponse> {
-        // 🔥 NEW: Simplified method for org subscriptions
+    ): Promise<void> {
         return this.subscribeToSector(
             '', // No sector for org subscriptions
             planId,
@@ -358,201 +280,7 @@ export class SubscriptionService {
     }
 
     /**
-     * Handle the complete payment flow
-     */
-    private async handlePaymentFlow(
-        payment: { authorization_url: string; reference: string },
-        options: {
-            onPaymentRedirect?: (url: string, reference: string) => void;
-            onPaymentSuccess?: (result: PaymentVerificationResult) => void;
-            onPaymentError?: (error: string) => void;
-        }
-    ): Promise<void> {
-        try {
-            // 1. Open Paystack payment window
-            const paymentWindow = this.openPaymentWindow(payment.authorization_url);
-            options.onPaymentRedirect?.(payment.authorization_url, payment.reference);
-
-            if (!paymentWindow) {
-                throw new Error('Could not open payment window. Please check your popup blocker.');
-            }
-
-            // 2. Start enhanced polling for payment verification
-            await this.enhancedPollForPaymentVerification(payment.reference, paymentWindow, options);
-
-        } catch (error: any) {
-            console.error('❌ Payment flow error:', error);
-            options.onPaymentError?.(error.message);
-            throw error;
-        }
-    }
-
-    /**
-     * Open Paystack payment window
-     */
-    private openPaymentWindow(url: string): Window | null {
-        const width = 500;
-        const height = 700;
-        const left = (screen.width - width) / 2;
-        const top = (screen.height - height) / 2;
-
-        const windowFeatures = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`;
-
-        return window.open(url, 'PaystackPayment', windowFeatures);
-    }
-
-    /**
-     * Enhanced polling for payment verification with pending state handling
-     */
-    private async enhancedPollForPaymentVerification(
-        reference: string,
-        paymentWindow: Window,
-        options: {
-            onPaymentSuccess?: (result: PaymentVerificationResult) => void;
-            onPaymentError?: (error: string) => void;
-        }
-    ): Promise<void> {
-        const maxAttempts = 30; // 1 minute (2 seconds × 30)
-        let attempts = 0;
-
-        return new Promise((resolve, reject) => {
-            const checkPayment = async () => {
-                attempts++;
-
-                try {
-                    // Check if window was closed by user
-                    if (paymentWindow.closed) {
-                        console.log('🪟 Payment window closed, performing final verification...');
-
-                        // Wait a bit for payment to process
-                        await new Promise(resolve => setTimeout(resolve, 5000));
-
-                        try {
-                            const finalVerification = await this.verifyPayment(reference);
-
-                            if (finalVerification.status === 'verified' || finalVerification.status === 'already_verified') {
-                                console.log('✅ Payment completed successfully after window close');
-                                options.onPaymentSuccess?.(finalVerification);
-                                resolve();
-                            } else {
-                                const errorMsg = 'Payment was not completed. Please check your subscriptions page.';
-                                console.error('❌ Payment not completed after window close');
-                                options.onPaymentError?.(errorMsg);
-                                reject(new Error(errorMsg));
-                            }
-                        } catch (verifyError) {
-                            console.error('❌ Final verification failed:', verifyError);
-                            // Don't show error immediately - user might have paid and webhook will process it
-                            const infoMsg = 'Payment processing. Please check your subscriptions page in a few minutes.';
-                            options.onPaymentSuccess?.({
-                                message: infoMsg,
-                                status: 'processing'
-                            });
-                            resolve(); // Resolve instead of reject to avoid error popup
-                        }
-                        return;
-                    }
-
-                    // Verify payment
-                    const verification = await this.verifyPayment(reference);
-                    console.log(`🔄 Payment check ${attempts}/${maxAttempts}:`, verification.status);
-
-                    if (verification.status === 'verified' || verification.status === 'already_verified') {
-                        paymentWindow.close();
-                        console.log('✅ Payment verified successfully');
-                        options.onPaymentSuccess?.(verification);
-                        resolve();
-                        return;
-                    }
-                    else if (attempts >= maxAttempts) {
-                        paymentWindow.close();
-                        // Don't show error - payment might still be processing via webhook
-                        const infoMsg = 'Payment processing completed. Please check your subscriptions page.';
-                        options.onPaymentSuccess?.({
-                            message: infoMsg,
-                            status: 'completed'
-                        });
-                        resolve();
-                    } else {
-                        // Continue polling
-                        setTimeout(checkPayment, 2000);
-                    }
-
-                } catch (error) {
-                    if (
-                        typeof error === 'object' &&
-                        error !== null &&
-                        'message' in error &&
-                        typeof (error as any).message === 'string' &&
-                        (error as any).message.includes('not found')
-                    ) {
-                        console.log(`⏳ Payment record not yet ready, retrying ${attempts}/${maxAttempts}`);
-                        setTimeout(checkPayment, 3000); // wait 3s instead of 2s
-                        return;
-                    }
-                    console.error('❌ Payment verification error:', error);
-
-                    // Handle "already processed" scenario gracefully
-                    if (
-                        typeof error === 'object' &&
-                        error !== null &&
-                        'message' in error &&
-                        typeof (error as any).message === 'string' &&
-                        ((error as any).message.includes('already processed') || (error as any).message.includes('already verified'))
-                    ) {
-                        console.log('✅ Payment already processed via webhook');
-                        paymentWindow.close();
-                        options.onPaymentSuccess?.({
-                            message: 'Payment already processed successfully',
-                            status: 'already_verified'
-                        });
-                        resolve();
-                        return;
-                    }
-
-                    // Handle "pending" state gracefully
-                    if (
-                        typeof error === 'object' &&
-                        error !== null &&
-                        'message' in error &&
-                        typeof (error as any).message === 'string' &&
-                        ((error as any).message.includes('pending') || (error as any).message.includes('processing'))
-                    ) {
-                        console.log(`⏳ Payment still processing, attempt ${attempts}/${maxAttempts}`);
-
-                        if (attempts >= maxAttempts) {
-                            paymentWindow.close();
-                            const infoMsg = 'Payment is being processed. Please check your subscriptions page shortly.';
-                            options.onPaymentSuccess?.({
-                                message: infoMsg,
-                                status: 'processing'
-                            });
-                            resolve();
-                        } else {
-                            setTimeout(checkPayment, 2000);
-                        }
-                    } else if (paymentWindow.closed || attempts >= maxAttempts) {
-                        paymentWindow.close();
-                        // Graceful failure - don't show error as webhook might process it
-                        const infoMsg = 'Payment completed. Please check your subscriptions page.';
-                        options.onPaymentSuccess?.({
-                            message: infoMsg,
-                            status: 'completed'
-                        });
-                        resolve();
-                    } else {
-                        setTimeout(checkPayment, 2000);
-                    }
-                }
-            };
-
-            // Start polling
-            checkPayment();
-        });
-    }
-
-    /**
-     * Verify payment with backend
+     * Verify payment with backend — called from the payment callback page
      */
     async verifyPayment(reference: string): Promise<PaymentVerificationResult> {
         try {
@@ -574,7 +302,6 @@ export class SubscriptionService {
                 status: error.response?.status
             });
 
-            // Check if it's a pending payment error
             const errorMessage = error.response?.data?.message || 'Failed to verify payment';
 
             if (errorMessage.includes('pending') || errorMessage.includes('processing')) {
@@ -615,7 +342,6 @@ export class SubscriptionService {
         paymentStatus?: string;
     }> {
         try {
-            // First check general access
             const accessCheck = await this.checkAccess(sectorId);
 
             if (accessCheck.hasAccess) {
@@ -682,7 +408,6 @@ export class SubscriptionService {
                 orgSubscriptions: data?.orgSubscriptions?.length || 0
             });
 
-            // Handle both old array format and new structured format
             if (Array.isArray(data)) {
                 return {
                     userSubscriptions: data,
@@ -830,16 +555,12 @@ export class SubscriptionService {
         return this.currentReference;
     }
 
-    getPlans(productKey: string) {
-        return apiClient
-            .get<Plan[]>('/plans', { params: { productKey, isActive: true } })
-            .then((r) => r.data)
-    }
     subscribe(planId: string, resourceType?: string, resourceId?: string) {
         return apiClient
             .post<SubscriptionResponse>('/subscriptions/subscribe', { planId, resourceType, resourceId })
             .then((r) => r.data)
     }
+
     getMine() {
         return apiClient.get('/subscriptions/mine').then((r) => r.data)
     }

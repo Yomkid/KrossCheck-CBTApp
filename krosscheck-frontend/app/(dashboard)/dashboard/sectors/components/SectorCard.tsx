@@ -60,8 +60,6 @@ export const SectorCard: React.FC<Props> = ({
   const [premiumPlan, setPremiumPlan] = useState<Plan | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<'idle' | 'redirecting' | 'processing' | 'success' | 'error'>('idle');
   const [paymentMessage, setPaymentMessage] = useState('');
-  const [showPaymentDialog, setShowPaymentDialog] = useState(false);
-  const [paymentWindow, setPaymentWindow] = useState<Window | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -94,124 +92,35 @@ export const SectorCard: React.FC<Props> = ({
   };
 
   const handleSubscription = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (loading || paymentStatus === 'processing') return;
-
+    e.stopPropagation(); // card itself is clickable, don't let this bubble up
+    if (loading) return;
     setLoading(true);
-    setPaymentStatus('idle');
-    setPaymentMessage('');
-
     try {
       if (subscribed) {
-        alert('Unsubscribe feature coming soon!');
+        router.push(`/dashboard/sectors/${sector.id}`);
         return;
       }
-
-      let planToUse: Plan | null = null;
-
-      if (sector.isPremium) {
-        planToUse = await subscriptionService.getPremiumPlan();
-        if (!planToUse) {
-          planToUse = await subscriptionService.getAnyActivePlan();
-          if (!planToUse) {
-            throw new Error('No subscription plans available. Please contact support.');
-          }
-        }
-      } else {
-        planToUse = await subscriptionService.getFreePlan();
-        if (!planToUse) {
-          planToUse = await subscriptionService.getAnyActivePlan();
-          if (!planToUse) {
-            throw new Error('No subscription plans available. Please contact support.');
-          }
-        }
-      }
-
-      await subscriptionService.subscribeToSector(
-        sector.id,
-        planToUse.id,
-        'user',
-        {
-          onPaymentRedirect: (url, reference) => {
-            setPaymentStatus('redirecting');
-            setPaymentMessage('Opening payment gateway...');
-          },
-          onPaymentPending: (reference) => {
-            setPaymentStatus('processing');
-            setPaymentMessage('Payment pending...');
-          },
-          onPaymentSuccess: (result) => {
-            setPaymentStatus('success');
-            setPaymentMessage(result.message);
-            setSubscribed(true);
-            onSubscriptionChange?.();
-          },
-          onPaymentError: (error) => {
-            setPaymentStatus('error');
-            setPaymentMessage(error);
-          }
-        }
-      );
-
-      // await subscriptionService.subscribeToSector(
-      //   sectorId,
-      //   planToUse.id,
-      //   'user', // <-- MUST be 'user' or 'org'
-      //   {
-      //     onPaymentRedirect: (url, reference) => {
-      //       console.log('Redirecting to payment:', url);
-      //     },
-      //     onPaymentSuccess: (result) => {
-      //       console.log('Payment successful:', result);
-      //       setAccessCheck(prev => prev ? { ...prev, hasAccess: true } : {
-      //         hasAccess: true,
-      //         reason: 'Subscription activated',
-      //         requiresSubscription: false
-      //       });
-      //       alert('Successfully subscribed to this sector!');
-      //       fetchSectorData();
-      //     },
-      //     onPaymentError: (error) => {
-      //       console.error('Payment failed:', error);
-      //       alert(`Payment failed: ${error}`);
-      //     }
-      //   }
-      // );
-
-
-    } catch (error: any) {
-      const errorMessage = error.message || 'Subscription failed. Please try again.';
+      const plan = sector.isPremium ? premiumPlan : freePlan;
+      if (!plan) throw new Error('Plan not available');
+      await subscriptionService.subscribeToSector(sector.id, plan.id, 'user', {
+        onFreeActivation: () => {
+          setSubscribed(true);
+          onSubscriptionChange?.();
+        },
+        onPaymentError: (msg) => {
+          setPaymentStatus('error');
+          setPaymentMessage(msg);
+        },
+      });
+      // paid case: browser navigates away here via window.location.assign in the service
+    } catch (err) {
       setPaymentStatus('error');
-      setPaymentMessage(errorMessage);
+      setPaymentMessage(err instanceof Error ? err.message : 'Failed to subscribe');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleClosePaymentDialog = () => {
-    if (paymentStatus === 'processing') {
-      const confirmClose = window.confirm(
-        'Payment is still processing. Are you sure you want to close? You can check your subscriptions page later.'
-      );
-      if (!confirmClose) return;
-    }
-
-    setShowPaymentDialog(false);
-    setPaymentStatus('idle');
-    setPaymentMessage('');
-
-    if (paymentWindow && !paymentWindow.closed) {
-      paymentWindow.close();
-    }
-
-    subscriptionService.cancelPaymentFlow();
-  };
-
-  const handleRetryPayment = () => {
-    setPaymentStatus('idle');
-    setPaymentMessage('');
-    setShowPaymentDialog(false);
-  };
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -408,66 +317,15 @@ export const SectorCard: React.FC<Props> = ({
         {/* Payment Status Message */}
         {paymentMessage && (
           <div className={`px-4 pb-3 text-[10px] ${paymentStatus === 'success' ? 'text-green-700' :
-              paymentStatus === 'error' ? 'text-red-700' :
-                'text-blue-700'
+            paymentStatus === 'error' ? 'text-red-700' :
+              'text-blue-700'
             }`}>
             {paymentMessage}
           </div>
         )}
       </Card>
 
-      {/* Payment Dialog */}
-      <Dialog open={showPaymentDialog} onOpenChange={handleClosePaymentDialog}>
-        <DialogContent className="sm:max-w-md border-0 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <CreditCard className="h-4 w-4" />
-              Complete Payment
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Please complete the payment in the popup window.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3">
-            <div className="bg-gradient-to-r from-blue-50 to-cyan-50 border border-blue-200 rounded-lg p-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-blue-900 text-sm">{sector.name}</p>
-                  <p className="text-xs text-blue-700">
-                    {sector.isPremium && premiumPlan
-                      ? `₦${(Number(premiumPlan.price)).toLocaleString()} / month`
-                      : 'Free Access'
-                    }
-                  </p>
-                </div>
-                <ExternalLink className="h-4 w-4 text-blue-500" />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-center space-x-2 text-xs text-gray-600">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Waiting for confirmation...</span>
-            </div>
-
-            <div className="flex justify-end space-x-2 pt-1">
-              <Button
-                variant="outline"
-                onClick={handleClosePaymentDialog}
-                disabled={paymentStatus === 'processing'}
-                className="text-xs h-8"
-              >
-                Cancel
-              </Button>
-              {paymentStatus === 'error' && (
-                <Button onClick={handleRetryPayment} className="text-xs h-8">
-                  Try Again
-                </Button>
-              )}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+     
     </>
   );
 };
