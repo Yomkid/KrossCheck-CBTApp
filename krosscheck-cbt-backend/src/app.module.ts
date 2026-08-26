@@ -49,6 +49,7 @@ import { AcademicRecordsModule } from './academic-records/academic-records.modul
 import { ProjecthubModule } from './projecthub/projecthub.module';
 import { AdminWalletModule } from './projecthub/admin-wallet/admin-wallet.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
+import { ReferralModule } from './referral/referral.module';
 
 @Module({
   imports: [
@@ -102,6 +103,7 @@ import { EntitlementsModule } from './entitlements/entitlements.module';
 
     AdminWalletModule,
     EntitlementsModule,
+    ReferralModule,
   ],
   controllers: [AppController],
   providers: [
