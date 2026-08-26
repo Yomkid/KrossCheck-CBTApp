@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ReferralService } from '../../referral/referral.service';
 import axios from 'axios';
 import { randomBytes } from 'crypto';
 import * as https from 'https';
@@ -10,6 +11,7 @@ export class PaymentsService {
     private readonly paystackBaseUrl = 'https://api.paystack.co';
     private readonly secretKey = process.env.PAYSTACK_SECRET_KEY;
 
+
     // Create a custom HTTPS agent with more compatible SSL settings
     private readonly httpsAgent = new https.Agent({
         rejectUnauthorized: true,
@@ -17,12 +19,15 @@ export class PaymentsService {
         maxVersion: 'TLSv1.3', // Allow up to TLS 1.3
     });
 
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly referralService: ReferralService, // ← add
+    ) { }
 
     // 🔥 ADD THIS METHOD: Generate professional invoice numbers
     private async generateInvoiceNumber(): Promise<string> {
         const year = new Date().getFullYear();
-        
+
         // Find the last invoice for this year
         const lastInvoice = await this.prisma.invoice.findFirst({
             where: {
@@ -238,70 +243,57 @@ export class PaymentsService {
      * 🔹 STEP 4: Core payment update logic (DB transaction)
      */
     private async processPaymentVerification(reference: string, paystackData: any) {
-        this.logger.debug(`🔧 Processing verified payment: ${reference}`);
-
         const result = await this.prisma.$transaction(async (tx) => {
             const paymentRecord = await tx.payment.findUnique({
                 where: { reference },
-                include: {
-                    invoice: { include: { subscription: true } },
-                },
+                include: { invoice: { include: { subscription: true } } },
             });
-
-            if (!paymentRecord) {
-                this.logger.warn(`❌ No local payment found for ${reference}`);
-                throw new BadRequestException('Payment record not found');
-            }
+            if (!paymentRecord) throw new BadRequestException('Payment record not found');
 
             if (paymentRecord.status === 'COMPLETED') {
-                this.logger.log(`✅ Payment already completed for ${reference}`);
-                return { 
-                    paymentId: paymentRecord.id, 
-                    status: 'already_verified',
-                    invoiceNumber: paymentRecord.invoice.invoiceNumber 
-                };
+                return { paymentId: paymentRecord.id, status: 'already_verified', invoiceNumber: paymentRecord.invoice.invoiceNumber };
             }
 
-            // Update payment status
             const updatedPayment = await tx.payment.update({
                 where: { id: paymentRecord.id },
-                data: {
-                    status: 'COMPLETED',
-                    paidAt: new Date(),
-                    processedAt: new Date(),
-                },
+                data: { status: 'COMPLETED', paidAt: new Date(), processedAt: new Date() },
             });
-
-            // Update invoice
             await tx.invoice.update({
                 where: { id: paymentRecord.invoiceId },
-                data: {
-                    status: 'PAID',
-                    paidAt: new Date(),
-                },
+                data: { status: 'PAID', paidAt: new Date() },
             });
-
-            // Activate subscription
             await tx.subscription.update({
                 where: { id: paymentRecord.invoice.subscriptionId },
-                data: {
-                    status: 'ACTIVE',
-                    startDate: new Date(),
-                    endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)),
-                },
+                data: { status: 'ACTIVE', startDate: new Date(), endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)) },
             });
 
-            this.logger.log(`✅ Subscription activated for invoice ${paymentRecord.invoice.invoiceNumber}`);
-            return { 
-                paymentId: updatedPayment.id, 
+            // Subscription.userId is nullable (org subs have none) — referral only applies to user subs.
+            return {
+                paymentId: updatedPayment.id,
                 status: 'verified',
-                invoiceNumber: paymentRecord.invoice.invoiceNumber 
+                invoiceNumber: paymentRecord.invoice.invoiceNumber,
+                referralData: paymentRecord.invoice.subscription.userId
+                    ? { refereeId: paymentRecord.invoice.subscription.userId, sourceReference: paymentRecord.invoiceId, grossAmount: Number(paymentRecord.invoice.amount) }
+                    : null,
             };
         });
 
+        if (result.status === 'verified' && result.referralData) {
+            try {
+                await this.referralService.processCommission({
+                    refereeId: result.referralData.refereeId,
+                    serviceKey: 'CBT_SUBSCRIPTION',
+                    sourceReference: result.referralData.sourceReference,
+                    grossAmount: result.referralData.grossAmount,
+                });
+            } catch (error) {
+                // Never let a referral failure surface as a broken payment — log and reconcile manually.
+                this.logger.error(`Referral commission failed for ${reference}: ${error.message}`, error.stack);
+            }
+        }
+
         return result;
     }
-
     async getPaymentHistory(userId: string, orgId?: string) {
         const payments = await this.prisma.payment.findMany({
             where: {

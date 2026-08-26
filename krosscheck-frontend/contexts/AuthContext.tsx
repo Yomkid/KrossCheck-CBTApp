@@ -6,6 +6,7 @@ import { menuService, MenuItem, MenusResponse, EMPTY_MENUS } from '@/lib/service
 import { UserProfile, ProfileResponse, Role, User } from '@/types/auth'
 import apiClient from '@/lib/api/client'
 import { PhoneCollectionModal } from '@/components/PhoneCollectionModal'
+import { getStoredReferralCode, clearStoredReferralCode } from '@/lib/referral-attribution'
 
 interface UpdateProfileData {
   firstName?: string
@@ -330,8 +331,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signup = async (userData: any) => {
-    const { access_token } = await authService.signup(userData)
+    const referralCode = getStoredReferralCode()
+    const { access_token } = await authService.signup({ ...userData, referralCode })
     localStorage.setItem('auth_token', access_token)
+    if (referralCode) clearStoredReferralCode()
     await refreshProfile()
   }
 

@@ -9,6 +9,7 @@ export interface SignupRequest {
   lastName: string
   email: string
   phone?: string
+  referralCode?: string
   password: string
   organization?: string
   studentId?: string // Added common signup fields

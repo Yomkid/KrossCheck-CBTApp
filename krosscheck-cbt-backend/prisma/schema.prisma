@@ -79,6 +79,14 @@ model User {
   classSubjects           ClassSubject[]           @relation("SubjectTeacher") // Classes a teacher teaches
   academicScores          AcademicScore[]          @relation("ScoreEnteredBy") // Scores entered by this teacher
   hubCreatorProfile       HubCreatorProfile?
+
+  referralCode       String?           @unique
+  referredById       String?
+  referralExpiresAt  DateTime? // set at signup = now + 12 months
+  referredBy         User?             @relation("UserReferrals", fields: [referredById], references: [id])
+  referredUsers      User[]            @relation("UserReferrals")
+  earningsAsReferrer ReferralEarning[] @relation("ReferralEarningsAsReferrer")
+  earningsAsReferee  ReferralEarning[] @relation("ReferralEarningsAsReferee")
 }
 
 model EmailVerificationToken {
@@ -2601,6 +2609,38 @@ model PendingCommission {
 
   @@index([userId, status])
   @@index([status, createdAt])
+}
+
+model ReferralCommissionRule {
+  id              String         @id @default(uuid())
+  serviceKey      String
+  referrerRole    String // 'REGULAR' | 'AGENT'
+  commissionType  CommissionType @default(PERCENTAGE)
+  commissionValue Decimal
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([serviceKey, referrerRole])
+}
+
+model ReferralEarning {
+  id               String   @id @default(uuid())
+  referrerId       String
+  refereeId        String
+  serviceKey       String
+  sourceReference  String   @unique
+  grossAmount      Decimal
+  commissionRate   Decimal
+  commissionEarned Decimal
+  status           String   @default("CREDITED") // CREDITED | REVERSED
+  createdAt        DateTime @default(now())
+
+  referrer User @relation("ReferralEarningsAsReferrer", fields: [referrerId], references: [id])
+  referee  User @relation("ReferralEarningsAsReferee", fields: [refereeId], references: [id])
+
+  @@index([referrerId])
+  @@index([refereeId])
 }
 
 model ServiceTransaction {

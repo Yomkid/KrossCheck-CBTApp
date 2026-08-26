@@ -6,11 +6,13 @@ import { ServicesModule } from '../multiservice/services.module';
 import { CoursesModule } from '../elearning/courses/courses.module';
 import { ProjecthubModule } from '../projecthub/projecthub.module';
 import { PrismaModule } from '../prisma/prisma.module';
+import { ReferralModule } from '../referral/referral.module';
 
 @Module({
   imports: [
     WalletModule,
     PaymentsModule,
+    ReferralModule,
     ServicesModule,
     CoursesModule,
     ProjecthubModule,

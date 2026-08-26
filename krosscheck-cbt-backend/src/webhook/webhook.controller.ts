@@ -16,6 +16,7 @@ import { ProjecthubService } from '../projecthub/projecthub.service';
 import { TransactionCategory } from '@prisma/client';
 import * as crypto from 'crypto';
 import { Request } from 'express';
+import { ReferralService } from 'src/referral/referral.service';
 
 @Controller('webhook')
 export class UnifiedWebhookController {
@@ -28,6 +29,7 @@ export class UnifiedWebhookController {
     private readonly prisma: PrismaService,
     private readonly courseService: CourseService,
     private readonly projecthubService: ProjecthubService,
+    private readonly referralService: ReferralService,
   ) { }
 
   @Post('/')  // Handles /api/webhook
@@ -224,40 +226,27 @@ export class UnifiedWebhookController {
     🏗️ PROJECT HUB PURCHASE HANDLER
  ============================ */
   private async handleProjectHubPurchase(data: any, metadata: any): Promise<void> {
-    this.logger.log('🏗️ Processing Project Hub purchase');
-
     const { orderId, paymentId, userId } = metadata;
-
-    // Verify payment is successful
-    if (data.status !== 'success') {
-      this.logger.warn(`Project Hub payment failed for order ${orderId}: ${data.reference}`);
-      return;
-    }
+    if (data.status !== 'success') return;
 
     try {
-      // Find the payment record
       const payment = await this.prisma.hubPayment.findUnique({
         where: { id: paymentId },
         include: { order: true },
       });
+      if (!payment) return;
+      if (payment.status === 'RELEASED') return;
 
-      if (!payment) {
-        this.logger.warn(`Payment record not found: ${paymentId}`);
-        return;
-      }
-
-      // Check if already processed
-      if (payment.status === 'RELEASED') {
-        this.logger.log(`Payment ${paymentId} already processed`);
-        return;
-      }
-
-      // Activate the order via ProjectHub service
-      // You'll need to make this method public in ProjecthubService
       await this.projecthubService.activateOrderFromWebhook(payment, userId);
 
-      this.logger.log(`✅ Project Hub order ${orderId} activated via webhook`);
+      await this.referralService.processCommission({
+        refereeId: payment.order.buyerId,
+        serviceKey: 'PROJECTHUB_ORDER',
+        sourceReference: payment.order.id,
+        grossAmount: Number(payment.order.agreedPrice),
+      });
 
+      this.logger.log(`✅ Project Hub order ${orderId} activated via webhook`);
     } catch (error) {
       this.logger.error(`Failed to process Project Hub payment: ${error.message}`, error.stack);
       throw error;

@@ -6,6 +6,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { Toaster } from '@/components/ui/toaster';
 import InstallPWAButton from '@/components/InstallPWAButton';
 import TawkToChat from '@/components/TawkToChat';
+import { ReferralCapture } from '@/components/referral/ReferralCapture'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -322,6 +323,7 @@ export default function RootLayout({
       </head>
       <body className={`${geistSans.variable} antialiased`}>
         <AuthProvider>
+          <ReferralCapture />
           {children}
           <TawkToChat />
         </AuthProvider>

@@ -35,6 +35,18 @@ export class AuthService {
     // 2️⃣ Hash password
     const hashed = await bcrypt.hash(data.password, 10);
 
+    let referredById: string | undefined;
+
+    if (data.referralCode) {
+      const referrer = await this.prisma.user.findUnique({
+        where: { referralCode: data.referralCode },
+      });
+      if (referrer) referredById = referrer.id;
+    }
+
+    const twelveMonthsFromNow = new Date();
+    twelveMonthsFromNow.setMonth(twelveMonthsFromNow.getMonth() + 12);
+
     // 3️⃣ Create user + wallet atomically (safer)
     const user = await this.prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
@@ -45,6 +57,9 @@ export class AuthService {
           lastName: data.lastName,
           phone: data.phone || null,
           emailVerified: false,
+          referredById,
+          referralExpiresAt: referredById ? twelveMonthsFromNow : null,
+          referralCode: this.generateReferralCode(data.firstName, data.lastName),
         },
       });
 
@@ -773,5 +788,9 @@ export class AuthService {
   }
 
 
-
+  private generateReferralCode(firstName?: string, lastName?: string): string {
+    const base = (firstName || lastName || 'USER').toUpperCase().slice(0, 5);
+    const suffix = Math.floor(1000 + Math.random() * 9000);
+    return `${base}${suffix}`;
+  }
 }
