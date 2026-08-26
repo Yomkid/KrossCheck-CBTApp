@@ -1,70 +1,93 @@
 // app/dashboard/sectors/[id]/page.tsx
-import { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { getSectorById } from '@/lib/services/sectors';
 import SectorDetailPage from './SectorDetailPage'; // Your existing client component
 
+
 // Generate metadata dynamically based on the sector
 export async function generateMetadata({
-  params
+  params,
 }: {
-  params: { id: string }
+  params: Promise<{ id: string }>;
 }): Promise<Metadata> {
+  const { id } = await params;
   try {
-    const sector = await getSectorById(params.id);
+    const sector = await getSectorById(id);
+
+    const baseUrl =
+      process.env.NEXT_PUBLIC_APP_URL || 'https://krosscheckapp.com';
+
+    const imageUrl = sector?.imageUrl
+      ? sector.imageUrl.startsWith('http')
+        ? sector.imageUrl
+        : `${baseUrl}${sector.imageUrl.startsWith('/') ? '' : '/'}${sector.imageUrl}`
+      : `${baseUrl}/icons/icon-512x512.png`;
+
+    const pageUrl = `${baseUrl}/dashboard/sectors/${id}`;
 
     return {
-      title: `${sector?.name || 'Exam'} | KrossCheck App`,
-      description: sector?.description || 'Practice exams and track your progress',
+      title: `${sector?.name || 'Sector'} | KrossCheck`,
+      description:
+        sector?.description ||
+        'Practice exams and track your progress on KrossCheck CBT.',
+
       openGraph: {
-        title: `${sector?.name || 'Exam'} | KrossCheck App`,
-        description: sector?.description || 'Practice exams and track your progress',
+        title: `${sector?.name || 'Sector'} | KrossCheck`,
+        description:
+          sector?.description ||
+          'Practice exams and track your progress on KrossCheck CBT.',
         type: 'website',
+        url: pageUrl,
         images: [
           {
-            url: sector?.imageUrl || '/og-image-default.jpg',
+            url: imageUrl,
             width: 1200,
             height: 630,
-            alt: sector?.name || 'Exam',
+            alt: sector?.name || 'KrossCheck Sector',
           },
         ],
-        siteName: 'KrossCheck',
-        locale: 'en_US',
       },
+
       twitter: {
         card: 'summary_large_image',
-        title: `${sector?.name || 'Exam'} | KrossCheck App`,
-        description: sector?.description || 'Practice exams and track your progress on KrossCheck CBT',
-        images: [sector?.imageUrl || '/og-image-default.jpg'],
-        site: 'https://x.com/krosscheckapp',
+        title: `${sector?.name || 'Sector'} | KrossCheck`,
+        description:
+          sector?.description ||
+          'Practice exams and track your progress on KrossCheck CBT.',
+        images: [imageUrl],
       },
-      robots: 'index, follow',
+
       alternates: {
-        canonical: `https://krosscheckapp.com/dashboard/sectors/${params.id}`,
+        canonical: pageUrl,
+        languages: {
+          'en-US': pageUrl,
+        },
+      },
+
+      other: {
+        'application/ld+json': JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: sector?.name,
+          description: sector?.description,
+          url: pageUrl,
+          image: imageUrl,
+          offers: {
+            '@type': 'Offer',
+            availability: 'https://schema.org/InStock',
+          },
+        }),
       },
     };
-  } catch (error) {
-    console.error('Error generating metadata:', error);
-    // Return default metadata if sector not found
+  } catch {
     return {
-      title: 'Sector | KrossCheck CBT',
-      description: 'Practice exams and track your progress on KrossCheck CBT',
-      openGraph: {
-        title: 'Sector | KrossCheck CBT',
-        description: 'Practice exams and track your progress on KrossCheck CBT',
-        type: 'website',
-        images: [
-          {
-            url: 'https://your-domain.com/og-image-default.jpg',
-            width: 1200,
-            height: 630,
-          },
-        ],
-      },
+      title: 'Sector | KrossCheck',
+      description: 'Practice exams and track your progress on KrossCheck.',
     };
   }
 }
 
 // Server component that renders the client component
-export default function SectorPage({ params }: { params: { id: string } }) {
+export default function SectorPage({ }: { params: { id: string } }) {
   return <SectorDetailPage />;
 }
