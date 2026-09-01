@@ -276,3 +276,98 @@ export interface PaginatedBillingSubscriptions {
     totalPages: number;
   };
 }
+
+export interface BillingPayment {
+  id: string;
+
+  invoiceId: string;
+
+  amount:
+  | number
+  | string;
+
+  method: string;
+
+  status: string;
+
+  reference: string;
+
+  processedAt: string;
+
+  createdAt: string;
+
+  paidAt?:
+  | string
+  | null;
+}
+
+export interface BillingInvoice {
+  id: string;
+
+  subscriptionId:
+  string;
+
+  invoiceNumber?:
+  | string
+  | null;
+
+  amount:
+  | number
+  | string;
+
+  currency: string;
+
+  status: string;
+
+  dueDate: string;
+
+  paidAt?:
+  | string
+  | null;
+
+  createdAt: string;
+
+  payment:
+  BillingPayment[];
+
+  subscription:
+  BillingSubscriptionSummary;
+}
+
+export interface BillingPaymentWithRelations
+  extends BillingPayment {
+  invoice: BillingInvoice & {
+    subscription:
+    BillingSubscriptionSummary;
+  };
+}
+
+export interface PaginatedBillingInvoices {
+  data:
+  BillingInvoice[];
+
+  pagination: {
+    page: number;
+
+    limit: number;
+
+    total: number;
+
+    totalPages: number;
+  };
+}
+
+export interface PaginatedBillingPayments {
+  data:
+  BillingPaymentWithRelations[];
+
+  pagination: {
+    page: number;
+
+    limit: number;
+
+    total: number;
+
+    totalPages: number;
+  };
+}

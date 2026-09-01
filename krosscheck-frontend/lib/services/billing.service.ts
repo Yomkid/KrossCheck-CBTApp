@@ -2,7 +2,11 @@
 import apiClient from '@/lib/api/client';
 
 import type {
+    BillingInvoice,
     BillingOverviewResponse,
+    BillingPaymentWithRelations,
+    PaginatedBillingInvoices,
+    PaginatedBillingPayments,
     PaginatedBillingSubscribers,
     PaginatedBillingSubscriptions,
 } from '@/types/billing';
@@ -85,6 +89,25 @@ interface SubscriptionFilters {
     productId?: string;
     type?: 'user' | 'org';
     expiringSoon?: boolean;
+    page?: number;
+    limit?: number;
+}
+
+interface InvoiceFilters {
+    search?: string;
+    status?: string;
+    planId?: string;
+    productId?: string;
+    type?: 'user' | 'org';
+    page?: number;
+    limit?: number;
+}
+
+interface PaymentFilters {
+    search?: string;
+    status?: string;
+    method?: string;
+    type?: 'user' | 'org';
     page?: number;
     limit?: number;
 }
@@ -221,7 +244,7 @@ export const billingService = {
         return data;
     },
 
-  async getAdminSubscriptions(
+    async getAdminSubscriptions(
         filters: SubscriptionFilters = {},
     ): Promise<PaginatedBillingSubscriptions> {
         const { data } =
@@ -230,6 +253,68 @@ export const billingService = {
                 {
                     params: filters,
 
+                    withCredentials: true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async getAdminInvoices(
+        filters: InvoiceFilters = {},
+    ): Promise<PaginatedBillingInvoices> {
+        const { data } =
+            await apiClient.get<PaginatedBillingInvoices>(
+                '/subscriptions/admin/billing/invoices',
+                {
+                    params: filters,
+                    withCredentials: true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async getInvoiceById(
+        id: string,
+    ): Promise<BillingInvoice> {
+        const { data } =
+            await apiClient.get<BillingInvoice>(
+                `/subscriptions/admin/billing/invoices/${id}`,
+                {
+                    withCredentials: true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async getPayments(
+        filters: PaymentFilters = {},
+    ): Promise<PaginatedBillingPayments> {
+        const { data } =
+            await apiClient.get<PaginatedBillingPayments>(
+                '/subscriptions/admin/billing/payments',
+                {
+                    params: filters,
+                    withCredentials: true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async getPaymentById(
+        id: string,
+    ): Promise<BillingPaymentWithRelations> {
+        const { data } =
+            await apiClient.get<BillingPaymentWithRelations>(
+                `/subscriptions/admin/billing/payments/${id}`,
+                {
                     withCredentials: true,
                 },
             );
