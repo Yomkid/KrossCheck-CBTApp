@@ -1,0 +1,278 @@
+// types/billing.ts
+
+import type {
+  Plan,
+  SubscriptionProduct,
+} from '@/types/plans';
+
+export type BillingSubscriptionStatus =
+  | 'ACTIVE'
+  | 'PENDING'
+  | 'EXPIRED'
+  | 'CANCELED'
+  | 'CANCELLED'
+  | 'PAST_DUE'
+  | string;
+
+export interface BillingUserSummary {
+  id: string;
+
+  firstName?: string | null;
+
+  lastName?: string | null;
+
+  email: string;
+}
+
+export interface BillingOrganizationSummary {
+  id: string;
+
+  name: string;
+
+  slug?: string | null;
+}
+
+export interface BillingSectorSummary {
+  id: string;
+
+  name: string;
+
+  code: string;
+}
+
+export interface BillingInvoiceSummary {
+  id: string;
+
+  invoiceNumber: string;
+
+  amount: number | string;
+
+  currency: string;
+
+  status: string;
+
+  dueDate: string;
+
+  paidAt?: string | null;
+
+  createdAt: string;
+}
+
+export interface BillingPlanSummary
+  extends Pick<
+    Plan,
+    | 'id'
+    | 'name'
+    | 'code'
+    | 'price'
+    | 'billingCycle'
+  > {
+  subscriptionProduct?:
+  | SubscriptionProduct
+  | null;
+}
+
+export interface BillingSubscriptionSummary {
+  id: string;
+
+  userId?: string | null;
+
+  orgId?: string | null;
+
+  sectorId?: string | null;
+
+  planId: string;
+
+  resourceType?: string | null;
+
+  resourceId?: string | null;
+
+  status:
+  BillingSubscriptionStatus;
+
+  startDate: string;
+
+  endDate: string;
+
+  createdAt: string;
+
+  plan:
+  BillingPlanSummary;
+
+  user?:
+  | BillingUserSummary
+  | null;
+
+  org?:
+  | BillingOrganizationSummary
+  | null;
+
+  sector?:
+  | BillingSectorSummary
+  | null;
+
+  invoices?:
+  BillingInvoiceSummary[];
+}
+
+export interface BillingRecentInvoice
+  extends BillingInvoiceSummary {
+  subscription?: {
+    id: string;
+
+    plan:
+    BillingPlanSummary;
+
+    user?:
+    | BillingUserSummary
+    | null;
+
+    org?:
+    | BillingOrganizationSummary
+    | null;
+  } | null;
+}
+
+export interface BillingOverviewResponse {
+  generatedAt: string;
+
+  subscribers: {
+    total: number;
+
+    users: number;
+
+    organizations: number;
+  };
+
+  subscriptions: {
+    total: number;
+
+    active: number;
+
+    pending: number;
+
+    expired: number;
+
+    activeUsers: number;
+
+    activeOrganizations:
+    number;
+
+    expiringSoon: number;
+
+    newThisMonth: number;
+  };
+
+  revenue: {
+    total: number;
+
+    thisMonth: number;
+
+    pending: number;
+
+    paidInvoiceCount:
+    number;
+
+    paidInvoicesThisMonth:
+    number;
+
+    pendingInvoiceCount:
+    number;
+  };
+
+  statusBreakdown: {
+    status: string;
+
+    count: number;
+  }[];
+
+  topPlans: {
+    id: string;
+
+    name: string;
+
+    code: string;
+
+    price:
+    number | string;
+
+    billingCycle:
+    string;
+
+    product?:
+    SubscriptionProduct
+    | null;
+
+    subscriptionCount:
+    number;
+  }[];
+
+  recentSubscriptions:
+  BillingSubscriptionSummary[];
+
+  recentInvoices:
+  BillingRecentInvoice[];
+
+}
+
+export interface BillingSubscriber {
+  id: string;
+
+  type:
+  | 'USER'
+  | 'ORGANIZATION';
+
+  name: string;
+
+  email?: string | null;
+
+  slug?: string | null;
+
+  joinedAt: string;
+
+  subscriptionCount: number;
+
+  activeSubscriptions: number;
+
+  pendingSubscriptions: number;
+
+  expiredSubscriptions: number;
+
+  totalPaid: number;
+
+  latestSubscriptionAt: string;
+
+  subscriptions: {
+    id: string;
+
+    status: string;
+
+    startDate: string;
+
+    endDate: string;
+
+    plan: BillingPlanSummary;
+  }[];
+}
+
+export interface PaginatedBillingSubscribers {
+  data: BillingSubscriber[];
+
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface PaginatedBillingSubscriptions {
+  data: BillingSubscriptionSummary[];
+
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}

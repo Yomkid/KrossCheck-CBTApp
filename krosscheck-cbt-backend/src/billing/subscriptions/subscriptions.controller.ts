@@ -233,6 +233,225 @@ export class SubscriptionsController {
         return this.subscriptionsService.getUserSubscriptions(req.user.id, req.user.orgId);
     }
 
+
+    @Get('admin/billing/overview')
+    async getAdminBillingOverview() {
+        return this.subscriptionsService.getAdminBillingOverview();
+    }
+
+
+    // ==========================================
+    // ADMIN - SUBSCRIBERS
+    // ==========================================
+
+    @Get('admin/billing/subscribers')
+    async getAdminSubscribers(
+        @Query('search')
+        search?: string,
+
+        @Query('type')
+        type?: 'user' | 'org',
+
+        @Query('status')
+        status?: string,
+
+        @Query('page')
+        page?: string,
+
+        @Query('limit')
+        limit?: string,
+    ) {
+        return this.subscriptionsService.getAdminSubscribers({
+            search,
+            type,
+            status,
+
+            page:
+                page
+                    ? Number(page)
+                    : 1,
+
+            limit:
+                limit
+                    ? Number(limit)
+                    : 20,
+        });
+    }
+
+
+    // ==========================================
+    // ADMIN - SUBSCRIPTIONS
+    // ==========================================
+
+    @Get('admin/billing/subscriptions')
+    async getAdminSubscriptions(
+        @Query('search')
+        search?: string,
+
+        @Query('status')
+        status?: string,
+
+        @Query('planId')
+        planId?: string,
+
+        @Query('productId')
+        productId?: string,
+
+        @Query('type')
+        type?: 'user' | 'org',
+
+        @Query('expiringSoon')
+        expiringSoon?: string,
+
+        @Query('page')
+        page?: string,
+
+        @Query('limit')
+        limit?: string,
+    ) {
+        return this.subscriptionsService.getAdminSubscriptions({
+            search,
+            status,
+            planId,
+            productId,
+            type,
+
+            expiringSoon:
+                expiringSoon ===
+                'true',
+
+            page:
+                page
+                    ? Number(page)
+                    : 1,
+
+            limit:
+                limit
+                    ? Number(limit)
+                    : 20,
+        });
+    }
+
+
+    // ==========================================
+    // ADMIN BILLING - INVOICES
+    // ==========================================
+
+    @Get('admin/billing/invoices')
+    async getAdminInvoices(
+        @Query('search')
+        search?: string,
+
+        @Query('status')
+        status?: string,
+
+        @Query('planId')
+        planId?: string,
+
+        @Query('productId')
+        productId?: string,
+
+        @Query('type')
+        type?: 'user' | 'org',
+
+        @Query('page')
+        page?: string,
+
+        @Query('limit')
+        limit?: string,
+    ) {
+        return this.subscriptionsService.getAdminInvoices({
+            search,
+            status,
+            planId,
+            productId,
+            type,
+
+            page:
+                page
+                    ? Number(page)
+                    : 1,
+
+            limit:
+                limit
+                    ? Number(limit)
+                    : 20,
+        });
+    }
+
+
+    // ==========================================
+    // ADMIN BILLING - INVOICE DETAIL
+    // ==========================================
+
+    @Get('admin/billing/invoices/:id')
+    async getAdminInvoiceById(
+        @Param('id')
+        id: string,
+    ) {
+        return this.subscriptionsService.getAdminInvoiceById(
+            id,
+        );
+    }
+
+
+    // ==========================================
+    // ADMIN BILLING - PAYMENTS
+    // ==========================================
+
+    @Get('admin/billing/payments')
+    async getAdminPayments(
+        @Query('search')
+        search?: string,
+
+        @Query('status')
+        status?: string,
+
+        @Query('method')
+        method?: string,
+
+        @Query('type')
+        type?: 'user' | 'org',
+
+        @Query('page')
+        page?: string,
+
+        @Query('limit')
+        limit?: string,
+    ) {
+        return this.subscriptionsService.getAdminPayments({
+            search,
+            status,
+            method,
+            type,
+
+            page:
+                page
+                    ? Number(page)
+                    : 1,
+
+            limit:
+                limit
+                    ? Number(limit)
+                    : 20,
+        });
+    }
+
+
+    // ==========================================
+    // ADMIN BILLING - PAYMENT DETAIL
+    // ==========================================
+
+    @Get('admin/billing/payments/:id')
+    async getAdminPaymentById(
+        @Param('id')
+        id: string,
+    ) {
+        return this.subscriptionsService.getAdminPaymentById(
+            id,
+        );
+    }
+
     // ==========================================
     // ⚠️ DYNAMIC ROUTE - MUST BE LAST!
     // This catches anything that doesn't match above routes

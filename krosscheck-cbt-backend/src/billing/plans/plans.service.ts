@@ -1,127 +1,534 @@
 // backend: plans.service.ts
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto';
+
+import {
+  CreatePlanDto,
+  UpdatePlanDto,
+} from './dto/plan.dto';
 
 @Injectable()
 export class PlansService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+  ) {}
 
-  async createPlan(createPlanDto: CreatePlanDto) {
-    // Check if code already exists
-    const existingPlan = await this.prisma.plan.findUnique({
-      where: { code: createPlanDto.code },
-    });
+  // ============================================================
+  // HELPERS
+  // ============================================================
 
-    if (existingPlan) {
-      throw new BadRequestException(`Plan with code ${createPlanDto.code} already exists`);
-    }
-
-    return this.prisma.plan.create({
-      data: {
-        ...createPlanDto,
-        features: createPlanDto.features || {},
-      },
-    });
-  }
-
-  // PlansService — replace findAll with this
-  async findAll(filters?: { isActive?: boolean; billingCycle?: string; productKey?: string }) {
-    const where: any = {};
-    if (filters?.isActive !== undefined) where.isActive = filters.isActive;
-    if (filters?.billingCycle) where.billingCycle = filters.billingCycle;
-    if (filters?.productKey) where.subscriptionProduct  = { key: filters.productKey };
-    return this.prisma.plan.findMany({
-      where,
-      include: { planEntitlements: true, subscriptionProduct: true },
-      orderBy: { price: 'asc' },
-    });
-  }
-
-  async findOne(id: string) {
-    const plan = await this.prisma.plan.findUnique({
-      where: { id },
-    });
-
-    if (!plan) {
-      throw new NotFoundException(`Plan with ID ${id} not found`);
-    }
-
-    return plan;
-  }
-
-  async update(id: string, updatePlanDto: UpdatePlanDto) {
-    // Check if plan exists
-    await this.findOne(id);
-
-    // If updating code, check for duplicates
-    if (updatePlanDto.code) {
-      const existingWithCode = await this.prisma.plan.findFirst({
+  private async validateSubscriptionProduct(
+    subscriptionProductId: string,
+  ) {
+    const product =
+      await this.prisma.subscriptionProduct.findUnique({
         where: {
-          code: updatePlanDto.code,
-          NOT: { id },
+          id: subscriptionProductId,
         },
       });
 
-      if (existingWithCode) {
-        throw new BadRequestException(`Plan with code ${updatePlanDto.code} already exists`);
-      }
+    if (!product) {
+      throw new BadRequestException(
+        'Selected subscription product does not exist',
+      );
     }
 
-    return this.prisma.plan.update({
-      where: { id },
+    if (!product.isActive) {
+      throw new BadRequestException(
+        `The subscription product "${product.name}" is inactive`,
+      );
+    }
+
+    return product;
+  }
+
+  // ============================================================
+  // CREATE
+  // ============================================================
+
+  async createPlan(
+    createPlanDto: CreatePlanDto,
+  ) {
+    const existingPlan =
+      await this.prisma.plan.findUnique({
+        where: {
+          code:
+            createPlanDto.code,
+        },
+      });
+
+    if (existingPlan) {
+      throw new BadRequestException(
+        `Plan with code ${createPlanDto.code} already exists`,
+      );
+    }
+
+    await this.validateSubscriptionProduct(
+      createPlanDto.subscriptionProductId,
+    );
+
+    return this.prisma.plan.create({
       data: {
-        ...updatePlanDto,
-        features: updatePlanDto.features || undefined,
+        name:
+          createPlanDto.name.trim(),
+
+        code:
+          createPlanDto.code
+            .trim()
+            .toUpperCase(),
+
+        description:
+          createPlanDto.description?.trim() ||
+          null,
+
+        price:
+          createPlanDto.price,
+
+        billingCycle:
+          createPlanDto.billingCycle,
+
+        features:
+          createPlanDto.features ||
+          {},
+
+        isActive:
+          createPlanDto.isActive ??
+          true,
+
+        subscriptionProductId:
+          createPlanDto.subscriptionProductId,
+      },
+
+      include: {
+        planEntitlements:
+          true,
+
+        subscriptionProduct:
+          true,
+
+        _count: {
+          select: {
+            subscriptions:
+              true,
+
+            requiredBySectors:
+              true,
+          },
+        },
       },
     });
   }
 
-  async remove(id: string) {
-    // Check if plan exists
+  // ============================================================
+  // FIND ALL
+  // ============================================================
+
+  async findAll(filters?: {
+    isActive?: boolean;
+    billingCycle?: string;
+    productKey?: string;
+  }) {
+    const where: any = {};
+
+    if (
+      filters?.isActive !== undefined
+    ) {
+      where.isActive =
+        filters.isActive;
+    }
+
+    if (
+      filters?.billingCycle
+    ) {
+      where.billingCycle =
+        filters.billingCycle;
+    }
+
+    if (
+      filters?.productKey
+    ) {
+      where.subscriptionProduct = {
+        key:
+          filters.productKey,
+      };
+    }
+
+    const plans =
+      await this.prisma.plan.findMany({
+        where,
+
+        include: {
+          planEntitlements:
+            true,
+
+          subscriptionProduct:
+            true,
+
+          _count: {
+            select: {
+              subscriptions:
+                true,
+
+              requiredBySectors:
+                true,
+            },
+          },
+        },
+
+        orderBy: {
+          price: 'asc',
+        },
+      });
+
+    /**
+     * Flatten counts into convenient frontend fields.
+     */
+    return plans.map(
+      (plan) => ({
+        ...plan,
+
+        subscriptionCount:
+          plan._count
+            .subscriptions,
+
+        sectorCount:
+          plan._count
+            .requiredBySectors,
+      }),
+    );
+  }
+
+  // ============================================================
+  // FIND ONE
+  // ============================================================
+
+  async findOne(
+    id: string,
+  ) {
+    const plan =
+      await this.prisma.plan.findUnique({
+        where: {
+          id,
+        },
+
+        include: {
+          planEntitlements:
+            true,
+
+          subscriptionProduct:
+            true,
+
+          _count: {
+            select: {
+              subscriptions:
+                true,
+
+              requiredBySectors:
+                true,
+            },
+          },
+        },
+      });
+
+    if (!plan) {
+      throw new NotFoundException(
+        `Plan with ID ${id} not found`,
+      );
+    }
+
+    return {
+      ...plan,
+
+      subscriptionCount:
+        plan._count
+          .subscriptions,
+
+      sectorCount:
+        plan._count
+          .requiredBySectors,
+    };
+  }
+
+  // ============================================================
+  // UPDATE
+  // ============================================================
+
+  async update(
+    id: string,
+    updatePlanDto: UpdatePlanDto,
+  ) {
     await this.findOne(id);
 
-    // Check if plan has any subscriptions
-    const subscriptionCount = await this.prisma.subscription.count({
-      where: { planId: id },
+    if (
+      updatePlanDto.code
+    ) {
+      const existingWithCode =
+        await this.prisma.plan.findFirst({
+          where: {
+            code:
+              updatePlanDto.code,
+
+            NOT: {
+              id,
+            },
+          },
+        });
+
+      if (
+        existingWithCode
+      ) {
+        throw new BadRequestException(
+          `Plan with code ${updatePlanDto.code} already exists`,
+        );
+      }
+    }
+
+    if (
+      updatePlanDto.subscriptionProductId
+    ) {
+      await this.validateSubscriptionProduct(
+        updatePlanDto.subscriptionProductId,
+      );
+    }
+
+    await this.prisma.plan.update({
+      where: {
+        id,
+      },
+
+      data: {
+        ...(updatePlanDto.name !==
+        undefined
+          ? {
+              name:
+                updatePlanDto.name.trim(),
+            }
+          : {}),
+
+        ...(updatePlanDto.code !==
+        undefined
+          ? {
+              code:
+                updatePlanDto.code
+                  .trim()
+                  .toUpperCase(),
+            }
+          : {}),
+
+        ...(updatePlanDto.description !==
+        undefined
+          ? {
+              description:
+                updatePlanDto.description?.trim() ||
+                null,
+            }
+          : {}),
+
+        ...(updatePlanDto.price !==
+        undefined
+          ? {
+              price:
+                updatePlanDto.price,
+            }
+          : {}),
+
+        ...(updatePlanDto.billingCycle !==
+        undefined
+          ? {
+              billingCycle:
+                updatePlanDto.billingCycle,
+            }
+          : {}),
+
+        ...(updatePlanDto.features !==
+        undefined
+          ? {
+              features:
+                updatePlanDto.features,
+            }
+          : {}),
+
+        ...(updatePlanDto.isActive !==
+        undefined
+          ? {
+              isActive:
+                updatePlanDto.isActive,
+            }
+          : {}),
+
+        ...(updatePlanDto.subscriptionProductId !==
+        undefined
+          ? {
+              subscriptionProductId:
+                updatePlanDto.subscriptionProductId,
+            }
+          : {}),
+      },
     });
 
-    if (subscriptionCount > 0) {
+    return this.findOne(
+      id,
+    );
+  }
+
+  // ============================================================
+  // DELETE
+  // ============================================================
+
+  async remove(
+    id: string,
+  ) {
+    await this.findOne(
+      id,
+    );
+
+    const [
+      subscriptionCount,
+      sectorCount,
+    ] = await Promise.all([
+      this.prisma.subscription.count({
+        where: {
+          planId: id,
+        },
+      }),
+
+      this.prisma.sector.count({
+        where: {
+          requiredPlanId:
+            id,
+        },
+      }),
+    ]);
+
+    if (
+      subscriptionCount >
+        0 ||
+      sectorCount > 0
+    ) {
+      const reasons: string[] =
+        [];
+
+      if (
+        subscriptionCount >
+        0
+      ) {
+        reasons.push(
+          `${subscriptionCount} subscription${subscriptionCount === 1 ? '' : 's'}`,
+        );
+      }
+
+      if (
+        sectorCount >
+        0
+      ) {
+        reasons.push(
+          `${sectorCount} sector${sectorCount === 1 ? '' : 's'}`,
+        );
+      }
+
       throw new BadRequestException(
-        `Cannot delete plan with ${subscriptionCount} active subscription(s). Deactivate it instead.`
+        `Cannot delete this plan because it is being used by ${reasons.join(
+          ' and ',
+        )}. Deactivate it instead.`,
       );
     }
 
     return this.prisma.plan.delete({
-      where: { id },
+      where: {
+        id,
+      },
     });
   }
 
-  async toggleStatus(id: string, isActive: boolean) {
-    await this.findOne(id);
+  // ============================================================
+  // STATUS
+  // ============================================================
 
-    return this.prisma.plan.update({
-      where: { id },
-      data: { isActive },
+  async toggleStatus(
+    id: string,
+    isActive: boolean,
+  ) {
+    await this.findOne(
+      id,
+    );
+
+    await this.prisma.plan.update({
+      where: {
+        id,
+      },
+
+      data: {
+        isActive,
+      },
     });
+
+    return this.findOne(
+      id,
+    );
   }
 
-  async findByCode(code: string) {
-    const plan = await this.prisma.plan.findUnique({
-      where: { code },
-    });
+  // ============================================================
+  // FIND BY CODE
+  // ============================================================
+
+  async findByCode(
+    code: string,
+  ) {
+    const plan =
+      await this.prisma.plan.findUnique({
+        where: {
+          code,
+        },
+
+        include: {
+          planEntitlements:
+            true,
+
+          subscriptionProduct:
+            true,
+        },
+      });
 
     if (!plan) {
-      throw new NotFoundException(`Plan with code ${code} not found`);
+      throw new NotFoundException(
+        `Plan with code ${code} not found`,
+      );
     }
 
     return plan;
   }
 
+  // ============================================================
+  // ACTIVE
+  // ============================================================
+
   async findActivePlans() {
     return this.prisma.plan.findMany({
-      where: { isActive: true },
-      orderBy: { price: 'asc' },
+      where: {
+        isActive: true,
+
+        subscriptionProduct: {
+          isActive: true,
+        },
+      },
+
+      include: {
+        planEntitlements:
+          true,
+
+        subscriptionProduct:
+          true,
+      },
+
+      orderBy: {
+        price: 'asc',
+      },
     });
   }
 }

@@ -67,8 +67,23 @@ export class PaymentsService {
             include: { subscription: { include: { plan: true } } },
         });
 
-        if (!invoice) throw new BadRequestException('Invalid invoice ID');
+        if (!invoice) {
+            throw new BadRequestException(
+                'Invalid invoice ID',
+            );
+        }
 
+        if (invoice.status === 'PAID') {
+            throw new BadRequestException(
+                'This invoice has already been paid',
+            );
+        }
+
+        if (invoice.subscription.status === 'ACTIVE') {
+            throw new BadRequestException(
+                'This subscription is already active',
+            );
+        }
         const amountKobo = Math.round(Number(invoice.amount) * 100);
         const clientRef = `KC-${randomBytes(6).toString('hex')}`;
 
@@ -252,6 +267,31 @@ export class PaymentsService {
 
             if (paymentRecord.status === 'COMPLETED') {
                 return { paymentId: paymentRecord.id, status: 'already_verified', invoiceNumber: paymentRecord.invoice.invoiceNumber };
+            }
+
+            if (!paymentRecord) {
+                throw new BadRequestException(
+                    'Payment record not found',
+                );
+            }
+
+            if (paymentRecord.status === 'COMPLETED') {
+                return {
+                    paymentId: paymentRecord.id,
+                    status: 'already_verified',
+                    invoiceNumber:
+                        paymentRecord.invoice.invoiceNumber,
+                };
+            }
+
+            // Invoice was already settled by another payment attempt
+            if (paymentRecord.invoice.status === 'PAID') {
+                return {
+                    paymentId: paymentRecord.id,
+                    status: 'already_verified',
+                    invoiceNumber:
+                        paymentRecord.invoice.invoiceNumber,
+                };
             }
 
             const updatedPayment = await tx.payment.update({

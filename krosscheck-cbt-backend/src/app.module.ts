@@ -51,6 +51,8 @@ import { AdminWalletModule } from './projecthub/admin-wallet/admin-wallet.module
 import { EntitlementsModule } from './entitlements/entitlements.module';
 import { ReferralModule } from './referral/referral.module';
 
+import { SubscriptionProductsModule } from './billing/subscriptions/subscription-products/subscription-products.module';
+
 @Module({
   imports: [
     // 👇 This makes http://localhost:5000/uploads/* serve static files
@@ -104,6 +106,7 @@ import { ReferralModule } from './referral/referral.module';
     AdminWalletModule,
     EntitlementsModule,
     ReferralModule,
+    SubscriptionProductsModule,
   ],
   controllers: [AppController],
   providers: [

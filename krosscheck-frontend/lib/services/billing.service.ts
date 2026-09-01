@@ -1,6 +1,12 @@
 // src/lib/services/billing.service.ts
 import apiClient from '@/lib/api/client';
 
+import type {
+    BillingOverviewResponse,
+    PaginatedBillingSubscribers,
+    PaginatedBillingSubscriptions,
+} from '@/types/billing';
+
 export interface Plan {
     id: string;
     name: string;
@@ -16,17 +22,17 @@ export interface Plan {
 
 // UPDATE: Match the backend SubscriptionStatus enum
 export interface Subscription {
-  id: string;
-  planId: string;
-  plan: Plan;
-  userId?: string;
-  orgId?: string;
-  sectorId?: string;
-  status: 'ACTIVE' | 'CANCELED' | 'PAST_DUE' | 'INCOMPLETE' | 'TRIALING' | 'EXPIRED' | 'SUSPENDED' | 'PENDING'; // Uppercase to match backend
-  startDate: string;
-  endDate: string;
-  createdAt: string;
-  updatedAt: string;
+    id: string;
+    planId: string;
+    plan: Plan;
+    userId?: string;
+    orgId?: string;
+    sectorId?: string;
+    status: 'ACTIVE' | 'CANCELED' | 'PAST_DUE' | 'INCOMPLETE' | 'TRIALING' | 'EXPIRED' | 'SUSPENDED' | 'PENDING'; // Uppercase to match backend
+    startDate: string;
+    endDate: string;
+    createdAt: string;
+    updatedAt: string;
 }
 
 export interface Invoice {
@@ -62,6 +68,25 @@ export interface BillingOverview {
     upcomingPayment?: number;
     nextBillingDate?: string;
     subscriptionStatus?: 'ACTIVE' | 'CANCELED' | 'PAST_DUE' | 'INCOMPLETE' | 'TRIALING' | 'EXPIRED' | 'SUSPENDED' | 'PENDING'; // Add this if your backend returns it
+}
+
+interface SubscriberFilters {
+    search?: string;
+    type?: 'user' | 'org';
+    status?: string;
+    page?: number;
+    limit?: number;
+}
+
+interface SubscriptionFilters {
+    search?: string;
+    status?: string;
+    planId?: string;
+    productId?: string;
+    type?: 'user' | 'org';
+    expiringSoon?: boolean;
+    page?: number;
+    limit?: number;
 }
 
 export const billingService = {
@@ -162,4 +187,53 @@ export const billingService = {
         const { data } = await apiClient.get(`/payments/${paymentId}`);
         return data;
     },
+
+
+    async getOverview(): Promise<BillingOverviewResponse> {
+        const {
+            data,
+        } =
+            await apiClient.get<BillingOverviewResponse>(
+                '/subscriptions/admin/billing/overview',
+                {
+                    withCredentials:
+                        true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async getSubscribers(
+        filters: SubscriberFilters = {},
+    ): Promise<PaginatedBillingSubscribers> {
+        const { data } =
+            await apiClient.get<PaginatedBillingSubscribers>(
+                '/subscriptions/admin/billing/subscribers',
+                {
+                    params: filters,
+
+                    withCredentials: true,
+                },
+            );
+
+        return data;
+    },
+
+  async getAdminSubscriptions(
+        filters: SubscriptionFilters = {},
+    ): Promise<PaginatedBillingSubscriptions> {
+        const { data } =
+            await apiClient.get<PaginatedBillingSubscriptions>(
+                '/subscriptions/admin/billing/subscriptions',
+                {
+                    params: filters,
+
+                    withCredentials: true,
+                },
+            );
+
+        return data;
+    }
 };

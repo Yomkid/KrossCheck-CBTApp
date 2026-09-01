@@ -9,14 +9,18 @@ import {
   X, Check, Linkedin, Cpu, Zap, Play, Info
 } from 'lucide-react';
 import { Sector } from '@/types/sector';
+import type { Plan } from '@/types/plans';
 import { SectorExam } from '@/types/sector-exam';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getSectorById } from '@/lib/services/sectors';
 import { sectorExamsService } from '@/lib/services/sector-exams.service';
 import { activitiesService } from '@/lib/services/activities.service';
 import { analyticsService } from '@/lib/services/analytics.service';
-import { subscriptionService, type Plan, type AccessCheckResult } from '@/lib/services/subscriptions';
-import { useAuth } from '@/contexts/AuthContext'
+
+import {
+  subscriptionService,
+  type AccessCheckResult,
+} from '@/lib/services/subscriptions'; import { useAuth } from '@/contexts/AuthContext'
 import { AddExamModal } from './components/add-exam-modal';
 import { ExamsList } from './components/exam-list';
 import { ActivitiesLog } from './components/activities-log';
@@ -146,8 +150,8 @@ export default function SectorDetailPage() {
   const [activitiesPage, setActivitiesPage] = useState(1);
   const [accessCheck, setAccessCheck] = useState<AccessCheckResult | null>(null);
   const [subscriptionLoading, setSubscriptionLoading] = useState(false);
-  const [freePlan, setFreePlan] = useState<Plan | null>(null);
-  const [premiumPlan, setPremiumPlan] = useState<Plan | null>(null);
+  const [sectorPlan, setSectorPlan] =
+    useState<Plan | null>(null);
   const [activeTab, setActiveTab] = useState('overview');
 
   const subscribed = accessCheck?.hasAccess || false;
@@ -157,22 +161,91 @@ export default function SectorDetailPage() {
   const fetchSectorData = async () => {
     try {
       setLoading(true);
-      const [sectorData, accessResult, free, premium] = await Promise.all([
-        getSectorById(sectorId),
-        subscriptionService.checkAccess(sectorId),
-        subscriptionService.getFreePlan().catch(() => null),
-        subscriptionService.getPremiumPlan().catch(() => null),
-      ]);
+
+      const [sectorData, accessResult] =
+        await Promise.all([
+          getSectorById(sectorId),
+
+          subscriptionService.checkAccess(
+            sectorId
+          ),
+        ]);
+
       setSector(sectorData);
       setAccessCheck(accessResult);
-      setFreePlan(free);
-      setPremiumPlan(premium);
-      await fetchSectorExams();
-      if (accessResult.hasAccess || !sectorData.isRestricted) {
-        await Promise.all([fetchActivities(1), fetchAnalytics()]);
+
+      // ----------------------------------------
+      // Resolve ONLY this sector's assigned plan
+      // ----------------------------------------
+
+      let assignedPlan: Plan | null = null;
+
+      if (sectorData.requiredPlanId) {
+        /*
+         * Fetch the complete Plan object.
+         *
+         * sector.requiredPlan from /sectors/:id
+         * is intentionally only a lightweight plan summary.
+         */
+        assignedPlan =
+          await subscriptionService.getPlanById(
+            sectorData.requiredPlanId
+          );
       }
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+
+      setSectorPlan(assignedPlan);
+
+      setSectorPlan(assignedPlan);
+
+      console.log(
+        `🎯 Sector detail "${sectorData.name}" plan:`,
+        {
+          sectorId:
+            sectorData.id,
+
+          requiredPlanId:
+            sectorData.requiredPlanId,
+
+          plan:
+            assignedPlan
+              ? {
+                id:
+                  assignedPlan.id,
+
+                name:
+                  assignedPlan.name,
+
+                code:
+                  assignedPlan.code,
+
+                price:
+                  assignedPlan.price,
+              }
+              : null,
+        }
+      );
+
+      await fetchSectorExams();
+
+      if (
+        accessResult.hasAccess ||
+        !sectorData.isRestricted
+      ) {
+        await Promise.all([
+          fetchActivities(1),
+          fetchAnalytics(),
+        ]);
+      }
+    } catch (error) {
+      console.error(
+        'Failed to fetch sector data:',
+        error
+      );
+
+      setSectorPlan(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const fetchSectorExams = async () => {
@@ -199,19 +272,116 @@ export default function SectorDetailPage() {
   };
 
   const handleSubscription = async () => {
-    if (subscriptionLoading) return;
+    if (
+      subscriptionLoading ||
+      !sector
+    ) {
+      return;
+    }
+
     setSubscriptionLoading(true);
+
     try {
-      if (subscribed) { alert('Unsubscribe coming soon!'); return; }
-      const plan = sector?.isPremium ? premiumPlan : freePlan;
-      if (!plan) throw new Error('Plan not available');
-      await subscriptionService.subscribeToSector(sectorId, plan.id, 'user', {
-        onFreeActivation: () => fetchSectorData(),
-        onPaymentError: (e) => alert(`Payment failed: ${e}`),
-      });
-      // paid case: browser navigates away here, so nothing more to do
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Failed');
+      if (subscribed) {
+        setActiveTab('exams');
+        return;
+      }
+
+      // ----------------------------------------
+      // Free/open sector
+      // ----------------------------------------
+
+      if (
+        !sector.isPremium &&
+        !sector.isRestricted
+      ) {
+        setActiveTab('exams');
+        return;
+      }
+
+      // ----------------------------------------
+      // Premium/restricted sector MUST have
+      // a required plan assigned by backend.
+      // ----------------------------------------
+
+      if (!sector.requiredPlanId) {
+        throw new Error(
+          'No subscription plan has been assigned to this sector.'
+        );
+      }
+
+      if (!sectorPlan) {
+        throw new Error(
+          'The subscription plan assigned to this sector could not be found.'
+        );
+      }
+
+      // ----------------------------------------
+      // Protection against stale/wrong plan
+      // ----------------------------------------
+
+      if (
+        sectorPlan.id !==
+        sector.requiredPlanId
+      ) {
+        throw new Error(
+          'Sector subscription plan mismatch. Please refresh and try again.'
+        );
+      }
+
+      console.log(
+        '💳 Sector detail subscription:',
+        {
+          sectorId:
+            sector.id,
+
+          sectorName:
+            sector.name,
+
+          requiredPlanId:
+            sector.requiredPlanId,
+
+          selectedPlanId:
+            sectorPlan.id,
+
+          selectedPlanName:
+            sectorPlan.name,
+
+          selectedPlanCode:
+            sectorPlan.code,
+
+          selectedPlanPrice:
+            sectorPlan.price,
+        }
+      );
+
+      await subscriptionService.subscribeToSector(
+        sector.id,
+        sectorPlan.id,
+        'user',
+        {
+          onFreeActivation: async () => {
+            await fetchSectorData();
+          },
+
+          onPaymentError: (message) => {
+            alert(
+              `Payment failed: ${message}`
+            );
+          },
+        }
+      );
+    } catch (error) {
+      console.error(
+        'Sector subscription failed:',
+        error
+      );
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : 'Failed to subscribe'
+      );
     } finally {
       setSubscriptionLoading(false);
     }
@@ -376,16 +546,54 @@ export default function SectorDetailPage() {
                       <span>Subscribed</span>
                     </div>
                   ) : (
-                    <button onClick={handleSubscription} disabled={subscriptionLoading}
-                      className={`flex items-center gap-1.5 text-white text-xs font-semibold px-3 py-2 rounded-xl
-                        transition-all shadow-lg disabled:opacity-60
-                        ${sector.isPremium ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'}`}>
-                      {subscriptionLoading
-                        ? <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        : <CreditCard className="h-3.5 w-3.5" />}
-                      <span>{sector.isRestricted ? 'Request Access' : 'Subscribe'}</span>
-                      {sector.isPremium && premiumPlan && (
-                        <span className="hidden lg:inline opacity-70">· ₦{Number(premiumPlan.price).toLocaleString()}</span>
+                    <button
+                      onClick={handleSubscription}
+                      disabled={
+                        subscriptionLoading ||
+                        (
+                          (
+                            sector.isPremium ||
+                            sector.isRestricted
+                          ) &&
+                          !sectorPlan
+                        )
+                      }
+                      className={`
+    flex items-center gap-1.5
+    text-white text-xs font-semibold
+    px-3 py-2 rounded-xl
+    transition-all shadow-lg
+    disabled:opacity-60
+    disabled:cursor-not-allowed
+
+    ${sector.isPremium
+                          ? 'bg-amber-500 hover:bg-amber-600'
+                          : 'bg-blue-600 hover:bg-blue-700'
+                        }
+  `}
+                    >
+                      {subscriptionLoading ? (
+                        <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <CreditCard className="h-3.5 w-3.5" />
+                      )}
+
+                      <span>
+                        {sectorPlan
+                          ? 'Subscribe'
+                          : sector.isPremium ||
+                            sector.isRestricted
+                            ? 'Unavailable'
+                            : 'Access'}
+                      </span>
+
+                      {sectorPlan && (
+                        <span className="hidden lg:inline opacity-70">
+                          · ₦
+                          {Number(
+                            sectorPlan.price
+                          ).toLocaleString()}
+                        </span>
                       )}
                     </button>
                   )}
@@ -420,7 +628,14 @@ export default function SectorDetailPage() {
                       {subscriptionLoading
                         ? <div className="h-3 w-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
                         : <CreditCard className="h-3 w-3" />}
-                      <span>{sector.isRestricted ? 'Request' : 'Subscribe'}</span>
+                      <span>
+                        {sectorPlan
+                          ? 'Subscribe'
+                          : sector.isPremium ||
+                            sector.isRestricted
+                            ? 'Unavailable'
+                            : 'Access'}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -688,14 +903,47 @@ export default function SectorDetailPage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Actions</h3>
                   <div className="space-y-2">
                     {!subscribed && (
-                      <button onClick={handleSubscription} disabled={subscriptionLoading}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm text-white
-                          transition-colors disabled:opacity-60 shadow-sm
-                          ${sector.isPremium ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'}`}>
-                        {subscriptionLoading
-                          ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          : <CreditCard className="h-4 w-4" />}
-                        {sector.isRestricted ? 'Request Access' : 'Subscribe Now'}
+                      <button
+                        onClick={handleSubscription}
+                        disabled={
+                          subscriptionLoading ||
+                          (
+                            (
+                              sector.isPremium ||
+                              sector.isRestricted
+                            ) &&
+                            !sectorPlan
+                          )
+                        }
+                        className={`
+      w-full flex items-center gap-3
+      px-4 py-3 rounded-xl
+      font-semibold text-sm text-white
+      transition-colors
+      disabled:opacity-60
+      disabled:cursor-not-allowed
+      shadow-sm
+
+      ${sector.isPremium
+                            ? 'bg-amber-500 hover:bg-amber-600'
+                            : 'bg-blue-600 hover:bg-blue-700'
+                          }
+    `}
+                      >
+                        {subscriptionLoading ? (
+                          <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <CreditCard className="h-4 w-4" />
+                        )}
+
+                        {sectorPlan
+                          ? `Subscribe — ₦${Number(
+                            sectorPlan.price
+                          ).toLocaleString()}`
+                          : sector.isPremium ||
+                            sector.isRestricted
+                            ? 'Plan Not Configured'
+                            : 'Access Sector'}
                       </button>
                     )}
                     <button onClick={() => setShareOpen(true)}

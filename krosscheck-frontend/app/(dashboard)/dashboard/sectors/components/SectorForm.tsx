@@ -4,7 +4,6 @@
 import React, { useState, useEffect } from 'react';
 import { CreateSectorDto, UpdateSectorDto, Sector, SectorType } from '@/types/sector';
 import { createSector, updateSector } from '@/lib/services/sectors';
-import { planService } from '@/lib/services/plan.service';
 import { uploadService } from '@/lib/services/uploadService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Image, Upload, X, Loader2, AlertCircle, Info, Shield, Crown, Zap } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Plan } from '@/types/plans';
+import { subscriptionService } from '@/lib/services/subscriptions';
 
 interface Props {
   onCreated?: () => void;
@@ -70,17 +70,31 @@ export const SectorForm: React.FC<Props> = ({
   }, []);
 
   const fetchPlans = async () => {
-    setPlansLoading(true);
-    try {
-      const data = await planService.getAllPlans();
-      setPlans(data);
-      console.log('📊 Available plans:', data);
-    } catch (error) {
-      console.error('Failed to fetch plans:', error);
-    } finally {
-      setPlansLoading(false);
-    }
-  };
+  setPlansLoading(true);
+
+  try {
+    const data =
+      await subscriptionService.getPlansByProduct(
+        'CBT_SECTOR_ACCESS'
+      );
+
+    setPlans(data);
+
+    console.log(
+      '📊 CBT sector plans:',
+      data
+    );
+  } catch (error) {
+    console.error(
+      'Failed to fetch CBT sector plans:',
+      error
+    );
+
+    setPlans([]);
+  } finally {
+    setPlansLoading(false);
+  }
+};
 
   // Debug: Check what's in activeOrg
   useEffect(() => {
@@ -99,7 +113,7 @@ export const SectorForm: React.FC<Props> = ({
         isRestricted: editingSector.isRestricted || false,
         imageId: editingSector.imageId || '',
         imageUrl: editingSector.imageUrl || '',
-        requiredPlanId: editingSector.requiredPlanId, // If your sector model has this
+        requiredPlanId: editingSector.requiredPlanId || undefined, // If your sector model has this
       });
       if (editingSector.imageUrl) {
         setImagePreview(editingSector.imageUrl);
@@ -215,11 +229,23 @@ export const SectorForm: React.FC<Props> = ({
       }
 
       // Optional: If you want to require selecting a specific plan
-      if (!formData.requiredPlanId) {
-        // You can either auto-assign or require selection
-        const recommendedPlan = planService.getRecommendedPlanForSector(true, plans);
-        if (recommendedPlan) {
-          setFormData(prev => ({ ...prev, requiredPlanId: recommendedPlan.id }));
+      if (formData.isPremium || formData.type === SectorType.PREMIUM) {
+        const hasPaidPlans = plans.some(
+          plan => Number(plan.price) > 0 && plan.isActive !== false
+        );
+
+        if (!hasPaidPlans) {
+          setValidationError(
+            'Cannot create a premium sector because no paid plan exists.'
+          );
+          return false;
+        }
+
+        if (!formData.requiredPlanId) {
+          setValidationError(
+            'Please select the plan required for this sector.'
+          );
+          return false;
         }
       }
     }
@@ -302,23 +328,16 @@ export const SectorForm: React.FC<Props> = ({
     setFormData(prev => ({
       ...prev,
       type: value,
-      isPremium: isPremium,
-      // Auto-select a plan if premium
-      requiredPlanId: isPremium ? planService.getRecommendedPlanForSector(true, plans)?.id : undefined
+      isPremium,
+
+      // Preserve selected plan while premium.
+      // Clear it when sector is no longer premium.
+      requiredPlanId: isPremium
+        ? prev.requiredPlanId
+        : undefined,
     }));
 
-    // Validate premium plan availability
-    if (isPremium) {
-      const hasPremiumPlans = plans.some(p =>
-        p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0
-      );
-
-      if (!hasPremiumPlans) {
-        setValidationError(
-          'Warning: No premium plans exist. Users will not be able to subscribe to this sector.'
-        );
-      }
-    }
+    setValidationError('');
   };
 
   const hasOrgAccess = canUploadImages();
@@ -542,59 +561,73 @@ export const SectorForm: React.FC<Props> = ({
 
         <div className="space-y-2">
           <Label htmlFor="type">Sector Type *</Label>
-          <Select
+
+          <select
+            id="type"
             value={formData.type}
-            onValueChange={(value) => handleTypeChange(value as SectorType)}
+            onChange={(e) =>
+              handleTypeChange(e.target.value as SectorType)
+            }
+            disabled={loading}
+            className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <SelectTrigger disabled={loading}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={SectorType.GENERAL}>General</SelectItem>
-              <SelectItem value={SectorType.ORGANIZATION}>Organization</SelectItem>
-              <SelectItem value={SectorType.PREMIUM}>Premium</SelectItem>
-            </SelectContent>
-          </Select>
-          <p className="text-sm text-gray-500">
-            {formData.type === SectorType.PREMIUM &&
-              "Premium sectors require subscription for access. Users must have PREMIUM or PRO plan."}
-            {formData.type === SectorType.ORGANIZATION &&
-              "Organization sectors are specific to your organization"}
-            {formData.type === SectorType.GENERAL &&
-              "General sectors are available to all users"}
-          </p>
+            <option value={SectorType.GENERAL}>
+              General
+            </option>
+
+            <option value={SectorType.ORGANIZATION}>
+              Organization
+            </option>
+
+            <option value={SectorType.PREMIUM}>
+              Premium
+            </option>
+          </select>
         </div>
 
         {/* Optional: Plan Selection for Premium Sectors */}
         {formData.isPremium && plans.length > 0 && (
           <div className="space-y-2">
-            <Label htmlFor="requiredPlan">Required Plan (Optional)</Label>
-            {/* <Select
-              value={formData.requiredPlanId}
-              onValueChange={(value) => handleChange('requiredPlanId', value)}
-            > */}
-            <Select
-              value={formData.requiredPlanId ?? 'any'}
-              onValueChange={handleRequiredPlanChange}
+            <Label htmlFor="requiredPlan">
+              Required Plan *
+            </Label>
+
+            <select
+              id="requiredPlan"
+              value={formData.requiredPlanId ?? ''}
+              onChange={(e) =>
+                handleChange(
+                  'requiredPlanId',
+                  e.target.value || undefined
+                )
+              }
+              disabled={loading || plansLoading}
+              className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Select required plan (optional)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any Premium Plan</SelectItem>
-                {plans.filter(p => p.code === 'PREMIUM' || p.code === 'PRO' || Number(p.price) > 0)
-                  .map(plan => (
-                    <SelectItem key={plan.id} value={plan.id}>
-                      <span className="flex items-center gap-2">
-                        {getPlanIcon(plan)}
-                        {plan.name} ({plan.code}) - ₦{plan.price}
-                      </span>
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+              <option value="">
+                Select required plan
+              </option>
+
+              {plans
+                .filter(
+                  plan =>
+                    plan.isActive !== false &&
+                    Number(plan.price) > 0
+                )
+                .map(plan => (
+                  <option
+                    key={plan.id}
+                    value={plan.id}
+                  >
+                    {plan.name} ({plan.code}) - ₦
+                    {Number(plan.price).toLocaleString()}
+                  </option>
+                ))}
+            </select>
+
             <p className="text-xs text-gray-500">
-              Specify which plan is required to access this sector. If not specified, any premium plan will work.
+              Users must subscribe to this specific plan
+              to access this sector.
             </p>
           </div>
         )}

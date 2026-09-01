@@ -18,8 +18,31 @@ export class SectorsService {
                 isActive: dto.isActive ?? true,
             },
             include: {
-                image: true, // Include the upload relation
-            }
+                image: true,
+
+                requiredPlan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        price: true,
+                        billingCycle: true,
+                        isActive: true,
+                    },
+                },
+
+                _count: {
+                    select: {
+                        sectorExams: true,
+                        Subscription: {
+                            where: {
+                                status: 'ACTIVE',
+                                endDate: { gt: new Date() },
+                            },
+                        },
+                    },
+                },
+            },
         });
     }
 
@@ -33,25 +56,41 @@ export class SectorsService {
         const sectors = await this.prisma.sector.findMany({
             where: { isActive: true },
             orderBy: { createdAt: 'desc' },
+
             include: {
-                image: true, // Include the upload relation if using imageId
+                image: true,
+
+                // ✅ IMPORTANT
+                requiredPlan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        price: true,
+                        billingCycle: true,
+                        isActive: true,
+                    },
+                },
+
                 _count: {
                     select: {
                         sectorExams: true,
                         Subscription: {
                             where: {
                                 status: 'ACTIVE',
-                                endDate: { gt: new Date() }
-                            }
-                        }
-                    }
-                }
-            }
+                                endDate: { gt: new Date() },
+                            },
+                        },
+                    },
+                },
+            },
         });
 
         return sectors.map(sector => ({
             ...sector,
-            imageUrl: sector.image ? this.resolveImageUrl(sector.image.url) : '', // Resolve the URL
+            imageUrl: sector.image
+                ? this.resolveImageUrl(sector.image.url)
+                : '',
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         }));
@@ -60,27 +99,45 @@ export class SectorsService {
     async findOne(id: string) {
         const sector = await this.prisma.sector.findUnique({
             where: { id },
+
             include: {
-                image: true, // Include the upload relation
+                image: true,
+
+                // ✅ IMPORTANT
+                requiredPlan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        price: true,
+                        billingCycle: true,
+                        isActive: true,
+                    },
+                },
+
                 _count: {
                     select: {
                         sectorExams: true,
                         Subscription: {
                             where: {
                                 status: 'ACTIVE',
-                                endDate: { gt: new Date() }
-                            }
-                        }
-                    }
-                }
-            }
+                                endDate: { gt: new Date() },
+                            },
+                        },
+                    },
+                },
+            },
         });
 
-        if (!sector) throw new NotFoundException('Sector not found');
+        if (!sector) {
+            throw new NotFoundException('Sector not found');
+        }
 
         return {
             ...sector,
-            imageUrl: sector.image ? this.resolveImageUrl(sector.image.url) : '', // Resolve the URL
+            imageUrl: sector.image
+                ? this.resolveImageUrl(sector.image.url)
+                : '',
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         };
@@ -108,25 +165,46 @@ export class SectorsService {
         const sectors = await this.prisma.sector.findMany({
             where: {
                 isActive: true,
-                isPremium: true
+                isPremium: true,
             },
+
             include: {
+                image: true,
+
+                requiredPlan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        price: true,
+                        billingCycle: true,
+                        isActive: true,
+                    },
+                },
+
                 _count: {
                     select: {
                         sectorExams: true,
                         Subscription: {
                             where: {
                                 status: 'ACTIVE',
-                                endDate: { gt: new Date() }
-                            }
-                        }
-                    }
-                }
-            }
+                                endDate: { gt: new Date() },
+                            },
+                        },
+                    },
+                },
+            },
+
+            orderBy: {
+                createdAt: 'desc',
+            },
         });
 
         return sectors.map(sector => ({
             ...sector,
+            imageUrl: sector.image
+                ? this.resolveImageUrl(sector.image.url)
+                : '',
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         }));
@@ -140,18 +218,31 @@ export class SectorsService {
                 isPremium: false
             },
             include: {
+                image: true,
+
+                requiredPlan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        price: true,
+                        billingCycle: true,
+                        isActive: true,
+                    },
+                },
+
                 _count: {
                     select: {
                         sectorExams: true,
                         Subscription: {
                             where: {
                                 status: 'ACTIVE',
-                                endDate: { gt: new Date() }
-                            }
-                        }
-                    }
-                }
-            }
+                                endDate: { gt: new Date() },
+                            },
+                        },
+                    },
+                },
+            },
         });
 
         return sectors.map(sector => ({
@@ -174,42 +265,67 @@ export class SectorsService {
     }
 
     // 🔹 Get sectors by access type
-    async findByAccessType(accessType: 'free' | 'premium' | 'restricted') {
+    async findByAccessType(
+        accessType: 'free' | 'premium' | 'restricted'
+    ) {
         const whereClause = {
             isActive: true,
+
             ...(accessType === 'free' && {
                 isPremium: false,
-                isRestricted: false
+                isRestricted: false,
             }),
+
             ...(accessType === 'premium' && {
-                isPremium: true
+                isPremium: true,
             }),
+
             ...(accessType === 'restricted' && {
                 isRestricted: true,
-                isPremium: false
+                isPremium: false,
             }),
         };
 
         const sectors = await this.prisma.sector.findMany({
             where: whereClause,
+
             include: {
+                image: true,
+
+                requiredPlan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        code: true,
+                        price: true,
+                        billingCycle: true,
+                        isActive: true,
+                    },
+                },
+
                 _count: {
                     select: {
                         sectorExams: true,
                         Subscription: {
                             where: {
                                 status: 'ACTIVE',
-                                endDate: { gt: new Date() }
-                            }
-                        }
-                    }
-                }
+                                endDate: { gt: new Date() },
+                            },
+                        },
+                    },
+                },
             },
-            orderBy: { createdAt: 'desc' }
+
+            orderBy: {
+                createdAt: 'desc',
+            },
         });
 
         return sectors.map(sector => ({
             ...sector,
+            imageUrl: sector.image
+                ? this.resolveImageUrl(sector.image.url)
+                : '',
             examCount: sector._count.sectorExams,
             subscriberCount: sector._count.Subscription,
         }));
@@ -240,7 +356,7 @@ export class SectorsService {
                             sectorId: sectorId
                         }
                     }
-                    
+
                 }
             },
             orderBy: {

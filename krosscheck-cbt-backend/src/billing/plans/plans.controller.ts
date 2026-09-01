@@ -1,108 +1,208 @@
-// backend: plans.controller.ts
+// plans.controller.ts
+
 import {
-  Controller,
-  Post,
-  Get,
-  Patch,
-  Delete,
   Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
   Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
   Query,
   UseGuards,
-  ParseUUIDPipe,
-  HttpCode,
-  HttpStatus
 } from '@nestjs/common';
-import { PlansService } from './plans.service';
-import { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-// import { RolesGuard } from '../auth/guards/roles.guard';
-// import { Roles } from '../auth/decorators/roles.decorator';
+
+import {
+  PlansService,
+} from './plans.service';
+
+import {
+  CreatePlanDto,
+  UpdatePlanDto,
+} from './dto/plan.dto';
+
+import {
+  JwtAuthGuard,
+} from '../../auth/guards/jwt-auth.guard';
 
 @Controller('plans')
 export class PlansController {
-  constructor(private readonly plansService: PlansService) { }
+  constructor(
+    private readonly plansService:
+      PlansService,
+  ) {}
 
+  // ============================================================
   // CREATE
+  // ============================================================
+
   @Post()
-  @UseGuards(JwtAuthGuard)
-  // @Roles('ADMIN', 'SUPER_ADMIN')
-  create(@Body() createPlanDto: CreatePlanDto) {
-    return this.plansService.createPlan(createPlanDto);
+  @UseGuards(
+    JwtAuthGuard,
+  )
+  create(
+    @Body()
+    createPlanDto:
+      CreatePlanDto,
+  ) {
+    return this.plansService.createPlan(
+      createPlanDto,
+    );
   }
 
-  // READ - All plans (with filters)
-  // @Get()
-  // findAll(
-  //   @Query('isActive') isActive?: string,
-  //   @Query('billingCycle') billingCycle?: string,
-  // ) {
-  //   const filters: any = {};
-  //   if (isActive !== undefined) filters.isActive = isActive === 'true';
-  //   if (billingCycle) filters.billingCycle = billingCycle;
-
-  //   return this.plansService.findAll(filters);
-  // }
+  // ============================================================
+  // LIST / FILTER
+  //
+  // IMPORTANT:
+  // No default isActive=true here.
+  //
+  // GET /plans
+  // = all plans
+  //
+  // GET /plans?isActive=true
+  // = active only
+  //
+  // GET /plans?productKey=CBT_SECTOR_ACCESS&isActive=true
+  // = sector plans
+  // ============================================================
 
   @Get()
   findAll(
-    @Query('productKey') productKey?: string, @Query('isActive') isActive?: string,
-    @Query('billingCycle') billingCycle?: string,
+    @Query('productKey')
+    productKey?: string,
+
+    @Query('isActive')
+    isActive?: string,
+
+    @Query('billingCycle')
+    billingCycle?: string,
   ) {
     return this.plansService.findAll({
       productKey,
-      isActive: isActive === undefined ? true : isActive === 'true',
+
+      isActive:
+        isActive === undefined
+          ? undefined
+          : isActive === 'true',
+
       billingCycle,
     });
   }
 
-  // READ - Single plan by ID
-  @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.plansService.findOne(id);
-  }
+  // ============================================================
+  // PUBLIC ACTIVE
+  // ============================================================
 
-  // READ - Plan by code
-  @Get('code/:code')
-  findByCode(@Param('code') code: string) {
-    return this.plansService.findByCode(code);
-  }
-
-  // READ - Active plans only (public)
   @Get('public/active')
   findActivePlans() {
     return this.plansService.findActivePlans();
   }
 
+  // ============================================================
+  // CODE
+  // ============================================================
+
+  @Get('code/:code')
+  findByCode(
+    @Param('code')
+    code: string,
+  ) {
+    return this.plansService.findByCode(
+      code,
+    );
+  }
+
+  // ============================================================
+  // GET ONE
+  // ============================================================
+
+  @Get(':id')
+  findOne(
+    @Param(
+      'id',
+      ParseUUIDPipe,
+    )
+    id: string,
+  ) {
+    return this.plansService.findOne(
+      id,
+    );
+  }
+
+  // ============================================================
   // UPDATE
+  // ============================================================
+
   @Patch(':id')
-  @UseGuards(JwtAuthGuard)
-  // @Roles('ADMIN', 'SUPER_ADMIN')
+  @UseGuards(
+    JwtAuthGuard,
+  )
   update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() updatePlanDto: UpdatePlanDto,
+    @Param(
+      'id',
+      ParseUUIDPipe,
+    )
+    id: string,
+
+    @Body()
+    updatePlanDto:
+      UpdatePlanDto,
   ) {
-    return this.plansService.update(id, updatePlanDto);
+    return this.plansService.update(
+      id,
+      updatePlanDto,
+    );
   }
 
-  // UPDATE - Status only
+  // ============================================================
+  // STATUS
+  // ============================================================
+
   @Patch(':id/status')
-  @UseGuards(JwtAuthGuard)
-  // @Roles('ADMIN', 'SUPER_ADMIN')
-  @HttpCode(HttpStatus.OK)
+  @UseGuards(
+    JwtAuthGuard,
+  )
   toggleStatus(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { isActive: boolean },
+    @Param(
+      'id',
+      ParseUUIDPipe,
+    )
+    id: string,
+
+    @Body()
+    body: {
+      isActive: boolean;
+    },
   ) {
-    return this.plansService.toggleStatus(id, body.isActive);
+    return this.plansService.toggleStatus(
+      id,
+      body.isActive,
+    );
   }
 
+  // ============================================================
   // DELETE
+  // ============================================================
+
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
-  // @Roles('ADMIN', 'SUPER_ADMIN')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.plansService.remove(id);
+  @UseGuards(
+    JwtAuthGuard,
+  )
+  @HttpCode(
+    HttpStatus.NO_CONTENT,
+  )
+  async remove(
+    @Param(
+      'id',
+      ParseUUIDPipe,
+    )
+    id: string,
+  ) {
+    await this.plansService.remove(
+      id,
+    );
   }
 }

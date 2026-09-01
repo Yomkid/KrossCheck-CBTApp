@@ -1,38 +1,37 @@
 import apiClient from '@/lib/api/client';
 
-export interface PlanEntitlement {
-    key: string
-    valueType: 'NUMBER' | 'BOOLEAN' | 'STRING' | 'JSON'
-    numberValue: number | null
-    booleanValue: boolean | null
-    stringValue: string | null
-    jsonValue: any
-}
+import type {
+  Plan,
+  PlanEntitlement,
+} from '@/types/plans';
 
-export interface Plan {
-    id: string;
-    name: string;
-    code: string;
-    price: number | string;
-    billingCycle: string;
-    description?: string;
-    features?: any;
-    isActive?: boolean;
-    entitlements: PlanEntitlement[]
-    createdAt: string;
-    updatedAt: string;
-}
+export function getEntitlementValue<T = any>(
+  plan: Plan,
+  key: string,
+  fallback: T
+): T {
+  const ent = plan.planEntitlements?.find(
+    (e) => e.key === key
+  );
 
-export function getEntitlementValue<T = any>(plan: Plan, key: string, fallback: T): T {
-    const ent = plan.entitlements?.find((e) => e.key === key)
-    if (!ent) return fallback
-    switch (ent.valueType) {
-        case 'NUMBER': return (ent.numberValue ?? fallback) as T
-        case 'BOOLEAN': return (ent.booleanValue ?? fallback) as T
-        case 'STRING': return (ent.stringValue ?? fallback) as T
-        case 'JSON': return (ent.jsonValue ?? fallback) as T
-        default: return fallback
-    }
+  if (!ent) return fallback;
+
+  switch (ent.valueType) {
+    case 'NUMBER':
+      return (ent.numberValue ?? fallback) as T;
+
+    case 'BOOLEAN':
+      return (ent.booleanValue ?? fallback) as T;
+
+    case 'STRING':
+      return (ent.stringValue ?? fallback) as T;
+
+    case 'JSON':
+      return (ent.jsonValue ?? fallback) as T;
+
+    default:
+      return fallback;
+  }
 }
 
 export interface SubscriptionResponse {
@@ -101,13 +100,74 @@ export class SubscriptionService {
     }
 
     /**
+ * Get one exact plan by its ID.
+ *
+ * Used for sector-specific subscriptions.
+ * This must NOT fall back to PREMIUM / PRO.
+ */
+    async getPlanById(planId: string): Promise<Plan | null> {
+        if (!planId) {
+            return null;
+        }
+
+        try {
+            const plans = await this.getPlans();
+
+            const plan = plans.find(
+                item =>
+                    item.id === planId &&
+                    item.isActive !== false
+            );
+
+            if (!plan) {
+                console.error(
+                    `❌ Plan with ID ${planId} was not found`
+                );
+
+                return null;
+            }
+
+            console.log('🎯 Exact sector plan found:', {
+                id: plan.id,
+                name: plan.name,
+                code: plan.code,
+                price: plan.price,
+            });
+
+            return plan;
+        } catch (error: any) {
+            console.error(
+                '❌ Error finding plan by ID:',
+                {
+                    planId,
+                    message: error.message,
+                }
+            );
+
+            return null;
+        }
+    }
+    /**
      * Get plans filtered by product key (renamed from the old overloaded getPlans(productKey))
      */
-    getPlansByProduct(productKey: string) {
-        return apiClient
-            .get<Plan[]>('/plans', { params: { productKey, isActive: true } })
-            .then((r) => r.data)
+    async getPlansByProduct(
+  productKey: string
+): Promise<Plan[]> {
+  const { data } = await apiClient.get<Plan[]>(
+    '/plans',
+    {
+      params: {
+        productKey,
+        isActive: true,
+      },
+      withCredentials: true,
     }
+  );
+
+  return Array.isArray(data)
+    ? data
+    : [];
+}
 
     /**
      * Get the free plan
