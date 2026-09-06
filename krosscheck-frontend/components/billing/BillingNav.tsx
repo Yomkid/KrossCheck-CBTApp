@@ -21,7 +21,7 @@ const navigation = [
     name: 'Overview',
 
     href:
-      '/admin/billing',
+      '/dashboard/admin/billing',
 
     icon:
       BarChart3,
@@ -31,7 +31,7 @@ const navigation = [
     name: 'Subscribers',
 
     href:
-      '/admin/billing/subscribers',
+      '/dashboard/admin/billing/subscribers',
 
     icon:
       Users,
@@ -41,7 +41,7 @@ const navigation = [
     name: 'Subscriptions',
 
     href:
-      '/admin/billing/subscriptions',
+      '/dashboard/admin/billing/subscriptions',
 
     icon:
       CreditCard,
@@ -51,7 +51,7 @@ const navigation = [
     name: 'Invoices',
 
     href:
-      '/admin/billing/invoices',
+      '/dashboard/admin/billing/invoices',
 
     icon:
       FileText,
@@ -61,7 +61,7 @@ const navigation = [
     name: 'Payments',
 
     href:
-      '/admin/billing/payments',
+      '/dashboard/admin/billing/payments',
 
     icon:
       Receipt,
@@ -71,7 +71,7 @@ const navigation = [
     name: 'Products',
 
     href:
-      '/admin/billing/products',
+      '/dashboard/admin/billing/products',
 
     icon:
       Package,
@@ -81,7 +81,7 @@ const navigation = [
     name: 'Plans',
 
     href:
-      '/admin/billing/plans',
+      '/dashboard/admin/billing/plans',
 
     icon:
       WalletCards,
@@ -103,7 +103,7 @@ export default function BillingNav() {
 
             const active =
               item.href ===
-                '/admin/billing'
+                '/dashboard/admin/billing'
                 ? pathname ===
                   item.href
                 : pathname.startsWith(
