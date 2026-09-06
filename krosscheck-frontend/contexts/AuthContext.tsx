@@ -111,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       roles: userData.roles || [],
       organizations: userData.organizations || [],
       phone: userData.phone || '',
+      referralCode: userData.referralCode || '',
     }
   }
 

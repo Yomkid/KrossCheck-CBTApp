@@ -81,6 +81,7 @@ export interface UserProfile {
   // Computed fields from memberships
   roles?: Role[]  // All roles from memberships
   organizations?: Organization[]  // All orgs from memberships
+  referralCode?: string
 }
 
 

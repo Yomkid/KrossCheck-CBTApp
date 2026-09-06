@@ -752,6 +752,16 @@ export class AuthService {
   });
 
   if (!user) return null;
+// Backfill referralCode for accounts created before the referral system existed.
+// New signups already get one from register(), so this only ever fires once per old account.
+let referralCode = user.referralCode;
+if (!referralCode) {
+  referralCode = await this.generateUniqueReferralCode(user.firstName, user.lastName);
+  await this.prisma.user.update({
+    where: { id: user.id },
+    data: { referralCode },
+  });
+}
 
   // 2️⃣ Helper types
   type SectorSummary = { id: string; name: string; orgId: string | null; type: string };
@@ -908,6 +918,7 @@ export class AuthService {
       phone: user.phone,
       avatar: user.avatar,
       status: user.status,
+      referralCode: user.referralCode,
     },
     org: activeOrg, // ✅ ADD THIS
     role: user.memberships.length > 0,

@@ -145,13 +145,15 @@ export class SubscriptionsService {
     private calculateEndDate(
         billingCycle?: string | null,
         isFree = false,
+        fromDate: Date = new Date(),
     ): Date {
-        const now = new Date();
+        const start =
+            new Date(fromDate);
 
         if (isFree) {
-            const end = new Date(now);
+            const end =
+                new Date(start);
 
-            // Long-lived free access.
             end.setFullYear(
                 end.getFullYear() + 10,
             );
@@ -162,9 +164,11 @@ export class SubscriptionsService {
         const cycle =
             billingCycle
                 ?.trim()
-                .toLowerCase() || 'monthly';
+                .toLowerCase() ||
+            'monthly';
 
-        const end = new Date(now);
+        const end =
+            new Date(start);
 
         switch (cycle) {
             case 'daily':
@@ -3506,4 +3510,458 @@ export class SubscriptionsService {
 
         return payment;
     }
+
+
+    // ============================================================
+    // ADMIN - CANCEL SUBSCRIPTION
+    // ============================================================
+
+    async adminCancelSubscription(
+        subscriptionId: string,
+        options?: {
+            reason?: string;
+        },
+    ) {
+        const subscription =
+            await this.prisma.subscription.findUnique({
+                where: {
+                    id: subscriptionId,
+                },
+
+                include: {
+                    plan: true,
+                    sector: true,
+                    user: true,
+                    org: true,
+                },
+            });
+
+        if (!subscription) {
+            throw new NotFoundException(
+                'Subscription not found',
+            );
+        }
+
+        if (
+            subscription.status ===
+            'CANCELED'
+        ) {
+            throw new BadRequestException(
+                'Subscription is already canceled',
+            );
+        }
+
+        if (
+            subscription.status ===
+            'EXPIRED'
+        ) {
+            throw new BadRequestException(
+                'Expired subscriptions cannot be canceled',
+            );
+        }
+
+        const canceledAt =
+            new Date();
+
+        const updated =
+            await this.prisma.subscription.update({
+                where: {
+                    id: subscriptionId,
+                },
+
+                data: {
+                    status:
+                        'CANCELED',
+
+                    canceledAt,
+
+                    /*
+                     * Immediate cancellation:
+                     * access ends now.
+                     */
+                    endDate:
+                        canceledAt,
+                },
+
+                include: {
+                    plan: {
+                        include: {
+                            subscriptionProduct:
+                                true,
+                        },
+                    },
+
+                    sector: true,
+
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+
+                    org: true,
+
+                    invoices: true,
+                },
+            });
+
+        if (
+            updated.sectorId
+        ) {
+            await this.updateSectorSubscriberCount(
+                updated.sectorId,
+            );
+        }
+
+        console.log(
+            '🚫 Admin canceled subscription:',
+            {
+                subscriptionId,
+
+                reason:
+                    options?.reason ||
+                    null,
+
+                canceledAt,
+            },
+        );
+
+        return updated;
+    }
+
+    // ============================================================
+    // ADMIN - EXTEND SUBSCRIPTION
+    // ============================================================
+
+    async adminExtendSubscription(
+        subscriptionId: string,
+        days: number,
+        options?: {
+            reason?: string;
+        },
+    ) {
+        if (
+            !Number.isInteger(days) ||
+            days < 1 ||
+            days > 3650
+        ) {
+            throw new BadRequestException(
+                'Extension days must be an integer between 1 and 3650',
+            );
+        }
+
+        const subscription =
+            await this.prisma.subscription.findUnique({
+                where: {
+                    id: subscriptionId,
+                },
+
+                include: {
+                    plan: true,
+                    sector: true,
+                },
+            });
+
+        if (!subscription) {
+            throw new NotFoundException(
+                'Subscription not found',
+            );
+        }
+
+        if (
+            subscription.status ===
+            'CANCELED'
+        ) {
+            throw new BadRequestException(
+                'Canceled subscriptions cannot be extended directly. Reactivate the subscription first.',
+            );
+        }
+
+        const now =
+            new Date();
+
+        /*
+         * If subscription is still active,
+         * extend from its current expiry.
+         *
+         * If already expired,
+         * extend from today.
+         */
+        const baseDate =
+            subscription.endDate >
+                now
+                ? new Date(
+                    subscription.endDate,
+                )
+                : new Date(now);
+
+        const newEndDate =
+            new Date(baseDate);
+
+        newEndDate.setDate(
+            newEndDate.getDate() +
+            days,
+        );
+
+        const shouldReactivate =
+            subscription.status ===
+            'EXPIRED' ||
+            subscription.status ===
+            'PAST_DUE';
+
+        const updated =
+            await this.prisma.subscription.update({
+                where: {
+                    id: subscriptionId,
+                },
+
+                data: {
+                    endDate:
+                        newEndDate,
+
+                    ...(shouldReactivate
+                        ? {
+                            status:
+                                'ACTIVE',
+                        }
+                        : {}),
+                },
+
+                include: {
+                    plan: {
+                        include: {
+                            subscriptionProduct:
+                                true,
+                        },
+                    },
+
+                    sector: true,
+
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+
+                    org: true,
+                },
+            });
+
+        if (
+            updated.sectorId
+        ) {
+            await this.updateSectorSubscriberCount(
+                updated.sectorId,
+            );
+        }
+
+        console.log(
+            '📅 Admin extended subscription:',
+            {
+                subscriptionId,
+
+                days,
+
+                oldEndDate:
+                    subscription.endDate,
+
+                newEndDate,
+
+                reason:
+                    options?.reason ||
+                    null,
+            },
+        );
+
+        return updated;
+    }
+
+
+    // ============================================================
+    // ADMIN - RECONCILE / ACTIVATE SUBSCRIPTION
+    // ============================================================
+
+    async adminReconcileSubscription(
+        subscriptionId: string,
+        options?: {
+            reason?: string;
+        },
+    ) {
+        const subscription =
+            await this.prisma.subscription.findUnique({
+                where: {
+                    id: subscriptionId,
+                },
+
+                include: {
+                    plan: true,
+
+                    sector: true,
+
+                    invoices: {
+                        include: {
+                            payment: true,
+                        },
+
+                        orderBy: {
+                            createdAt:
+                                'desc',
+                        },
+                    },
+                },
+            });
+
+        if (!subscription) {
+            throw new NotFoundException(
+                'Subscription not found',
+            );
+        }
+
+        if (
+            subscription.status ===
+            'ACTIVE' &&
+            subscription.endDate >
+            new Date()
+        ) {
+            throw new BadRequestException(
+                'Subscription is already active',
+            );
+        }
+
+        const paidInvoice =
+            subscription.invoices.find(
+                (invoice) =>
+                    invoice.status ===
+                    'PAID',
+            );
+
+        const completedPayment =
+            subscription.invoices
+                .flatMap(
+                    (invoice) =>
+                        invoice.payment,
+                )
+                .find(
+                    (payment) =>
+                        payment.status ===
+                        'COMPLETED',
+                );
+
+        /*
+         * Do NOT activate unpaid subscriptions
+         * using reconciliation.
+         */
+        if (
+            !paidInvoice &&
+            !completedPayment
+        ) {
+            throw new BadRequestException(
+                'Cannot reconcile this subscription because no paid invoice or completed payment exists',
+            );
+        }
+
+        const now =
+            new Date();
+
+        /*
+         * If a payment has a paidAt timestamp,
+         * use it as the activation point.
+         */
+        const activationDate =
+            completedPayment
+                ?.paidAt ||
+            paidInvoice
+                ?.paidAt ||
+            now;
+
+        const endDate =
+            this.calculateEndDate(
+                subscription.plan.billingCycle,
+                false,
+                activationDate,
+            );
+
+        const updated =
+            await this.prisma.subscription.update({
+                where: {
+                    id:
+                        subscriptionId,
+                },
+
+                data: {
+                    status:
+                        'ACTIVE',
+
+                    startDate:
+                        activationDate,
+
+                    endDate,
+
+                    canceledAt:
+                        null,
+                },
+
+                include: {
+                    plan: {
+                        include: {
+                            subscriptionProduct:
+                                true,
+                        },
+                    },
+
+                    sector: true,
+
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+
+                    org: true,
+
+                    invoices: {
+                        include: {
+                            payment: true,
+                        },
+                    },
+                },
+            });
+
+        if (
+            updated.sectorId
+        ) {
+            await this.updateSectorSubscriberCount(
+                updated.sectorId,
+            );
+        }
+
+        console.log(
+            '🔄 Admin reconciled subscription:',
+            {
+                subscriptionId,
+
+                paidInvoiceId:
+                    paidInvoice?.id,
+
+                paymentId:
+                    completedPayment?.id,
+
+                reason:
+                    options?.reason ||
+                    null,
+            },
+        );
+
+        return updated;
+    }
+
 }

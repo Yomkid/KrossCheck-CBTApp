@@ -29,6 +29,7 @@ import { NotificationsPanel } from '@/components/dashboard/widgets/Notifications
 import { RecentResultsList } from '@/components/dashboard/widgets/RecentResultsList';
 import { ActivityFeed } from '@/components/dashboard/widgets/ActivityFeed';
 import { DashboardSkeleton } from '@/components/dashboard/widgets/DashboardSkeleton';
+import { ReferralPromoCard } from '@/components/referral/ReferAndEarnPromoCard';
 
 function readLocal(key: string): any {
     try {
@@ -94,6 +95,7 @@ export default function DashboardPage() {
 
                 {/* 3 ── Fast shortcuts ──────────────────────────────────── */}
                 <QuickAccess />
+                <ReferralPromoCard />
 
                 {/* 4 ── Content explorer + ambient sidebar ─────────────── */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">

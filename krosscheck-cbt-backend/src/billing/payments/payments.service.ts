@@ -56,6 +56,61 @@ export class PaymentsService {
         return `INV-${year}-${sequence.toString().padStart(4, '0')}`;
     }
 
+    private calculateSubscriptionEndDate(
+        billingCycle?: string | null,
+    ): Date {
+        const now = new Date();
+
+        const cycle =
+            billingCycle
+                ?.trim()
+                .toLowerCase() || 'monthly';
+
+        const end = new Date(now);
+
+        switch (cycle) {
+            case 'daily':
+            case 'day':
+                end.setDate(
+                    end.getDate() + 1,
+                );
+                break;
+
+            case 'weekly':
+            case 'week':
+                end.setDate(
+                    end.getDate() + 7,
+                );
+                break;
+
+            case 'quarterly':
+            case 'quarter':
+                end.setMonth(
+                    end.getMonth() + 3,
+                );
+                break;
+
+            case 'yearly':
+            case 'annual':
+            case 'annually':
+            case 'year':
+                end.setFullYear(
+                    end.getFullYear() + 1,
+                );
+                break;
+
+            case 'monthly':
+            case 'month':
+            default:
+                end.setMonth(
+                    end.getMonth() + 1,
+                );
+                break;
+        }
+
+        return end;
+    }
+
     /**
      * 🔹 STEP 1: Initialize a new payment
      */
@@ -257,83 +312,260 @@ export class PaymentsService {
     /**
      * 🔹 STEP 4: Core payment update logic (DB transaction)
      */
-    private async processPaymentVerification(reference: string, paystackData: any) {
-        const result = await this.prisma.$transaction(async (tx) => {
-            const paymentRecord = await tx.payment.findUnique({
-                where: { reference },
-                include: { invoice: { include: { subscription: true } } },
-            });
-            if (!paymentRecord) throw new BadRequestException('Payment record not found');
+    private async processPaymentVerification(
+        reference: string,
+        paystackData: any,
+    ) {
+        const result =
+            await this.prisma.$transaction(
+                async (tx) => {
+                    const paymentRecord =
+                        await tx.payment.findUnique({
+                            where: {
+                                reference,
+                            },
 
-            if (paymentRecord.status === 'COMPLETED') {
-                return { paymentId: paymentRecord.id, status: 'already_verified', invoiceNumber: paymentRecord.invoice.invoiceNumber };
-            }
+                            include: {
+                                invoice: {
+                                    include: {
+                                        subscription: {
+                                            include: {
+                                                plan: true,
+                                                sector: true,
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        });
 
-            if (!paymentRecord) {
-                throw new BadRequestException(
-                    'Payment record not found',
-                );
-            }
+                    if (!paymentRecord) {
+                        throw new BadRequestException(
+                            'Payment record not found',
+                        );
+                    }
 
-            if (paymentRecord.status === 'COMPLETED') {
-                return {
-                    paymentId: paymentRecord.id,
-                    status: 'already_verified',
-                    invoiceNumber:
-                        paymentRecord.invoice.invoiceNumber,
-                };
-            }
+                    // ====================================================
+                    // IDEMPOTENCY
+                    // ====================================================
 
-            // Invoice was already settled by another payment attempt
-            if (paymentRecord.invoice.status === 'PAID') {
-                return {
-                    paymentId: paymentRecord.id,
-                    status: 'already_verified',
-                    invoiceNumber:
-                        paymentRecord.invoice.invoiceNumber,
-                };
-            }
+                    if (
+                        paymentRecord.status ===
+                        'COMPLETED'
+                    ) {
+                        return {
+                            paymentId:
+                                paymentRecord.id,
 
-            const updatedPayment = await tx.payment.update({
-                where: { id: paymentRecord.id },
-                data: { status: 'COMPLETED', paidAt: new Date(), processedAt: new Date() },
-            });
-            await tx.invoice.update({
-                where: { id: paymentRecord.invoiceId },
-                data: { status: 'PAID', paidAt: new Date() },
-            });
-            await tx.subscription.update({
-                where: { id: paymentRecord.invoice.subscriptionId },
-                data: { status: 'ACTIVE', startDate: new Date(), endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)) },
-            });
+                            status:
+                                'already_verified',
 
-            // Subscription.userId is nullable (org subs have none) — referral only applies to user subs.
-            return {
-                paymentId: updatedPayment.id,
-                status: 'verified',
-                invoiceNumber: paymentRecord.invoice.invoiceNumber,
-                referralData: paymentRecord.invoice.subscription.userId
-                    ? { refereeId: paymentRecord.invoice.subscription.userId, sourceReference: paymentRecord.invoiceId, grossAmount: Number(paymentRecord.invoice.amount) }
-                    : null,
-            };
-        });
+                            invoiceNumber:
+                                paymentRecord
+                                    .invoice
+                                    .invoiceNumber,
 
-        if (result.status === 'verified' && result.referralData) {
+                            referralData:
+                                null,
+                        };
+                    }
+
+                    const subscription =
+                        paymentRecord
+                            .invoice
+                            .subscription;
+
+                    const plan =
+                        subscription.plan;
+
+                    // ====================================================
+                    // OPTIONAL PAYSTACK AMOUNT CHECK
+                    // ====================================================
+
+                    if (
+                        paystackData?.amount !==
+                        undefined
+                    ) {
+                        const expectedAmountKobo =
+                            Math.round(
+                                Number(
+                                    paymentRecord
+                                        .invoice
+                                        .amount,
+                                ) * 100,
+                            );
+
+                        const receivedAmountKobo =
+                            Number(
+                                paystackData.amount,
+                            );
+
+                        if (
+                            receivedAmountKobo !==
+                            expectedAmountKobo
+                        ) {
+                            throw new BadRequestException(
+                                `Payment amount mismatch. Expected ${expectedAmountKobo} kobo but received ${receivedAmountKobo} kobo.`,
+                            );
+                        }
+                    }
+
+                    const paidAt =
+                        new Date();
+
+                    const endDate =
+                        this.calculateSubscriptionEndDate(
+                            plan.billingCycle,
+                        );
+
+                    // ====================================================
+                    // PAYMENT
+                    // ====================================================
+
+                    const updatedPayment =
+                        await tx.payment.update({
+                            where: {
+                                id:
+                                    paymentRecord.id,
+                            },
+
+                            data: {
+                                status:
+                                    'COMPLETED',
+
+                                paidAt,
+
+                                processedAt:
+                                    paidAt,
+                            },
+                        });
+
+                    // ====================================================
+                    // INVOICE
+                    // ====================================================
+
+                    await tx.invoice.update({
+                        where: {
+                            id:
+                                paymentRecord.invoiceId,
+                        },
+
+                        data: {
+                            status:
+                                'PAID',
+
+                            paidAt,
+                        },
+                    });
+
+                    // ====================================================
+                    // SUBSCRIPTION
+                    // ====================================================
+
+                    await tx.subscription.update({
+                        where: {
+                            id:
+                                subscription.id,
+                        },
+
+                        data: {
+                            status:
+                                'ACTIVE',
+
+                            startDate:
+                                paidAt,
+
+                            endDate,
+
+                            canceledAt:
+                                null,
+                        },
+                    });
+
+                    return {
+                        paymentId:
+                            updatedPayment.id,
+
+                        status:
+                            'verified',
+
+                        invoiceNumber:
+                            paymentRecord
+                                .invoice
+                                .invoiceNumber,
+
+                        subscriptionId:
+                            subscription.id,
+
+                        planId:
+                            plan.id,
+
+                        billingCycle:
+                            plan.billingCycle,
+
+                        endDate,
+
+                        referralData:
+                            subscription.userId
+                                ? {
+                                    refereeId:
+                                        subscription.userId,
+
+                                    sourceReference:
+                                        paymentRecord.invoiceId,
+
+                                    grossAmount:
+                                        Number(
+                                            paymentRecord
+                                                .invoice
+                                                .amount,
+                                        ),
+                                }
+                                : null,
+                    };
+                },
+            );
+
+        // ==========================================================
+        // REFERRAL COMMISSION
+        //
+        // Outside transaction so referral failure must not roll back
+        // a successful payment.
+        // ==========================================================
+
+        if (
+            result.status ===
+            'verified' &&
+            result.referralData
+        ) {
             try {
                 await this.referralService.processCommission({
-                    refereeId: result.referralData.refereeId,
-                    serviceKey: 'CBT_SUBSCRIPTION',
-                    sourceReference: result.referralData.sourceReference,
-                    grossAmount: result.referralData.grossAmount,
+                    refereeId:
+                        result.referralData
+                            .refereeId,
+
+                    serviceKey:
+                        'CBT_SUBSCRIPTION',
+
+                    sourceReference:
+                        result.referralData
+                            .sourceReference,
+
+                    grossAmount:
+                        result.referralData
+                            .grossAmount,
                 });
-            } catch (error) {
-                // Never let a referral failure surface as a broken payment — log and reconcile manually.
-                this.logger.error(`Referral commission failed for ${reference}: ${error.message}`, error.stack);
+            } catch (error: any) {
+                this.logger.error(
+                    `Referral commission failed for ${reference}: ${error.message}`,
+                    error.stack,
+                );
             }
         }
 
         return result;
     }
+
     async getPaymentHistory(userId: string, orgId?: string) {
         const payments = await this.prisma.payment.findMany({
             where: {

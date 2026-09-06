@@ -320,5 +320,66 @@ export const billingService = {
             );
 
         return data;
+    },
+
+    async cancelSubscription(
+        subscriptionId: string,
+        reason?: string,
+    ) {
+        const { data } =
+            await apiClient.post(
+                `/subscriptions/admin/billing/subscriptions/${subscriptionId}/cancel`,
+                {
+                    reason,
+                },
+                {
+                    withCredentials:
+                        true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async extendSubscription(
+        subscriptionId: string,
+        days: number,
+        reason?: string,
+    ) {
+        const { data } =
+            await apiClient.post(
+                `/subscriptions/admin/billing/subscriptions/${subscriptionId}/extend`,
+                {
+                    days,
+                    reason,
+                },
+                {
+                    withCredentials:
+                        true,
+                },
+            );
+
+        return data;
+    },
+
+
+    async reconcileSubscription(
+        subscriptionId: string,
+        reason?: string,
+    ) {
+        const { data } =
+            await apiClient.post(
+                `/subscriptions/admin/billing/subscriptions/${subscriptionId}/reconcile`,
+                {
+                    reason,
+                },
+                {
+                    withCredentials:
+                        true,
+                },
+            );
+
+        return data;
     }
 };

@@ -28,6 +28,7 @@ import { AnalyticsDashboard } from './components/analytics-dashboard';
 import FeedbackFormModal from '@/components/dashboard/FeedbackFormModal';
 import { ActivitiesResponse } from '@/types/activity';
 import { SectorAnalytics } from '@/types/analytics';
+import { ReferralButtonForCurrentUser } from '@/components/referral/ReferralButtonForCurrentUser';
 
 // ── About Full Modal ─────────────────────────────────────────────
 function AboutModal({ isOpen, onClose, name, description }: {
@@ -902,6 +903,7 @@ export default function SectorDetailPage() {
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Actions</h3>
                   <div className="space-y-2">
+                    <ReferralButtonForCurrentUser />
                     {!subscribed && (
                       <button
                         onClick={handleSubscription}

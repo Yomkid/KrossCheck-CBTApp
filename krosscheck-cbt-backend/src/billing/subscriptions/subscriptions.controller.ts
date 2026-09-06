@@ -452,6 +452,80 @@ export class SubscriptionsController {
         );
     }
 
+
+    // ==========================================
+    // ADMIN - CANCEL SUBSCRIPTION
+    // ==========================================
+
+    @Post('admin/billing/subscriptions/:id/cancel')
+    async adminCancelSubscription(
+        @Param('id')
+        id: string,
+
+        @Body()
+        body: {
+            reason?: string;
+        },
+    ) {
+        return this.subscriptionsService.adminCancelSubscription(
+            id,
+            {
+                reason:
+                    body.reason,
+            },
+        );
+    }
+
+
+    // ==========================================
+    // ADMIN - EXTEND SUBSCRIPTION
+    // ==========================================
+
+    @Post('admin/billing/subscriptions/:id/extend')
+    async adminExtendSubscription(
+        @Param('id')
+        id: string,
+
+        @Body()
+        body: {
+            days: number;
+            reason?: string;
+        },
+    ) {
+        return this.subscriptionsService.adminExtendSubscription(
+            id,
+            body.days,
+            {
+                reason:
+                    body.reason,
+            },
+        );
+    }
+
+
+    // ==========================================
+    // ADMIN - RECONCILE SUBSCRIPTION
+    // ==========================================
+
+    @Post('admin/billing/subscriptions/:id/reconcile')
+    async adminReconcileSubscription(
+        @Param('id')
+        id: string,
+
+        @Body()
+        body: {
+            reason?: string;
+        },
+    ) {
+        return this.subscriptionsService.adminReconcileSubscription(
+            id,
+            {
+                reason:
+                    body.reason,
+            },
+        );
+    }
+
     // ==========================================
     // ⚠️ DYNAMIC ROUTE - MUST BE LAST!
     // This catches anything that doesn't match above routes

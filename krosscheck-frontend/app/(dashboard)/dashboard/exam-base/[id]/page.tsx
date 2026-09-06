@@ -48,6 +48,7 @@ import { ExamsList } from './components/exam-list';
 import { ActivitiesLog } from './components/activities-log';
 import { AnalyticsDashboard } from './components/analytics-dashboard';
 import { Activity, AnalyticsData } from '@/types/sector-exams';
+import { ReferralButtonForCurrentUser } from '@/components/referral/ReferralButtonForCurrentUser';
 
 export default function SectorDetailPage() {
   const params = useParams();
@@ -577,6 +578,7 @@ export default function SectorDetailPage() {
                 <CardTitle className="text-base">Quick Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
+                <ReferralButtonForCurrentUser />
                 <Button variant="outline" className="w-full justify-start h-12 rounded-xl" disabled={!subscribed}>
                   <Share2 className="h-4 w-4 mr-3" />
                   Share Sector

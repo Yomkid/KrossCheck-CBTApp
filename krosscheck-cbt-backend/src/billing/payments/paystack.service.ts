@@ -41,4 +41,5 @@ export class PaystackService {
       throw new HttpException(error.response.data, error.response.status);
     }
   }
+  
 }
