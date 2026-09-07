@@ -6,6 +6,10 @@ import {
 } from 'react';
 
 import {
+  useRouter,
+} from 'next/navigation';
+
+import {
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -89,6 +93,9 @@ export default function SubscribersPage() {
     useState<PaginatedBillingSubscribers | null>(
       null,
     );
+
+  const router =
+    useRouter();
 
   const [
     loading,
@@ -371,8 +378,12 @@ export default function SubscribersPage() {
                         key={`${subscriber.type}-${subscriber.id}`}
                         className="cursor-pointer hover:bg-slate-50"
                         onClick={() =>
-                          setSelectedSubscriber(
-                            subscriber,
+                          router.push(
+                            `/admin/billing/subscribers/${subscriber.type ===
+                              'ORGANIZATION'
+                              ? 'org'
+                              : 'user'
+                            }/${subscriber.id}`,
                           )
                         }
                       >
@@ -384,7 +395,7 @@ export default function SubscribersPage() {
                             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100">
 
                               {subscriber.type ===
-                              'ORGANIZATION' ? (
+                                'ORGANIZATION' ? (
                                 <Building2 className="h-4 w-4 text-slate-600" />
                               ) : (
                                 <User className="h-4 w-4 text-slate-600" />
@@ -469,7 +480,7 @@ export default function SubscribersPage() {
 
       {data &&
         data.pagination.totalPages >
-          1 && (
+        1 && (
           <div className="flex items-center justify-between">
 
             <p className="text-sm text-slate-500">
@@ -707,8 +718,8 @@ function StatBox({
   label: string;
 
   value:
-    | string
-    | number;
+  | string
+  | number;
 }) {
   return (
     <div className="rounded-lg border bg-slate-50 p-4">

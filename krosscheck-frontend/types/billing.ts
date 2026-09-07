@@ -342,6 +342,28 @@ export interface BillingPaymentWithRelations
   };
 }
 
+export interface BillingAuditActivity {
+  id: string;
+
+  type: string;
+
+  action?: string | null;
+
+  description?: string | null;
+
+  actorType?: string | null;
+
+  actorId?: string | null;
+
+  actorName?: string | null;
+
+  metadata?: Record<string, unknown> | null;
+
+  createdAt: string;
+
+  updatedAt?: string | null;
+}
+
 export interface PaginatedBillingInvoices {
   data:
   BillingInvoice[];
@@ -370,4 +392,53 @@ export interface PaginatedBillingPayments {
 
     totalPages: number;
   };
+}
+
+export interface BillingSubscriberDetailResponse {
+  type:
+    | 'USER'
+    | 'ORGANIZATION';
+
+  subscriber: {
+    id: string;
+
+    firstName?: string | null;
+    lastName?: string | null;
+
+    email?: string | null;
+    phone?: string | null;
+
+    name?: string;
+    slug?: string | null;
+
+    createdAt: string;
+    updatedAt?: string;
+  };
+
+  summary: {
+    subscriptions: number;
+
+    activeSubscriptions: number;
+    pendingSubscriptions: number;
+    expiredSubscriptions: number;
+    canceledSubscriptions: number;
+
+    totalPaid: number;
+
+    invoiceCount: number;
+    paymentAttempts: number;
+    completedPayments: number;
+  };
+
+  subscriptions:
+    BillingSubscriptionSummary[];
+
+  invoices:
+    BillingInvoice[];
+
+  payments:
+    BillingPaymentWithRelations[];
+
+  activity:
+    BillingAuditActivity[];
 }

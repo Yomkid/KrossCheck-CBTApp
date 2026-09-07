@@ -526,6 +526,20 @@ export class SubscriptionsController {
         );
     }
 
+    @Get('admin/billing/subscribers/:type/:id')
+    async getAdminSubscriberDetail(
+        @Param('type')
+        type: 'user' | 'org',
+
+        @Param('id')
+        id: string,
+    ) {
+        return this.subscriptionsService.getAdminSubscriberDetail(
+            type,
+            id,
+        );
+    }
+
     // ==========================================
     // ⚠️ DYNAMIC ROUTE - MUST BE LAST!
     // This catches anything that doesn't match above routes

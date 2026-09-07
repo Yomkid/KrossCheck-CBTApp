@@ -3964,4 +3964,372 @@ export class SubscriptionsService {
         return updated;
     }
 
+
+    // ============================================================
+    // ADMIN BILLING - SUBSCRIBER DETAIL
+    // ============================================================
+
+    async getAdminSubscriberDetail(
+        type: 'user' | 'org',
+        subscriberId: string,
+    ) {
+        const normalizedType =
+            type.toLowerCase();
+
+        if (
+            normalizedType !== 'user' &&
+            normalizedType !== 'org'
+        ) {
+            throw new BadRequestException(
+                'Subscriber type must be user or org',
+            );
+        }
+
+        const subscriptionWhere =
+            normalizedType === 'user'
+                ? {
+                    userId: subscriberId,
+                }
+                : {
+                    orgId: subscriberId,
+                };
+
+        // ==========================================================
+        // CUSTOMER
+        // ==========================================================
+
+        let subscriber: any;
+
+        if (normalizedType === 'user') {
+            subscriber =
+                await this.prisma.user.findUnique({
+                    where: {
+                        id: subscriberId,
+                    },
+
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        email: true,
+                        phone: true,
+                        createdAt: true,
+                        updatedAt: true,
+                    },
+                });
+        } else {
+            subscriber =
+                await this.prisma.organization.findUnique({
+                    where: {
+                        id: subscriberId,
+                    },
+
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        createdAt: true,
+                        updatedAt: true,
+                    },
+                });
+        }
+
+        if (!subscriber) {
+            throw new NotFoundException(
+                'Subscriber not found',
+            );
+        }
+
+        // ==========================================================
+        // SUBSCRIPTIONS
+        // ==========================================================
+
+        const subscriptions =
+            await this.prisma.subscription.findMany({
+                where:
+                    subscriptionWhere,
+
+                include: {
+                    plan: {
+                        include: {
+                            subscriptionProduct:
+                                true,
+
+                            planEntitlements:
+                                true,
+                        },
+                    },
+
+                    sector: {
+                        select: {
+                            id: true,
+                            name: true,
+                            code: true,
+                            type: true,
+                        },
+                    },
+
+                    invoices: {
+                        orderBy: {
+                            createdAt:
+                                'desc',
+                        },
+
+                        include: {
+                            payment: {
+                                orderBy: {
+                                    createdAt:
+                                        'desc',
+                                },
+                            },
+                        },
+                    },
+                },
+
+                orderBy: {
+                    createdAt:
+                        'desc',
+                },
+            });
+
+        // ==========================================================
+        // METRICS
+        // ==========================================================
+
+        const now =
+            new Date();
+
+        let totalPaid = 0;
+        let invoiceCount = 0;
+        let paymentAttempts = 0;
+        let completedPayments = 0;
+
+        for (
+            const subscription
+            of subscriptions
+        ) {
+            invoiceCount +=
+                subscription.invoices.length;
+
+            for (
+                const invoice
+                of subscription.invoices
+            ) {
+                if (
+                    invoice.status ===
+                    'PAID'
+                ) {
+                    totalPaid +=
+                        Number(
+                            invoice.amount ||
+                            0,
+                        );
+                }
+
+                paymentAttempts +=
+                    invoice.payment.length;
+
+                completedPayments +=
+                    invoice.payment.filter(
+                        (payment) =>
+                            payment.status ===
+                            'COMPLETED',
+                    ).length;
+            }
+        }
+
+        const activeSubscriptions =
+            subscriptions.filter(
+                (subscription) =>
+                    subscription.status ===
+                    'ACTIVE' &&
+                    subscription.endDate >
+                    now,
+            ).length;
+
+        const pendingSubscriptions =
+            subscriptions.filter(
+                (subscription) =>
+                    subscription.status ===
+                    'PENDING',
+            ).length;
+
+        const expiredSubscriptions =
+            subscriptions.filter(
+                (subscription) =>
+                    subscription.status ===
+                    'EXPIRED' ||
+                    subscription.endDate <=
+                    now,
+            ).length;
+
+        const canceledSubscriptions =
+            subscriptions.filter(
+                (subscription) =>
+                    subscription.status ===
+                    'CANCELED',
+            ).length;
+
+        // ==========================================================
+        // ALL INVOICES
+        // ==========================================================
+
+        const invoices =
+            subscriptions.flatMap(
+                (subscription) =>
+                    subscription.invoices.map(
+                        (invoice) => ({
+                            ...invoice,
+
+                            subscription: {
+                                id:
+                                    subscription.id,
+
+                                status:
+                                    subscription.status,
+
+                                plan:
+                                    subscription.plan,
+
+                                sector:
+                                    subscription.sector,
+                            },
+                        }),
+                    ),
+            );
+
+        invoices.sort(
+            (a, b) =>
+                new Date(
+                    b.createdAt,
+                ).getTime() -
+                new Date(
+                    a.createdAt,
+                ).getTime(),
+        );
+
+        // ==========================================================
+        // ALL PAYMENTS
+        // ==========================================================
+
+        const payments =
+            invoices.flatMap(
+                (invoice) =>
+                    invoice.payment.map(
+                        (payment) => ({
+                            ...payment,
+
+                            invoice: {
+                                id:
+                                    invoice.id,
+
+                                invoiceNumber:
+                                    invoice.invoiceNumber,
+
+                                amount:
+                                    invoice.amount,
+
+                                status:
+                                    invoice.status,
+                            },
+
+                            subscription:
+                                invoice.subscription,
+                        }),
+                    ),
+            );
+
+        payments.sort(
+            (a, b) =>
+                new Date(
+                    b.createdAt,
+                ).getTime() -
+                new Date(
+                    a.createdAt,
+                ).getTime(),
+        );
+
+        // ==========================================================
+        // BILLING AUDIT ACTIVITY
+        // ==========================================================
+
+        const subscriptionIds =
+            subscriptions.map(
+                (subscription) =>
+                    subscription.id,
+            );
+
+        const activity =
+            subscriptionIds.length > 0
+                ? await this.prisma.auditLog.findMany({
+                    where: {
+                        entityType:
+                            'Subscription',
+
+                        entityId: {
+                            in:
+                                subscriptionIds,
+                        },
+                    },
+
+                    include: {
+                        user: {
+                            select: {
+                                id: true,
+                                firstName: true,
+                                lastName: true,
+                                email: true,
+                            },
+                        },
+                    },
+
+                    orderBy: {
+                        createdAt:
+                            'desc',
+                    },
+
+                    take: 100,
+                })
+                : [];
+
+        return {
+            type:
+                normalizedType ===
+                    'user'
+                    ? 'USER'
+                    : 'ORGANIZATION',
+
+            subscriber,
+
+            summary: {
+                subscriptions:
+                    subscriptions.length,
+
+                activeSubscriptions,
+
+                pendingSubscriptions,
+
+                expiredSubscriptions,
+
+                canceledSubscriptions,
+
+                totalPaid,
+
+                invoiceCount,
+
+                paymentAttempts,
+
+                completedPayments,
+            },
+
+            subscriptions,
+
+            invoices,
+
+            payments,
+
+            activity,
+        };
+    }
+
 }
