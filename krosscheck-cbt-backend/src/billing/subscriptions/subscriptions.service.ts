@@ -8,6 +8,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
+import { AuditLogsService } from '../../audit-logs/audit-logs.service';
 
 export interface AccessCheckResult {
     hasAccess: boolean;
@@ -23,11 +24,18 @@ export interface SubscriptionResponse {
     accessGranted?: string;
 }
 
+interface BillingAdminActionContext {
+    adminUserId: string;
+    ipAddress?: string;
+    userAgent?: string;
+}
+
 @Injectable()
 export class SubscriptionsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly paymentsService: PaymentsService,
+        private readonly auditLogsService: AuditLogsService,
     ) { }
 
     // ============================================================
@@ -3513,135 +3521,13 @@ export class SubscriptionsService {
 
 
     // ============================================================
-    // ADMIN - CANCEL SUBSCRIPTION
-    // ============================================================
-
-    async adminCancelSubscription(
-        subscriptionId: string,
-        options?: {
-            reason?: string;
-        },
-    ) {
-        const subscription =
-            await this.prisma.subscription.findUnique({
-                where: {
-                    id: subscriptionId,
-                },
-
-                include: {
-                    plan: true,
-                    sector: true,
-                    user: true,
-                    org: true,
-                },
-            });
-
-        if (!subscription) {
-            throw new NotFoundException(
-                'Subscription not found',
-            );
-        }
-
-        if (
-            subscription.status ===
-            'CANCELED'
-        ) {
-            throw new BadRequestException(
-                'Subscription is already canceled',
-            );
-        }
-
-        if (
-            subscription.status ===
-            'EXPIRED'
-        ) {
-            throw new BadRequestException(
-                'Expired subscriptions cannot be canceled',
-            );
-        }
-
-        const canceledAt =
-            new Date();
-
-        const updated =
-            await this.prisma.subscription.update({
-                where: {
-                    id: subscriptionId,
-                },
-
-                data: {
-                    status:
-                        'CANCELED',
-
-                    canceledAt,
-
-                    /*
-                     * Immediate cancellation:
-                     * access ends now.
-                     */
-                    endDate:
-                        canceledAt,
-                },
-
-                include: {
-                    plan: {
-                        include: {
-                            subscriptionProduct:
-                                true,
-                        },
-                    },
-
-                    sector: true,
-
-                    user: {
-                        select: {
-                            id: true,
-                            firstName: true,
-                            lastName: true,
-                            email: true,
-                        },
-                    },
-
-                    org: true,
-
-                    invoices: true,
-                },
-            });
-
-        if (
-            updated.sectorId
-        ) {
-            await this.updateSectorSubscriberCount(
-                updated.sectorId,
-            );
-        }
-
-        console.log(
-            '🚫 Admin canceled subscription:',
-            {
-                subscriptionId,
-
-                reason:
-                    options?.reason ||
-                    null,
-
-                canceledAt,
-            },
-        );
-
-        return updated;
-    }
-
-    // ============================================================
     // ADMIN - EXTEND SUBSCRIPTION
     // ============================================================
 
     async adminExtendSubscription(
-        subscriptionId: string,
-        days: number,
-        options?: {
-            reason?: string;
-        },
+subscriptionId: string, days: number, options?: {
+    reason?: string;
+}, p0?: { adminUserId: string; ipAddress: any; userAgent: any; },
     ) {
         if (
             !Number.isInteger(days) ||
@@ -3784,14 +3670,17 @@ export class SubscriptionsService {
 
 
     // ============================================================
-    // ADMIN - RECONCILE / ACTIVATE SUBSCRIPTION
+    // ADMIN BILLING - RECONCILE SUBSCRIPTION
     // ============================================================
 
     async adminReconcileSubscription(
         subscriptionId: string,
-        options?: {
+
+        options: {
             reason?: string;
         },
+
+        context: BillingAdminActionContext,
     ) {
         const subscription =
             await this.prisma.subscription.findUnique({
@@ -3853,10 +3742,6 @@ export class SubscriptionsService {
                         'COMPLETED',
                 );
 
-        /*
-         * Do NOT activate unpaid subscriptions
-         * using reconciliation.
-         */
         if (
             !paidInvoice &&
             !completedPayment
@@ -3866,19 +3751,19 @@ export class SubscriptionsService {
             );
         }
 
-        const now =
-            new Date();
+        const previousStatus =
+            subscription.status;
 
-        /*
-         * If a payment has a paidAt timestamp,
-         * use it as the activation point.
-         */
+        const previousStartDate =
+            subscription.startDate;
+
+        const previousEndDate =
+            subscription.endDate;
+
         const activationDate =
-            completedPayment
-                ?.paidAt ||
-            paidInvoice
-                ?.paidAt ||
-            now;
+            completedPayment?.paidAt ||
+            paidInvoice?.paidAt ||
+            new Date();
 
         const endDate =
             this.calculateEndDate(
@@ -3890,8 +3775,7 @@ export class SubscriptionsService {
         const updated =
             await this.prisma.subscription.update({
                 where: {
-                    id:
-                        subscriptionId,
+                    id: subscriptionId,
                 },
 
                 data: {
@@ -3936,30 +3820,83 @@ export class SubscriptionsService {
                 },
             });
 
-        if (
-            updated.sectorId
-        ) {
+        if (updated.sectorId) {
             await this.updateSectorSubscriberCount(
                 updated.sectorId,
             );
         }
 
-        console.log(
-            '🔄 Admin reconciled subscription:',
-            {
+        await this.auditLogsService.log({
+            userId:
+                context.adminUserId,
+
+            action:
+                'BILLING_SUBSCRIPTION_RECONCILED',
+
+            entityType:
+                'Subscription',
+
+            entityId:
                 subscriptionId,
 
-                paidInvoiceId:
-                    paidInvoice?.id,
+            metadata: {
+                reason:
+                    options.reason || null,
+
+                previousStatus,
+
+                newStatus:
+                    'ACTIVE',
+
+                previousStartDate:
+                    previousStartDate.toISOString(),
+
+                newStartDate:
+                    activationDate.toISOString(),
+
+                previousEndDate:
+                    previousEndDate.toISOString(),
+
+                newEndDate:
+                    endDate.toISOString(),
+
+                planId:
+                    subscription.planId,
+
+                planName:
+                    subscription.plan.name,
+
+                invoiceId:
+                    paidInvoice?.id || null,
+
+                invoiceNumber:
+                    paidInvoice?.invoiceNumber ||
+                    null,
 
                 paymentId:
-                    completedPayment?.id,
-
-                reason:
-                    options?.reason ||
+                    completedPayment?.id ||
                     null,
+
+                paymentReference:
+                    completedPayment?.reference ||
+                    null,
+
+                subscriberUserId:
+                    subscription.userId,
+
+                subscriberOrgId:
+                    subscription.orgId,
             },
-        );
+
+            ipAddress:
+                context.ipAddress,
+
+            userAgent:
+                context.userAgent,
+
+            notify: false,
+            mail: false,
+        });
 
         return updated;
     }
@@ -4330,6 +4267,358 @@ export class SubscriptionsService {
 
             activity,
         };
+    }
+
+    // ============================================================
+    // ADMIN BILLING - SUBSCRIPTION DETAIL
+    // ============================================================
+
+    async getAdminSubscriptionDetail(
+        subscriptionId: string,
+    ) {
+        const subscription =
+            await this.prisma.subscription.findUnique({
+                where: {
+                    id: subscriptionId,
+                },
+
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                            phone: true,
+                            createdAt: true,
+                        },
+                    },
+
+                    org: {
+                        select: {
+                            id: true,
+                            name: true,
+                            slug: true,
+                            createdAt: true,
+                        },
+                    },
+
+                    plan: {
+                        include: {
+                            subscriptionProduct: true,
+                            planEntitlements: true,
+                        },
+                    },
+
+                    sector: {
+                        select: {
+                            id: true,
+                            name: true,
+                            code: true,
+                            type: true,
+                            isPremium: true,
+                            isRestricted: true,
+                        },
+                    },
+
+                    invoices: {
+                        orderBy: {
+                            createdAt: 'desc',
+                        },
+
+                        include: {
+                            payment: {
+                                orderBy: {
+                                    createdAt: 'desc',
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+
+        if (!subscription) {
+            throw new NotFoundException(
+                'Subscription not found',
+            );
+        }
+
+        // ==========================================================
+        // AUDIT ACTIVITY
+        // ==========================================================
+
+        const activity =
+            await this.prisma.auditLog.findMany({
+                where: {
+                    entityType: 'Subscription',
+                    entityId: subscriptionId,
+                },
+
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+
+                    org: {
+                        select: {
+                            id: true,
+                            name: true,
+                            slug: true,
+                        },
+                    },
+                },
+
+                orderBy: {
+                    createdAt: 'desc',
+                },
+
+                take: 100,
+            });
+
+        // ==========================================================
+        // FINANCIAL SUMMARY
+        // ==========================================================
+
+        const totalPaid =
+            subscription.invoices.reduce(
+                (total, invoice) => {
+                    if (invoice.status !== 'PAID') {
+                        return total;
+                    }
+
+                    return (
+                        total +
+                        Number(invoice.amount || 0)
+                    );
+                },
+                0,
+            );
+
+        const completedPayments =
+            subscription.invoices.flatMap(
+                (invoice) =>
+                    invoice.payment.filter(
+                        (payment) =>
+                            payment.status ===
+                            'COMPLETED',
+                    ),
+            );
+
+        const paymentAttempts =
+            subscription.invoices.reduce(
+                (total, invoice) =>
+                    total +
+                    invoice.payment.length,
+                0,
+            );
+
+        const now =
+            new Date();
+
+        const remainingMilliseconds =
+            subscription.endDate.getTime() -
+            now.getTime();
+
+        const daysRemaining =
+            Math.max(
+                Math.ceil(
+                    remainingMilliseconds /
+                    (1000 * 60 * 60 * 24),
+                ),
+                0,
+            );
+
+        return {
+            subscription,
+
+            summary: {
+                totalPaid,
+
+                invoiceCount:
+                    subscription.invoices.length,
+
+                paymentAttempts,
+
+                completedPayments:
+                    completedPayments.length,
+
+                daysRemaining,
+
+                isCurrentlyActive:
+                    subscription.status ===
+                    'ACTIVE' &&
+                    subscription.endDate > now,
+            },
+
+            activity,
+        };
+    }
+
+    // ============================================================
+    // ADMIN BILLING - CANCEL SUBSCRIPTION
+    // ============================================================
+
+    async adminCancelSubscription(
+        subscriptionId: string,
+
+        options: {
+            reason?: string;
+        },
+
+        context: BillingAdminActionContext,
+    ) {
+        const subscription =
+            await this.prisma.subscription.findUnique({
+                where: {
+                    id: subscriptionId,
+                },
+
+                include: {
+                    plan: true,
+                    sector: true,
+                    user: true,
+                    org: true,
+                },
+            });
+
+        if (!subscription) {
+            throw new NotFoundException(
+                'Subscription not found',
+            );
+        }
+
+        if (
+            subscription.status ===
+            'CANCELED'
+        ) {
+            throw new BadRequestException(
+                'Subscription is already canceled',
+            );
+        }
+
+        if (
+            subscription.status ===
+            'EXPIRED'
+        ) {
+            throw new BadRequestException(
+                'Expired subscriptions cannot be canceled',
+            );
+        }
+
+        const previousStatus =
+            subscription.status;
+
+        const previousEndDate =
+            subscription.endDate;
+
+        const canceledAt =
+            new Date();
+
+        const updated =
+            await this.prisma.subscription.update({
+                where: {
+                    id: subscriptionId,
+                },
+
+                data: {
+                    status: 'CANCELED',
+
+                    canceledAt,
+
+                    endDate: canceledAt,
+                },
+
+                include: {
+                    plan: {
+                        include: {
+                            subscriptionProduct:
+                                true,
+                        },
+                    },
+
+                    sector: true,
+
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+
+                    org: true,
+
+                    invoices: true,
+                },
+            });
+
+        if (updated.sectorId) {
+            await this.updateSectorSubscriberCount(
+                updated.sectorId,
+            );
+        }
+
+        await this.auditLogsService.log({
+            userId:
+                context.adminUserId,
+
+            action:
+                'BILLING_SUBSCRIPTION_CANCELED',
+
+            entityType:
+                'Subscription',
+
+            entityId:
+                subscriptionId,
+
+            metadata: {
+                reason:
+                    options.reason || null,
+
+                planId:
+                    subscription.planId,
+
+                planName:
+                    subscription.plan.name,
+
+                sectorId:
+                    subscription.sectorId,
+
+                previousStatus,
+
+                newStatus:
+                    'CANCELED',
+
+                previousEndDate:
+                    previousEndDate.toISOString(),
+
+                newEndDate:
+                    canceledAt.toISOString(),
+
+                subscriberUserId:
+                    subscription.userId,
+
+                subscriberOrgId:
+                    subscription.orgId,
+            },
+
+            ipAddress:
+                context.ipAddress,
+
+            userAgent:
+                context.userAgent,
+
+            notify: false,
+            mail: false,
+        });
+
+        return updated;
     }
 
 }

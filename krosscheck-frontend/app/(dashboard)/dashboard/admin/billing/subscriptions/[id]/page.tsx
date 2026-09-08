@@ -1107,7 +1107,7 @@ export default function SubscriptionDetailPage() {
               {subscription.invoices.flatMap(
                 (invoice) =>
                   invoice.payment.map(
-                    (payment) => ({
+                    (payment: any) => ({
                       ...payment,
                       invoice,
                     }),

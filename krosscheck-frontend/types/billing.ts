@@ -41,6 +41,7 @@ export interface BillingSectorSummary {
 }
 
 export interface BillingInvoiceSummary {
+  payment: any;
   id: string;
 
   invoiceNumber: string;

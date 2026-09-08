@@ -8,14 +8,34 @@ import {
     Param,
     Query,
     BadRequestException,
+    UnauthorizedException,
 } from '@nestjs/common';
 import { SubscriptionResponse, SubscriptionsService } from './subscriptions.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+
+
 
 @Controller('subscriptions')
 @UseGuards(JwtAuthGuard)
 export class SubscriptionsController {
     constructor(private readonly subscriptionsService: SubscriptionsService) { }
+
+    private getAuthenticatedUserId(
+        req: any,
+    ): string {
+        const userId =
+            req.user?.id ||
+            req.user?.userId ||
+            req.user?.sub;
+
+        if (!userId) {
+            throw new UnauthorizedException(
+                'Authenticated user could not be resolved',
+            );
+        }
+
+        return userId;
+    }
 
     // ==========================================
     // ⚡ CRITICAL: Route Order Matters!
@@ -453,8 +473,30 @@ export class SubscriptionsController {
     }
 
 
+
+
     // ==========================================
-    // ADMIN - CANCEL SUBSCRIPTION
+    // ADMIN - EXTEND SUBSCRIPTION
+    // ==========================================
+
+
+    // ==========================================
+    // ADMIN BILLING - SUBSCRIPTION DETAIL
+    // ==========================================
+
+    @Get('admin/billing/subscriptions/:id')
+    async getAdminSubscriptionDetail(
+        @Param('id')
+        id: string,
+    ) {
+        return this.subscriptionsService.getAdminSubscriptionDetail(
+            id,
+        );
+    }
+
+
+    // ==========================================
+    // ADMIN BILLING - CANCEL
     // ==========================================
 
     @Post('admin/billing/subscriptions/:id/cancel')
@@ -466,19 +508,42 @@ export class SubscriptionsController {
         body: {
             reason?: string;
         },
+
+        @Req()
+        req: any,
     ) {
         return this.subscriptionsService.adminCancelSubscription(
             id,
+
             {
                 reason:
                     body.reason,
+            },
+
+            {
+                adminUserId:
+                    this.getAuthenticatedUserId(
+                        req,
+                    ),
+
+                ipAddress:
+                    req.ip,
+
+                userAgent:
+                    req.headers?.[
+                    'user-agent'
+                    ],
             },
         );
     }
 
 
     // ==========================================
-    // ADMIN - EXTEND SUBSCRIPTION
+    // ADMIN BILLING - EXTEND
+    // ==========================================
+
+    // ==========================================
+    // ADMIN BILLING - EXTEND
     // ==========================================
 
     @Post('admin/billing/subscriptions/:id/extend')
@@ -491,20 +556,42 @@ export class SubscriptionsController {
             days: number;
             reason?: string;
         },
+
+        @Req()
+        req: any,
     ) {
         return this.subscriptionsService.adminExtendSubscription(
             id,
-            body.days,
+
+            Number(
+                body.days,
+            ),
+
             {
                 reason:
                     body.reason,
+            },
+
+            {
+                adminUserId:
+                    this.getAuthenticatedUserId(
+                        req,
+                    ),
+
+                ipAddress:
+                    req.ip,
+
+                userAgent:
+                    req.headers?.[
+                    'user-agent'
+                    ],
             },
         );
     }
 
 
     // ==========================================
-    // ADMIN - RECONCILE SUBSCRIPTION
+    // ADMIN BILLING - RECONCILE
     // ==========================================
 
     @Post('admin/billing/subscriptions/:id/reconcile')
@@ -516,15 +603,35 @@ export class SubscriptionsController {
         body: {
             reason?: string;
         },
+
+        @Req()
+        req: any,
     ) {
         return this.subscriptionsService.adminReconcileSubscription(
             id,
+
             {
                 reason:
                     body.reason,
             },
+
+            {
+                adminUserId:
+                    this.getAuthenticatedUserId(
+                        req,
+                    ),
+
+                ipAddress:
+                    req.ip,
+
+                userAgent:
+                    req.headers?.[
+                    'user-agent'
+                    ],
+            },
         );
     }
+
 
     @Get('admin/billing/subscribers/:type/:id')
     async getAdminSubscriberDetail(
