@@ -342,26 +342,75 @@ export interface BillingPaymentWithRelations
   };
 }
 
+export interface BillingAuditActor {
+  id: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  email: string;
+}
+
 export interface BillingAuditActivity {
   id: string;
 
-  type: string;
+  orgId?: string | null;
+  userId?: string | null;
 
-  action?: string | null;
+  action: string;
 
-  description?: string | null;
+  entityType: string;
 
-  actorType?: string | null;
+  entityId?: string | null;
 
-  actorId?: string | null;
+  metadata?: Record<string, any> | null;
 
-  actorName?: string | null;
-
-  metadata?: Record<string, unknown> | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
 
   createdAt: string;
 
-  updatedAt?: string | null;
+  user?: BillingAuditActor | null;
+
+  org?: {
+    id: string;
+    name: string;
+    slug?: string | null;
+  } | null;
+}
+
+export interface BillingSubscriptionDetailResponse {
+  subscription:
+  BillingSubscriptionSummary & {
+    canceledAt?: string | null;
+
+    resourceType?: string | null;
+    resourceId?: string | null;
+
+    user?: (
+      BillingUserSummary & {
+        phone?: string | null;
+        createdAt?: string;
+      }
+    ) | null;
+
+    invoices: BillingInvoice[];
+  };
+
+  summary: {
+    totalPaid: number;
+
+    invoiceCount: number;
+
+    paymentAttempts: number;
+
+    completedPayments: number;
+
+    daysRemaining: number;
+
+    isCurrentlyActive: boolean;
+  };
+
+  activity:
+  BillingAuditActivity[];
 }
 
 export interface PaginatedBillingInvoices {
@@ -396,8 +445,8 @@ export interface PaginatedBillingPayments {
 
 export interface BillingSubscriberDetailResponse {
   type:
-    | 'USER'
-    | 'ORGANIZATION';
+  | 'USER'
+  | 'ORGANIZATION';
 
   subscriber: {
     id: string;
@@ -431,14 +480,15 @@ export interface BillingSubscriberDetailResponse {
   };
 
   subscriptions:
-    BillingSubscriptionSummary[];
+  BillingSubscriptionSummary[];
 
   invoices:
-    BillingInvoice[];
+  BillingInvoice[];
 
   payments:
-    BillingPaymentWithRelations[];
+  BillingPaymentWithRelations[];
 
   activity:
-    BillingAuditActivity[];
+  BillingAuditActivity[];
 }
+

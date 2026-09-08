@@ -6,6 +6,7 @@ import type {
     BillingOverviewResponse,
     BillingPaymentWithRelations,
     BillingSubscriberDetailResponse,
+    BillingSubscriptionDetailResponse,
     PaginatedBillingInvoices,
     PaginatedBillingPayments,
     PaginatedBillingSubscribers,
@@ -391,6 +392,21 @@ export const billingService = {
         const { data } =
             await apiClient.get<BillingSubscriberDetailResponse>(
                 `/subscriptions/admin/billing/subscribers/${type}/${subscriberId}`,
+                {
+                    withCredentials:
+                        true,
+                },
+            );
+
+        return data;
+    },
+
+    async getSubscriptionById(
+        subscriptionId: string,
+    ): Promise<BillingSubscriptionDetailResponse> {
+        const { data } =
+            await apiClient.get<BillingSubscriptionDetailResponse>(
+                `/subscriptions/admin/billing/subscriptions/${subscriptionId}`,
                 {
                     withCredentials:
                         true,

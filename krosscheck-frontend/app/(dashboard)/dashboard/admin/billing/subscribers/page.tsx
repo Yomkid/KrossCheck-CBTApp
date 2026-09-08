@@ -379,7 +379,7 @@ export default function SubscribersPage() {
                         className="cursor-pointer hover:bg-slate-50"
                         onClick={() =>
                           router.push(
-                            `/admin/billing/subscribers/${subscriber.type ===
+                            `/dashboard/admin/billing/subscribers/${subscriber.type ===
                               'ORGANIZATION'
                               ? 'org'
                               : 'user'

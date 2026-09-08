@@ -5,6 +5,8 @@ import {
     useState,
 } from 'react';
 
+import { useRouter } from 'next/navigation';
+
 import {
     CalendarClock,
     ChevronLeft,
@@ -371,6 +373,9 @@ export default function SubscriptionsPage() {
     ] =
         useState('');
 
+    const router =
+        useRouter();
+
     const [
         type,
         setType,
@@ -674,10 +679,13 @@ export default function SubscriptionsPage() {
                                     {data.data.map(
                                         (subscription) => (
                                             <tr
-                                                key={
-                                                    subscription.id
+                                                key={subscription.id}
+                                                onClick={() =>
+                                                    router.push(
+                                                        `/dashboard/admin/billing/subscriptions/${subscription.id}`,
+                                                    )
                                                 }
-                                                className="hover:bg-slate-50"
+                                                className="cursor-pointer hover:bg-slate-50"
                                             >
 
                                                 <td className="px-6 py-4">

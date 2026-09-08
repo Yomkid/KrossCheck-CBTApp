@@ -261,7 +261,7 @@ export default function SubscriberDetailPage() {
             className="mt-4"
             onClick={() =>
               router.push(
-                '/admin/billing/subscribers',
+                '/dashboard/admin/billing/subscribers',
               )
             }
           >
@@ -312,7 +312,7 @@ export default function SubscriberDetailPage() {
             className="-ml-3 mb-3"
             onClick={() =>
               router.push(
-                '/admin/billing/subscribers',
+                '/dashboard/admin/billing/subscribers',
               )
             }
           >
@@ -551,7 +551,7 @@ export default function SubscriberDetailPage() {
                         className="cursor-pointer hover:bg-slate-50"
                         onClick={() =>
                           router.push(
-                            `/admin/billing/subscriptions/${subscription.id}`,
+                            `/dashboard/admin/billing/subscriptions/${subscription.id}`,
                           )
                         }
                       >
