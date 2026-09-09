@@ -3594,9 +3594,7 @@ subscriptionId: string, days: number, options?: {
 
         const shouldReactivate =
             subscription.status ===
-            'EXPIRED' ||
-            subscription.status ===
-            'PAST_DUE';
+            'EXPIRED';
 
         const updated =
             await this.prisma.subscription.update({

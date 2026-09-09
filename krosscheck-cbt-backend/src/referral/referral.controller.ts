@@ -45,6 +45,13 @@ export class ReferralController {
         return this.referralService.getMyEarnings(user);
     }
 
+    @Get('my-dashboard')
+    async myDashboard(
+        @CurrentUser() user: User,
+    ) {
+        return this.referralService.getMyDashboard(user);
+    }
+
     /* =========================================================
        ADMIN — COMMISSION RULES
     ========================================================= */

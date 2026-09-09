@@ -296,4 +296,154 @@ export class ReferralService {
             earnings,
         };
     }
+
+
+    async getMyDashboard(user: User) {
+        const now = new Date();
+
+        const [referrals, earnings] = await Promise.all([
+            // Everyone registered under this user
+            this.prisma.user.findMany({
+                where: {
+                    referredById: user.id,
+                },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    createdAt: true,
+                    referralExpiresAt: true,
+                },
+                orderBy: {
+                    createdAt: 'desc',
+                },
+            }),
+
+            // All referral earnings, including reversed ones
+            this.prisma.referralEarning.findMany({
+                where: {
+                    referrerId: user.id,
+                },
+                orderBy: {
+                    createdAt: 'desc',
+                },
+                include: {
+                    referee: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                        },
+                    },
+                },
+            }),
+        ]);
+
+        // Only commissions that are still valid
+        const creditedEarnings = earnings.filter(
+            (earning) => earning.status === 'CREDITED',
+        );
+
+        // Unique people who have generated at least one valid commission
+        const paidRefereeIds = new Set(
+            creditedEarnings.map((earning) => earning.refereeId),
+        );
+
+        const totalReferrals = referrals.length;
+        const paidReferrals = paidRefereeIds.size;
+        const pendingReferrals = referrals.filter(
+            (referral) =>
+                !paidRefereeIds.has(referral.id) &&
+                (!referral.referralExpiresAt ||
+                    referral.referralExpiresAt >= now),
+        ).length;
+
+        const expiredReferrals = referrals.filter(
+            (referral) =>
+                !paidRefereeIds.has(referral.id) &&
+                referral.referralExpiresAt !== null &&
+                referral.referralExpiresAt < now,
+        ).length;
+
+        const totalEarned = creditedEarnings.reduce(
+            (sum, earning) =>
+                sum + Number(earning.commissionEarned),
+            0,
+        );
+
+        const totalTransactions = creditedEarnings.length;
+
+        const conversionRate =
+            totalReferrals > 0
+                ? Number(
+                    (
+                        (paidReferrals / totalReferrals) *
+                        100
+                    ).toFixed(2),
+                )
+                : 0;
+
+        // Build useful information for every referred user
+        const referralList = referrals.map((referral) => {
+            const referralEarnings = creditedEarnings.filter(
+                (earning) => earning.refereeId === referral.id,
+            );
+
+            const earnedFromReferral = referralEarnings.reduce(
+                (sum, earning) =>
+                    sum + Number(earning.commissionEarned),
+                0,
+            );
+
+            let status: 'REGISTERED' | 'PAID' | 'EXPIRED';
+
+            if (paidRefereeIds.has(referral.id)) {
+                status = 'PAID';
+            } else if (
+                referral.referralExpiresAt &&
+                referral.referralExpiresAt < now
+            ) {
+                status = 'EXPIRED';
+            } else {
+                status = 'REGISTERED';
+            }
+
+            return {
+                id: referral.id,
+                firstName: referral.firstName,
+                lastName: referral.lastName,
+                joinedAt: referral.createdAt,
+                referralExpiresAt: referral.referralExpiresAt,
+                status,
+                totalEarned: earnedFromReferral,
+                totalTransactions: referralEarnings.length,
+            };
+        });
+
+        return {
+            stats: {
+                totalReferrals,
+                paidReferrals,
+                pendingReferrals,
+                expiredReferrals,
+                conversionRate,
+                totalEarned,
+                totalTransactions,
+            },
+
+            referrals: referralList,
+
+            recentEarnings: earnings.slice(0, 20).map((earning) => ({
+                id: earning.id,
+                refereeId: earning.refereeId,
+                referee: earning.referee,
+                serviceKey: earning.serviceKey,
+                grossAmount: Number(earning.grossAmount),
+                commissionRate: Number(earning.commissionRate),
+                commissionEarned: Number(earning.commissionEarned),
+                status: earning.status,
+                createdAt: earning.createdAt,
+            })),
+        };
+    }
 }
