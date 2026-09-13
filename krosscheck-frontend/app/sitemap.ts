@@ -1,95 +1,146 @@
 // app/sitemap.ts
+
 import { MetadataRoute } from 'next';
 import { getSectors } from '@/lib/services/sectors';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://krosscheckapp.com';
-  
-  // Fetch all sectors for dynamic sitemap
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    'https://krosscheckapp.com';
+
+  const now = new Date();
+
+  /* ─────────────────────────────────────────────
+     Fetch sectors safely
+  ───────────────────────────────────────────── */
+
   let sectors: any[] = [];
+
   try {
-    sectors = await getSectors() || [];
+    const result = await getSectors();
+
+    if (Array.isArray(result)) {
+      sectors = result;
+    } else {
+      console.error(
+        '[SITEMAP] Expected sectors array but received:',
+        typeof result,
+        result
+      );
+
+      sectors = [];
+    }
   } catch (error) {
-    console.error('Error fetching sectors for sitemap:', error);
+    console.error(
+      '[SITEMAP] Error fetching sectors:',
+      error
+    );
+
+    sectors = [];
   }
 
-  // Base static routes for all features
-  const routes = [
+  /* ─────────────────────────────────────────────
+     Static routes
+  ───────────────────────────────────────────── */
+
+  const routes: MetadataRoute.Sitemap = [
     {
       url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily' as const,
+      lastModified: now,
+      changeFrequency: 'daily',
       priority: 1.0,
     },
     {
       url: `${baseUrl}/dashboard`,
-      lastModified: new Date(),
-      changeFrequency: 'daily' as const,
+      lastModified: now,
+      changeFrequency: 'daily',
       priority: 0.9,
     },
     {
       url: `${baseUrl}/dashboard/sectors`,
-      lastModified: new Date(),
-      changeFrequency: 'daily' as const,
+      lastModified: now,
+      changeFrequency: 'daily',
       priority: 0.9,
     },
     {
       url: `${baseUrl}/dashboard/simulator`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
+      lastModified: now,
+      changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
       url: `${baseUrl}/dashboard/services`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
+      lastModified: now,
+      changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
       url: `${baseUrl}/dashboard/discussions`,
-      lastModified: new Date(),
-      changeFrequency: 'daily' as const,
+      lastModified: now,
+      changeFrequency: 'daily',
       priority: 0.7,
     },
     {
       url: `${baseUrl}/e-learning`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
+      lastModified: now,
+      changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
       url: `${baseUrl}/dashboard/crosscheck`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly' as const,
+      lastModified: now,
+      changeFrequency: 'monthly',
       priority: 0.6,
     },
     {
       url: `${baseUrl}/dashboard/academic-records`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
+      lastModified: now,
+      changeFrequency: 'weekly',
       priority: 0.7,
     },
     {
       url: `${baseUrl}/dashboard/wallet`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
+      lastModified: now,
+      changeFrequency: 'weekly',
       priority: 0.6,
     },
     {
       url: `${baseUrl}/dashboard/analytics`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
+      lastModified: now,
+      changeFrequency: 'weekly',
       priority: 0.7,
     },
   ];
 
-  // Dynamic sector routes
-  const sectorRoutes = sectors.map((sector) => ({
-    url: `${baseUrl}/dashboard/sectors/${sector.id}`,
-    lastModified: sector.updatedAt ? new Date(sector.updatedAt) : new Date(),
-    changeFrequency: 'weekly' as const,
-    priority: 0.8,
-  }));
+  /* ─────────────────────────────────────────────
+     Dynamic sector routes
+  ───────────────────────────────────────────── */
 
-  return [...routes, ...sectorRoutes];
+  const sectorRoutes: MetadataRoute.Sitemap =
+    sectors
+      .filter(
+        (sector) =>
+          sector &&
+          typeof sector.id === 'string'
+      )
+      .map((sector) => ({
+        url: `${baseUrl}/dashboard/sectors/${sector.id}`,
+
+        lastModified: sector.updatedAt
+          ? new Date(sector.updatedAt)
+          : now,
+
+        changeFrequency: 'weekly' as const,
+
+        priority: 0.8,
+      }));
+
+  /* ─────────────────────────────────────────────
+     Final sitemap
+  ───────────────────────────────────────────── */
+
+  return [
+    ...routes,
+    ...sectorRoutes,
+  ];
 }
