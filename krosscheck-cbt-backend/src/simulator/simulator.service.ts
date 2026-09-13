@@ -17,10 +17,15 @@ import { FlagQuestionDto } from './dto/flag-question.dto';
 @Injectable()
 export class SimulatorService {
     private readonly logger = new Logger(SimulatorService.name);
+    private readonly MAX_ACTIVE_SIMULATORS = 3;
+    private readonly ACTIVE_SESSION_HOURS = 6;
+
+
 
     constructor(
         private prisma: PrismaService,
         private audit: AuditLogsService,
+
     ) { }
 
     /* ---------------- SUBSCRIPTION VALIDATION ---------------- */
@@ -379,15 +384,14 @@ export class SimulatorService {
         }
 
         // 2. Check concurrent sessions
-        const activeSessions = await this.prisma.simulatorSession.count({
-            where: {
-                userId,
-                status: 'IN_PROGRESS',
-                startedAt: {
-                    gte: new Date(Date.now() - 24 * 60 * 60 * 1000)
-                }
-            }
-        });
+        const activeSessions = await this.getActiveSimulatorCount(userId);
+
+        if (activeSessions >= this.MAX_ACTIVE_SIMULATORS) {
+            throw new ConflictException(
+                `You already have ${this.MAX_ACTIVE_SIMULATORS} active simulator sessions. ` +
+                `Continue, submit, or cancel one before starting another.`
+            );
+        }
 
         if (activeSessions >= 3) {
             throw new ConflictException('Maximum 3 active simulators allowed');
@@ -1113,12 +1117,18 @@ export class SimulatorService {
     /* ---------------- AUTO-CLEANUP EXPIRED SESSIONS ---------------- */
     @Cron(CronExpression.EVERY_HOUR)
     async cleanupExpiredSessions() {
-        const expiredTime = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const expiredTime = new Date(
+            Date.now() - this.ACTIVE_SESSION_HOURS * 60 * 60 * 1000
+        );
 
         const expired = await this.prisma.simulatorSession.updateMany({
             where: {
-                status: 'IN_PROGRESS',
-                startedAt: { lt: expiredTime }
+                status: {
+                    in: ['IN_PROGRESS', 'PAUSED']
+                },
+                startedAt: {
+                    lt: expiredTime
+                }
             },
             data: {
                 status: 'EXPIRED'
@@ -1126,7 +1136,9 @@ export class SimulatorService {
         });
 
         if (expired.count > 0) {
-            this.logger.log(`Cleaned up ${expired.count} expired simulator sessions`);
+            this.logger.log(
+                `Cleaned up ${expired.count} expired simulator sessions`
+            );
         }
     }
 
@@ -1135,17 +1147,31 @@ export class SimulatorService {
     // Add these methods to your SimulatorService
 
     async getActiveSessions(userId: string) {
+        const cutoff = new Date(
+            Date.now() - this.ACTIVE_SESSION_HOURS * 60 * 60 * 1000
+        );
+
         return this.prisma.simulatorSession.findMany({
             where: {
                 userId,
-                status: 'IN_PROGRESS'
+                status: {
+                    in: ['IN_PROGRESS', 'PAUSED']
+                },
+                startedAt: {
+                    gte: cutoff
+                }
             },
             include: {
                 sector: {
-                    select: { id: true, name: true }
+                    select: {
+                        id: true,
+                        name: true
+                    }
                 }
             },
-            orderBy: { startedAt: 'desc' }
+            orderBy: {
+                startedAt: 'desc'
+            }
         });
     }
 
@@ -1680,25 +1706,36 @@ export class SimulatorService {
     async checkSimulatorAvailability(userId: string, sectorId: string) {
         const accessCheck = await this.validateSimulatorAccess(userId, sectorId);
 
-        const activeCount = await this.prisma.simulatorSession.count({
-            where: {
-                userId,
-                status: 'IN_PROGRESS'
-            }
-        });
+        const activeCount = await this.getActiveSimulatorCount(userId);
 
         const availableExams = await this.prisma.sectorExam.count({
             where: { sectorId }
         });
 
+        let reason: string | null = null;
+
+        if (!accessCheck.hasAccess) {
+            reason = accessCheck.reason || 'You do not have access to this simulator.';
+        } else if (activeCount >= this.MAX_ACTIVE_SIMULATORS) {
+            reason =
+                `You already have ${this.MAX_ACTIVE_SIMULATORS} active simulator sessions. ` +
+                `Continue, submit, or cancel one before starting another.`;
+        } else if (availableExams === 0) {
+            reason = 'No exams are currently available for this simulator.';
+        }
+
         return {
-            canStart: accessCheck.hasAccess && activeCount < 3,
-            isPremium: accessCheck.subscription ? true : false,
+            canStart:
+                accessCheck.hasAccess &&
+                activeCount < this.MAX_ACTIVE_SIMULATORS &&
+                availableExams > 0,
+
+            isPremium: !!accessCheck.subscription,
             hasSubscription: !!accessCheck.subscription,
             activeSessionsCount: activeCount,
-            maxActiveSessions: 3,
+            maxActiveSessions: this.MAX_ACTIVE_SIMULATORS,
             availableExams,
-            reason: accessCheck.hasAccess ? null : accessCheck.reason
+            reason
         };
     }
 
@@ -2117,6 +2154,24 @@ export class SimulatorService {
 
         // Use existing start method
         return this.start(userId, dto as any, req);
+    }
+
+    private async getActiveSimulatorCount(userId: string): Promise<number> {
+        const cutoff = new Date(
+            Date.now() - this.ACTIVE_SESSION_HOURS * 60 * 60 * 1000
+        );
+
+        return this.prisma.simulatorSession.count({
+            where: {
+                userId,
+                status: {
+                    in: ['IN_PROGRESS', 'PAUSED']
+                },
+                startedAt: {
+                    gte: cutoff
+                }
+            }
+        });
     }
 
 }
