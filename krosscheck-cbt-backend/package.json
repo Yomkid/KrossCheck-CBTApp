@@ -135,5 +135,13 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "allowScripts": {
+    "@prisma/client@6.11.1": true,
+    "@prisma/engines@6.11.1": true,
+    "prisma@6.11.1": true,
+    "bcrypt@6.0.0": true,
+    "@swc/core@1.12.9": true,
+    "esbuild@0.25.10": true
   }
 }

@@ -1,4 +1,4 @@
-import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
+﻿import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
 // import { SentryModule } from './sentry/sentry.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
@@ -20,7 +20,7 @@ import { InvoicesModule } from './billing/invoices/invoices.module';
 import { PaymentsModule } from './billing/payments/payments.module';
 import { TransactionsModule } from './billing/transactions/transactions.module';
 import { PrismaModule } from './prisma/prisma.module';
-import { RolesModule } from './organizations/roles/roles.module';  // 👈 Add this
+import { RolesModule } from './organizations/roles/roles.module';  // ðŸ‘ˆ Add this
 import { PermissionsModule } from './organizations/permissions/permissions.module';
 import { MenusModule } from './menus/menus.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -50,12 +50,13 @@ import { ProjecthubModule } from './projecthub/projecthub.module';
 import { AdminWalletModule } from './projecthub/admin-wallet/admin-wallet.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
 import { ReferralModule } from './referral/referral.module';
+import { PastQuestionsModule } from './past-questions/past-questions.module';
 
 import { SubscriptionProductsModule } from './billing/subscriptions/subscription-products/subscription-products.module';
 
 @Module({
   imports: [
-    // 👇 This makes http://localhost:5000/uploads/* serve static files
+    // ðŸ‘‡ This makes http://localhost:5000/uploads/* serve static files
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'uploads'),
       serveRoot: '/uploads',
@@ -107,6 +108,7 @@ import { SubscriptionProductsModule } from './billing/subscriptions/subscription
     EntitlementsModule,
     ReferralModule,
     SubscriptionProductsModule,
+    PastQuestionsModule,
   ],
   controllers: [AppController],
   providers: [
@@ -118,3 +120,4 @@ import { SubscriptionProductsModule } from './billing/subscriptions/subscription
   ],
 })
 export class AppModule { }
+

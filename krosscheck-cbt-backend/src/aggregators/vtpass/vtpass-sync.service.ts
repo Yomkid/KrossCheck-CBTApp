@@ -1,11 +1,12 @@
 // src/aggregators/vtpass/vtpass-sync.service.ts
-import { Injectable, BadRequestException, Logger } from '@nestjs/common'
+import { Injectable, BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common'
 import axios from 'axios'
 import { AggregatorPriceSync } from '../interfaces/aggregator-price-sync.interface'
 
 @Injectable()
 export class VTPassSyncService implements AggregatorPriceSync {
   private readonly logger = new Logger(VTPassSyncService.name)
+  private readonly enabled: boolean
   private readonly baseUrl = process.env.VTPASS_BASE_URL || 'https://sandbox.vtpass.com'
   private readonly apiKey = process.env.VTPASS_API_KEY
   private readonly publicKey = process.env.VTPASS_PUBLIC_KEY
@@ -17,7 +18,45 @@ export class VTPassSyncService implements AggregatorPriceSync {
     'NECO': 'neco',
   }
 
+  constructor() {
+    const requiredKeys = [
+      'VTPASS_USERNAME',
+      'VTPASS_PASSWORD',
+      'VTPASS_API_KEY',
+      'VTPASS_PUBLIC_KEY',
+    ]
+
+    const missingKeys = requiredKeys.filter(
+      key => !process.env[key]?.trim(),
+    )
+
+    const setting = process.env.VTPASS_ENABLED?.trim().toLowerCase()
+
+    if (setting && !['true', 'false'].includes(setting)) {
+      throw new Error('VTPASS_ENABLED must be either true or false')
+    }
+
+    this.enabled =
+      setting === 'true' ||
+      (setting !== 'false' && missingKeys.length === 0)
+
+    if (this.enabled && missingKeys.length > 0) {
+      throw new Error(
+        `VTPass is enabled but these credentials are missing: ${missingKeys.join(', ')}`,
+      )
+    }
+  }
+
+  private assertEnabled(): void {
+    if (!this.enabled) {
+      throw new ServiceUnavailableException(
+        'VTPass price synchronization is disabled or not configured.',
+      )
+    }
+  }
   async getServiceVariations(serviceCode: string) {
+        this.assertEnabled()
+
     try {
       // Map internal code to VTPASS service ID
       const vtpassServiceId = this.serviceMapping[serviceCode.toUpperCase()]
@@ -79,6 +118,8 @@ export class VTPassSyncService implements AggregatorPriceSync {
   }
 
   async checkServiceAvailability(serviceCode: string): Promise<boolean> {
+        this.assertEnabled()
+
     try {
       const vtpassServiceId = this.serviceMapping[serviceCode.toUpperCase()]
       

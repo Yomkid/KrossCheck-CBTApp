@@ -5,66 +5,61 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { join } from 'path';
-import * as fs from 'fs';
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { StorageService } from '../storage/storage.service';
+import { createUploadKey } from '../storage/storage-key.util';
 
 @Injectable()
 export class UploadsService {
-  private s3: S3Client | null = null;
-  private driver = process.env.UPLOAD_DRIVER || 'local';
-
   constructor(
-    private prisma: PrismaService,
-    private audit: AuditLogsService,
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditLogsService,
+    private readonly storage: StorageService,
+  ) {}
+
+  async uploadFile(
+    orgId: string,
+    userId: string,
+    file: Express.Multer.File,
+    req?: any,
   ) {
-    if (this.driver === 's3') {
-      this.s3 = new S3Client({
-        region: process.env.AWS_REGION,
-        credentials: {
-          accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+    if (!file?.buffer) {
+      throw new BadRequestException('No file provided or file buffer is unavailable');
+    }
+
+    if (!orgId || !userId) {
+      throw new BadRequestException('Missing orgId or userId');
+    }
+
+    const key = createUploadKey(orgId, file.originalname);
+    const provider = await this.storage.upload(
+      key,
+      file.buffer,
+      file.mimetype || 'application/octet-stream',
+    );
+
+    let created;
+
+    try {
+      created = await this.prisma.upload.create({
+        data: {
+          orgId,
+          createdBy: userId,
+          filename: file.originalname,
+          mimetype: file.mimetype || 'application/octet-stream',
+          size: file.size,
+          url: key,
+          storageProvider: provider,
         },
       });
+    } catch (error) {
+      // Avoid leaving an untracked object if the database insert fails.
+      try {
+        await this.storage.delete(provider, key);
+      } catch {
+        // Preserve the original database error. Orphan cleanup can retry later.
+      }
+      throw error;
     }
-  }
-
-  async uploadFile(orgId: string, userId: string, file: Express.Multer.File, req?: any) {
-    if (!file) throw new BadRequestException('No file provided');
-    if (!orgId || !userId) throw new BadRequestException('Missing orgId or userId');
-
-    let filename: string;
-    let url: string;
-
-    if (this.driver === 's3' && this.s3) {
-      filename = `${orgId}/${Date.now()}-${file.originalname}`;
-      await this.s3.send(new PutObjectCommand({
-        Bucket: process.env.AWS_S3_BUCKET!,
-        Key: filename,
-        Body: file.buffer,
-        ContentType: file.mimetype,
-      }));
-      url = filename; // store relative path for S3
-    } else {
-      const uploadDir = join(process.cwd(), 'uploads');
-      if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-
-      filename = `${Date.now()}-${file.originalname}`;
-      fs.writeFileSync(join(uploadDir, filename), file.buffer);
-
-      url = filename; // store relative path
-    }
-
-    const created = await this.prisma.upload.create({
-      data: {
-        orgId,
-        createdBy: userId,
-        filename: file.originalname,
-        mimetype: file.mimetype,
-        size: file.size,
-        url, // store relative path in DB
-      },
-    });
 
     await this.audit.log({
       orgId,
@@ -73,19 +68,23 @@ export class UploadsService {
       entityType: 'Upload',
       entityId: created.id,
       entityName: created.filename,
-      metadata: { mimetype: created.mimetype, size: created.size },
+      metadata: {
+        mimetype: created.mimetype,
+        size: created.size,
+        storageProvider: provider,
+      },
       ipAddress: req?.ip,
       userAgent: req?.headers?.['user-agent'],
     });
 
-    // ✅ Return absolute URL for consistency
-    const baseUrl = process.env.BACKEND_URL || 'http://localhost:5000';
-    const absoluteUrl = `${baseUrl}/files/${created.url}`; // 👈 Use the stored URL
+    const baseUrl = (process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
+    const fileUrl = `${baseUrl}/uploads/files/${created.id}`;
 
     return {
       id: created.id,
       filename: created.filename,
-      file: { url: absoluteUrl }, // 👈 Absolute URL here too
+      file: { url: fileUrl },
+      url: fileUrl,
       mimetype: created.mimetype,
       size: created.size,
       createdAt: created.createdAt,
@@ -94,23 +93,30 @@ export class UploadsService {
     };
   }
 
-
   async remove(orgId: string, uploadId: string, userId: string, req?: any) {
-    const upload = await this.prisma.upload.findUnique({ where: { id: uploadId } });
+    const upload = await this.prisma.upload.findUnique({
+      where: { id: uploadId },
+    });
+
     if (!upload || upload.orgId !== orgId) {
       throw new NotFoundException('Upload not found');
     }
+    const linkedPastQuestion = await this.prisma.pastQuestion.findUnique({
+      where: { uploadId },
+      select: { id: true },
+    });
 
-    if (this.driver === 's3' && this.s3 && upload.url.startsWith('http')) {
-      const key = upload.url.replace(`${process.env.AWS_S3_BASE_URL}/`, '');
-      await this.s3.send(new DeleteObjectCommand({
-        Bucket: process.env.AWS_S3_BUCKET!,
-        Key: key,
-      }));
-    } else {
-      const filePath = join(process.cwd(), 'uploads', upload.url.split('/').pop()!);
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    if (linkedPastQuestion) {
+      throw new BadRequestException(
+        'This upload is linked to a past question and cannot be deleted directly',
+      );
     }
+
+    // Delete from the provider recorded on this file, not the currently active provider.
+    await this.storage.delete(
+      upload.storageProvider || 'local',
+      upload.url,
+    );
 
     await this.prisma.upload.delete({ where: { id: uploadId } });
 
@@ -121,7 +127,7 @@ export class UploadsService {
       entityType: 'Upload',
       entityId: upload.id,
       entityName: upload.filename,
-      metadata: {},
+      metadata: { storageProvider: upload.storageProvider || 'local' },
       ipAddress: req?.ip,
       userAgent: req?.headers?.['user-agent'],
     });
@@ -135,18 +141,56 @@ export class UploadsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return uploads.map(u => ({
-      ...u,
-      file: {
-        url: u.url.startsWith('http')
-          ? u.url
-          : `${process.env.BACKEND_URL || 'http://localhost:5000'}/files/${u.url}`
-      },
-    }));
-  }
+    const baseUrl = (process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
+    return uploads.map((upload) => {
+      const fileUrl = `${baseUrl}/uploads/files/${upload.id}`;
+
+      return {
+        ...upload,
+        file: { url: fileUrl },
+        url: fileUrl,
+      };
+    });
+  }
 
   async getById(id: string) {
-    return this.prisma.upload.findUnique({ where: { id } });
+    const upload = await this.prisma.upload.findUnique({ where: { id } });
+    if (!upload) throw new NotFoundException('File not found');
+    return upload;
   }
-}
+
+  async getByIdWithPastQuestion(id: string) {
+    const upload = await this.prisma.upload.findUnique({
+      where: { id },
+      include: {
+        pastQuestion: {
+          select: { status: true },
+        },
+      },
+    });
+
+    if (!upload) throw new NotFoundException('File not found');
+    return upload;
+  }
+
+  async getDownloadUrl(upload: {
+    id: string;
+    storageProvider?: string | null;
+    url: string;
+  }): Promise<string> {
+    const provider = upload.storageProvider || 'local';
+
+    // Local files are served through the authenticated uploads endpoint.
+    if (provider === 'local') {
+      const baseUrl = (
+        process.env.BACKEND_URL || 'http://localhost:5000'
+      ).replace(/\/+$/, '');
+
+      return `${baseUrl}/uploads/files/${upload.id}`;
+    }
+
+    // Cloud files use short-lived signed URLs.
+    return this.storage.getReadUrl(provider, upload.url);
+  }}
+

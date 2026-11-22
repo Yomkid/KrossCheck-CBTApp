@@ -87,6 +87,12 @@ model User {
   referredUsers      User[]            @relation("UserReferrals")
   earningsAsReferrer ReferralEarning[] @relation("ReferralEarningsAsReferrer")
   earningsAsReferee  ReferralEarning[] @relation("ReferralEarningsAsReferee")
+
+  pastQuestionsUploaded         PastQuestion[]                 @relation("PastQuestionUploader")
+  pastQuestionsReviewed         PastQuestion[]                 @relation("PastQuestionReviewer")
+  pastQuestionDownloads         PastQuestionDownload[]
+  pastQuestionSolutionRequests  PastQuestionSolutionRequest[]
+  pastQuestionReports           PastQuestionReport[]
 }
 
 model EmailVerificationToken {
@@ -163,6 +169,8 @@ model Organization {
   academicSubjects        AcademicSubject[]
   studentProfiles         StudentProfile[]
   academicAssessmentTypes AcademicAssessmentType[]
+
+  pastQuestions PastQuestion[]
 }
 
 model Membership {
@@ -333,7 +341,7 @@ model Content {
   createdBy     String
   updatedBy     String?
   publishedAt   DateTime?
-  featuredImage String? // ✅ Add for featured image
+  featuredImage String? // âœ… Add for featured image
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   attachments   Attachment[]
@@ -1861,6 +1869,7 @@ model Upload {
   filename  String
   size      Int
   url       String
+  storageProvider String        @default("local")
   createdAt DateTime      @default(now())
   createdBy String
   mimetype  String
@@ -1870,6 +1879,9 @@ model Upload {
 
   @@index([orgId])
   @@index([createdBy])
+  @@index([storageProvider])
+
+  pastQuestion PastQuestion?
 }
 
 model Notification {
@@ -2017,7 +2029,7 @@ model Plan {
   subscriptionProductId String?
   planEntitlements      PlanEntitlement[]
 
-  // ✅ Reverse side of Sector.requiredPlan
+  // âœ… Reverse side of Sector.requiredPlan
   requiredBySectors Sector[] @relation("SectorRequiredPlan")
   sectors           Sector[]
 }
@@ -2279,7 +2291,7 @@ model AcademicProfile {
   jambYear        Int?
   sittings        Int     @default(1)
 
-  // ✅ ADD THESE TWO FIELDS:
+  // âœ… ADD THESE TWO FIELDS:
   userId      String? // Links to User table if profile belongs to an authenticated user
   isTemporary Boolean @default(false) // For one-off checks (sibling/friend)
 
@@ -2291,7 +2303,7 @@ model AcademicProfile {
   olevelResults OlevelResult[]
 
   @@index([createdByUserId])
-  @@index([userId]) // ✅ ADD THIS INDEX
+  @@index([userId]) // âœ… ADD THIS INDEX
 }
 
 model OlevelResult {
@@ -2345,7 +2357,7 @@ model CrosscheckRequest {
   @@index([userId])
   @@index([courseId])
   @@index([admissionYearId])
-  @@index([profileId]) // ✅ ADD THIS INDEX (optional but recommended)
+  @@index([profileId]) // âœ… ADD THIS INDEX (optional but recommended)
 }
 
 model CrosscheckFailReason {
@@ -3118,7 +3130,7 @@ model AcademicScore {
 
 // ============================================
 // 7. RESULTS (Computed per subject)
-// Decoupled from raw scores — can be recomputed
+// Decoupled from raw scores â€” can be recomputed
 // ============================================
 
 model AcademicResult {
@@ -3215,7 +3227,7 @@ enum ResultStatus {
 // PROJECTHUB MODULE
 // Multi-tenant marketplace for academic &
 // practical project buying, selling & delivery
-// orgId is nullable — null = global marketplace
+// orgId is nullable â€” null = global marketplace
 // ============================================
 
 // ============================================
@@ -3298,7 +3310,7 @@ enum HubVerificationStatus {
 
 // ============================================
 // 1. CREATOR PROFILE
-// Extends the existing User — one per user
+// Extends the existing User â€” one per user
 // ============================================
 
 model HubCreatorProfile {
@@ -3342,7 +3354,7 @@ model HubCreatorProfile {
 
 // ============================================
 // 2. CREATOR VERIFICATION
-// Submit samples → review → approve → pay fee
+// Submit samples â†’ review â†’ approve â†’ pay fee
 // ============================================
 
 model HubCreatorVerification {
@@ -3352,7 +3364,7 @@ model HubCreatorVerification {
 
   submittedSamples HubVerificationSample[]
 
-  plagiarismScore Float? // 0–100, lower is better
+  plagiarismScore Float? // 0â€“100, lower is better
   reviewerNotes   String?
   reviewedBy      String? // Admin User.id
   reviewedAt      DateTime?
@@ -3408,7 +3420,7 @@ model HubProject {
 
   institutionLevel String? // "ND", "HND", "BSc", "MSc" etc.
   techStack        String[] // ["React", "Node.js", "MySQL"]
-  chapters         Int? // For academic — number of chapters
+  chapters         Int? // For academic â€” number of chapters
   pageCount        Int?
   language         String   @default("en")
 
@@ -3445,7 +3457,7 @@ model HubProject {
 model HubProjectFile {
   id        String          @id @default(uuid())
   projectId String
-  label     String // e.g. "Chapter 1–5 PDF", "Source Code ZIP"
+  label     String // e.g. "Chapter 1â€“5 PDF", "Source Code ZIP"
   fileUrl   String
   type      DeliverableType
   sizeBytes Int?
@@ -3459,7 +3471,7 @@ model HubProjectFile {
 
 // ============================================
 // 4. PROJECT TOPICS HUB
-// Ideas/titles — not completed work
+// Ideas/titles â€” not completed work
 // Each topic can link to available projects
 // ============================================
 
@@ -3607,7 +3619,7 @@ model HubOrder {
   buyerId   String // User.id
   creatorId String // HubCreatorProfile.id
 
-  // Source — one of these will be set
+  // Source â€” one of these will be set
   projectId String? // For store purchase
   requestId String? @unique // For custom job
 
@@ -3640,7 +3652,7 @@ model HubOrder {
   dispute      HubDispute?
 
   // Link to private discussion thread (reuses your existing system)
-  threadId String? // DiscussionThread.id — set when order is created
+  threadId String? // DiscussionThread.id â€” set when order is created
 
   @@index([buyerId])
   @@index([creatorId])
@@ -3677,14 +3689,14 @@ model HubMilestone {
 // ============================================
 // 9. ORDER DELIVERABLES
 // Files submitted by creator per order
-// Versioned — each revision is a new record
+// Versioned â€” each revision is a new record
 // ============================================
 
 model HubOrderDeliverable {
   id      String @id @default(uuid())
   orderId String
 
-  label         String // e.g. "Chapter 1–5 Final Draft"
+  label         String // e.g. "Chapter 1â€“5 Final Draft"
   fileUrl       String
   type          DeliverableType
   sizeBytes     Int?
@@ -3746,7 +3758,7 @@ model HubReview {
   reviewerId String // User.id (buyer)
   targetId   String // HubCreatorProfile.id
 
-  rating   Int // 1–5
+  rating   Int // 1â€“5
   comment  String?
   isPublic Boolean @default(true)
 
@@ -3864,4 +3876,105 @@ model PlatformTransaction {
   @@index([paymentId])
   @@index([status])
   @@index([createdAt])
+}
+
+
+enum PastQuestionStatus {
+  PENDING_REVIEW
+  NEEDS_CORRECTION
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum PastQuestionSemester {
+  FIRST
+  SECOND
+  THIRD
+  OTHER
+}
+
+model PastQuestion {
+  id                   String                @id @default(uuid())
+  slug                 String                @unique
+  title                String
+  description          String?
+  institution          String
+  school               String?
+  department           String?
+  programme            String?
+  level                String?
+  semester             PastQuestionSemester?
+  courseCode           String
+  courseTitle          String
+  academicSession      String?
+  examinationYear      Int
+  examinationType      String?
+  tags                 String[]              @default([])
+  status               PastQuestionStatus    @default(PENDING_REVIEW)
+  uploadId             String                @unique
+  uploadedById         String
+  reviewedById         String?
+  reviewNote           String?
+  reviewedAt           DateTime?
+  publishedAt          DateTime?
+  downloadCount        Int                   @default(0)
+  solutionRequestCount Int                   @default(0)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  orgId                String?
+
+  upload           Upload                        @relation(fields: [uploadId], references: [id], onDelete: Restrict)
+  uploadedBy       User                          @relation("PastQuestionUploader", fields: [uploadedById], references: [id])
+  reviewedBy       User?                         @relation("PastQuestionReviewer", fields: [reviewedById], references: [id])
+  org              Organization?                 @relation(fields: [orgId], references: [id])
+  downloads        PastQuestionDownload[]
+  solutionRequests PastQuestionSolutionRequest[]
+  reports          PastQuestionReport[]
+
+  @@index([status, publishedAt])
+  @@index([institution, department])
+  @@index([courseCode, examinationYear])
+  @@index([uploadedById, status])
+  @@index([orgId])
+}
+
+model PastQuestionDownload {
+  id             String       @id @default(uuid())
+  pastQuestionId String
+  userId         String
+  createdAt      DateTime     @default(now())
+  pastQuestion   PastQuestion @relation(fields: [pastQuestionId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([pastQuestionId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model PastQuestionSolutionRequest {
+  id             String       @id @default(uuid())
+  pastQuestionId String
+  userId         String
+  createdAt      DateTime     @default(now())
+  pastQuestion   PastQuestion @relation(fields: [pastQuestionId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pastQuestionId, userId])
+  @@index([pastQuestionId, createdAt])
+}
+
+model PastQuestionReport {
+  id             String       @id @default(uuid())
+  pastQuestionId String
+  userId         String
+  reason         String
+  details        String?
+  resolved       Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  resolvedAt     DateTime?
+  pastQuestion   PastQuestion @relation(fields: [pastQuestionId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([pastQuestionId, resolved])
+  @@index([userId, createdAt])
 }

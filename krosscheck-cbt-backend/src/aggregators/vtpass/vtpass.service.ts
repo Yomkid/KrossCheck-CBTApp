@@ -4,6 +4,7 @@ import axios from 'axios'
 @Injectable()
 export class VTPassService implements OnModuleInit {
   private readonly logger = new Logger(VTPassService.name)
+  private readonly enabled: boolean
   private readonly baseUrl = process.env.VTPASS_BASE_URL || 'https://sandbox.vtpass.com'
   private readonly username: string
   private readonly password: string
@@ -11,32 +12,55 @@ export class VTPassService implements OnModuleInit {
   private readonly publicKey: string
 
   constructor() {
-    // ✅ Validate required credentials on initialization
-    if (!process.env.VTPASS_USERNAME) {
-      throw new Error('VTPASS_USERNAME is not defined in environment variables')
-    }
-    if (!process.env.VTPASS_PASSWORD) {
-      throw new Error('VTPASS_PASSWORD is not defined in environment variables')
-    }
-    if (!process.env.VTPASS_API_KEY) {
-      throw new Error('VTPASS_API_KEY is not defined in environment variables')
-    }
-    if (!process.env.VTPASS_PUBLIC_KEY) {
-      throw new Error('VTPASS_PUBLIC_KEY is not defined in environment variables')
+    const requiredKeys = [
+      'VTPASS_USERNAME',
+      'VTPASS_PASSWORD',
+      'VTPASS_API_KEY',
+      'VTPASS_PUBLIC_KEY',
+    ]
+
+    const missingKeys = requiredKeys.filter(
+      key => !process.env[key]?.trim(),
+    )
+
+    const setting = process.env.VTPASS_ENABLED?.trim().toLowerCase()
+
+    if (setting && !['true', 'false'].includes(setting)) {
+      throw new Error('VTPASS_ENABLED must be either true or false')
     }
 
-    this.username = process.env.VTPASS_USERNAME
-    this.password = process.env.VTPASS_PASSWORD
-    this.apiKey = process.env.VTPASS_API_KEY
-    this.publicKey = process.env.VTPASS_PUBLIC_KEY
+    this.enabled =
+      setting === 'true' ||
+      (setting !== 'false' && missingKeys.length === 0)
+
+    if (this.enabled && missingKeys.length > 0) {
+      throw new Error(
+        `VTPass is enabled but these credentials are missing: ${missingKeys.join(', ')}`,
+      )
+    }
+
+    this.username = process.env.VTPASS_USERNAME || ''
+    this.password = process.env.VTPASS_PASSWORD || ''
+    this.apiKey = process.env.VTPASS_API_KEY || ''
+    this.publicKey = process.env.VTPASS_PUBLIC_KEY || ''
   }
 
+  private assertConfigured(): void {
+    if (!this.enabled) {
+      throw new ServiceUnavailableException(
+        'VTPass integration is disabled or not configured in this environment.',
+      )
+    }
+  }
   onModuleInit() {
-    this.logger.log('✅ VTPASS Service initialized')
-    this.logger.log(`Base URL: ${this.baseUrl}`)
-    this.logger.log(`Username: ${this.username}`)
-  }
+    if (!this.enabled) {
+      this.logger.warn('VTPass integration is disabled in this environment.')
+      return
+    }
 
+    this.logger.log('VTPass service initialized.')
+    this.logger.log(`Base URL: ${this.baseUrl}`)
+  }
   async vendJambPin(params: {
     phone: string
     variationCode: string
@@ -44,6 +68,8 @@ export class VTPassService implements OnModuleInit {
     reference: string
     profileId: string // ✅ Add this
   }) {
+        this.assertConfigured()
+
     try {
       const requestData = {
         request_id: params.reference,
@@ -342,6 +368,8 @@ export class VTPassService implements OnModuleInit {
     serialNumber: string;
     cards?: Array<{ Pin: string; Serial: string }>;
   }> {
+        this.assertConfigured()
+
     try {
       const requestBody = {
         request_id: params.requestId,
@@ -431,6 +459,8 @@ export class VTPassService implements OnModuleInit {
     purchased_code: any;
     tokens: string[];
   }> {
+        this.assertConfigured()
+
     try {
       const requestBody = {
         request_id: params.requestId,
@@ -490,6 +520,8 @@ export class VTPassService implements OnModuleInit {
     amount: number
     reference: string
   }) {
+        this.assertConfigured()
+
     try {
       const requestData = {
         request_id: params.reference,
@@ -547,6 +579,8 @@ export class VTPassService implements OnModuleInit {
   }
 
   async checkServiceStatus(serviceId: string): Promise<'available' | 'unavailable'> {
+        this.assertConfigured()
+
     try {
       const response = await axios.get(
         `${this.baseUrl}/api/service-availability`,
@@ -596,6 +630,8 @@ export class VTPassService implements OnModuleInit {
   }
 
   async getServicePricing(serviceId: string, variationCode?: string) {
+        this.assertConfigured()
+
     try {
       const response = await axios.get(
         `${this.baseUrl}/api/service-variations`,
@@ -637,6 +673,8 @@ export class VTPassService implements OnModuleInit {
     valid: boolean
     error?: string  // Add this
   }> {
+        this.assertConfigured()
+
     try {
       const requestBody = {
         billersCode: params.billersCode,
@@ -714,6 +752,8 @@ export class VTPassService implements OnModuleInit {
  * Query transaction status from VTPASS
  */
   async queryTransactionStatus(requestId: string): Promise<any> {
+        this.assertConfigured()
+
     try {
       this.logger.debug(`Querying VTPASS transaction status: ${requestId}`);
 
