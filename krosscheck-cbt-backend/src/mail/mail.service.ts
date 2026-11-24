@@ -2,19 +2,53 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MailerService } from '@nestjs-modules/mailer';
 import { ConfigService } from '@nestjs/config';
+import { OAuth2Client } from 'google-auth-library';
 
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
+  private oauth2Client: OAuth2Client;
 
   constructor(
     private mailer: MailerService,
     private config: ConfigService,
-  ) { }
+  ) {
+    this.oauth2Client = new OAuth2Client({
+      clientId: this.config.get('GMAIL_CLIENT_ID'),
+      clientSecret: this.config.get('GMAIL_CLIENT_SECRET'),
+    });
+    this.oauth2Client.setCredentials({
+      refresh_token: this.config.get('GMAIL_REFRESH_TOKEN'),
+    });
+  }
+
+  /**
+   * Custom send method that uses Gmail API instead of SMTP
+   */
+  private async sendViaGmailApi(mailOptions: any) {
+    // Step 1: Build the MIME message using Nodemailer's stream transport
+    const transporter = (this.mailer as any).transporter;
+    const mime = await transporter.sendMail(mailOptions);
+
+    if (!Buffer.isBuffer(mime.message)) {
+      throw new Error('Unable to prepare email message');
+    }
+
+    // Step 2: Send via Gmail API over HTTPS
+    await this.oauth2Client.request({
+      url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+      method: 'POST',
+      data: { raw: mime.message.toString('base64url') },
+      timeout: 15000,
+      retry: false,
+    });
+
+    this.logger.log(`📧 Email sent via Gmail API to ${mailOptions.to}`);
+  }
 
   async sendEmailVerification(to: string, token: string, userData: { firstName: string; lastName?: string }) {
     const verifyUrl = `${this.config.get('FRONTEND_URL') || 'http://localhost:3000'}/verify-email?token=${token}`;
-    await this.mailer.sendMail({
+    await this.sendViaGmailApi({
       to,
       subject: 'Verify Your Email',
       template: 'verify',
@@ -25,14 +59,14 @@ export class MailService {
   async sendPasswordReset(to: string, token: string, opts: { name?: string } = {}) {
     const resetUrl = `${this.config.get('FRONTEND_URL') || 'http://localhost:3000'}/reset-password?token=${token}`;
     try {
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: 'Reset your password',
         template: 'reset-password',
         context: { resetUrl, name: opts.name ?? '' },
       });
     } catch {
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: 'Reset your password',
         html: `<p>Hello ${opts.name ?? ''},</p>
@@ -42,7 +76,7 @@ export class MailService {
   }
 
   async sendGenericEmail(to: string, payload: { subject: string; body: string }) {
-    await this.mailer.sendMail({
+    await this.sendViaGmailApi({
       to,
       subject: payload.subject,
       html: payload.body,
@@ -52,7 +86,7 @@ export class MailService {
   async sendOrgInvite(to: string, token: string, context: { orgName: string; inviterName?: string; roleName?: string }) {
     const acceptUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/accept-invite?token=${token}`;
     try {
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `Invitation to join ${context.orgName}`,
         template: 'org-invite',
@@ -74,7 +108,7 @@ export class MailService {
       }/set-password?token=${token}`;
 
     try {
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: 'You\'ve been added — set your password',
         template: 'member-invite',   // create this template, or it falls through to the HTML below
@@ -83,7 +117,7 @@ export class MailService {
     } catch {
       // fallback inline HTML if template doesn't exist yet
       const name = [context.firstName, context.lastName].filter(Boolean).join(' ');
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: "You've been added — set your password",
         html: `
@@ -142,7 +176,7 @@ export class MailService {
     this.logger.log(`📧 Member invite sent to ${to}`);
   }
 
- 
+
   /**
  * Send PIN notification email to user/guest after successful purchase
  * Supports both single and multiple PINs
@@ -176,7 +210,7 @@ export class MailService {
       const pinDisplay = this.formatPinDisplay(pins, quantity);
       const actualQuantity = Array.isArray(pins) ? pins.length : quantity;
 
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `Your ${service} PIN${actualQuantity > 1 ? 's' : ''} - Purchase Successful`,
         template: 'pin-notification',
@@ -230,7 +264,7 @@ export class MailService {
         quantity: Array.isArray(pins) ? pins.length : 1, // ✅ Pass quantity
       });
 
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `Your ${service} PIN${Array.isArray(pins) && pins.length > 1 ? 's' : ''} - Purchase Successful`,
         html: htmlContent,
@@ -663,7 +697,7 @@ export class MailService {
 </html>
     `;
 
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `Wallet Credited - ₦${amount}`,
         html: htmlContent,
@@ -761,7 +795,7 @@ export class MailService {
 </html>
     `;
 
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `Wallet Debited - ₦${amount}`,
         html: htmlContent,
@@ -884,7 +918,7 @@ export class MailService {
 </html>
     `;
 
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `Commission Earned - ₦${amount}`,
         html: htmlContent,
@@ -1006,7 +1040,7 @@ export class MailService {
 </html>
     `;
 
-      await this.mailer.sendMail({
+      await this.sendViaGmailApi({
         to,
         subject: `System Commission - ₦${amount} from ${service}`,
         html: htmlContent,

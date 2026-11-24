@@ -144,5 +144,11 @@
     "*.{json,md,css,scss}": [
       "prettier --write"
     ]
+  },
+  "allowScripts": {
+    "@tailwindcss/oxide@4.1.12": true,
+    "core-js@3.46.0": true,
+    "sharp@0.34.5": true,
+    "unrs-resolver@1.11.1": true
   }
 }

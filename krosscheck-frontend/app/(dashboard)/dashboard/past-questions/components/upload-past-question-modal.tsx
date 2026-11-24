@@ -1,10 +1,9 @@
-// components/upload-past-question-modal.tsx
-'use client';
+'use client'
 
-import React, { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import React, { useState } from 'react'
+import { AxiosError } from 'axios'
+import { Upload, FileText, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -12,316 +11,304 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Label } from '@/components/ui/label';
-import { pastQuestionsService } from '@/lib/services/past-questions.service';
-import { Upload, FileText, X, Plus, Badge } from 'lucide-react';
-
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useToast } from '@/components/ui/use-toast'
+import { pastQuestionsService } from '@/lib/services/past-questions.service'
+import { PastQuestionSemester, PastQuestionSubmission } from '@/types/past-question'
 
 interface UploadPastQuestionModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: () => void;
+  isOpen: boolean
+  onClose: () => void
+  onSuccess: () => void
 }
 
-export function UploadPastQuestionModal({ 
-  isOpen, 
-  onClose, 
-  onSuccess 
+const initialForm: PastQuestionSubmission = {
+  title: '',
+  description: '',
+  institution: 'Federal Polytechnic Ilaro',
+  school: '',
+  department: '',
+  programme: '',
+  level: '',
+  semester: undefined,
+  courseCode: '',
+  courseTitle: '',
+  academicSession: '',
+  examinationYear: new Date().getFullYear(),
+  examinationType: 'Examination',
+  tags: [],
+}
+
+export function UploadPastQuestionModal({
+  isOpen,
+  onClose,
+  onSuccess,
 }: UploadPastQuestionModalProps) {
-  const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    year: new Date().getFullYear(),
-    subject: '',
-    institution: '',
-    courseCode: '',
-    tags: [] as string[],
-  });
-  const [questionFile, setQuestionFile] = useState<File | null>(null);
-  const [newTag, setNewTag] = useState('');
+  const { toast } = useToast()
+  const [loading, setLoading] = useState(false)
+  const [form, setForm] = useState<PastQuestionSubmission>(initialForm)
+  const [file, setFile] = useState<File | null>(null)
 
-  const subjects = ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'English', 'History'];
-  const institutions = ['University of Technology', 'Science University', 'College of Arts'];
+  const set = (
+    key: keyof PastQuestionSubmission,
+    value: string | number | string[] | PastQuestionSemester | undefined
+  ) => setForm((current) => ({ ...current, [key]: value }))
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!questionFile) return;
+  const close = () => {
+    if (loading) return
+    setForm(initialForm)
+    setFile(null)
+    onClose()
+  }
 
-    setLoading(true);
-
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!file) return
+    setLoading(true)
     try {
-      // Simulate file upload
-      const questionFileUrl = URL.createObjectURL(questionFile);
-      
-      const newPastQuestion = {
-        ...formData,
-        questionFile: questionFileUrl,
-        questionFileSize: `${(questionFile.size / (1024 * 1024)).toFixed(1)} MB`,
-        questionPages: 1, // You would extract this from PDF
-        answers: [],
-        linkedExams: [],
-        linkedContents: [],
-        isPublished: true,
-      };
-
-      await pastQuestionsService.createPastQuestion(newPastQuestion);
-      
-      onSuccess();
-      onClose();
-      resetForm();
+      await pastQuestionsService.createPastQuestion(form, file)
+      toast({
+        title: 'Past question submitted',
+        description: 'It will appear in the library after review.',
+      })
+      onSuccess()
+      setForm(initialForm)
+      setFile(null)
+      onClose()
     } catch (error) {
-      console.error('Failed to upload past question:', error);
+      const message =
+        error instanceof AxiosError
+          ? error.response?.data?.message || error.message
+          : 'Unable to submit the past question'
+      toast({ title: 'Submission failed', description: String(message), variant: 'destructive' })
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
-
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      description: '',
-      year: new Date().getFullYear(),
-      subject: '',
-      institution: '',
-      courseCode: '',
-      tags: [],
-    });
-    setQuestionFile(null);
-    setNewTag('');
-  };
-
-  const addTag = () => {
-    if (newTag.trim() && !formData.tags.includes(newTag.trim())) {
-      setFormData(prev => ({
-        ...prev,
-        tags: [...prev.tags, newTag.trim()]
-      }));
-      setNewTag('');
-    }
-  };
-
-  const removeTag = (tagToRemove: string) => {
-    setFormData(prev => ({
-      ...prev,
-      tags: prev.tags.filter(tag => tag !== tagToRemove)
-    }));
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file && file.type === 'application/pdf') {
-      setQuestionFile(file);
-    }
-  };
+  }
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-            <Upload className="h-6 w-6 text-blue-500" />
-            Upload Past Question
+          <DialogTitle className="flex items-center gap-2 text-2xl">
+            <Upload className="h-6 w-6 text-blue-600" />
+            Submit a past question
           </DialogTitle>
           <DialogDescription>
-            Upload a new past question paper with all relevant details.
+            PDF files are reviewed before publication. Enter the details exactly as they appear on
+            the paper.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* File Upload */}
-          <div className="space-y-4">
-            <Label>Question Paper (PDF)</Label>
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
-              {questionFile ? (
-                <div className="space-y-3">
-                  <FileText className="h-12 w-12 text-green-500 mx-auto" />
-                  <div>
-                    <p className="font-medium text-gray-900">{questionFile.name}</p>
-                    <p className="text-sm text-gray-500">
-                      {(questionFile.size / (1024 * 1024)).toFixed(2)} MB
+        <form onSubmit={submit} className="space-y-5">
+          <div className="rounded-xl border-2 border-dashed p-5 text-center">
+            {file ? (
+              <div className="flex items-center justify-between gap-4 text-left">
+                <div className="flex min-w-0 items-center gap-3">
+                  <FileText className="h-9 w-9 shrink-0 text-red-500" />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{file.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {(file.size / 1024 / 1024).toFixed(2)} MB
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setQuestionFile(null)}
-                  >
-                    <X className="h-4 w-4 mr-2" />
-                    Remove File
-                  </Button>
                 </div>
-              ) : (
-                <div>
-                  <Upload className="h-12 w-12 text-gray-400 mx-auto mb-3" />
-                  <Label htmlFor="question-file" className="cursor-pointer">
-                    <div className="space-y-2">
-                      <p className="font-semibold">Click to upload PDF</p>
-                      <p className="text-sm text-gray-500">
-                        Supported format: PDF (max 10MB)
-                      </p>
-                      <Button type="button" variant="outline" className="mt-2">
-                        Choose File
-                      </Button>
-                    </div>
-                  </Label>
-                  <input
-                    id="question-file"
-                    type="file"
-                    accept=".pdf"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                </div>
-              )}
-            </div>
+                <Button type="button" variant="ghost" size="icon" onClick={() => setFile(null)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <Label htmlFor="past-question-file" className="block cursor-pointer space-y-2">
+                <Upload className="mx-auto h-10 w-10 text-muted-foreground" />
+                <span className="block font-medium">Choose a PDF file</span>
+                <span className="block text-sm text-muted-foreground">Maximum size: 15 MB</span>
+                <Input
+                  id="past-question-file"
+                  className="sr-only"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0]
+                    if (selected && selected.size <= 15 * 1024 * 1024) setFile(selected)
+                    else if (selected)
+                      toast({
+                        title: 'File too large',
+                        description: 'Choose a PDF not larger than 15 MB.',
+                        variant: 'destructive',
+                      })
+                  }}
+                />
+              </Label>
+            )}
           </div>
 
-          {/* Basic Information */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="title">Title *</Label>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Title" required>
               <Input
-                id="title"
-                value={formData.title}
-                onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
-                placeholder="e.g., Mathematics 101 - 2023 Final Exam"
+                value={form.title}
+                onChange={(e) => set('title', e.target.value)}
+                placeholder="MTH 111 First Semester Examination"
                 required
               />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="courseCode">Course Code</Label>
+            </Field>
+            <Field label="Institution" required>
               <Input
-                id="courseCode"
-                value={formData.courseCode}
-                onChange={(e) => setFormData(prev => ({ ...prev, courseCode: e.target.value }))}
-                placeholder="e.g., MATH101"
+                value={form.institution}
+                onChange={(e) => set('institution', e.target.value)}
+                required
               />
-            </div>
+            </Field>
+            <Field label="Course code" required>
+              <Input
+                value={form.courseCode}
+                onChange={(e) => set('courseCode', e.target.value.toUpperCase())}
+                placeholder="MTH 111"
+                required
+              />
+            </Field>
+            <Field label="Course title" required>
+              <Input
+                value={form.courseTitle}
+                onChange={(e) => set('courseTitle', e.target.value)}
+                placeholder="General Mathematics I"
+                required
+              />
+            </Field>
+            <Field label="School/Faculty">
+              <Input
+                value={form.school}
+                onChange={(e) => set('school', e.target.value)}
+                placeholder="School of Engineering"
+              />
+            </Field>
+            <Field label="Department">
+              <Input
+                value={form.department}
+                onChange={(e) => set('department', e.target.value)}
+                placeholder="Computer Engineering"
+              />
+            </Field>
+            <Field label="Programme">
+              <Input
+                value={form.programme}
+                onChange={(e) => set('programme', e.target.value)}
+                placeholder="ND or HND"
+              />
+            </Field>
+            <Field label="Level">
+              <Input
+                value={form.level}
+                onChange={(e) => set('level', e.target.value)}
+                placeholder="ND I"
+              />
+            </Field>
+            <Field label="Semester">
+              <Select
+                value={form.semester}
+                onValueChange={(value) => set('semester', value as PastQuestionSemester)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select semester" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="FIRST">First semester</SelectItem>
+                  <SelectItem value="SECOND">Second semester</SelectItem>
+                  <SelectItem value="THIRD">Third semester</SelectItem>
+                  <SelectItem value="OTHER">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Examination year" required>
+              <Input
+                type="number"
+                min={1950}
+                max={new Date().getFullYear() + 1}
+                value={form.examinationYear}
+                onChange={(e) => set('examinationYear', Number(e.target.value))}
+                required
+              />
+            </Field>
+            <Field label="Academic session">
+              <Input
+                value={form.academicSession}
+                onChange={(e) => set('academicSession', e.target.value)}
+                placeholder="2025/2026"
+              />
+            </Field>
+            <Field label="Examination type">
+              <Input
+                value={form.examinationType}
+                onChange={(e) => set('examinationType', e.target.value)}
+                placeholder="Examination, test or mock"
+              />
+            </Field>
           </div>
 
-          {/* Description */}
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
+          <Field label="Description">
             <Textarea
-              id="description"
-              value={formData.description}
-              onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-              placeholder="Describe the past question paper..."
+              value={form.description}
+              onChange={(e) => set('description', e.target.value)}
+              placeholder="Optional information about the paper"
               rows={3}
             />
-          </div>
-
-          {/* Subject, Year, Institution */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="subject">Subject *</Label>
-              <Select
-                value={formData.subject}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, subject: value }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select subject" />
-                </SelectTrigger>
-                <SelectContent>
-                  {subjects.map((subject) => (
-                    <SelectItem key={subject} value={subject}>
-                      {subject}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="year">Year *</Label>
-              <Input
-                id="year"
-                type="number"
-                min="2000"
-                max={new Date().getFullYear()}
-                value={formData.year}
-                onChange={(e) => setFormData(prev => ({ ...prev, year: parseInt(e.target.value) }))}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="institution">Institution</Label>
-              <Select
-                value={formData.institution}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, institution: value }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select institution" />
-                </SelectTrigger>
-                <SelectContent>
-                  {institutions.map((institution) => (
-                    <SelectItem key={institution} value={institution}>
-                      {institution}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Tags */}
-          <div className="space-y-2">
-            <Label>Tags</Label>
-            <div className="flex gap-2">
-              <Input
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                placeholder="Add a tag"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addTag();
-                  }
-                }}
-              />
-              <Button type="button" onClick={addTag} variant="outline">
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-            
-            <div className="flex flex-wrap gap-2 mt-2">
-              {formData.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" className="flex items-center gap-1">
-                  {tag}
-                  <button
-                    type="button"
-                    onClick={() => removeTag(tag)}
-                    className="hover:text-red-500"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </Badge>
-              ))}
-            </div>
-          </div>
+          </Field>
+          <Field label="Tags">
+            <Input
+              value={form.tags.join(', ')}
+              onChange={(e) =>
+                set(
+                  'tags',
+                  e.target.value
+                    .split(',')
+                    .map((tag) => tag.trim())
+                    .filter(Boolean)
+                )
+              }
+              placeholder="calculus, first semester, ND1"
+            />
+            <p className="text-xs text-muted-foreground">Separate tags with commas.</p>
+          </Field>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading || !questionFile}>
-              {loading ? 'Uploading...' : 'Upload Past Question'}
+            <Button type="submit" disabled={loading || !file}>
+              {loading ? 'Submitting…' : 'Submit for review'}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-  );
+  )
+}
+
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string
+  required?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>
+        {label}
+        {required ? ' *' : ''}
+      </Label>
+      {children}
+    </div>
+  )
 }

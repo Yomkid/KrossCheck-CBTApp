@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { examsService } from '@/lib/services/exams.service'
 import { Input } from '@/components/ui/input'
@@ -41,6 +41,24 @@ export default function CreateExamPage() {
 
     const [loading, setLoading] = useState(false)
     const [errors, setErrors] = useState<Record<string, string>>({})
+    const [sourcePastQuestionId, setSourcePastQuestionId] = useState('')
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search)
+        const title = params.get('title')
+        const description = params.get('description')
+        const sourceId = params.get('sourcePastQuestion')
+
+        if (title || description) {
+            setForm(prev => ({
+                ...prev,
+                ...(title ? { title } : {}),
+                ...(description ? { description } : {}),
+            }))
+        }
+
+        if (sourceId) setSourcePastQuestionId(sourceId)
+    }, [])
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target
@@ -206,6 +224,14 @@ export default function CreateExamPage() {
                             </CardHeader>
                             <CardContent className="px-4 sm:px-6">
                                 <form id="create-exam-form" onSubmit={handleSubmit} className="space-y-6">
+                                    {sourcePastQuestionId && (
+                                        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                                            <p className="font-semibold">Practice test from a Past Question</p>
+                                            <p className="mt-1">
+                                                The exam details have been prefilled. Add the questions manually after creating the exam. The PDF is not automatically converted into interactive questions.
+                                            </p>
+                                        </div>
+                                    )}
                                     {/* Title Field */}
                                     <div className="space-y-2">
                                         <Label htmlFor="title" className="text-sm font-medium">

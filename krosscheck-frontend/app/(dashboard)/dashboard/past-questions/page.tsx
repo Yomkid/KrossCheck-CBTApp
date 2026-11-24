@@ -1,23 +1,30 @@
 // app/past-questions/page.tsx
-'use client';
+'use client'
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { PastQuestion } from '@/types/past-question';
-import { pastQuestionsService } from '@/lib/services/past-questions.service';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { UploadPastQuestionModal } from './components/upload-past-question-modal';
-import { DocumentThumbnail } from './components/document-thumbnail';
+import React, { useState, useEffect } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { PastQuestion } from '@/types/past-question'
+import { pastQuestionsService } from '@/lib/services/past-questions.service'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { UploadPastQuestionModal } from './components/upload-past-question-modal'
+import { DocumentThumbnail } from './components/document-thumbnail'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/dropdown-menu'
 import {
   Search,
   Filter,
@@ -32,55 +39,74 @@ import {
   GraduationCap,
   Users,
   CheckCircle2,
-  XCircle
-} from 'lucide-react';
+  XCircle,
+} from 'lucide-react'
 
 export default function PastQuestionsListPage() {
-  const router = useRouter();
-  const [pastQuestions, setPastQuestions] = useState<PastQuestion[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedSubject, setSelectedSubject] = useState<string>('all');
-  const [selectedYear, setSelectedYear] = useState<string>('all');
-  const [selectedInstitution, setSelectedInstitution] = useState<string>('all');
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const router = useRouter()
+  const pathname = usePathname()
+  const detailBasePath = pathname.startsWith('/dashboard')
+    ? '/dashboard/past-questions'
+    : '/past-questions'
+  const [pastQuestions, setPastQuestions] = useState<PastQuestion[]>([])
+  const [loading, setLoading] = useState(true)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [selectedSubject, setSelectedSubject] = useState<string>('all')
+  const [selectedYear, setSelectedYear] = useState<string>('all')
+  const [selectedInstitution, setSelectedInstitution] = useState<string>('all')
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
 
-  const subjects = ['all', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'English', 'History', 'Computer Science', 'Economics'];
-  const years = ['all', '2024', '2023', '2022', '2021', '2020', '2019', '2018'];
-  const institutions = ['all', 'University of Technology', 'Science University', 'College of Arts', 'Engineering Institute', 'Medical College'];
+  const [subjects, setSubjects] = useState<string[]>(['all'])
+  const [years, setYears] = useState<string[]>(['all'])
+  const [institutions, setInstitutions] = useState<string[]>(['all'])
 
   useEffect(() => {
-    loadPastQuestions();
-  }, [searchTerm, selectedSubject, selectedYear, selectedInstitution]);
+    pastQuestionsService
+      .getFilters()
+      .then((filters) => {
+        setSubjects(['all', ...filters.courseCodes])
+        setYears(['all', ...filters.years.map(String)])
+        setInstitutions(['all', ...filters.institutions])
+      })
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    loadPastQuestions()
+  }, [searchTerm, selectedSubject, selectedYear, selectedInstitution])
 
   const loadPastQuestions = async () => {
     try {
-      setLoading(true);
-      const params: any = {};
-      if (searchTerm) params.search = searchTerm;
-      if (selectedSubject !== 'all') params.subject = selectedSubject;
-      if (selectedYear !== 'all') params.year = parseInt(selectedYear);
-      if (selectedInstitution !== 'all') params.institution = selectedInstitution;
+      setLoading(true)
+      const params: any = {}
+      if (searchTerm) params.search = searchTerm
+      if (selectedSubject !== 'all') params.courseCode = selectedSubject
+      if (selectedYear !== 'all') params.examinationYear = parseInt(selectedYear)
+      if (selectedInstitution !== 'all') params.institution = selectedInstitution
 
-      const data = await pastQuestionsService.listPastQuestions(params);
-      setPastQuestions(data.pastQuestions);
+      const data = await pastQuestionsService.listPastQuestions(params)
+      setPastQuestions(data.pastQuestions)
     } catch (error) {
-      console.error('Failed to load past questions:', error);
+      console.error('Failed to load past questions:', error)
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
   const getAnswerStatus = (pastQuestion: PastQuestion) => {
     if (pastQuestion.answers.length === 0) {
       return {
-        badge: <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">No Answers</Badge>,
-        icon: <XCircle className="h-3 w-3 text-amber-600" />
-      };
+        badge: (
+          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+            No Answers
+          </Badge>
+        ),
+        icon: <XCircle className="h-3 w-3 text-amber-600" />,
+      }
     }
 
-    const hasVerified = pastQuestion.answers.some(ans => ans.isVerified);
-    const answerTypes = [...new Set(pastQuestion.answers.map(ans => ans.type))];
+    const hasVerified = pastQuestion.answers.some((ans) => ans.isVerified)
+    const answerTypes = [...new Set(pastQuestion.answers.map((ans) => ans.type))]
 
     return {
       badge: (
@@ -91,30 +117,29 @@ export default function PastQuestionsListPage() {
               Verified
             </Badge>
           )}
-          {answerTypes.map(type => (
+          {answerTypes.map((type) => (
             <Badge key={type} variant="outline" className="text-xs capitalize bg-blue-50">
               {type}
             </Badge>
           ))}
         </div>
       ),
-      icon: <CheckCircle2 className="h-3 w-3 text-green-600" />
-    };
-  };
+      icon: <CheckCircle2 className="h-3 w-3 text-green-600" />,
+    }
+  }
 
-  const handleDownload = (pastQuestion: PastQuestion, e: React.MouseEvent) => {
-    e.stopPropagation();
-    // Simulate download
-    const link = document.createElement('a');
-    link.href = pastQuestion.questionFile;
-    link.download = `${pastQuestion.title}.pdf`;
-    link.click();
-  };
+  const handleDownload = async (pastQuestion: PastQuestion, e: React.MouseEvent) => {
+    e.stopPropagation()
+    await pastQuestionsService.download(
+      pastQuestion.id,
+      pastQuestion.filename || `${pastQuestion.courseCode}.pdf`
+    )
+  }
 
-  const handleView = (pastQuestion: PastQuestion, e: React.MouseEvent) => {
-    e.stopPropagation();
-    window.open(pastQuestion.questionFile, '_blank');
-  };
+  const handleView = async (pastQuestion: PastQuestion, e: React.MouseEvent) => {
+    e.stopPropagation()
+    await pastQuestionsService.preview(pastQuestion.id)
+  }
 
   if (loading) {
     return (
@@ -167,13 +192,13 @@ export default function PastQuestionsListPage() {
           </div>
         </div>
       </div>
-    );
+    )
   }
 
-  const totalQuestions = pastQuestions.length;
-  const questionsWithAnswers = pastQuestions.filter(pq => pq.answers.length > 0).length;
-  const uniqueInstitutions = [...new Set(pastQuestions.map(pq => pq.institution))].length;
-  const uniqueSubjects = [...new Set(pastQuestions.map(pq => pq.subject))].length;
+  const totalQuestions = pastQuestions.length
+  const questionsWithAnswers = pastQuestions.filter((pq) => pq.answers.length > 0).length
+  const uniqueInstitutions = [...new Set(pastQuestions.map((pq) => pq.institution))].length
+  const uniqueSubjects = [...new Set(pastQuestions.map((pq) => pq.subject))].length
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50/30">
@@ -271,7 +296,9 @@ export default function PastQuestionsListPage() {
                     className="h-12 rounded-2xl border-2 border-gray-200/50 bg-white hover:bg-white transition-all duration-300"
                   >
                     <Filter className="h-5 w-5 mr-2" />
-                    <span className="font-medium">{selectedSubject === 'all' ? 'All Subjects' : selectedSubject}</span>
+                    <span className="font-medium">
+                      {selectedSubject === 'all' ? 'All Subjects' : selectedSubject}
+                    </span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="rounded-2xl border-2 border-gray-200/50 bg-white/95 backdrop-blur-sm max-h-64 overflow-y-auto">
@@ -294,7 +321,9 @@ export default function PastQuestionsListPage() {
                     className="h-12 rounded-2xl border-2 border-gray-200/50 bg-white hover:bg-white transition-all duration-300"
                   >
                     <Calendar className="h-5 w-5 mr-2" />
-                    <span className="font-medium">{selectedYear === 'all' ? 'All Years' : selectedYear}</span>
+                    <span className="font-medium">
+                      {selectedYear === 'all' ? 'All Years' : selectedYear}
+                    </span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="rounded-2xl border-2 border-gray-200/50 bg-white/95 backdrop-blur-sm">
@@ -317,7 +346,9 @@ export default function PastQuestionsListPage() {
                     className="h-12 rounded-2xl border-2 border-gray-200/50 bg-white hover:bg-white transition-all duration-300"
                   >
                     <Building className="h-5 w-5 mr-2" />
-                    <span className="font-medium">{selectedInstitution === 'all' ? 'All Institutions' : selectedInstitution}</span>
+                    <span className="font-medium">
+                      {selectedInstitution === 'all' ? 'All Institutions' : selectedInstitution}
+                    </span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="rounded-2xl border-2 border-gray-200/50 bg-white/95 backdrop-blur-sm">
@@ -346,10 +377,12 @@ export default function PastQuestionsListPage() {
               <div className="space-y-3">
                 <h3 className="text-2xl font-bold text-gray-900">No past questions found</h3>
                 <p className="text-gray-600 text-lg max-w-md mx-auto">
-                  {searchTerm || selectedSubject !== 'all' || selectedYear !== 'all' || selectedInstitution !== 'all'
-                    ? "Try adjusting your search criteria to find more past questions."
-                    : "Be the first to upload past questions and help students succeed."
-                  }
+                  {searchTerm ||
+                  selectedSubject !== 'all' ||
+                  selectedYear !== 'all' ||
+                  selectedInstitution !== 'all'
+                    ? 'Try adjusting your search criteria to find more past questions.'
+                    : 'Be the first to upload past questions and help students succeed.'}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
@@ -361,13 +394,16 @@ export default function PastQuestionsListPage() {
                   <Plus className="h-5 w-5 mr-2" />
                   Upload First Paper
                 </Button>
-                {(searchTerm || selectedSubject !== 'all' || selectedYear !== 'all' || selectedInstitution !== 'all') && (
+                {(searchTerm ||
+                  selectedSubject !== 'all' ||
+                  selectedYear !== 'all' ||
+                  selectedInstitution !== 'all') && (
                   <Button
                     onClick={() => {
-                      setSearchTerm('');
-                      setSelectedSubject('all');
-                      setSelectedYear('all');
-                      setSelectedInstitution('all');
+                      setSearchTerm('')
+                      setSelectedSubject('all')
+                      setSelectedYear('all')
+                      setSelectedInstitution('all')
                     }}
                     variant="outline"
                     className="border-2 border-gray-300 bg-white hover:bg-gray-50 text-gray-700 px-6 py-3 rounded-2xl shadow-lg"
@@ -382,13 +418,13 @@ export default function PastQuestionsListPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {pastQuestions.map((pastQuestion) => {
-              const answerStatus = getAnswerStatus(pastQuestion);
-              
+              const answerStatus = getAnswerStatus(pastQuestion)
+
               return (
                 <Card
                   key={pastQuestion.id}
                   className="border-0 shadow-lg hover:shadow-2xl transition-all duration-300 cursor-pointer group hover:scale-105"
-                  onClick={() => router.push(`/dashboard/past-questions/${pastQuestion.id}`)}
+                  onClick={() => router.push(`${detailBasePath}/${pastQuestion.slug}`)}
                 >
                   <CardHeader className="pb-3">
                     <div className="flex items-start justify-between">
@@ -421,7 +457,7 @@ export default function PastQuestionsListPage() {
                         width={240}
                         height={160}
                         className="w-full"
-                        onClick={() => router.push(`/dashboard/past-questions/${pastQuestion.id}`)}
+                        onClick={() => router.push(`${detailBasePath}/${pastQuestion.slug}`)}
                         showInfo={false}
                       />
                     </div>
@@ -486,7 +522,7 @@ export default function PastQuestionsListPage() {
                     </div>
                   </CardFooter>
                 </Card>
-              );
+              )
             })}
           </div>
         )}
@@ -496,11 +532,11 @@ export default function PastQuestionsListPage() {
           isOpen={isUploadModalOpen}
           onClose={() => setIsUploadModalOpen(false)}
           onSuccess={() => {
-            loadPastQuestions();
-            setIsUploadModalOpen(false);
+            loadPastQuestions()
+            setIsUploadModalOpen(false)
           }}
         />
       </div>
     </div>
-  );
+  )
 }

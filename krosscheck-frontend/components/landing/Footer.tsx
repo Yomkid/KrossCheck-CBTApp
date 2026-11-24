@@ -48,6 +48,8 @@ export function Footer() {
         { label: 'Careers', href: '/careers' },
         { label: 'Contact', href: '/contact' },
         { label: 'Partners', href: '/partners' },
+        { label: 'Terms of Service', href: '/tos' },
+        { label: 'Privacy Policy', href: '/privacy' },
         { label: 'Affiliate Program', href: '/affiliates' },
       ],
     },
@@ -187,7 +189,7 @@ export function Footer() {
                 Privacy Policy
               </Link>
               <Link
-                href="/terms"
+                href="tos"
                 className="text-slate-500 hover:text-white transition-colors duration-200"
               >
                 Terms of Service

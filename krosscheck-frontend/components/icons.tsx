@@ -38,50 +38,50 @@ import Image from 'next/image'
 export const Icons = {
   logo: () => (
     <div className="relative inline-block">
-      <div className="flex items-center space-x-2 mb-4">
+      <div className="flex items-center space-x-2">
         <Image
           src="/assets/logos/logo.png"
           alt="KrossCheck Logo"
-          width={32}
-          height={32}
+          width={1376}
+          height={189}
           className="h-8 w-auto"
           priority
           unoptimized
         />
       </div>
       {/* Beta badge positioned at bottom right of logo */}
-      <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
+      {/* <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
         BETA
-      </div>
+      </div> */}
     </div>
   ),
   mobileLogo: () => (
     <div className="relative inline-block">
-      <div className="flex items-center space-x-2 mb-4">
+      <div className="flex items-center space-x-2">
         <Image
           src="/assets/logos/logo.png"
           alt="KrossCheck Logo"
-          width={16}
-          height={16}
+          width={1376}
+          height={189}
           className="h-6 w-auto"
           priority
           unoptimized
         />
       </div>
       {/* Beta badge positioned at bottom right of logo */}
-      <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
+      {/* <div className="absolute -bottom-1 -right-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
         BETA
-      </div>
+      </div> */}
     </div>
   ),
   eLearningLogo: () => (
     <div className="relative inline-block">
-      <div className="flex items-center space-x-2 mb-4">
+      <div className="flex items-center space-x-2">
         <Image
           src="/assets/logos/logo.png"
           alt="KrossCheck Logo"
-          width={20}
-          height={20}
+          width={1376}
+          height={189}
           className="h-8 w-auto"
           priority
           unoptimized
@@ -99,8 +99,8 @@ export const Icons = {
         <Image
           src="/assets/logos/logo.png"
           alt="KrossCheck Logo"
-          width={20}
-          height={20}
+          width={1376}
+          height={189}
           className="h-8 w-auto"
           priority
           unoptimized
@@ -117,8 +117,8 @@ export const Icons = {
       <Image
         src="/assets/logos/favicon.ico"
         alt="KrossCheck Icon"
-        width={32}
-        height={32}
+        width={1376}
+        height={189}
         className="h-8 w-auto"
         priority
       />
