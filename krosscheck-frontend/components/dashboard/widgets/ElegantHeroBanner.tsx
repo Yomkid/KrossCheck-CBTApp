@@ -136,9 +136,8 @@ export default function ElegantHeroBanner({
 
                                 <Link
                                     href={walletHref}
-                                    className={`text-[11px] font-semibold tabular-nums text-white transition-all ${
-                                        hidden ? 'blur-sm select-none' : ''
-                                    }`}
+                                    className={`text-[11px] font-semibold tabular-nums text-white transition-all ${hidden ? 'blur-sm select-none' : ''
+                                        }`}
                                 >
                                     {walletBalance}
                                 </Link>
@@ -168,16 +167,15 @@ export default function ElegantHeroBanner({
 
                         {/* Slide content */}
                         <div
-                            className={`transition-opacity duration-200 ${
-                                fading ? 'opacity-0' : 'opacity-100'
-                            }`}
+                            className={`transition-opacity duration-200 ${fading ? 'opacity-0' : 'opacity-100'
+                                }`}
                         >
-                            <div className="min-h-[62px]">
-                                <h3 className="text-lg font-bold leading-snug text-white sm:text-xl">
+                            <div className="h-[68px] sm:h-[72px] overflow-hidden">
+                                <h3 className="text-lg font-bold leading-6 text-white sm:text-xl line-clamp-1">
                                     {current.title}
                                 </h3>
 
-                                <p className="mt-1 text-xs leading-relaxed text-gray-300 sm:text-sm">
+                                <p className="mt-1 text-xs leading-[18px] text-gray-300 sm:text-sm line-clamp-2">
                                     {current.subtitle}
                                 </p>
                             </div>
@@ -191,11 +189,10 @@ export default function ElegantHeroBanner({
                                         onClick={() => advance(index)}
                                         aria-label={`Go to slide ${index + 1}`}
                                         aria-current={slide === index ? 'true' : undefined}
-                                        className={`h-1 rounded-full transition-all duration-300 ${
-                                            slide === index
+                                        className={`h-1 rounded-full transition-all duration-300 ${slide === index
                                                 ? 'w-5 bg-white'
                                                 : 'w-1.5 bg-white/30 hover:bg-white/70'
-                                        }`}
+                                            }`}
                                     />
                                 ))}
                             </div>
