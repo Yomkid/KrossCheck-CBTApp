@@ -19,6 +19,7 @@ model User {
   phoneVerified          Boolean                  @default(false)
   phoneVerifiedAt        DateTime?
   avatar                 String?
+  googleId               String?                  @unique
   timezone               String                   @default("UTC")
   locale                 String                   @default("en-US")
   lastLoginAt            DateTime?
@@ -88,11 +89,11 @@ model User {
   earningsAsReferrer ReferralEarning[] @relation("ReferralEarningsAsReferrer")
   earningsAsReferee  ReferralEarning[] @relation("ReferralEarningsAsReferee")
 
-  pastQuestionsUploaded         PastQuestion[]                 @relation("PastQuestionUploader")
-  pastQuestionsReviewed         PastQuestion[]                 @relation("PastQuestionReviewer")
-  pastQuestionDownloads         PastQuestionDownload[]
-  pastQuestionSolutionRequests  PastQuestionSolutionRequest[]
-  pastQuestionReports           PastQuestionReport[]
+  pastQuestionsUploaded        PastQuestion[]                @relation("PastQuestionUploader")
+  pastQuestionsReviewed        PastQuestion[]                @relation("PastQuestionReviewer")
+  pastQuestionDownloads        PastQuestionDownload[]
+  pastQuestionSolutionRequests PastQuestionSolutionRequest[]
+  pastQuestionReports          PastQuestionReport[]
 }
 
 model EmailVerificationToken {
@@ -1864,24 +1865,24 @@ model ExamResult {
 }
 
 model Upload {
-  id        String        @id @default(uuid())
-  orgId     String?
-  filename  String
-  size      Int
-  url       String
+  id              String        @id @default(uuid())
+  orgId           String?
+  filename        String
+  size            Int
+  url             String
   storageProvider String        @default("local")
-  createdAt DateTime      @default(now())
-  createdBy String
-  mimetype  String
-  Sector    Sector[]
-  user      User          @relation(fields: [createdBy], references: [id])
-  org       Organization? @relation(fields: [orgId], references: [id])
+  createdAt       DateTime      @default(now())
+  createdBy       String
+  mimetype        String
+  Sector          Sector[]
+  user            User          @relation(fields: [createdBy], references: [id])
+  org             Organization? @relation(fields: [orgId], references: [id])
+
+  pastQuestion PastQuestion?
 
   @@index([orgId])
   @@index([createdBy])
   @@index([storageProvider])
-
-  pastQuestion PastQuestion?
 }
 
 model Notification {
@@ -3877,7 +3878,6 @@ model PlatformTransaction {
   @@index([status])
   @@index([createdAt])
 }
-
 
 enum PastQuestionStatus {
   PENDING_REVIEW

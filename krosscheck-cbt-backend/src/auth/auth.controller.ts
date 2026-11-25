@@ -1,15 +1,32 @@
 // src/auth/auth.controller.ts
-import { Controller, Post, Body, Get, Query, Req } from '@nestjs/common';
+import { Controller, Post, Body, Get, Query, Req, Res } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto } from './dto';
 import { Request } from 'express';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { UseGuards, Patch, Param } from '@nestjs/common/decorators';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { AuthGuard } from '@nestjs/passport';
+import { Response } from 'express';
 
 @Controller('auth')
 export class AuthController {
   constructor(private auth: AuthService) { }
+
+// GOOGLE AUTH
+
+@Get('google')
+@UseGuards(AuthGuard('google'))
+async googleAuth() {
+  // Passport handles the redirect
+}
+
+@Get('google/callback')
+@UseGuards(AuthGuard('google'))
+async googleAuthCallback(@Req() req: any, @Res() res: Response) {
+  const token = await this.auth.loginWithOAuth(req.user);
+  res.redirect(`${process.env.FRONTEND_URL}/auth/callback?token=${token}`);
+}
 
   @Post('register')
   register(@Body() dto: RegisterDto, @Req() req: Request) {
