@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim
+﻿FROM node:22-bookworm-slim
 
 WORKDIR /app
 
@@ -44,8 +44,8 @@ RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma gene
     && mkdir -p dist/uploads receipts
 
 ENV NODE_ENV=production
-ENV PORT=5000
+ENV PORT=80
 
-EXPOSE 5000
+EXPOSE 80
 
 CMD ["node", "dist/src/main.js"]
