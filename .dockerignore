@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+node_modules
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+krosscheck-frontend
+krosscheck-desktop
+krosscheck-mobileapp
+notes
+KrossCheck-CBTApp.zip
