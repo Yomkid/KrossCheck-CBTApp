@@ -1,8 +1,8 @@
-// src/simulator/certificate.service.ts - Complete redesign
+﻿// src/simulator/certificate.service.ts - Complete redesign
 
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import * as PDFDocument from 'pdfkit';
+import PDFDocument = require('pdfkit');
 import * as QRCode from 'qrcode';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -85,9 +85,9 @@ export class CertificateService {
         return new Promise(async (resolve, reject) => {
             try {
                 const doc = new PDFDocument({
-                    size: 'A4',                // ✅ Let PDFKit handle true A4
+                    size: 'A4',                // âœ… Let PDFKit handle true A4
                     layout: 'landscape',
-                    margins: { top: 0, bottom: 0, left: 0, right: 0 } // ✅ We control margins manually
+                    margins: { top: 0, bottom: 0, left: 0, right: 0 } // âœ… We control margins manually
                 });
 
                 const chunks: Buffer[] = [];
@@ -120,10 +120,10 @@ export class CertificateService {
         metadata: any,
         qrCodeDataUrl: string
     ) {
-        const pageWidth = doc.page.width;     // ✅ Dynamic
-        const pageHeight = doc.page.height;   // ✅ Dynamic
+        const pageWidth = doc.page.width;     // âœ… Dynamic
+        const pageHeight = doc.page.height;   // âœ… Dynamic
 
-        const SAFE_MARGIN = 60;               // ✅ Printer safe zone
+        const SAFE_MARGIN = 60;               // âœ… Printer safe zone
         const centerX = pageWidth / 2;
 
         // Background watermark
