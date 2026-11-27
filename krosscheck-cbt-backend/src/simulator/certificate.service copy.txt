@@ -1,7 +1,7 @@
 // src/simulator/certificate.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import * as PDFDocument from 'pdfkit';
+import PDFDocument = require('pdfkit');
 import { Readable } from 'stream';
 
 @Injectable()

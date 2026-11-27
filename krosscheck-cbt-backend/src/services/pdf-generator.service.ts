@@ -1,6 +1,6 @@
 // src/services/pdf-generator.service.ts
 import { Injectable } from '@nestjs/common';
-import PDFDocument from 'pdfkit';
+import PDFDocument = require('pdfkit');
 
 
 type PDFKitDocument = PDFKit.PDFDocument; // if you have @types/pdfkit installed

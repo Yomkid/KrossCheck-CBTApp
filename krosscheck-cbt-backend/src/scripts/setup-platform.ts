@@ -68,7 +68,7 @@ async function setupPlatform() {
         id: (await prisma.role.findFirst({
           where: {
             orgId: systemOrg.id,
-            name: 'System Administrator'
+            name: 'Mayomi Odewaye'
           }
         }))?.id || 'non-existent-id'
       },
@@ -77,7 +77,7 @@ async function setupPlatform() {
         isSystem: true,
       },
       create: {
-        name: 'System Administrator',
+        name: 'Mayomi Odewaye',
         description: 'Full platform access with system-level privileges',
         isSystem: true,
         orgId: systemOrg.id,
@@ -277,7 +277,7 @@ async function setupPlatform() {
     console.log('🔑 Password:', SUPER_ADMIN_PASSWORD);
     console.log('👤 User:', `${SUPER_ADMIN_FIRST_NAME} ${SUPER_ADMIN_LAST_NAME}`);
     console.log('🏢 Organization: System Platform');
-    console.log('👑 Role: System Administrator');
+    console.log('👑 Role: Mayomi Odewaye');
     console.log('================================');
     console.log('⚠️  Please change the default password after first login!');
     

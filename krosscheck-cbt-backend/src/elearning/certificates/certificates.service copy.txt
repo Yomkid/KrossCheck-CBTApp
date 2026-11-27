@@ -3,7 +3,7 @@
 // ============================================
 
 import { PrismaClient } from '@prisma/client';
-import PDFDocument from 'pdfkit';
+import PDFDocument = require('pdfkit');
 import { S3Service } from '@/shared/services/s3.service';
 import { EmailService } from '@/shared/services/email.service';
 import { PaymentService } from '@/modules/payments/payment.service';

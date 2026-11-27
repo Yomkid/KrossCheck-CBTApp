@@ -1,6 +1,6 @@
-// src/pdf/pdf.service.ts
+﻿// src/pdf/pdf.service.ts
 import { Injectable } from '@nestjs/common';
-import PDFDocument, { fill } from 'pdfkit';
+import PDFDocument = require('pdfkit');
 import { PrismaService } from '../prisma/prisma.service';
 import * as QRCode from 'qrcode';
 import * as path from 'path';
@@ -120,13 +120,13 @@ export class PdfService {
                     resolve(pdfData);
                 });
 
-                // 🎨 ADD WATERMARK (background)
+                // ðŸŽ¨ ADD WATERMARK (background)
                 this.addWatermark(doc);
 
-                // 🏢 ADD COMPANY LOGO
+                // ðŸ¢ ADD COMPANY LOGO
                 await this.addCompanyLogo(doc);
 
-                // 📱 ADD QR CODE FOR PAYMENT (for invoices)
+                // ðŸ“± ADD QR CODE FOR PAYMENT (for invoices)
                 if (type === 'invoice') {
                     await this.addPaymentQRCode(doc, invoice);
                 }
@@ -171,14 +171,14 @@ export class PdfService {
                 doc.fillColor('#4F46E5')
                     .fontSize(16)
                     .font('Helvetica-Bold')
-                    .text('🎯 KrossCheck', 50, 50);
+                    .text('ðŸŽ¯ KrossCheck', 50, 50);
             }
         } catch (error) {
             console.warn('Logo not found, using text fallback');
             doc.fillColor('#4F46E5')
                 .fontSize(16)
                 .font('Helvetica-Bold')
-                .text('🎯 KrossCheck', 50, 50);
+                .text('ðŸŽ¯ KrossCheck', 50, 50);
         }
     }
 
@@ -365,7 +365,7 @@ export class PdfService {
             .fontSize(9)
             .text(invoice.subscription.plan.name, 55, startY + 30)
             .text('1', 350, startY + 30)
-            .text(`₦${Number(invoice.amount).toLocaleString('en-US', {
+            .text(`â‚¦${Number(invoice.amount).toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
             })}`, 450, startY + 30, { align: 'right' });
@@ -383,14 +383,14 @@ export class PdfService {
         doc.fillColor('#1F2937')
             .fontSize(10)
             .text('Subtotal:', 400, startY, { align: 'right' })
-            .text(`₦${Number(invoice.amount).toLocaleString('en-US', {
+            .text(`â‚¦${Number(invoice.amount).toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
             })}`, 500, startY, { align: 'right' });
 
         // Add tax if applicable (0% for now)
         doc.text('Tax (0%):', 400, startY + 15, { align: 'right' })
-            .text('₦0.00', 500, startY + 15, { align: 'right' });
+            .text('â‚¦0.00', 500, startY + 15, { align: 'right' });
 
         // Total with emphasis
         doc.moveTo(400, startY + 30)
@@ -401,7 +401,7 @@ export class PdfService {
 
         doc.text('Total:', 400, startY + 40, { align: 'right' })
             .font('Helvetica-Bold')
-            .text(`₦${Number(invoice.amount).toLocaleString('en-US', {
+            .text(`â‚¦${Number(invoice.amount).toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
             })}`, 500, startY + 40, { align: 'right' });
@@ -433,8 +433,8 @@ export class PdfService {
             .fontSize(8)
             .text(
                 type === 'invoice'
-                    ? '• Payment is due within 15 days • Late payments subject to 1.5% monthly interest • Thank you for choosing KrossCheck!'
-                    : '• This receipt confirms your payment • Keep this document for your records • Thank you for your business!',
+                    ? 'â€¢ Payment is due within 15 days â€¢ Late payments subject to 1.5% monthly interest â€¢ Thank you for choosing KrossCheck!'
+                    : 'â€¢ This receipt confirms your payment â€¢ Keep this document for your records â€¢ Thank you for your business!',
                 50, footerY, {
                 width: 500,
                 align: 'center',

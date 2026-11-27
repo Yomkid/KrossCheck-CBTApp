@@ -3,7 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../../audit-logs/audit-logs.service';
 import { ResultSummaryDto } from './dto/result-summary.dto';
 import { OrgResultSummaryDto } from './dto/org-result-summary.dto';
-import * as PDFDocument from 'pdfkit';
+import PDFDocument = require('pdfkit');
 import * as path from 'path';
 import * as fs from 'fs';
 
