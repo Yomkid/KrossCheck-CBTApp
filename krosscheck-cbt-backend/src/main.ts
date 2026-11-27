@@ -30,114 +30,85 @@ function logRoutes(app: INestApplication) {
   }
 }
 
+
 async function bootstrap() {
-  // 🚨 CRITICAL: Disable NestJS default body parser
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    bodyParser: false,
-  });
+  try {
+    console.log('[STARTUP 1] Starting KrossCheck NestJS...');
 
+    console.log('[STARTUP 2] Creating Nest application...');
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+      bodyParser: false,
+    });
+    console.log('[STARTUP 3] Nest application created successfully.');
 
-  // ✅ Apply validation filter globally
-  app.useGlobalFilters(new ValidationExceptionFilter());
-  // Apply global exception filter
-  app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalFilters(new ValidationExceptionFilter());
+    app.useGlobalFilters(new AllExceptionsFilter());
 
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: false,
+        transform: true,
+        transformOptions: {
+          enableImplicitConversion: true,
+        },
+      }),
+    );
 
-  // Global validation pipe
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: false,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true, // IMPORTANT: Auto-convert types
-      },
-    }),
-  );
+    app.useStaticAssets(join(__dirname, '..', 'uploads'), {
+      prefix: '/files/',
+    });
 
+    app.use((req, _res, next) => {
+      console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl}`);
+      console.log('Origin:', req.headers.origin);
+      next();
+    });
 
+    app.use('/webhook', bodyParser.raw({ type: '*/*' }));
+    app.use('/webhook/paystack', bodyParser.raw({ type: '*/*' }));
 
-  /* ============================
-     📂 STATIC FILES
-  ============================ */
-  app.useStaticAssets(join(__dirname, '..', 'uploads'), {
-    prefix: '/files/',
-  });
+    app.use(bodyParser.json());
+    app.use(bodyParser.urlencoded({ extended: true }));
 
-  /* ============================
-     📝 REQUEST LOGGING
-  ============================ */
-  app.use((req, _res, next) => {
-    console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl}`);
-    console.log('Origin:', req.headers.origin);
-    next();
-  });
+    app.enableCors({
+      origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'Accept',
+        'Origin',
+        'X-Requested-With',
+        'Access-Control-Request-Headers',
+        'Access-Control-Request-Method',
+      ],
+      exposedHeaders: ['Content-Disposition'],
+    });
 
-  /* ============================
-     🔐 PAYSTACK RAW BODY (ONLY)
-  ============================ */
-  app.use(
-    '/webhook',  // ✅ Match what Paystack sends
-    bodyParser.raw({ type: '*/*' }),
-  );
+    const config = new DocumentBuilder()
+      .setTitle('KrossCheck CBT API')
+      .setDescription('API documentation for KrossCheck CBT backend')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
 
-  app.use(
-    '/webhook/paystack',  // Only one endpoint
-    bodyParser.raw({ type: '*/*' }),
-  );
-  // app.use(
-  //   '/wallet/webhook/paystack',
-  //   bodyParser.raw({ type: '*/*' }),
-  // );
-  // app.use('/payments/webhook', bodyParser.raw({ type: '*/*' })); // raw for Paystack signature
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api', app, document);
 
+    const port = Number(process.env.PORT) || 5000;
 
-  /* ============================
-     📦 NORMAL BODY PARSERS
-  ============================ */
-  app.use(bodyParser.json());
-  app.use(bodyParser.urlencoded({ extended: true }));
+    console.log(`[STARTUP 4] Listening on TCP port ${port}...`);
 
-  /* ============================
-     🌐 CORS CONFIG
-  ============================ */
-  app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'Accept',
-      'Origin',
-      'X-Requested-With',
-      'Access-Control-Request-Headers',
-      'Access-Control-Request-Method',
-    ],
-    exposedHeaders: ['Content-Disposition'],
-  });
+    await app.listen(port, '0.0.0.0');
 
-  /* ============================
-     📘 SWAGGER
-  ============================ */
-  const config = new DocumentBuilder()
-    .setTitle('KrossCheck CBT API')
-    .setDescription('API documentation for KrossCheck CBT backend')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
-
-  /* ============================
-     🚀 START SERVER
-  ============================ */
-  const port = process.env.PORT || 5000;
-  await app.listen(port, '0.0.0.0');
-
-  console.log(`🚀 Server running at http://localhost:${port}`);
-  console.log(`📂 Serving files at http://localhost:${port}/files`);
+    console.log(`[STARTUP 5] Server listening successfully on port ${port}.`);
+  } catch (error) {
+    console.error('[STARTUP FAILED] KrossCheck could not start:', error);
+    console.error(error instanceof Error ? error.stack : error);
+    process.exit(1);
+  }
 }
 
 bootstrap();
