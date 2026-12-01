@@ -166,7 +166,12 @@ export default function ReceiptLookupPage() {
           <div className="flex gap-3 justify-center">
             <Button
               variant="outline"
-              onClick={() => router.push('/login')}
+              onClick={() => const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+)}
             >
               Login to View Purchases
             </Button>

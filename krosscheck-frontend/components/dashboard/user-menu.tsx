@@ -5,8 +5,15 @@ import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  User, Settings, LogOut, HelpCircle,
-  CreditCard, Bell, Building2, CheckCheck, Archive,
+  User,
+  Settings,
+  LogOut,
+  HelpCircle,
+  CreditCard,
+  Bell,
+  Building2,
+  CheckCheck,
+  Archive,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useNotifications } from '@/hooks/useNotifications'
@@ -29,7 +36,8 @@ export function UserMenu({ user }: UserMenuProps) {
   const [activeTab, setActiveTab] = useState<'menu' | 'notifications'>('menu')
   const dropdownRef = useRef<HTMLDivElement>(null)
   const { logout, org: activeOrg, memberships } = useAuth()
-  const { notifications, unreadCount, loading, markAsRead, markAllAsRead, archive } = useNotifications()
+  const { notifications, unreadCount, loading, markAsRead, markAllAsRead, archive } =
+    useNotifications()
   const router = useRouter()
 
   useEffect(() => {
@@ -49,7 +57,9 @@ export function UserMenu({ user }: UserMenuProps) {
 
   const handleLogout = async () => {
     await logout()
-    router.push('/login')
+    const currentPath = window.location.pathname + window.location.search
+
+    router.push(`/login?redirect=${encodeURIComponent(currentPath)}`)
   }
 
   const getInitials = () => {
@@ -100,9 +110,7 @@ export function UserMenu({ user }: UserMenuProps) {
             className="h-9 w-9 rounded-full object-cover"
           />
         ) : (
-          <span className="text-white text-sm font-medium select-none">
-            {getInitials()}
-          </span>
+          <span className="text-white text-sm font-medium select-none">{getInitials()}</span>
         )}
 
         {/* Red notification dot */}
@@ -119,7 +127,6 @@ export function UserMenu({ user }: UserMenuProps) {
       {/* ── Dropdown ── */}
       {isOpen && (
         <div className="absolute right-0 mt-2 w-72 rounded-xl shadow-xl bg-white ring-1 ring-black/5 overflow-hidden">
-
           {/* User info header */}
           <div className="px-4 py-3 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100">
             <div className="flex items-center gap-3">
@@ -147,19 +154,21 @@ export function UserMenu({ user }: UserMenuProps) {
           <div className="flex border-b border-slate-100">
             <button
               onClick={() => setActiveTab('menu')}
-              className={`flex-1 py-2 text-xs font-medium transition-colors ${activeTab === 'menu'
+              className={`flex-1 py-2 text-xs font-medium transition-colors ${
+                activeTab === 'menu'
                   ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
                   : 'text-slate-500 hover:text-slate-700'
-                }`}
+              }`}
             >
               Menu
             </button>
             <button
               onClick={() => setActiveTab('notifications')}
-              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${activeTab === 'notifications'
+              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${
+                activeTab === 'notifications'
                   ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50'
                   : 'text-slate-500 hover:text-slate-700'
-                }`}
+              }`}
             >
               Notifications
               {unreadCount > 0 && (
@@ -216,9 +225,7 @@ export function UserMenu({ user }: UserMenuProps) {
                 )}
               </div>
 
-              {loading && (
-                <p className="px-4 py-6 text-sm text-slate-400 text-center">Loading…</p>
-              )}
+              {loading && <p className="px-4 py-6 text-sm text-slate-400 text-center">Loading…</p>}
 
               {!loading && notifications.length === 0 && (
                 <div className="px-4 py-8 text-center">
@@ -230,8 +237,9 @@ export function UserMenu({ user }: UserMenuProps) {
               {notifications.map((n) => (
                 <div
                   key={n.id}
-                  className={`flex gap-3 px-4 py-3 border-b border-slate-50 last:border-0 ${n.status === 'UNREAD' ? 'bg-blue-50/40' : ''
-                    }`}
+                  className={`flex gap-3 px-4 py-3 border-b border-slate-50 last:border-0 ${
+                    n.status === 'UNREAD' ? 'bg-blue-50/40' : ''
+                  }`}
                 >
                   {/* Unread dot */}
                   <div className="mt-1.5 shrink-0">

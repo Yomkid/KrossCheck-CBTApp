@@ -442,7 +442,12 @@ export default function CourseDetailPage() {
   const handleFreeEnroll = async () => {
     if (!course || !user) {
       toast({ title: 'Please login', description: 'Sign in to enroll in courses' })
-      router.push('/login')
+      const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+)
       return
     }
     setEnrolling(true)

@@ -25,71 +25,180 @@ export class AuthService {
     private jwt: JwtService,
     private mail: MailService,
     private auditLogsService: AuditLogsService,
-  ) { }
+  ) {}
 
   /** GOOGLE */
-  async validateOAuthUser(data: {
-    googleId: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    avatar?: string;
-  }) {
-    // 1. Look up by googleId first
-    let user = await this.prisma.user.findFirst({
-      where: { googleId: data.googleId },
-    });
 
-    if (!user) {
-      // 2. Fall back to email lookup
-      user = await this.prisma.user.findUnique({
-        where: { email: data.email },
-      });
+  /** GOOGLE OAUTH */
 
-      if (user) {
-        // 3a. Existing account: bind googleId
-        user = await this.prisma.user.update({
-          where: { id: user.id },
-          data: { googleId: data.googleId, emailVerified: true },
-        });
-      } else {
-        // 3b. Brand new account: create with wallet
-        user = await this.prisma.$transaction(async (tx) => {
-          const newUser = await tx.user.create({
-            data: {
-              email: data.email,
-              googleId: data.googleId,
-              firstName: data.firstName,
-              lastName: data.lastName,
-              avatar: data.avatar,
-              emailVerified: true,
-              password: null,
-            },
-          });
-          await tx.wallet.create({
-            data: {
-              userId: newUser.id,
-              balance: 0,
-              currency: 'NGN',
-              status: 'ACTIVE',
-              maxBalance: 1000000,
-              maxTransaction: 500000,
-              dailyLimit: 200000,
-            },
-          });
-          return newUser;
-        });
-      }
-    }
-
-    return user;
+  /** GOOGLE OAUTH */
+  
+async validateOAuthUser(data: {
+  googleId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  avatar?: string;
+  emailVerified: boolean;
+}) {
+  if (data.emailVerified !== true) {
+    throw new UnauthorizedException(
+      'Google email address has not been verified.',
+    );
   }
 
-  async loginWithOAuth(user: any) {
+  const email = data.email.trim().toLowerCase();
+  const googleId = data.googleId?.trim();
+
+  if (!email || !googleId) {
+    throw new BadRequestException(
+      'Google account information is incomplete.',
+    );
+  }
+
+  // 1. Check whether this Google account is already linked.
+  const googleUser = await this.prisma.user.findUnique({
+    where: { googleId },
+  });
+
+  if (googleUser) {
+  return googleUser;
+}
+  // 2. Check whether an account with this email already exists.
+  const existingUser = await this.prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (existingUser) {
+    if (existingUser.googleId && existingUser.googleId !== googleId) {
+      throw new ConflictException(
+        'This account is already linked to another Google account.',
+      );
+    }
+
+    const wasUnverified = !existingUser.emailVerified;
+
+    // Link Google to the existing account.
+    const linkedUser = await this.prisma.$transaction(async (tx) => {
+      const updatedUser = await tx.user.update({
+        where: { id: existingUser.id },
+        data: {
+          googleId,
+          emailVerified: true,
+          avatar: existingUser.avatar ?? data.avatar,
+          ...(wasUnverified ? { password: null } : {}),
+        },
+      });
+
+      // Old verification links must no longer be usable.
+      if (wasUnverified) {
+        await tx.emailVerificationToken.deleteMany({
+          where: { userId: existingUser.id },
+        });
+      }
+
+      return updatedUser;
+    });
+
+    await this.auditLogsService.log({
+      userId: linkedUser.id,
+      action: 'GOOGLE_ACCOUNT_LINKED',
+      entityType: 'User',
+      entityId: linkedUser.id,
+      entityName:
+        `${linkedUser.firstName ?? ''} ${linkedUser.lastName ?? ''}`.trim(),
+      metadata: {
+        method: 'GOOGLE',
+        emailVerified: true,
+        previousEmailVerified: existingUser.emailVerified,
+        passwordCredentialRemoved: wasUnverified,
+      },
+      notify: false,
+      mail: false,
+    });
+
+    return linkedUser;
+  }
+
+  // 3. Create a completely new Google account.
+  const referralCode = await this.generateUniqueReferralCode(
+    data.firstName,
+    data.lastName,
+  );
+
+  const user = await this.prisma.$transaction(async (tx) => {
+    const newUser = await tx.user.create({
+      data: {
+        email,
+        googleId,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        avatar: data.avatar,
+        emailVerified: true,
+        password: null,
+        referralCode,
+      },
+    });
+
+    await tx.wallet.create({
+      data: {
+        userId: newUser.id,
+        balance: 0,
+        currency: 'NGN',
+        status: 'ACTIVE',
+        maxBalance: 1000000,
+        maxTransaction: 500000,
+        dailyLimit: 200000,
+      },
+    });
+
+    return newUser;
+  });
+
+  await this.auditLogsService.log({
+    userId: user.id,
+    action: 'REGISTER',
+    entityType: 'User',
+    entityId: user.id,
+    entityName:
+      `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+    metadata: {
+      method: 'GOOGLE',
+      emailVerified: true,
+    },
+    notify: false,
+    mail: false,
+  });
+
+  return user;
+}
+
+
+  async loginWithOAuth(user: any, req: Request) {
+    if (!user?.id || !user?.email) {
+      throw new UnauthorizedException('Invalid Google authentication account.');
+    }
+
     const token = this.signToken(user.id, user.email, {
       expiresIn: '7d',
       purpose: 'access',
     });
+
+    await this.auditLogsService.log({
+      userId: user.id,
+      action: 'LOGIN_SUCCESS',
+      entityType: 'User',
+      entityId: user.id,
+      entityName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+      metadata: {
+        method: 'GOOGLE',
+      },
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'] as string,
+      notify: false,
+      mail: false,
+    });
+
     return token;
   }
 
@@ -140,9 +249,7 @@ export class AuthService {
 
     // Referral expires after 12 months
     const referralExpiresAt = new Date();
-    referralExpiresAt.setMonth(
-      referralExpiresAt.getMonth() + 12,
-    );
+    referralExpiresAt.setMonth(referralExpiresAt.getMonth() + 12);
 
     // Generate referral code safely
     const referralCode = await this.generateUniqueReferralCode(
@@ -164,9 +271,7 @@ export class AuthService {
           referralCode,
 
           referredById,
-          referralExpiresAt: referredById
-            ? referralExpiresAt
-            : null,
+          referralExpiresAt: referredById ? referralExpiresAt : null,
         },
       });
 
@@ -176,9 +281,9 @@ export class AuthService {
           balance: 0,
           currency: 'NGN',
           status: 'ACTIVE',
-          maxBalance: 1000000,
-          maxTransaction: 500000,
-          dailyLimit: 200000,
+          maxBalance: 300000,
+          maxTransaction: 50000,
+          dailyLimit: 50000,
         },
       });
 
@@ -195,9 +300,7 @@ export class AuthService {
       data: {
         userId: user.id,
         token,
-        expiresAt: new Date(
-          Date.now() + 24 * 60 * 60 * 1000,
-        ),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       },
     });
 
@@ -227,8 +330,7 @@ export class AuthService {
       action: 'REGISTER',
       entityType: 'User',
       entityId: user.id,
-      entityName:
-        `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+      entityName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
       metadata: {
         method: 'EMAIL_PASSWORD',
         verificationEmailSent: false,
@@ -255,8 +357,7 @@ export class AuthService {
       action: 'REGISTER',
       entityType: 'User',
       entityId: user.id,
-      entityName:
-        `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+      entityName: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
       metadata: {
         method: 'EMAIL_PASSWORD',
         verificationEmailSent: true,
@@ -290,21 +391,31 @@ export class AuthService {
     };
   }
 
-
   /** LOGIN */
   async login(data: LoginDto, req: Request) {
     try {
-      const user = await this.prisma.user.findUnique({ where: { email: data.email } });
+      const user = await this.prisma.user.findUnique({
+        where: { email: data.email },
+      });
       if (!user) throw new UnauthorizedException('Invalid credentials');
 
-      const match = await bcrypt.compare(data.password, user.password);
-      if (!match) throw new UnauthorizedException('Invalid credentials');
-
-      if (!user.emailVerified) {
-        throw new UnauthorizedException('Please check your email to verify your account before logging in.');
+      if (
+        !user.password ||
+        !(await bcrypt.compare(data.password, user.password))
+      ) {
+        throw new UnauthorizedException('Invalid credentials');
       }
 
-      const token = this.signToken(user.id, user.email, { expiresIn: '7d', purpose: 'access' });
+      if (!user.emailVerified) {
+        throw new UnauthorizedException(
+          'Please check your email to verify your account before logging in.',
+        );
+      }
+
+      const token = this.signToken(user.id, user.email, {
+        expiresIn: '7d',
+        purpose: 'access',
+      });
 
       await this.auditLogsService.log({
         userId: user.id,
@@ -319,7 +430,15 @@ export class AuthService {
         mail: false,
       });
 
-      return { access_token: token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName } };
+      return {
+        access_token: token,
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        },
+      };
     } catch (err) {
       // log failure (do not reveal sensitive info)
       await this.auditLogsService.log({
@@ -346,8 +465,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired token');
     }
 
-    const record = await this.prisma.emailVerificationToken.findUnique({ where: { token } });
-    if (!record) throw new UnauthorizedException('Token not found or already used');
+    const record = await this.prisma.emailVerificationToken.findUnique({
+      where: { token },
+    });
+    if (!record)
+      throw new UnauthorizedException('Token not found or already used');
     if (record.expiresAt < new Date()) {
       await this.prisma.emailVerificationToken.delete({ where: { token } });
       throw new UnauthorizedException('Token expired');
@@ -372,15 +494,15 @@ export class AuthService {
       mail: true,
     });
 
-    return { message: 'Email verified successfully', user: { id: user.id, email: user.email } };
+    return {
+      message: 'Email verified successfully',
+      user: { id: user.id, email: user.email },
+    };
   }
 
   /** RESEND VERIFICATION */
   /** RESEND VERIFICATION */
-  async resendVerificationEmail(
-    email: string,
-    req: Request,
-  ) {
+  async resendVerificationEmail(email: string, req: Request) {
     const normalizedEmail = email.trim().toLowerCase();
 
     const user = await this.prisma.user.findUnique({
@@ -401,28 +523,21 @@ export class AuthService {
       };
     }
 
-    const token = this.signToken(
-      user.id,
-      user.email,
-      {
-        expiresIn: '24h',
-        purpose: 'email_verification',
+    const token = this.signToken(user.id, user.email, {
+      expiresIn: '24h',
+      purpose: 'email_verification',
+    });
+
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const existingToken = await this.prisma.emailVerificationToken.findFirst({
+      where: {
+        userId: user.id,
       },
-    );
-
-    const expiresAt = new Date(
-      Date.now() + 24 * 60 * 60 * 1000,
-    );
-
-    const existingToken =
-      await this.prisma.emailVerificationToken.findFirst({
-        where: {
-          userId: user.id,
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      });
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
 
     if (existingToken) {
       await this.prisma.emailVerificationToken.update({
@@ -445,14 +560,10 @@ export class AuthService {
     }
 
     try {
-      await this.mail.sendEmailVerification(
-        user.email,
-        token,
-        {
-          firstName: user.firstName ?? '',
-          lastName: user.lastName ?? '',
-        },
-      );
+      await this.mail.sendEmailVerification(user.email, token, {
+        firstName: user.firstName ?? '',
+        lastName: user.lastName ?? '',
+      });
     } catch (error) {
       console.error(
         `Failed to resend verification email to ${user.email}`,
@@ -491,8 +602,13 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     if (user) {
-      const token = this.signToken(user.id, user.email, { expiresIn: '30m', purpose: 'password_reset' });
-      await this.mail.sendPasswordReset(user.email, token, { name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() });
+      const token = this.signToken(user.id, user.email, {
+        expiresIn: '30m',
+        purpose: 'password_reset',
+      });
+      await this.mail.sendPasswordReset(user.email, token, {
+        name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
+      });
 
       await this.auditLogsService.log({
         userId: user.id,
@@ -518,7 +634,10 @@ export class AuthService {
       });
     }
 
-    return { message: 'If an account with that email exists, a reset link has been sent.' };
+    return {
+      message:
+        'If an account with that email exists, a reset link has been sent.',
+    };
   }
 
   /** RESET PASSWORD */
@@ -531,13 +650,19 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired token');
     }
 
-    if (payload.purpose !== 'password_reset') throw new UnauthorizedException('Invalid token purpose');
+    if (payload.purpose !== 'password_reset')
+      throw new UnauthorizedException('Invalid token purpose');
 
-    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+    });
     if (!user) throw new NotFoundException('User not found');
 
     const hashed = await bcrypt.hash(newPassword, 10);
-    await this.prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashed },
+    });
 
     await this.auditLogsService.log({
       userId: user.id,
@@ -597,7 +722,7 @@ export class AuthService {
       {
         secret: process.env.JWT_SECRET,
         expiresIn: '15m', // Short-lived access token
-      }
+      },
     );
 
     return {
@@ -611,12 +736,17 @@ export class AuthService {
     };
   }
 
-
   // Add this new method
-  async sendUserInvitation(userId: string, email: string, userData: { firstName: string; lastName: string }, orgId: string, req?: any) {
+  async sendUserInvitation(
+    userId: string,
+    email: string,
+    userData: { firstName: string; lastName: string },
+    orgId: string,
+    req?: any,
+  ) {
     const inviteToken = this.signToken(userId, email, {
       expiresIn: '7d',
-      purpose: 'set_password'
+      purpose: 'set_password',
     });
 
     await this.mail.sendInvite(email, inviteToken, {
@@ -656,7 +786,7 @@ export class AuthService {
     }
 
     const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub }
+      where: { id: payload.sub },
     });
 
     if (!user) throw new NotFoundException('User not found');
@@ -690,26 +820,34 @@ export class AuthService {
     // Generate access token for immediate login
     const accessToken = this.signToken(user.id, user.email, {
       expiresIn: '7d',
-      purpose: 'access'
+      purpose: 'access',
     });
 
     return {
       message: 'Password set successfully',
       access_token: accessToken,
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName }
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
     };
   }
 
-
   /** helper to sign tokens */
-  private signToken(userId: string, email: string, opts?: { expiresIn?: string; purpose?: string }): string {
+  private signToken(
+    userId: string,
+    email: string,
+    opts?: { expiresIn?: string; purpose?: string },
+  ): string {
     const payload: any = { sub: userId, email };
     if (opts?.purpose) payload.purpose = opts.purpose;
-    const signOptions = opts?.expiresIn ? { expiresIn: opts.expiresIn } : undefined;
+    const signOptions = opts?.expiresIn
+      ? { expiresIn: opts.expiresIn }
+      : undefined;
     return this.jwt.sign(payload, signOptions);
   }
-
-
 
   // --------------------------------------------------
   // Replace existing switchActiveOrganization with this
@@ -724,7 +862,9 @@ export class AuthService {
     });
 
     if (!membership || membership.status !== 'ACTIVE') {
-      throw new ForbiddenException('You are not an active member of this organization');
+      throw new ForbiddenException(
+        'You are not an active member of this organization',
+      );
     }
 
     // Atomic update: clear previous defaults, set this membership as default
@@ -780,9 +920,16 @@ export class AuthService {
       access_token: accessToken,
       message: `Switched to organization ${membership.org?.name}`,
       user,
-      org: { id: membership.org.id, name: membership.org.name, slug: membership.org.slug, isSystem: membership.org.isSystem },
-      role: membership.role ? { id: membership.role.id, name: membership.role.name } : null,
-      memberships: memberships.map(m => ({
+      org: {
+        id: membership.org.id,
+        name: membership.org.name,
+        slug: membership.org.slug,
+        isSystem: membership.org.isSystem,
+      },
+      role: membership.role
+        ? { id: membership.role.id, name: membership.role.name }
+        : null,
+      memberships: memberships.map((m) => ({
         membershipId: m.id,
         org: {
           id: m.org.id,
@@ -799,7 +946,6 @@ export class AuthService {
     };
   }
 
-
   // src/auth/auth.service.ts
   async getProfile(userId: string) {
     // 1️⃣ Fetch the user with memberships and roles
@@ -810,7 +956,9 @@ export class AuthService {
           orderBy: { isDefault: 'desc' }, // ← default membership first
           include: {
             org: true,
-            role: { include: { rolePermissions: { include: { permission: true } } } },
+            role: {
+              include: { rolePermissions: { include: { permission: true } } },
+            },
           },
         },
       },
@@ -821,7 +969,10 @@ export class AuthService {
     // New signups already get one from register(), so this only ever fires once per old account.
     let referralCode = user.referralCode;
     if (!referralCode) {
-      referralCode = await this.generateUniqueReferralCode(user.firstName, user.lastName);
+      referralCode = await this.generateUniqueReferralCode(
+        user.firstName,
+        user.lastName,
+      );
       await this.prisma.user.update({
         where: { id: user.id },
         data: { referralCode },
@@ -829,7 +980,12 @@ export class AuthService {
     }
 
     // 2️⃣ Helper types
-    type SectorSummary = { id: string; name: string; orgId: string | null; type: string };
+    type SectorSummary = {
+      id: string;
+      name: string;
+      orgId: string | null;
+      type: string;
+    };
     type SubscriptionSummary = {
       id: string;
       status: string;
@@ -849,7 +1005,7 @@ export class AuthService {
     accessibleSectors.push(...systemSectors);
 
     if (user.memberships.length > 0) {
-      const orgIds = user.memberships.map(m => m.orgId);
+      const orgIds = user.memberships.map((m) => m.orgId);
       const orgSectors = await this.prisma.sector.findMany({
         where: { orgId: { in: orgIds }, isActive: true },
         select: { id: true, name: true, orgId: true, type: true },
@@ -862,14 +1018,14 @@ export class AuthService {
       where: { userId },
       include: { plan: true, invoices: true },
     });
-    const orgIds = user.memberships.map(m => m.orgId);
+    const orgIds = user.memberships.map((m) => m.orgId);
     const orgSubscriptions = await this.prisma.subscription.findMany({
       where: { orgId: { in: orgIds } },
       include: { plan: true, invoices: true },
     });
 
     const subscriptions: SubscriptionSummary[] = [
-      ...userSubscriptions.map(sub => ({
+      ...userSubscriptions.map((sub) => ({
         id: sub.id,
         status: sub.status,
         planName: sub.plan.name,
@@ -877,7 +1033,7 @@ export class AuthService {
         startDate: sub.startDate,
         endDate: sub.endDate,
       })),
-      ...orgSubscriptions.map(sub => ({
+      ...orgSubscriptions.map((sub) => ({
         id: sub.id,
         status: sub.status,
         planName: sub.plan.name,
@@ -887,16 +1043,19 @@ export class AuthService {
       })),
     ];
 
-    const currentPlan = subscriptions
-      .filter(s => s.status === "ACTIVE")
-      .sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ?? null;
+    const currentPlan =
+      subscriptions
+        .filter((s) => s.status === 'ACTIVE')
+        .sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ?? null;
 
     // 5️⃣ Role-aware metrics
     let metrics = {};
 
-    const isSystemAdmin = user.memberships.some(m => m.org?.isSystem && m.role.isSystem);
+    const isSystemAdmin = user.memberships.some(
+      (m) => m.org?.isSystem && m.role.isSystem,
+    );
     const isOrgAdmin = user.memberships.some(
-      m => !m.org?.isSystem && m.role.name.toUpperCase() === "ADMIN"
+      (m) => !m.org?.isSystem && m.role.name.toUpperCase() === 'ADMIN',
     );
 
     if (isSystemAdmin) {
@@ -910,19 +1069,29 @@ export class AuthService {
     } else if (isOrgAdmin) {
       // Org-level metrics
       const adminOrgIds = user.memberships
-        .filter(m => m.role.name.toUpperCase() === "ADMIN")
-        .map(m => m.orgId);
+        .filter((m) => m.role.name.toUpperCase() === 'ADMIN')
+        .map((m) => m.orgId);
 
       metrics = {
-        totalUsers: await this.prisma.membership.count({ where: { orgId: { in: adminOrgIds } } }),
-        totalExams: await this.prisma.exam.count({ where: { orgId: { in: adminOrgIds } } }),
-        totalSubscriptions: await this.prisma.subscription.count({ where: { orgId: { in: adminOrgIds } } }),
+        totalUsers: await this.prisma.membership.count({
+          where: { orgId: { in: adminOrgIds } },
+        }),
+        totalExams: await this.prisma.exam.count({
+          where: { orgId: { in: adminOrgIds } },
+        }),
+        totalSubscriptions: await this.prisma.subscription.count({
+          where: { orgId: { in: adminOrgIds } },
+        }),
       };
     } else {
       // Individual user metrics
       metrics = {
-        totalExams: await this.prisma.examResult.count({ where: { attempt: { userId } } }),
-        passedExams: await this.prisma.examResult.count({ where: { attempt: { userId }, passed: true } }),
+        totalExams: await this.prisma.examResult.count({
+          where: { attempt: { userId } },
+        }),
+        passedExams: await this.prisma.examResult.count({
+          where: { attempt: { userId }, passed: true },
+        }),
       };
     }
 
@@ -935,7 +1104,7 @@ export class AuthService {
     permissions.push(...systemPermissions);
 
     for (const m of user.memberships) {
-      const rolePerms = m.role.rolePermissions.map(rp => ({
+      const rolePerms = m.role.rolePermissions.map((rp) => ({
         id: rp.permission.id,
         name: rp.permission.name,
         orgId: rp.permission.orgId,
@@ -946,8 +1115,7 @@ export class AuthService {
     // 7️⃣ Wallet
     const wallet = await this.prisma.wallet.findUnique({
       where: { userId },
-    })
-
+    });
 
     // 8️⃣ Determine active organization
     let activeOrg: {
@@ -958,17 +1126,20 @@ export class AuthService {
     } | null = null;
 
     if (user.memberships.length > 0) {
-      const defaultMembership = user.memberships.find(m => m.isDefault)
-        ?? user.memberships[0]
-        ?? null;
+      const defaultMembership =
+        user.memberships.find((m) => m.isDefault) ??
+        user.memberships[0] ??
+        null;
 
       // ✅ No `const` — assigns to the outer `activeOrg`
-      activeOrg = defaultMembership ? {
-        id: defaultMembership.org.id,
-        name: defaultMembership.org.name,
-        slug: defaultMembership.org.slug,
-        isSystem: defaultMembership.org.isSystem,
-      } : null;
+      activeOrg = defaultMembership
+        ? {
+            id: defaultMembership.org.id,
+            name: defaultMembership.org.name,
+            slug: defaultMembership.org.slug,
+            isSystem: defaultMembership.org.isSystem,
+          }
+        : null;
     }
 
     // 7️⃣ Response
@@ -987,7 +1158,7 @@ export class AuthService {
       },
       org: activeOrg, // ✅ ADD THIS
       role: user.memberships.length > 0,
-      memberships: user.memberships.map(m => ({
+      memberships: user.memberships.map((m) => ({
         org: {
           id: m.org.id,
           name: m.org.name,
@@ -1011,7 +1182,6 @@ export class AuthService {
     };
   }
 
-
   // Add this method to AuthService
   async updateProfile(userId: string, data: UpdateProfileDto) {
     const user = await this.prisma.user.update({
@@ -1028,17 +1198,15 @@ export class AuthService {
     const { password, ...result } = user;
     return {
       user: result,
-      message: 'Profile updated successfully'
+      message: 'Profile updated successfully',
     };
   }
-
 
   private async generateUniqueReferralCode(
     firstName?: string | null,
     lastName?: string | null,
   ): Promise<string> {
-    const rawBase =
-      firstName || lastName || 'USER';
+    const rawBase = firstName || lastName || 'USER';
 
     const base =
       rawBase
@@ -1047,17 +1215,14 @@ export class AuthService {
         .slice(0, 5) || 'USER';
 
     for (let attempt = 0; attempt < 10; attempt++) {
-      const suffix = Math.floor(
-        100000 + Math.random() * 900000,
-      );
+      const suffix = Math.floor(100000 + Math.random() * 900000);
 
       const referralCode = `${base}${suffix}`;
 
-      const existing =
-        await this.prisma.user.findUnique({
-          where: { referralCode },
-          select: { id: true },
-        });
+      const existing = await this.prisma.user.findUnique({
+        where: { referralCode },
+        select: { id: true },
+      });
 
       if (!existing) {
         return referralCode;
@@ -1065,9 +1230,7 @@ export class AuthService {
     }
 
     // Extremely unlikely fallback
-    return `USER${Date.now()
-      .toString()
-      .slice(-10)}`;
+    return `USER${Date.now().toString().slice(-10)}`;
   }
 
   private getPublicUser(user: any) {

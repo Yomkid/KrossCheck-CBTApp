@@ -484,7 +484,12 @@ export default function CourseDetailPage() {
 
   // Enrollment handlers
   const handleFreeEnroll = async () => {
-    if (!course || !user) { toast({ title: 'Please login first' }); router.push('/login'); return }
+    if (!course || !user) { toast({ title: 'Please login first' }); const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+); return }
     setEnrolling(true)
     try {
       const result = await coursesService.enrollInPublicCourse(course.id)

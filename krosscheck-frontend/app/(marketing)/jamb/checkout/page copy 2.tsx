@@ -564,7 +564,12 @@ function CheckoutPageContent() {
                                                 <Button
                                                     size="sm"
                                                     className="text-xs flex-1 h-7"
-                                                    onClick={() => router.push('/login')}
+                                                    onClick={() => const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+)}
                                                 >
                                                     Login
                                                 </Button>

@@ -57,6 +57,7 @@ interface AuthContextType {
   logout: () => Promise<void>
   switchOrg: (orgId: string) => Promise<void>
   refreshProfile: () => Promise<void>
+  completeOAuthLogin: (token: string) => Promise<void>
   refreshMenus: () => Promise<void>
   updateProfile: (data: UpdateProfileData) => Promise<{ message: string }>
   updatePassword: (data: UpdatePasswordData) => Promise<{ message: string }>
@@ -93,7 +94,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const isValidOrg = (orgObj: any): orgObj is { id: string; name: string; slug: string; isSystem: boolean } => {
+  const isValidOrg = (
+    orgObj: any
+  ): orgObj is { id: string; name: string; slug: string; isSystem: boolean } => {
     return orgObj && typeof orgObj === 'object' && orgObj.id && orgObj.name
   }
 
@@ -147,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof profile.role === 'boolean') {
       if (profile.memberships?.length > 0) {
         const currentMembership = profile.memberships.find(
-          (m: any) => m.org && m.org.id === profile.org?.id,
+          (m: any) => m.org && m.org.id === profile.org?.id
         )
         userRole = currentMembership?.role || profile.memberships[0]?.role
       }
@@ -163,7 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // We flatten to a string[] of names for easy .includes() checks in the UI.
     if (Array.isArray(profile.permissions)) {
       const permNames: string[] = profile.permissions.map((p: any) =>
-        typeof p === 'string' ? p : p.name,
+        typeof p === 'string' ? p : p.name
       )
       setPermissions(permNames)
       localStorage.setItem('user_permissions', JSON.stringify(permNames))
@@ -201,14 +204,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-
   // Check if phone is needed
   const needsPhone = useCallback(() => {
     if (!user) return false
     if (phoneModalSkipped) return false
     return !user.phone || user.phone.trim() === ''
   }, [user, phoneModalSkipped])
-
 
   // ── refreshProfile ─────────────────────────────────────────────────────────
 
@@ -227,6 +228,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       if (err.response?.status === 401) logout()
       else console.error('Failed to refresh profile:', err)
+    }
+  }
+
+  const completeOAuthLogin = async (token: string) => {
+    setIsLoading(true)
+
+    // Store the token using KrossCheck's existing authentication key.
+    localStorage.setItem('auth_token', token)
+
+    try {
+      // Fetch and validate the authenticated user's profile.
+      const profile = await authService.getProfile()
+
+      applyProfile(profile)
+
+      // Preserve the existing phone collection behaviour.
+      const needsPhone = !profile.user?.phone || profile.user.phone.trim() === ''
+
+      const hasSkippedPhoneModal = localStorage.getItem('phone_modal_skipped') === 'true'
+
+      if (needsPhone && !hasSkippedPhoneModal) {
+        setShowPhoneModal(true)
+      }
+
+      await refreshMenus()
+    } catch (error) {
+      authService.clearAuthData()
+
+      setUser(null)
+      setOrg(null)
+      setRole(null)
+      setMemberships([])
+      setMenus(EMPTY_MENUS)
+      setPermissions([])
+
+      localStorage.removeItem('user_data')
+      localStorage.removeItem('org_data')
+      localStorage.removeItem('role_data')
+      localStorage.removeItem('memberships')
+      localStorage.removeItem('menus')
+      localStorage.removeItem('user_permissions')
+
+      throw error
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -391,6 +437,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logout,
         switchOrg,
         refreshProfile,
+        completeOAuthLogin,
         refreshMenus,
         updateProfile,
         updatePassword,

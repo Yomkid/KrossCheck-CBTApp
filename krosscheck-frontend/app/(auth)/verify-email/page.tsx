@@ -51,15 +51,25 @@ export default function VerifyEmailPage() {
   }, [token, verifyEmail])
 
   // ✅ countdown + redirect
+
+  // Countdown + redirect after successful verification
   useEffect(() => {
     if (status !== 'success') return
-    const interval = setInterval(() => setCountdown(prev => (prev > 0 ? prev - 1 : 0)), 1000)
-    const timer = setTimeout(() => router.push('/login'), 3000)
+
+    const interval = setInterval(() => {
+      setCountdown(prev => (prev > 0 ? prev - 1 : 0))
+    }, 1000)
+
+    const timer = setTimeout(() => {
+      router.push('/login')
+    }, 3000)
+
     return () => {
       clearInterval(interval)
       clearTimeout(timer)
     }
   }, [status, router])
+
 
   // ✅ show spinner while token is null
   if (!token && status !== 'error') {

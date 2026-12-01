@@ -32,7 +32,12 @@ export function UserMenu({ user }: UserMenuProps) {
 
   const handleLogout = async () => {
     await logout()
-    router.push('/login')
+    const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+)
   }
 
   const menuItems = [

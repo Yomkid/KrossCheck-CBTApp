@@ -119,7 +119,12 @@ export default function JambPinPage() {
                     <div className="flex gap-2">
                       <Button 
                         size="sm"
-                        onClick={() => router.push('/login')}
+                        onClick={() => const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+)}
                         className="text-xs md:text-sm"
                       >
                         Login to Use Wallet

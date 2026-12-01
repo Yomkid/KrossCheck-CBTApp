@@ -15,18 +15,39 @@ export class AuthController {
 
 // GOOGLE AUTH
 
-@Get('google')
-@UseGuards(AuthGuard('google'))
-async googleAuth() {
-  // Passport handles the redirect
-}
 
-@Get('google/callback')
-@UseGuards(AuthGuard('google'))
-async googleAuthCallback(@Req() req: any, @Res() res: Response) {
-  const token = await this.auth.loginWithOAuth(req.user);
-  res.redirect(`${process.env.FRONTEND_URL}/auth/callback?token=${token}`);
-}
+  // GOOGLE AUTH
+
+  @Get('google')
+  @UseGuards(AuthGuard('google'))
+  async googleAuth() {
+    // Passport handles the redirect to Google.
+  }
+
+  @Get('google/callback')
+  @UseGuards(AuthGuard('google'))
+  async googleAuthCallback(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    try {
+      const token = await this.auth.loginWithOAuth(
+        req.user,
+        req,
+      );
+
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/callback?token=${encodeURIComponent(token)}`,
+      );
+    } catch (error) {
+      console.error('Google OAuth callback failed:', error);
+
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/login?error=oauth_failed`,
+      );
+    }
+  }
+
 
   @Post('register')
   register(@Body() dto: RegisterDto, @Req() req: Request) {

@@ -132,7 +132,12 @@ export default function FeedbackAdminPage() {
         toast.error('Access denied. You do not have permission to view feedback.');
       } else if (error.response?.status === 401) {
         toast.error('Please log in to access this page.');
-        router.push('/login');
+        const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+);
       } else {
         toast.error('Failed to load feedback');
       }

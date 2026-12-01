@@ -8,7 +8,7 @@ import { useAuth } from '@/contexts/AuthContext'
 export default function AuthCallback() {
   const router = useRouter()
   const params = useSearchParams()
-  const { refreshProfile } = useAuth()
+  const { completeOAuthLogin } = useAuth()
   const processed = useRef(false)
 
   useEffect(() => {
@@ -19,27 +19,39 @@ export default function AuthCallback() {
       const token = params.get('token')
 
       if (!token) {
+        sessionStorage.removeItem('oauth_return_to')
         router.replace('/login?error=oauth_failed')
         return
       }
 
       try {
-        // Use the same token key as normal email/password login.
-        localStorage.setItem('auth_token', token)
+        await completeOAuthLogin(token)
 
-        // Load the authenticated user's profile, organization and permissions.
-        await refreshProfile()
+        const savedDestination =
+          sessionStorage.getItem('oauth_return_to')
 
-        router.replace('/dashboard')
+        sessionStorage.removeItem('oauth_return_to')
+
+        const safeDestination =
+          savedDestination &&
+          savedDestination.startsWith('/') &&
+          !savedDestination.startsWith('//') &&
+          !savedDestination.includes('\\')
+            ? savedDestination
+            : '/dashboard'
+
+        router.replace(safeDestination)
       } catch (error) {
         console.error('Google authentication failed:', error)
-        localStorage.removeItem('auth_token')
+
+        sessionStorage.removeItem('oauth_return_to')
+
         router.replace('/login?error=oauth_failed')
       }
     }
 
     completeLogin()
-  }, [params, refreshProfile, router])
+  }, [params, router, completeOAuthLogin])
 
   return (
     <div className="min-h-screen flex items-center justify-center">

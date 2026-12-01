@@ -111,7 +111,12 @@ export function Launchpad() {
     if (!isAuthenticated) {
       // Save current URL to return after login
       sessionStorage.setItem('redirectUrl', window.location.pathname);
-      router.push('/login');
+      const currentPath =
+  window.location.pathname + window.location.search
+
+router.push(
+  `/login?redirect=${encodeURIComponent(currentPath)}`
+);
       return;
     }
 
