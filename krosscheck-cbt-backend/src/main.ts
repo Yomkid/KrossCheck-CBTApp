@@ -55,6 +55,7 @@ async function bootstrap() {
       process.env.FRONTEND_URL,
       'https://krosscheckapp.com',
       'https://www.krosscheckapp.com',
+      'https://srv.krosscheckapp.com',
       'http://localhost:3000',
     ].filter((origin): origin is string => Boolean(origin));
 
