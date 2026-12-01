@@ -1,0 +1,14 @@
+# Node.js dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+.next/
+out/
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example
