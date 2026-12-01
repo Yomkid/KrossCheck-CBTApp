@@ -69,13 +69,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         // 5️⃣ Handle Unknown Errors
         else {
             const errorMessage = exception instanceof Error ? exception.message : String(exception);
+            const stackTrace = exception instanceof Error ? exception.stack : undefined;
 
-            this.logger.error('Unhandled exception:', {
-                error: errorMessage,
-                stack: exception instanceof Error ? exception.stack : undefined,
-                url: request.url,
-                method: request.method,
-            });
+            this.logger.error(
+                `Unhandled exception on ${request.method} ${request.url}: ${errorMessage}`,
+                stackTrace,
+            );
 
             message = 'An unexpected error occurred';
             details = 'Something went wrong. Our team has been notified.';
@@ -101,14 +100,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
         }
 
         // 6️⃣ Log error for debugging (exclude sensitive data)
+        const rawErrorInfo =
+            exception instanceof Error
+                ? `${exception.name}: ${exception.message}`
+                : String(exception);
+        const prismaMeta =
+            (exception as any)?.code || (exception as any)?.meta
+                ? JSON.stringify({
+                    code: (exception as any)?.code,
+                    meta: (exception as any)?.meta,
+                })
+                : undefined;
+
         this.logger.error(
-            `[${errorCode || 'UNKNOWN'}] ${request.method} ${request.url} - ${status}`,
-            {
-                message,
-                details,
-                userId: request.user?.id,
-                timestamp: new Date().toISOString(),
-            }
+            `[${errorCode || 'UNKNOWN'}] ${request.method} ${request.url} - ${status} | ${message}${details ? ` | ${details}` : ''} | raw=${rawErrorInfo}${prismaMeta ? ` | prisma=${prismaMeta}` : ''}`,
+            exception instanceof Error ? exception.stack : undefined,
         );
 
         // 7️⃣ Send user-friendly response

@@ -1,35 +1,16 @@
-import "./instrument";
+import './instrument';
 
 import * as bodyParser from 'body-parser';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import * as dotenv from 'dotenv';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { ValidationExceptionFilter } from './common/filters/validation-exception.filter';
 import { join } from 'path';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
 dotenv.config();
-
-function logRoutes(app: INestApplication) {
-  const httpAdapter = app.getHttpAdapter();
-  const server = httpAdapter.getInstance();
-
-  if (server?._router?.stack) {
-    server._router.stack.forEach((layer) => {
-      if (layer.route) {
-        const path = layer.route.path;
-        const methods = Object.keys(layer.route.methods)
-          .map((m) => m.toUpperCase())
-          .join(', ');
-        console.log(`${methods.padEnd(6)} ${path}`);
-      }
-    });
-  }
-}
-
 
 async function bootstrap() {
   try {
@@ -41,7 +22,6 @@ async function bootstrap() {
     });
     console.log('[STARTUP 3] Nest application created successfully.');
 
-    app.useGlobalFilters(new ValidationExceptionFilter());
     app.useGlobalFilters(new AllExceptionsFilter());
 
     app.useGlobalPipes(
@@ -71,8 +51,20 @@ async function bootstrap() {
     app.use(bodyParser.json());
     app.use(bodyParser.urlencoded({ extended: true }));
 
+    const allowedOrigins = [
+      process.env.FRONTEND_URL,
+      'https://krosscheckapp.com',
+      'https://www.krosscheckapp.com',
+      'http://localhost:3000',
+    ].filter((origin): origin is string => Boolean(origin));
+
     app.enableCors({
-      origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} not allowed by CORS`), false);
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: [
