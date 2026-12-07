@@ -174,8 +174,6 @@ export default function ReceiptLookupPage() {
     `/login?redirect=${encodeURIComponent(currentPath)}`
   )
 }}
-  `/login?redirect=${encodeURIComponent(currentPath)}`
-)}
             >
               Login to View Purchases
             </Button>

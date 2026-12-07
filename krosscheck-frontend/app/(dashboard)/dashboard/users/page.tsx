@@ -74,7 +74,7 @@ function StatCard({ label, value, icon: Icon, color }: { label: string; value: n
 }
 
 /* ─── user row (list view) ───────────────────────────────── */
-function UserRow({ user, onEdit, onDelete }: { user: User; onEdit: () => void; onDelete: () => void }) {
+function UserRow({ user, onEdit, onDelete, selected, onToggle }: { user: User; onEdit: () => void; onDelete: () => void; selected: boolean; onToggle: () => void }) {
   const role = user.memberships[0]?.role.name ?? 'Member';
   const status = user.status as keyof typeof STATUS_CFG;
   const sc = STATUS_CFG[status] ?? STATUS_CFG.INACTIVE;
@@ -83,6 +83,9 @@ function UserRow({ user, onEdit, onDelete }: { user: User; onEdit: () => void; o
 
   return (
     <div className="group flex items-center gap-4 px-4 py-3.5 hover:bg-slate-50/80 transition-colors border-b border-slate-100 last:border-0">
+      <input type="checkbox" aria-label={`Select ${user.email}`}
+        checked={selected} onChange={onToggle}
+        className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500 shrink-0" />
       <Avatar user={user} />
 
       <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-y-0.5">
@@ -127,7 +130,7 @@ function UserRow({ user, onEdit, onDelete }: { user: User; onEdit: () => void; o
 }
 
 /* ─── user card (grid view) ──────────────────────────────── */
-function UserCard({ user, onEdit, onDelete }: { user: User; onEdit: () => void; onDelete: () => void }) {
+function UserCard({ user, onEdit, onDelete, selected, onToggle }: { user: User; onEdit: () => void; onDelete: () => void; selected: boolean; onToggle: () => void }) {
   const role = user.memberships[0]?.role.name ?? 'Member';
   const status = user.status as keyof typeof STATUS_CFG;
   const sc = STATUS_CFG[status] ?? STATUS_CFG.INACTIVE;
@@ -141,7 +144,12 @@ function UserCard({ user, onEdit, onDelete }: { user: User; onEdit: () => void; 
         <div className="h-1.5 bg-gradient-to-r from-blue-500 to-indigo-500" />
         <div className="p-4">
           <div className="flex items-start justify-between mb-3">
-            <Avatar user={user} size="lg" />
+            <div className="flex items-center gap-3">
+              <input type="checkbox" aria-label={`Select ${user.email}`}
+                checked={selected} onChange={onToggle}
+                className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500" />
+              <Avatar user={user} size="lg" />
+            </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-7 w-7 -mr-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -238,19 +246,33 @@ export default function UsersPage() {
 
   const [page, setPage]               = useState(1);
   const [pagination, setPagination]   = useState({ total: 0, totalPages: 0, limit: 25 });
+  const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, suspended: 0 });
 
   const searchRef = useRef<NodeJS.Timeout | null>(null);
 
   // debounce search
   useEffect(() => {
-    clearTimeout(searchRef.current);
-    searchRef.current = setTimeout(() => { setPage(1); fetch(); }, 350);
+    if (searchRef.current) {
+      clearTimeout(searchRef.current);
+    }
+
+    searchRef.current = setTimeout(() => {
+      setPage(1);
+      fetch();
+    }, 350);
+
+    return () => {
+      if (searchRef.current) {
+        clearTimeout(searchRef.current);
+      }
+    };
   }, [search, statusFilter]);
 
   useEffect(() => { fetch(); }, [page, activeOrg?.id]);
 
   async function fetch() {
     if (!activeOrg?.id) return;
+    setSelected(new Set());
     setLoading(true);
     try {
       const res = await userService.getUsers(activeOrg.id, {
@@ -260,6 +282,7 @@ export default function UsersPage() {
       });
       setUsers(res.items);
       setPagination({ total: res.total, totalPages: res.totalPages, limit: res.limit });
+      if (res.stats) setStats(res.stats);
     } catch { /* handle globally */ } finally { setLoading(false); }
   }
 
@@ -286,37 +309,147 @@ export default function UsersPage() {
     fetch();
   }
 
-  function exportCSV() {
-    const cols = ['ID', 'First Name', 'Last Name', 'Email', 'Phone', 'Role', 'Status', 'Joined'];
-    const rows = users.map(u => [
-      u.id,
-      u.firstName ?? '',
-      u.lastName ?? '',
-      u.email,
-      u.phone ?? '',
-      u.memberships[0]?.role.name ?? 'Member',
-      u.status,
-      new Date(u.createdAt).toLocaleDateString(),
-    ]);
-    const csv = [cols, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = `users-${activeOrg?.slug ?? 'export'}-${Date.now()}.csv`;
-    a.click();
+  function toggleUser(userId: string) {
+    setSelected(current => {
+      const next = new Set(current);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
   }
 
-  const stats = {
-    total:    pagination.total,
-    active:   users.filter(u => u.status === 'ACTIVE').length,
-    inactive: users.filter(u => u.status === 'INACTIVE').length,
-    suspended:users.filter(u => u.status === 'SUSPENDED').length,
-  };
+  function toggleCurrentPage() {
+    setSelected(current => {
+      const allSelected = users.length > 0 && users.every(user => current.has(user.id));
+      return allSelected
+        ? new Set([...current].filter(id => !users.some(user => user.id === id)))
+        : new Set([...current, ...users.map(user => user.id)]);
+    });
+  }
+
+  function downloadUsersCSV(rows: User[], filename: string) {
+    const cols = ['ID', 'First Name', 'Last Name', 'Email', 'Phone', 'Role', 'Status', 'Joined'];
+    const escapeCSV = (value: unknown) => {
+      let valueText = String(value ?? '');
+      if (/^[=+\-@\t\r]/.test(valueText)) valueText = "'" + valueText;
+      return '"' + valueText.replace(/"/g, '""') + '"';
+    };
+    const data = rows.map(u => [
+      u.id, u.firstName ?? '', u.lastName ?? '', u.email, u.phone ?? '',
+      u.memberships[0]?.role.name ?? 'Member', u.status,
+      new Date(u.createdAt).toLocaleDateString(),
+    ]);
+    const csv = [cols, ...data].map(row => row.map(escapeCSV).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportSelectedCSV() {
+    const rows = users.filter(user => selected.has(user.id));
+    if (rows.length) downloadUsersCSV(rows, `selected-members-${Date.now()}.csv`);
+  }
+
+  async function handleBulkRemove() {
+    if (!activeOrg?.id || selected.size === 0) return;
+
+    const confirmed = window.confirm(
+      `Remove ${selected.size} selected member(s) from this organization?`
+    );
+    if (!confirmed) return;
+
+    let succeeded = 0;
+    let failed = 0;
+
+    for (const userId of selected) {
+      try {
+        await userService.deleteUser(activeOrg.id, userId);
+        succeeded++;
+      } catch {
+        failed++;
+      }
+    }
+
+    setSelected(new Set());
+    await fetch();
+
+    window.alert(
+      failed === 0
+        ? `Successfully removed ${succeeded} member(s).`
+        : `Removed ${succeeded} member(s). ${failed} could not be removed.`
+    );
+  }
+
+  async function exportCSV() {
+    if (!activeOrg?.id) return;
+
+    try {
+      const exportLimit = 100;
+      const firstPage = await userService.getUsers(activeOrg.id, {
+        page: 1,
+        limit: exportLimit,
+        search: search.trim() || undefined,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+      });
+
+      const allUsers = [...firstPage.items];
+      for (let currentPage = 2; currentPage <= firstPage.totalPages; currentPage++) {
+        const result = await userService.getUsers(activeOrg.id, {
+          page: currentPage,
+          limit: exportLimit,
+          search: search.trim() || undefined,
+          status: statusFilter !== 'all' ? statusFilter : undefined,
+        });
+        allUsers.push(...result.items);
+      }
+
+      const cols = ['ID', 'First Name', 'Last Name', 'Email', 'Phone', 'Role', 'Status', 'Joined'];
+      const escapeCSV = (value: unknown) => {
+        let text = String(value ?? '');
+        if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+      };
+
+      const rows = allUsers.map(u => [
+        u.id,
+        u.firstName ?? '',
+        u.lastName ?? '',
+        u.email,
+        u.phone ?? '',
+        u.memberships[0]?.role.name ?? 'Member',
+        u.status,
+        new Date(u.createdAt).toLocaleDateString(),
+      ]);
+
+      const csv = [cols, ...rows]
+        .map(row => row.map(escapeCSV).join(','))
+        .join('\r\n');
+
+      const blobUrl = URL.createObjectURL(
+        new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' })
+      );
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `users-${activeOrg.slug ?? 'organization'}-${Date.now()}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (error) {
+      console.error('Failed to export users:', error);
+    }
+  }
 
   const isFiltered = !!search || statusFilter !== 'all';
 
   if (!activeOrg) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50/30 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="text-center">
           <div className="h-20 w-20 rounded-2xl bg-white shadow-lg flex items-center justify-center mx-auto mb-5">
             <Users className="h-9 w-9 text-slate-300" />
@@ -329,14 +462,14 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50/80 to-blue-50/20">
+    <div className="min-h-screen bg-slate-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
 
         {/* ── Page header ── */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-sm">
+              <div className="h-8 w-8 rounded-lg bg-slate-900 flex items-center justify-center">
                 <Users className="h-4.5 w-4.5 text-white h-4 w-4" />
               </div>
               Members
@@ -366,7 +499,7 @@ export default function UsersPage() {
             </Button>
 
             {/* Add user */}
-            <Button size="sm" className="rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-sm"
+            <Button size="sm" className="rounded-lg bg-slate-900 hover:bg-slate-800 shadow-none"
               onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4 mr-1.5" /> Add Member
             </Button>
@@ -375,10 +508,10 @@ export default function UsersPage() {
 
         {/* ── Stats row ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard label="Total Members" value={stats.total}    icon={Users}       color="bg-blue-50 text-blue-600" />
-          <StatCard label="Active"         value={stats.active}   icon={CheckCircle2} color="bg-emerald-50 text-emerald-600" />
-          <StatCard label="Inactive"        value={stats.inactive} icon={Clock}        color="bg-amber-50 text-amber-600" />
-          <StatCard label="Suspended"       value={stats.suspended}icon={AlertCircle}  color="bg-red-50 text-red-600" />
+          <StatCard label="Total Members" value={stats.total} icon={Users} color="bg-slate-100 text-slate-700" />
+          <StatCard label="Active" value={stats.active} icon={CheckCircle2} color="bg-slate-100 text-slate-700" />
+          <StatCard label="Inactive" value={stats.inactive} icon={Clock} color="bg-slate-100 text-slate-700" />
+          <StatCard label="Suspended" value={stats.suspended} icon={AlertCircle} color="bg-slate-100 text-slate-700" />
         </div>
 
         {/* ── Filter bar ── */}
@@ -391,7 +524,7 @@ export default function UsersPage() {
                 placeholder="Search by name or email…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="pl-9 pr-9 h-9 text-sm border-slate-200 bg-slate-50 focus:bg-white rounded-lg"
+                className="pl-10 pr-10 h-12 text-base border-slate-200 bg-white focus:bg-white rounded-lg shadow-none"
               />
               {search && (
                 <button onClick={() => setSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -452,6 +585,27 @@ export default function UsersPage() {
           )}
         </div>
 
+        {selected.size > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+            <div className="text-sm text-slate-700">
+              <strong>{selected.size}</strong> member(s) selected
+              <button type="button" onClick={() => setSelected(new Set())}
+                className="ml-3 text-slate-500 underline underline-offset-2 hover:text-slate-900">
+                Clear selection
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={exportSelectedCSV}>
+                <Download className="mr-1.5 h-3.5 w-3.5" /> Export selected
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleBulkRemove}
+                className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800">
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove selected
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* ── Content ── */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
           {loading ? (
@@ -462,12 +616,19 @@ export default function UsersPage() {
             <div>
               {/* list header */}
               <div className="hidden sm:flex items-center gap-4 px-4 py-2.5 bg-slate-50 border-b border-slate-100 text-xs font-medium text-slate-400 uppercase tracking-wide">
-                <div className="w-10" />
+                <div className="w-10 flex items-center">
+                  <input type="checkbox" aria-label="Select all members on this page"
+                    checked={users.length > 0 && users.every(user => selected.has(user.id))}
+                    onChange={toggleCurrentPage}
+                    className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500" />
+                </div>
                 <div className="flex-1">Member</div>
                 <div className="w-8" />
               </div>
               {users.map(u => (
                 <UserRow key={u.id} user={u}
+                  selected={selected.has(u.id)}
+                  onToggle={() => toggleUser(u.id)}
                   onEdit={() => { setActiveUser(u); setEditOpen(true); }}
                   onDelete={() => { setActiveUser(u); setDeleteOpen(true); }}
                 />
@@ -477,6 +638,8 @@ export default function UsersPage() {
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {users.map(u => (
                 <UserCard key={u.id} user={u}
+                  selected={selected.has(u.id)}
+                  onToggle={() => toggleUser(u.id)}
                   onEdit={() => { setActiveUser(u); setEditOpen(true); }}
                   onDelete={() => { setActiveUser(u); setDeleteOpen(true); }}
                 />
