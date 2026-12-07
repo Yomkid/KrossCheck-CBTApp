@@ -28,6 +28,12 @@ export interface UsersResponse {
   page: number;
   limit: number;
   totalPages: number;
+  stats?: {
+    total: number;
+    active: number;
+    inactive: number;
+    suspended: number;
+  };
 }
 
 export interface UsersQuery {
@@ -86,17 +92,26 @@ class UserService {
     await apiClient.delete(`/orgs/${orgId}/users/${userId}`);
   }
 
-  async searchUsers(query: string, limit: number = 10, orgId?: string): Promise<User[]> {
-      if (!query || query.length < 2) {
-        return [];
-      }
-  
-      const params: any = { q: query, limit };
-      if (orgId) params.orgId = orgId;
-  
-      const res = await apiClient.get(`/orgs/${orgId}/users/search`, { params });
-      return res.data;
+  async searchUsers(query: string, limit: number = 10, orgId: string): Promise<User[]> {
+    if (!orgId) {
+      throw new Error('An organization ID is required to search users.');
     }
+
+    if (!query || query.trim().length < 2) {
+      return [];
+    }
+
+    const params = new URLSearchParams({
+      q: query.trim(),
+      limit: String(Math.min(Math.max(limit, 1), 50)),
+    });
+
+    const response = await apiClient.get(
+      `/orgs/${encodeURIComponent(orgId)}/users/search?${params.toString()}`
+    );
+
+    return response.data;
+  }
 }
 
 export const userService = new UserService();

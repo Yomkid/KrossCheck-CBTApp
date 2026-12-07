@@ -109,7 +109,12 @@ export default function ComposeNotificationPage() {
       }
       setSearching(true)
       try {
-        const results = await userService.searchUsers(searchQuery, 20, activeOrg?.id)
+        if (!activeOrg?.id) {
+          setSearchResults([])
+          return
+        }
+
+        const results = await userService.searchUsers(searchQuery, 20, activeOrg.id)
         const filtered = results.filter(user => !selectedUsers.some(u => u.id === user.id))
         setSearchResults(filtered)
       } catch (error) {

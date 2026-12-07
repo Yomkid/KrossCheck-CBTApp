@@ -62,14 +62,21 @@ async validateOAuthUser(data: {
   });
 
   if (googleUser) {
-  return googleUser;
-}
+    if (googleUser.status !== 'ACTIVE') {
+      throw new UnauthorizedException('This account is inactive. Please contact support.');
+    }
+    return googleUser;
+  }
   // 2. Check whether an account with this email already exists.
   const existingUser = await this.prisma.user.findUnique({
     where: { email },
   });
 
   if (existingUser) {
+    if (existingUser.status !== 'ACTIVE') {
+      throw new UnauthorizedException('This account is inactive. Please contact support.');
+    }
+
     if (existingUser.googleId && existingUser.googleId !== googleId) {
       throw new ConflictException(
         'This account is already linked to another Google account.',
@@ -179,7 +186,16 @@ async validateOAuthUser(data: {
       throw new UnauthorizedException('Invalid Google authentication account.');
     }
 
-    const token = this.signToken(user.id, user.email, {
+    const currentUser = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { id: true, email: true, status: true },
+    });
+
+    if (!currentUser || currentUser.status !== 'ACTIVE') {
+      throw new UnauthorizedException('This account is inactive. Please contact support.');
+    }
+
+    const token = this.signToken(currentUser.id, currentUser.email, {
       expiresIn: '7d',
       purpose: 'access',
     });
@@ -398,6 +414,10 @@ async validateOAuthUser(data: {
         where: { email: data.email },
       });
       if (!user) throw new UnauthorizedException('Invalid credentials');
+
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('This account is inactive. Please contact support.');
+      }
 
       if (
         !user.password ||
