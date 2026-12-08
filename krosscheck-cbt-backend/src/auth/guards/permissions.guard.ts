@@ -1,4 +1,3 @@
-// src/auth/guards/permissions.guard.ts
 import {
   CanActivate,
   ExecutionContext,
@@ -8,6 +7,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import {
+  PLATFORM_ONLY_PERMISSION_NAMES,
+  SYSTEM_ADMIN_PERMISSION,
+} from '../../config/system-permissions.config';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -30,110 +33,117 @@ export class PermissionsGuard implements CanActivate {
 
     const user = request.user;
 
-    if (!user) {
+    if (!user?.id) {
       throw new ForbiddenException('User not authenticated');
     }
 
-    // ✅ First, check if user has org context (from OrgContextGuard)
-    const role = request.activeRole;
-    const org = request.activeOrg;
+    let membership = request.membership;
+    let role = request.activeRole;
+    let org = request.activeOrg;
 
-    // ✅ If we have org context, use the existing logic
-    if (role && org) {
-      // System roles bypass all permission checks
-      if (role.isSystem === true) {
-        return true;
-      }
-
-      // For non-system roles, check permissions
-      const rolePerms = await this.prisma.rolePermission.findMany({
-        where: { roleId: role.id },
-        include: { permission: true },
-      });
-
-      const names = new Set(rolePerms.map(rp => rp.permission.name));
-      const ok = required.every(p => names.has(p));
-      
-      if (!ok) {
-        throw new ForbiddenException('Insufficient permissions');
-      }
-      
-      return true;
-    }
-
-    // ✅ No org context - check permissions directly (for global routes)
-    
-    // 1. Check if user has system admin role (bypass all checks)
-    const systemMembership = await this.prisma.membership.findFirst({
-      where: {
-        userId: user.id,
-        org: { isSystem: true },
-        role: { isSystem: true },
-      },
-      include: {
-        org: true,
-        role: true,
-      },
-    });
-
-    if (systemMembership) {
-      // Set the context for this request
-      request.activeRole = systemMembership.role;
-      request.activeOrg = systemMembership.org;
-      request.membership = systemMembership;
-      return true;
-    }
-
-    // 2. Check all memberships for the required permissions
-    const memberships = await this.prisma.membership.findMany({
-      where: { userId: user.id },
-      include: {
-        org: true,
-        role: {
-          include: {
-            rolePermissions: {
-              include: { permission: true },
+    // Resolve a System Administrator only when no complete
+    // organisation context has been established.
+    if (!membership || !role || !org) {
+      const memberships = await this.prisma.membership.findMany({
+        where: {
+          userId: user.id,
+          status: 'ACTIVE',
+          org: { isSystem: true },
+        },
+        include: {
+          org: true,
+          role: {
+            include: {
+              rolePermissions: {
+                include: { permission: true },
+              },
             },
           },
         },
-      },
-    });
+      });
 
-    // Check if any membership gives the required permissions
-    for (const membership of memberships) {
-      const rolePerms = membership.role?.rolePermissions || [];
-      const names = new Set(rolePerms.map(rp => rp.permission.name));
-      const hasAllRequired = required.every(p => names.has(p));
+      membership = memberships.find((item) =>
+        item.org?.isSystem === true &&
+        item.role?.orgId === item.orgId &&
+        item.role?.rolePermissions?.some(
+          (rp) =>
+            rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+            rp.permission.orgId === null,
+        ),
+      );
 
-      if (hasAllRequired) {
-        // Set the context for this request
-        request.activeRole = membership.role;
-        request.activeOrg = membership.org;  // ✅ Fixed: membership.org is available
-        request.membership = membership;
-        return true;
+      if (!membership) {
+        throw new ForbiddenException('Insufficient permissions');
       }
+
+      role = membership.role;
+      org = membership.org;
+
+      request.membership = membership;
+      request.activeRole = role;
+      request.activeOrg = org;
+      request.orgId = org.id;
     }
 
-    // 3. Check if user has any system-level permission that grants access
-    // Check if user has any permission through any role that matches
-    const allRolePermissions = await this.prisma.rolePermission.findMany({
-      where: {
-        role: {
-          memberships: {
-            some: { userId: user.id },
-          },
-        },
-      },
+    // Validate that the active context belongs to this user.
+    if (
+      membership.userId !== user.id ||
+      membership.status !== 'ACTIVE' ||
+      membership.orgId !== org.id ||
+      membership.roleId !== role.id ||
+      role.orgId !== org.id
+    ) {
+      throw new ForbiddenException('Invalid organisation or role context');
+    }
+
+    const rolePermissions = await this.prisma.rolePermission.findMany({
+      where: { roleId: role.id },
       include: { permission: true },
     });
 
-    const permNames = new Set(allRolePermissions.map(rp => rp.permission.name));
-    const hasAllRequired = required.every(p => permNames.has(p));
+    const isSystemAdmin =
+      org.isSystem === true &&
+      rolePermissions.some(
+        (rp) =>
+          rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+          rp.permission.orgId === null,
+      );
 
-    if (hasAllRequired) {
+    // System Platform access requires an explicit global permission.
+    if (org.isSystem) {
+      if (!isSystemAdmin) {
+        throw new ForbiddenException('Insufficient permissions');
+      }
+
       return true;
     }
 
-    throw new ForbiddenException('Insufficient permissions');
+    // Platform-only permissions must never authorize tenant organisations,
+    // including permissions accidentally left in existing database assignments.
+    const requestedPlatformPermission = required.find((permission) =>
+      PLATFORM_ONLY_PERMISSION_NAMES.has(permission),
+    );
+
+    if (requestedPlatformPermission) {
+      throw new ForbiddenException(
+        'This permission is restricted to the System Platform',
+      );
+    }
+
+    const granted = new Set(
+      rolePermissions
+        .filter(
+          (rp) =>
+            rp.permission.orgId === null ||
+            rp.permission.orgId === org.id,
+        )
+        .map((rp) => rp.permission.name),
+    );
+
+    if (!required.every((permission) => granted.has(permission))) {
+      throw new ForbiddenException('Insufficient permissions');
+    }
+
+    return true;
   }
 }

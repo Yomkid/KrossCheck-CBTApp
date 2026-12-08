@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../../config/system-permissions.config';
 // src/billing/transactions/transactions.service.ts
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -10,7 +11,7 @@ export class TransactionsService {
     const { activeRole, user } = req;
     
     // Build where clause based on role and filters
-    const where = this.buildWhereClause(orgId, query, activeRole, user);
+    const where = this.buildWhereClause(orgId, query, req, 'TRANSACTION_READ');
     
     const [invoices, total] = await Promise.all([
       this.prisma.invoice.findMany({
@@ -56,7 +57,7 @@ export class TransactionsService {
 
   async getStats(orgId: string, query: any, req: any) {
     const { activeRole, user } = req;
-    const where = this.buildWhereClause(orgId, query, activeRole, user);
+    const where = this.buildWhereClause(orgId, query, req, 'TRANSACTION_STATS_VIEW');
 
     const [
       totalInvoices,
@@ -134,14 +135,14 @@ export class TransactionsService {
     }
 
     // Check access based on role - SYSTEM users have full access
-    this.checkTransactionAccess(invoice, orgId, req.activeRole, req.user.id);
+    this.checkTransactionAccess(invoice, orgId, req, 'TRANSACTION_READ');
 
     return this.transformToTransaction(invoice);
   }
 
   async exportCsv(orgId: string, query: any, req: any) {
     const { activeRole, user } = req;
-    const where = this.buildWhereClause(orgId, query, activeRole, user);
+    const where = this.buildWhereClause(orgId, query, req, 'TRANSACTION_EXPORT');
 
     const invoices = await this.prisma.invoice.findMany({
       where,
@@ -201,7 +202,7 @@ export class TransactionsService {
 
   async exportXlsx(orgId: string, query: any, req: any) {
     const { activeRole, user } = req;
-    const where = this.buildWhereClause(orgId, query, activeRole, user);
+    const where = this.buildWhereClause(orgId, query, req, 'TRANSACTION_EXPORT');
 
     const invoices = await this.prisma.invoice.findMany({
       where,
@@ -259,115 +260,185 @@ export class TransactionsService {
     return { data: buffer, filename };
   }
 
-  private buildWhereClause(orgId: string, query: any, activeRole: any, user: any) {
-    let where: any = {};
+  private isSystemAdminForOrg(orgId: string, req: any): boolean {
+    const membership = req?.membership;
+    const org = req?.activeOrg;
+    const role = req?.activeRole;
 
-    console.log('🔍 [BACKEND] Building where clause for:', {
-      orgId,
-      activeRole: activeRole?.name,
-      userId: user?.id,
-      isSystem: activeRole?.isSystem
-    });
+    return Boolean(
+      req?.user?.id &&
+      membership &&
+      membership.userId === req.user.id &&
+      membership.status === 'ACTIVE' &&
+      membership.orgId === orgId &&
+      org?.id === orgId &&
+      org.isSystem === true &&
+      membership.orgId === org.id &&
+      membership.role?.id === role?.id &&
+      role?.orgId === org.id &&
+      role.rolePermissions?.some(
+        (rp: any) =>
+          rp.permission?.name === SYSTEM_ADMIN_PERMISSION &&
+          rp.permission?.orgId === null,
+      ),
+    );
+  }
 
-    // SYSTEM USERS: No organization restrictions - see ALL transactions
-    if (activeRole?.isSystem) {
-      console.log('🔍 [BACKEND] System user detected - fetching ALL transactions');
-      // No subscription filter for system users - they see everything
-    } 
-    // Regular organization users
-    else {
-      // Base organization/user filter through subscription
-      where.subscription = {
-        OR: [
-          { orgId: orgId }, // Organization subscriptions
-          { userId: user.id } // User's personal subscriptions
-        ]
-      };
+  private assertRequestOrganization(orgId: string, req: any) {
+    const membership = req?.membership;
+    const org = req?.activeOrg;
+    const role = req?.activeRole;
 
-      // Role-based filtering
-      if (activeRole?.name !== 'Owner' && activeRole?.name !== 'Admin') {
-        // For non-owner/admin roles, only show user's personal invoices
-        where.subscription = { userId: user.id };
-      }
+    if (
+      !req?.user?.id ||
+      !membership ||
+      membership.userId !== req.user.id ||
+      membership.status !== 'ACTIVE' ||
+      membership.orgId !== orgId ||
+      org?.id !== orgId ||
+      membership.orgId !== org.id ||
+      !role ||
+      membership.role?.id !== role.id ||
+      role.orgId !== orgId
+    ) {
+      throw new ForbiddenException('Invalid organisation access context');
+    }
+  }
+
+  private hasOrgWideTransactionAccess(
+    orgId: string,
+    req: any,
+    permissionName: string,
+  ): boolean {
+    const role = req?.activeRole;
+
+    if (role?.orgId !== orgId || !Array.isArray(role.rolePermissions)) {
+      return false;
     }
 
-    // Apply query filters (same for all users)
+    return role.rolePermissions.some(
+      (rp: any) =>
+        rp.permission?.name === permissionName &&
+        (rp.permission.orgId === null ||
+          rp.permission.orgId === orgId),
+    );
+  }
+
+  private buildWhereClause(
+    orgId: string,
+    query: any,
+    req: any,
+    permissionName: string,
+  ) {
+    this.assertRequestOrganization(orgId, req);
+
+    const userId = req.user.id;
+    const activeRole = req.activeRole;
+    const isSystemAdmin = this.isSystemAdminForOrg(orgId, req);
+
+    if (req.activeOrg.isSystem && !isSystemAdmin) {
+      throw new ForbiddenException('System Administrator access required');
+    }
+
+    const hasOrgWideAccess = this.hasOrgWideTransactionAccess(
+      orgId,
+      req,
+      permissionName,
+    );
+    const where: any = {};
+
+    if (!isSystemAdmin) {
+      where.subscription = hasOrgWideAccess
+        ? { OR: [{ orgId }, { userId }] }
+        : { userId };
+    }
+
     if (query.status) {
       where.status = query.status;
     }
-    
+
     if (query.type) {
-      // For system users, we need to ensure subscription relation exists
-      if (activeRole?.isSystem) {
-        where.subscription = {
-          plan: { code: query.type }
-        };
-      } else {
-        where.subscription.plan = {
-          code: query.type
-        };
-      }
+      where.subscription = {
+        ...(where.subscription || {}),
+        plan: { code: query.type },
+      };
     }
-    
+
     if (query.search) {
       where.OR = [
         { invoiceNumber: { contains: query.search, mode: 'insensitive' } },
-        { 
+        {
           subscription: {
             OR: [
-              { 
+              {
                 user: {
                   OR: [
                     { firstName: { contains: query.search, mode: 'insensitive' } },
                     { lastName: { contains: query.search, mode: 'insensitive' } },
-                    { email: { contains: query.search, mode: 'insensitive' } }
-                  ]
-                } 
+                    { email: { contains: query.search, mode: 'insensitive' } },
+                  ],
+                },
               },
-              {
-                org: { name: { contains: query.search, mode: 'insensitive' } }
-              },
-              {
-                plan: { name: { contains: query.search, mode: 'insensitive' } }
-              }
-            ]
-          } 
-        }
+              { org: { name: { contains: query.search, mode: 'insensitive' } } },
+              { plan: { name: { contains: query.search, mode: 'insensitive' } } },
+            ],
+          },
+        },
       ];
     }
 
     if (query.startDate && query.endDate) {
       where.createdAt = {
         gte: new Date(query.startDate),
-        lte: new Date(query.endDate)
+        lte: new Date(query.endDate),
       };
     }
-
-    console.log('🔍 [BACKEND] Final where clause:', JSON.stringify(where, null, 2));
 
     return where;
   }
 
-  private checkTransactionAccess(invoice: any, orgId: string, activeRole: any, userId: string) {
-    // SYSTEM USERS have full access to everything
-    if (activeRole?.isSystem) {
-      console.log('🔍 [BACKEND] System user - granting full access');
-      return;
+  private checkTransactionAccess(
+    invoice: any,
+    orgId: string,
+    req: any,
+    permissionName: string,
+  ) {
+    this.assertRequestOrganization(orgId, req);
+
+    const isSystemAdmin = this.isSystemAdminForOrg(orgId, req);
+
+    if (req.activeOrg.isSystem && !isSystemAdmin) {
+      throw new ForbiddenException('System Administrator access required');
     }
 
-    const subscription = invoice.subscription;
+    if (isSystemAdmin) return;
 
-    // Check if user has access to this invoice
-    if (activeRole?.name !== 'Owner' && activeRole?.name !== 'Admin') {
-      // For non-owner/admin roles, must be their personal subscription
-      if (subscription.userId !== userId) {
-        throw new ForbiddenException('Access denied to this transaction');
-      }
-    } else {
-      // For owners/admins, must belong to their organization
-      if (subscription.orgId !== orgId && subscription.userId !== userId) {
-        throw new ForbiddenException('Transaction not found in this organization');
-      }
+    const subscription = invoice.subscription;
+    if (!subscription) {
+      throw new ForbiddenException('Access denied to this transaction');
+    }
+
+    const hasOrgWideAccess = this.hasOrgWideTransactionAccess(
+      orgId,
+      req,
+      permissionName,
+    );
+
+    if (
+      !hasOrgWideAccess &&
+      subscription.userId !== req.user.id
+    ) {
+      throw new ForbiddenException('Access denied to this transaction');
+    }
+
+    if (
+      hasOrgWideAccess &&
+      subscription.orgId !== orgId &&
+      subscription.userId !== req.user.id
+    ) {
+      throw new ForbiddenException(
+        'Transaction not found in this organisation',
+      );
     }
   }
 

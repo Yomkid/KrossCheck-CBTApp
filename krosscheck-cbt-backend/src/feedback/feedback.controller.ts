@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../config/system-permissions.config';
 // src/feedback/feedback.controller.ts
 import {
   Controller,
@@ -54,8 +55,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_READ
    */
   @Get()
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_READ')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async findAll(@Query() query: QueryFeedbackDto) {
     return this.feedbackService.findAll(query);
   }
@@ -65,8 +66,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_STATS_VIEW
    */
   @Get('stats')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_STATS_VIEW')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async getStats() {
     return this.feedbackService.getFeedbackStats();
   }
@@ -76,8 +77,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_READ
    */
   @Get('recent')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_READ')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async getRecent(@Query('limit') limit?: number) {
     return this.feedbackService.getRecentFeedback(limit || 10);
   }
@@ -87,8 +88,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_READ
    */
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_READ')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async findOne(@Param('id') id: string) {
     return this.feedbackService.findOne(id);
   }
@@ -98,8 +99,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_MANAGE
    */
   @Put(':id')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_MANAGE')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async update(@Param('id') id: string, @Body() dto: UpdateFeedbackDto) {
     return this.feedbackService.update(id, dto);
   }
@@ -109,8 +110,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_MANAGE
    */
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_MANAGE')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async remove(@Param('id') id: string) {
     return this.feedbackService.remove(id);
   }
@@ -120,8 +121,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_MANAGE
    */
   @Post('bulk/update')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_MANAGE')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async bulkUpdate(@Body() dto: BulkUpdateFeedbackDto) {
     return this.feedbackService.bulkUpdateStatus(dto.ids, dto.status, dto.adminNotes);
   }
@@ -131,8 +132,8 @@ export class FeedbackController {
    * Requires: FEEDBACK_EXPORT
    */
   @Get('export/csv')
-  @UseGuards(JwtAuthGuard)
-  // @Permissions('FEEDBACK_EXPORT')
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions(SYSTEM_ADMIN_PERMISSION)
   async exportCsv(@Query() query: QueryFeedbackDto, @Res() res: Response) {
     const feedbackData = await this.feedbackService.exportFeedback(query);
 
@@ -148,23 +149,5 @@ export class FeedbackController {
     csvStream.end();
   }
 
-  // Add this to your feedback controller temporarily
-  @Get('test')
-  @UseGuards(JwtAuthGuard)
-  async test(@Req() req: any) {
-    console.log('User in request:', req.user);
-    console.log('User role:', req.user?.role);
-    console.log('Is system admin?', req.user?.role?.isSystem);
-    console.log('User permissions:', req.user?.permissions);
 
-    return {
-      user: {
-        id: req.user.id,
-        email: req.user.email,
-        role: req.user.role,
-        isSystemAdmin: req.user.role?.isSystem,
-        permissions: req.user.permissions,
-      }
-    };
-  }
 }

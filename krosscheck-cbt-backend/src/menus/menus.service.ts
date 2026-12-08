@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../config/system-permissions.config';
 import {
   Injectable,
   NotFoundException,
@@ -497,7 +498,14 @@ export class MenusService {
     const rolePerms  = activeMembership?.role?.rolePermissions
       .map(rp => rp.permission.name) ?? [];
 
-    const isSystemAdmin = activeOrg?.isSystem === true;
+    const isSystemAdmin =
+      activeOrg?.isSystem === true &&
+      activeMembership?.role?.orgId === activeOrg.id &&
+      activeMembership.role.rolePermissions.some(
+        rp =>
+          rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+          rp.permission.orgId === null,
+      );
 
     // ── 1. Global menus ───────────────────────────────────────────────────
     const rawGlobalMenus = await this.prisma.menu.findMany({

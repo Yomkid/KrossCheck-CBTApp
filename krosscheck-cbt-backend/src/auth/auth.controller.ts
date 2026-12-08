@@ -108,7 +108,7 @@ export class AuthController {
   @Get("me")
   @UseGuards(JwtAuthGuard)
   async getMe(@Req() req) {
-    return this.auth.getProfile(req.user.id)  // ✅ req.user.id comes from JWT
+    return this.auth.getProfile(req.user.id, req.user.activeOrgId);
   }
 
 

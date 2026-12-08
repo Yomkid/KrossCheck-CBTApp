@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 
 // Environment variables with fallbacks
 const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'admin@krosscheckapp.com';
-const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'Kr0ssCh3ck2024!';
+const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || '';
 const SUPER_ADMIN_FIRST_NAME = process.env.SUPER_ADMIN_FIRST_NAME || 'System';
 const SUPER_ADMIN_LAST_NAME = process.env.SUPER_ADMIN_LAST_NAME || 'Administrator';
 
@@ -26,9 +26,12 @@ async function setupPlatform() {
     if (!process.env.DATABASE_URL) {
       throw new Error('DATABASE_URL environment variable is required');
     }
+    if (SUPER_ADMIN_PASSWORD.length < 12) {
+      throw new Error('SUPER_ADMIN_PASSWORD must be configured and contain at least 12 characters.');
+    }
 
     console.log('📧 Super Admin Email:', SUPER_ADMIN_EMAIL);
-    console.log('🔐 Password length:', SUPER_ADMIN_PASSWORD.length);
+
     
     // 1. Create System Organization
     const systemOrg = await prisma.organization.upsert({
@@ -51,8 +54,10 @@ async function setupPlatform() {
     });
     console.log('✅ System Organization created/updated');
     
-    // 2. Get ALL permissions (both system and org-specific)
-    const allPermissions = await prisma.permission.findMany();
+    // 2. Get global system permissions only
+    const allPermissions = await prisma.permission.findMany({
+      where: { orgId: null },
+    });
     
     if (allPermissions.length === 0) {
       console.log('⚠️ No permissions found in database. Please run permission seeding first.');
@@ -274,7 +279,6 @@ async function setupPlatform() {
     console.log('\n🎉 Platform setup complete!');
     console.log('================================');
     console.log('📧 Login email:', SUPER_ADMIN_EMAIL);
-    console.log('🔑 Password:', SUPER_ADMIN_PASSWORD);
     console.log('👤 User:', `${SUPER_ADMIN_FIRST_NAME} ${SUPER_ADMIN_LAST_NAME}`);
     console.log('🏢 Organization: System Platform');
     console.log('👑 Role: Mayomi Odewaye');

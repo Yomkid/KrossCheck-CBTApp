@@ -1,82 +1,113 @@
-// src/auth/guards/org-context.guard.ts
+import { SYSTEM_ADMIN_PERMISSION } from '../../config/system-permissions.config';
 import {
   Injectable,
   CanActivate,
   ExecutionContext,
   BadRequestException,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class OrgContextGuard implements CanActivate {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
 
-    if (!user) {
+    if (!user?.id) {
       throw new UnauthorizedException('Invalid user context');
     }
 
-    // Get orgId from URL params, query, headers, or user's active org
-    let orgId = request.params.orgId ||
+    const orgId =
+      request.params.orgId ||
       request.query.orgId ||
       request.headers['x-org-id'] ||
-      user?.activeOrgId;
+      user.activeOrgId;
+
+    const include = {
+      org: true,
+      role: {
+        include: {
+          rolePermissions: {
+            include: { permission: true },
+          },
+        },
+      },
+    };
 
     let membership;
 
     if (orgId) {
-      // Validate membership in the requested org
       membership = await this.prisma.membership.findFirst({
-        where: { userId: user.id, orgId },
-        include: {
-          org: true,
-          role: true  // This already includes isSystem from your schema
+        where: {
+          userId: user.id,
+          orgId,
+          status: 'ACTIVE',
         },
+        include,
       });
 
-
-
       if (!membership) {
-        throw new BadRequestException('Organization not found or not a member');
+        throw new ForbiddenException(
+          'You do not have an active membership in this organisation',
+        );
       }
     } else {
-      // Fallback: look for default org
-      membership = await this.prisma.membership.findFirst({
-        where: { userId: user.id, isDefault: true },
-        include: { org: true, role: true },
+      const memberships = await this.prisma.membership.findMany({
+        where: {
+          userId: user.id,
+          status: 'ACTIVE',
+        },
+        include,
+        orderBy: [
+          { isDefault: 'desc' },
+          { joinedAt: 'asc' },
+        ],
       });
 
-      // If no default org, auto-assign the first one
+      membership = memberships[0];
+
       if (!membership) {
-        const firstMembership = await this.prisma.membership.findFirst({
-          where: { userId: user.id },
-          include: { org: true, role: true },
-        });
-
-        if (!firstMembership) {
-          throw new BadRequestException(
-            'Organization not found (user is not in any org)',
-          );
-        }
-
-        // Mark it as default
-        await this.prisma.membership.update({
-          where: { id: firstMembership.id },
-          data: { isDefault: true },
-        });
-
-        membership = firstMembership;
+        throw new BadRequestException(
+          'Organisation not found (user is not in any active organisation)',
+        );
       }
     }
 
-    // ✅ CRITICAL FIX: Set request.orgId for other guards/middleware
-    request.orgId = membership.org.id;
+    if (!membership.org || !membership.role) {
+      throw new ForbiddenException(
+        'Invalid organisation membership configuration',
+      );
+    }
 
-    // Attach other context
+    // Every role must belong to the organisation of its membership.
+    if (membership.role.orgId !== membership.org.id) {
+      throw new ForbiddenException(
+        'The assigned role does not belong to this organisation',
+      );
+    }
+
+    // System Platform membership is reserved for explicitly authorised
+    // System Administrators. A generic isSystem role flag is insufficient.
+    if (membership.org.isSystem) {
+      const isSystemAdmin =
+        membership.role.rolePermissions.some(
+          (rp) =>
+            rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+            rp.permission.orgId === null,
+        );
+
+      if (!isSystemAdmin) {
+        throw new ForbiddenException(
+          'You are not authorised to access the System Platform organisation',
+        );
+      }
+    }
+
+    request.orgId = membership.org.id;
     request.activeOrg = membership.org;
     request.activeRole = membership.role;
     request.membership = membership;
