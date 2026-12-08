@@ -2,6 +2,7 @@
 import {
   Injectable,
   BadRequestException,
+  ForbiddenException,
   Logger,
   OnModuleInit,
   NotFoundException,
@@ -47,6 +48,7 @@ export class OrganizationsService implements OnModuleInit {
 
   async onModuleInit() {
     const orgs = await this.prisma.organization.findMany({
+      where: { isSystem: false },
       select: { id: true, name: true },
     });
     for (const org of orgs) {
@@ -146,11 +148,17 @@ export class OrganizationsService implements OnModuleInit {
   async syncDefaultRolesForOrg(orgId: string) {
     const org = await this.prisma.organization.findUnique({
       where: { id: orgId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, isSystem: true },
     });
 
     if (!org) {
       throw new BadRequestException('Organization not found');
+    }
+
+    if (org.isSystem) {
+      throw new ForbiddenException(
+        'Default tenant roles cannot be synchronised for the System Platform organisation',
+      );
     }
 
     const existingRoles = await this.prisma.role.findMany({

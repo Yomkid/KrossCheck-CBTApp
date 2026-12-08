@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../../config/system-permissions.config';
 // /src/admin-wallet/admin-wallet.controller.ts
 
 import {
@@ -16,7 +17,7 @@ import { Permissions } from '../../auth/decorators/permissions.decorator';
 
 @Controller('admin/wallet')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
-@Permissions('SYSTEM_ADMIN') // ✅ Only system admin can access
+@Permissions(SYSTEM_ADMIN_PERMISSION) // ✅ Only system admin can access
 export class AdminWalletController {
   constructor(private adminWalletService: AdminWalletService) {}
 

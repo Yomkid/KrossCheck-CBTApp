@@ -1,6 +1,12 @@
 // src/config/system-permissions.config.ts
 
-export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
+export const SYSTEM_ADMIN_PERMISSION = 'SYSTEM_ADMIN' as const;
+
+export const SYSTEM_PERMISSIONS: {
+  name: string;
+  description?: string;
+  platformOnly?: boolean;
+}[] = [
   { name: 'ORG_UPDATE', description: 'Update organization settings' },
   { name: 'ROLE_READ', description: 'View roles' },
   { name: 'ROLE_CREATE', description: 'Create roles' },
@@ -41,9 +47,9 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'ATTEMPT_COMPLETE', description: 'Complete Attempts' },
   { name: 'RESULT_READ', description: 'Read Results' },
   { name: 'MENU_READ', description: 'View navigation menus' },
-  { name: 'MENU_SYSTEM_CREATE', description: 'Create global, system, or org menus — platform admin only' },
-  { name: 'MENU_SYSTEM_UPDATE', description: 'Update global or system menus' },
-  { name: 'MENU_SYSTEM_DELETE', description: 'Delete global or system menus' },
+  { name: 'MENU_SYSTEM_CREATE', platformOnly: true, description: 'Create global, system, or org menus — platform admin only' },
+  { name: 'MENU_SYSTEM_UPDATE', platformOnly: true, description: 'Update global or system menus' },
+  { name: 'MENU_SYSTEM_DELETE', platformOnly: true, description: 'Delete global or system menus' },
   { name: 'MENU_ORG_UPDATE', description: 'Update org-specific menus' },
   { name: 'MENU_ORG_DELETE', description: 'Delete org-specific menus' },
   { name: 'MENU_MANAGE_VISIBILITY', description: 'Toggle menu visibility' },
@@ -52,15 +58,15 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'TRANSACTION_STATS_VIEW', description: 'View transaction statistics' },
   { name: 'TRANSACTION_MANAGE', description: 'Manage transactions (refunds, etc.)' },
   { name: 'BILLING_OVERVIEW_VIEW', description: 'View billing overview and analytics' },
-  { name: 'FEEDBACK_READ', description: 'View user feedback' },
-  { name: 'FEEDBACK_MANAGE', description: 'Manage feedback (update status, delete)' },
-  { name: 'FEEDBACK_EXPORT', description: 'Export feedback data' },
-  { name: 'FEEDBACK_STATS_VIEW', description: 'View feedback statistics' },
+  { name: 'FEEDBACK_READ', platformOnly: true, description: 'View user feedback' },
+  { name: 'FEEDBACK_MANAGE', platformOnly: true, description: 'Manage feedback (update status, delete)' },
+  { name: 'FEEDBACK_EXPORT', platformOnly: true, description: 'Export feedback data' },
+  { name: 'FEEDBACK_STATS_VIEW', platformOnly: true, description: 'View feedback statistics' },
   { name: 'AGENT_MANAGE', description: 'Manage agents' },
   { name: 'AGENT_APPROVE', description: 'Approve agent applications' },
   { name: 'AGENT_VIEW', description: 'View agent details' },
   { name: 'MANAGE_SUBJECTS', description: 'Manage subjects in Crosscheck' },
-  { name: 'SYSTEM_ADMIN', description: 'Full access to all system features and settings (reserved for System Administrator role)' },
+  { name: 'SYSTEM_ADMIN', platformOnly: true, description: 'Full access to all system features and settings (reserved for System Administrator role)' },
   { name: 'OWNER', description: 'Full access to all features and settings within their organization (reserved for Owner role)' },
   { name: 'COURSE_CREATE', description: 'Create courses' },
   { name: 'COURSE_READ', description: 'Read courses' },
@@ -78,8 +84,8 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'PROJECTHUB_MANAGE', description: 'Manage ProjectHub data (projects, requests, topics, disputes, verifications)' },
   { name: 'PROJECTHUB_VERIFY', description: 'Verify creators and projects in ProjectHub' },
   { name: 'PROJECTHUB_REVIEW', description: 'Review creator verification submissions in ProjectHub' },
-  { name: 'ADMIN_PROJECTHUB_MANAGE_VERIFICATIONS', description: 'Manage creator verifications in ProjectHub' },
-  { name: 'PROJECTHUB_MANAGE_VERIFICATIONS', description: 'Manage creator verifications in ProjectHub' },
+  { name: 'ADMIN_PROJECTHUB_MANAGE_VERIFICATIONS', platformOnly: true, description: 'Manage creator verifications in ProjectHub' },
+  { name: 'PROJECTHUB_MANAGE_VERIFICATIONS', platformOnly: true, description: 'Manage creator verifications in ProjectHub' },
   { name: 'PROJECTHUB_CREATE_PROJECTS', description: 'Create projects in ProjectHub' },
   { name: 'PROJECTHUB_UPDATE_PROJECTS', description: 'Update projects in ProjectHub' },
   { name: 'PROJECTHUB_PUBLISH_PROJECTS', description: 'Publish projects in ProjectHub' },
@@ -89,10 +95,16 @@ export const SYSTEM_PERMISSIONS: { name: string; description?: string }[] = [
   { name: 'PROJECTHUB_CREATE_TOPICS', description: 'projecthu management' },
   { name: 'PROJECTHUB_UPDATE_BIDS', description: 'projecthu management' },
   { name: 'PROJECTHUB_WITHDRAW_BIDS', description: 'projecthu management' },
-  { name: 'PROJECTHUB_MANAGE_DISPUTES', description: 'projecthu management' },
-  { name: 'PROJECTHUB_MANAGE_DASHBOARDS', description: 'projecthu management' },
-  { name: 'PROJECTHUB_MANAGE_SETTINGS', description: 'Manage ProjectHub platform settings (fees, revision limits, etc.)' },
+  { name: 'PROJECTHUB_MANAGE_DISPUTES', platformOnly: true, description: 'projecthu management' },
+  { name: 'PROJECTHUB_MANAGE_DASHBOARDS', platformOnly: true, description: 'projecthu management' },
+  { name: 'PROJECTHUB_MANAGE_SETTINGS', platformOnly: true, description: 'Manage ProjectHub platform settings (fees, revision limits, etc.)' },
 ];
+
+// Derived from the authoritative permission catalogue.
+export const PLATFORM_ONLY_PERMISSION_NAMES = new Set(
+  SYSTEM_PERMISSIONS.filter((permission) => permission.platformOnly)
+    .map((permission) => permission.name),
+);
 
 /**
  * DEFAULT_ROLE_PERMISSION_GRANTS
@@ -138,7 +150,6 @@ export const DEFAULT_ROLE_PERMISSION_GRANTS: Record<string, string[] | '*'> = {
     'MENU_MANAGE_VISIBILITY',
     'TRANSACTION_READ', 'TRANSACTION_EXPORT', 'TRANSACTION_STATS_VIEW',
     'BILLING_OVERVIEW_VIEW',
-    'FEEDBACK_READ', 'FEEDBACK_MANAGE', 'FEEDBACK_EXPORT',
     'AGENT_MANAGE', 'AGENT_APPROVE', 'AGENT_VIEW',
     'MANAGE_SUBJECTS',
     'COURSE_CREATE', 'COURSE_READ', 'COURSE_UPDATE', 'COURSE_DELETE',

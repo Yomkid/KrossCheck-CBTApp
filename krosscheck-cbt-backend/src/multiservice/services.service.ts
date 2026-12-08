@@ -1067,8 +1067,9 @@ export class ServicesService {
     if (breakdown.systemShare > 0) {
       this.logger.log(`💰 Processing system commission: ₦${breakdown.systemShare}`);
 
-      // Get system admin wallet
-      const systemAdminEmail = process.env.SYSTEM_ADMIN_EMAIL || 'admin@krosscheckapp.com';
+      const systemAdminEmail =
+        process.env.SYSTEM_ADMIN_EMAIL || 'admin@krosscheckapp.com';
+
       const systemAdmin = await tx.user.findUnique({
         where: { email: systemAdminEmail },
         select: { id: true },
@@ -1090,100 +1091,93 @@ export class ServicesService {
             totalProfit: breakdown.totalProfit,
           },
         });
-        // return;
-      }
-
-      const systemWallet = await tx.wallet.findFirst({
-        where: {
-          userId: systemAdmin.id,
-        },
-      });
-
-      if (!systemWallet) {
-        this.logger.warn('⚠️ System wallet not found - logging pending commission');
-
-        await this.logPendingCommission(tx, {
-          userId: systemAdmin.id,
-          amount: breakdown.systemShare,
-          reference: `SYSTEM-COMM-${reference}`,
-          originalTxRef: reference,
-          service: serviceProductId,
-          reason: 'WALLET_NOT_FOUND',
-          metadata: {
-            agentId,
-            agentShare: breakdown.agentShare,
-            totalProfit: breakdown.totalProfit,
-          },
+      } else {
+        const systemWallet = await tx.wallet.findFirst({
+          where: { userId: systemAdmin.id },
         });
-        // return;
-      }
 
-      if (systemWallet.status === 'SUSPENDED') {
-        this.logger.warn('⚠️ System wallet is SUSPENDED - logging pending commission');
+        if (!systemWallet) {
+          this.logger.warn('⚠️ System wallet not found - logging pending commission');
 
-        await this.logPendingCommission(tx, {
-          userId: systemAdmin.id,
-          amount: breakdown.systemShare,
-          reference: `SYSTEM-COMM-${reference}`,
-          originalTxRef: reference,
-          service: serviceProductId,
-          reason: 'WALLET_SUSPENDED',
-          metadata: {
-            agentId,
-            agentShare: breakdown.agentShare,
-            totalProfit: breakdown.totalProfit,
-          },
-        });
-        // return;
-      }
-
-      // Credit system wallet
-      const systemCommissionRef = `SYSTEM-COMM-${reference}`;
-
-      await tx.walletTransaction.create({
-        data: {
-          walletId: systemWallet.id,
-          reference: systemCommissionRef,
-          type: 'CREDIT',
-          amount: breakdown.systemShare,
-          balanceBefore: systemWallet.balance,
-          balanceAfter: Number(systemWallet.balance) + breakdown.systemShare,
-          category: 'COMMISSION',
-          status: TransactionStatus.PAID, // ✅ Use enum instead of string
-          narration: `System commission from ${reference}`,
-        },
-      });
-
-      await tx.wallet.update({
-        where: { id: systemWallet.id },
-        data: {
-          balance: {
-            increment: breakdown.systemShare,
-          },
-        },
-      });
-
-      this.logger.log(`✅ System commission credited: ₦${breakdown.systemShare}`);
-
-      // Send notification to admin (async, don't block transaction)
-      setImmediate(async () => {
-        try {
-          await this.mailService.sendSystemCommissionNotification({
-            to: systemAdminEmail,
-            adminName: 'System Administrator',
-            amount: breakdown.systemShare.toString(),
+          await this.logPendingCommission(tx, {
+            userId: systemAdmin.id,
+            amount: breakdown.systemShare,
+            reference: `SYSTEM-COMM-${reference}`,
+            originalTxRef: reference,
             service: serviceProductId,
-            reference: systemCommissionRef,
-            totalProfit: breakdown.totalProfit.toString(),
-            customerReference: reference,
-            isAgentSale: true,
-            agentShare: breakdown.agentShare.toString(),
+            reason: 'WALLET_NOT_FOUND',
+            metadata: {
+              agentId,
+              agentShare: breakdown.agentShare,
+              totalProfit: breakdown.totalProfit,
+            },
           });
-        } catch (emailError) {
-          this.logger.error('Failed to send system commission email:', emailError.message);
-        }
-      });
+        } else if (systemWallet.status === 'SUSPENDED') {
+          this.logger.warn('⚠️ System wallet is SUSPENDED - logging pending commission');
 
+          await this.logPendingCommission(tx, {
+            userId: systemAdmin.id,
+            amount: breakdown.systemShare,
+            reference: `SYSTEM-COMM-${reference}`,
+            originalTxRef: reference,
+            service: serviceProductId,
+            reason: 'WALLET_SUSPENDED',
+            metadata: {
+              agentId,
+              agentShare: breakdown.agentShare,
+              totalProfit: breakdown.totalProfit,
+            },
+          });
+        } else {
+          const systemCommissionRef = `SYSTEM-COMM-${reference}`;
+
+          await tx.walletTransaction.create({
+            data: {
+              walletId: systemWallet.id,
+              reference: systemCommissionRef,
+              type: 'CREDIT',
+              amount: breakdown.systemShare,
+              balanceBefore: systemWallet.balance,
+              balanceAfter: Number(systemWallet.balance) + breakdown.systemShare,
+              category: 'COMMISSION',
+              status: TransactionStatus.PAID,
+              narration: `System commission from ${reference}`,
+            },
+          });
+
+          await tx.wallet.update({
+            where: { id: systemWallet.id },
+            data: {
+              balance: {
+                increment: breakdown.systemShare,
+              },
+            },
+          });
+
+          this.logger.log(`✅ System commission credited: ₦${breakdown.systemShare}`);
+
+          setImmediate(async () => {
+            try {
+              await this.mailService.sendSystemCommissionNotification({
+                to: systemAdminEmail,
+                adminName: 'System Administrator',
+                amount: breakdown.systemShare.toString(),
+                service: serviceProductId,
+                reference: systemCommissionRef,
+                totalProfit: breakdown.totalProfit.toString(),
+                customerReference: reference,
+                isAgentSale: true,
+                agentShare: breakdown.agentShare.toString(),
+              });
+            } catch (emailError) {
+              this.logger.error(
+                'Failed to send system commission email:',
+                emailError.message,
+              );
+            }
+          });
+        }
+      }
     }
 
 

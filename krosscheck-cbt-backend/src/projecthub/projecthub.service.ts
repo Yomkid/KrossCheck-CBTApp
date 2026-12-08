@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../config/system-permissions.config';
 import {
     Injectable,
     NotFoundException,
@@ -12,7 +13,7 @@ import { PaystackService } from '../wallet/payment-gateways/paystack.service';
 import { MailService } from '../mail/mail.service';
 import { AuditLogsService } from 'src/audit-logs/audit-logs.service';
 import { AdminWalletService } from './admin-wallet/admin-wallet.service';
-import { CreatorTrack, LicenseType, TransactionCategory } from '@prisma/client';
+import { CreatorTrack, LicenseType, TransactionCategory, Prisma } from '@prisma/client';
 import {
     ProjectType,
     ProjectHubStatus,
@@ -167,10 +168,18 @@ export class ProjecthubService {
     private async requireVerifiedCreator(userId: string) {
         const creator = await this.prisma.hubCreatorProfile.findUnique({
             where: { userId },
+            include: {
+                user: { select: { status: true } },
+            },
         });
         if (!creator) {
             throw new ForbiddenException(
                 'You must create a creator profile first.',
+            );
+        }
+        if (creator.user.status !== 'ACTIVE') {
+            throw new ForbiddenException(
+                'Your account is inactive. Contact support for assistance.',
             );
         }
         if (!creator.isVerified) {
@@ -263,8 +272,12 @@ export class ProjecthubService {
     }
 
     async getCreatorProfileById(creatorId: string) {
-        const profile = await this.prisma.hubCreatorProfile.findUnique({
-            where: { id: creatorId },
+        const profile = await this.prisma.hubCreatorProfile.findFirst({
+            where: {
+                id: creatorId,
+                isVerified: true,
+                user: { status: 'ACTIVE' },
+            },
             include: {
                 listings: {
                     where: { status: ProjectHubStatus.PUBLISHED },
@@ -312,10 +325,12 @@ export class ProjecthubService {
         const limit = query.limit ?? 20;
         const skip = (page - 1) * limit;
 
-        const where: any = { isVerified: true, availableForHire: true };
+        const where: any = {
+            isVerified: true,
+            availableForHire: true,
+            user: { status: 'ACTIVE' },
+        };
 
-        if (query.isVerified !== undefined)
-            where.isVerified = query.isVerified;
         if (query.track) where.tracks = { in: [query.track, 'BOTH'] };
         if (query.search) {
             where.OR = [
@@ -423,16 +438,17 @@ export class ProjecthubService {
 
     async reviewVerification(
         adminUserId: string,
-        creatorId: string, // HubCreatorProfile.id
+        creatorId: string,
         dto: ReviewVerificationDto,
         req?: any,
     ) {
-        const verification = await this.prisma.hubCreatorVerification.findUnique(
-            {
-                where: { creatorId },
-            },
-        );
-        if (!verification) throw new NotFoundException('Verification not found.');
+        const verification = await this.prisma.hubCreatorVerification.findUnique({
+            where: { creatorId },
+        });
+
+        if (!verification) {
+            throw new NotFoundException('Verification not found.');
+        }
 
         await this.prisma.$transaction(async (tx) => {
             await tx.hubCreatorVerification.update({
@@ -454,6 +470,27 @@ export class ProjecthubService {
                         isVerified: true,
                         verifiedAt: new Date(),
                         verificationFee: new Decimal(VERIFICATION_FEE_NGN),
+                    },
+                });
+            } else if (dto.status === 'REJECTED') {
+                await tx.hubCreatorProfile.update({
+                    where: { id: creatorId },
+                    data: {
+                        isVerified: false,
+                        verifiedAt: null,
+                        availableForHire: false,
+                    },
+                });
+
+                await tx.hubProject.updateMany({
+                    where: {
+                        creatorId,
+                        status: ProjectHubStatus.PUBLISHED,
+                    },
+                    data: {
+                        status: ProjectHubStatus.DRAFT,
+                        publishedAt: null,
+                        isFeatured: false,
                     },
                 });
             }
@@ -596,7 +633,13 @@ export class ProjecthubService {
         const limit = query.limit ?? 20;
         const skip = (page - 1) * limit;
 
-        const where: any = { status: ProjectHubStatus.PUBLISHED };
+        const where: any = {
+            status: ProjectHubStatus.PUBLISHED,
+            creator: {
+                isVerified: true,
+                user: { status: 'ACTIVE' },
+            },
+        };
 
         if (query.category) where.category = query.category;
         if (query.institutionLevel)
@@ -664,8 +707,15 @@ export class ProjecthubService {
     }
 
     async getProjectById(id: string) {
-        const project = await this.prisma.hubProject.findUnique({
-            where: { id, status: ProjectHubStatus.PUBLISHED },
+        const project = await this.prisma.hubProject.findFirst({
+            where: {
+                id,
+                status: ProjectHubStatus.PUBLISHED,
+                creator: {
+                    isVerified: true,
+                    user: { status: 'ACTIVE' },
+                },
+            },
             include: {
                 creator: {
                     include: {
@@ -834,15 +884,37 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
 
     async createTopic(userId: string, dto: CreateTopicDto, req?: any) {
-        // System org members (isSystem role in isSystem org) bypass — they
-        // already have access to everything on the platform.
-        const isSystemAdmin = await this.prisma.membership.findFirst({
+        // Only an active System Platform membership with an explicit
+        // global SYSTEM_ADMIN permission receives the platform bypass.
+        const systemMembership = await this.prisma.membership.findFirst({
             where: {
                 userId,
+                status: 'ACTIVE',
                 org: { isSystem: true },
-                role: { isSystem: true },
+            },
+            include: {
+                org: true,
+                role: {
+                    include: {
+                        rolePermissions: {
+                            include: { permission: true },
+                        },
+                    },
+                },
             },
         });
+
+        const isSystemAdmin = Boolean(
+            systemMembership &&
+            systemMembership.role &&
+            systemMembership.role.orgId === systemMembership.orgId &&
+            systemMembership.org?.isSystem === true &&
+            systemMembership.role.rolePermissions.some(
+                (rp) =>
+                    rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+                    rp.permission.orgId === null,
+            ),
+        );
 
         if (!isSystemAdmin) {
             // Not platform admin — must be a verified creator.
@@ -1163,8 +1235,12 @@ export class ProjecthubService {
 
         if (!request) throw new NotFoundException('Request not found.');
 
-        // Only owner can see private requests or all bids
+        // Only the owner can access a private request.
         const isOwner = request.userId === userId;
+
+        if (!isOwner && request.isPrivate) {
+            throw new NotFoundException('Request not found.');
+        }
 
         // Creators only see bid count unless it's their own bid
         if (!isOwner) {
@@ -1360,8 +1436,47 @@ export class ProjecthubService {
             bid.creator.userId,
         );
 
+
         const result = await this.prisma.$transaction(async (tx) => {
-            // Create order
+            // Atomically claim the request. This prevents acceptance if
+            // another operation has already cancelled or assigned it.
+            const claimedRequest = await tx.hubRequest.updateMany({
+                where: {
+                    id: bid.requestId,
+                    status: RequestStatus.OPEN,
+                },
+                data: {
+                    status: RequestStatus.ASSIGNED,
+                    selectedBidId: dto.bidId,
+                    assignedAt: new Date(),
+                },
+            });
+
+            if (claimedRequest.count !== 1) {
+                throw new ConflictException(
+                    'Request is no longer available for bid acceptance.',
+                );
+            }
+
+            // Atomically claim the winning bid.
+            const claimedBid = await tx.hubBid.updateMany({
+                where: {
+                    id: dto.bidId,
+                    requestId: bid.requestId,
+                    status: BidStatus.PENDING,
+                },
+                data: {
+                    status: BidStatus.ACCEPTED,
+                },
+            });
+
+            if (claimedBid.count !== 1) {
+                throw new ConflictException(
+                    'Bid is no longer available for acceptance.',
+                );
+            }
+
+            // Only create the order after both state transitions succeed.
             const order = await tx.hubOrder.create({
                 data: {
                     buyerId: userId,
@@ -1376,34 +1491,21 @@ export class ProjecthubService {
                 },
             });
 
-            // Accept winning bid
-            await tx.hubBid.update({
-                where: { id: dto.bidId },
-                data: { status: BidStatus.ACCEPTED },
-            });
-
-            // Reject all other bids on this request
+            // Reject all other pending bids.
             await tx.hubBid.updateMany({
                 where: {
                     requestId: bid.requestId,
                     id: { not: dto.bidId },
                     status: BidStatus.PENDING,
                 },
-                data: { status: BidStatus.REJECTED },
-            });
-
-            // Update request status
-            await tx.hubRequest.update({
-                where: { id: bid.requestId },
                 data: {
-                    status: RequestStatus.ASSIGNED,
-                    selectedBidId: dto.bidId,
-                    assignedAt: new Date(),
+                    status: BidStatus.REJECTED,
                 },
             });
 
             return order;
         });
+
 
         await this.audit.log({
             userId,
@@ -1426,50 +1528,122 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
 
     async buyProject(userId: string, dto: BuyProjectDto, req?: any) {
-        const project = await this.prisma.hubProject.findUnique({
-            where: { id: dto.projectId, status: ProjectHubStatus.PUBLISHED },
-            include: { creator: true, deliverables: true },
-        });
-        if (!project) throw new NotFoundException('Project not found.');
+        const createPurchase = async () => {
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    return await this.prisma.$transaction(
+                        async (tx) => {
+                            // Recheck publication and creator eligibility inside
+                            // the transaction to prevent stale pre-checks.
+                            const project = await tx.hubProject.findFirst({
+                                where: {
+                                    id: dto.projectId,
+                                    status: ProjectHubStatus.PUBLISHED,
+                                    creator: {
+                                        isVerified: true,
+                                        user: { status: 'ACTIVE' },
+                                    },
+                                },
+                                include: {
+                                    creator: {
+                                        include: {
+                                            user: { select: { status: true } },
+                                        },
+                                    },
+                                },
+                            });
 
-        // Cannot buy your own project
-        if (project.creator.userId === userId) {
-            throw new ForbiddenException('Cannot purchase your own project.');
-        }
+                            if (!project) {
+                                throw new NotFoundException(
+                                    'Project not found or is no longer available.',
+                                );
+                            }
 
-        // Check if already purchased
-        const existingOrder = await this.prisma.hubOrder.findFirst({
-            where: {
-                buyerId: userId,
-                projectId: dto.projectId,
-                status: {
-                    in: [OrderStatus.COMPLETED, OrderStatus.IN_PROGRESS, OrderStatus.PENDING],
-                },
-            },
-        });
-        if (existingOrder) {
-            throw new ConflictException('You have already purchased this project.');
-        }
+                            if (project.creator.userId === userId) {
+                                throw new ForbiddenException(
+                                    'Cannot purchase your own project.',
+                                );
+                            }
 
-        const price = parseFloat(project.price.toString());
-        const { platformFee, creatorShare } = await this.calculateFees(price, project.creator.userId);
+                            const existingOrder = await tx.hubOrder.findFirst({
+                                where: {
+                                    buyerId: userId,
+                                    projectId: dto.projectId,
+                                    status: {
+                                        in: [
+                                            OrderStatus.COMPLETED,
+                                            OrderStatus.IN_PROGRESS,
+                                            OrderStatus.PENDING,
+                                        ],
+                                    },
+                                },
+                            });
 
-        const deadline = new Date();
-        deadline.setDate(deadline.getDate() + 1); // Immediate download
+                            if (existingOrder) {
+                                throw new ConflictException(
+                                    'You have already purchased this project.',
+                                );
+                            }
 
-        const order = await this.prisma.hubOrder.create({
-            data: {
-                buyerId: userId,
-                creatorId: project.creatorId,
-                projectId: dto.projectId,
-                agreedPrice: project.price,
-                platformFee: new Decimal(platformFee),
-                creatorShare: new Decimal(creatorShare),
-                deadline,
-                status: OrderStatus.PENDING,
-                maxRevisions: 0, // No revisions for store purchases
-            },
-        });
+                            const price = Number(project.price.toString());
+                            if (!Number.isFinite(price) || price <= 0) {
+                                throw new BadRequestException(
+                                    'This project has an invalid purchase price.',
+                                );
+                            }
+
+                            const { platformFee, creatorShare } =
+                                await this.calculateFees(
+                                    price,
+                                    project.creator.userId,
+                                );
+
+                            const deadline = new Date();
+                            deadline.setDate(deadline.getDate() + 1);
+
+                            const order = await tx.hubOrder.create({
+                                data: {
+                                    buyerId: userId,
+                                    creatorId: project.creatorId,
+                                    projectId: project.id,
+                                    agreedPrice: project.price,
+                                    platformFee: new Decimal(platformFee),
+                                    creatorShare: new Decimal(creatorShare),
+                                    deadline,
+                                    status: OrderStatus.PENDING,
+                                    maxRevisions: 0,
+                                },
+                            });
+
+                            return { order, amount: price };
+                        },
+                        {
+                            isolationLevel:
+                                Prisma.TransactionIsolationLevel.Serializable,
+                        },
+                    );
+                } catch (error) {
+                    const isSerializationConflict =
+                        (error as any)?.code === 'P2034';
+
+                    if (!isSerializationConflict) {
+                        throw error;
+                    }
+
+                    if (attempt === 3) {
+                        throw new ConflictException(
+                            'Another purchase is being processed. Please try again.',
+                        );
+                    }
+                }
+            }
+
+            throw new ConflictException(
+                'Purchase could not be completed. Please try again.',
+            );
+        };
+
+        const { order, amount } = await createPurchase();
 
         await this.audit.log({
             userId,
@@ -1478,7 +1652,7 @@ export class ProjecthubService {
             entityId: order.id,
             metadata: {
                 projectId: dto.projectId,
-                price: price,
+                price: amount,
             },
             ipAddress: req?.ip,
             userAgent: req?.headers?.['user-agent'],
@@ -1486,7 +1660,7 @@ export class ProjecthubService {
 
         return {
             orderId: order.id,
-            amount: price,
+            amount,
             message: 'Order created. Complete payment to access your files.',
         };
     }
@@ -4614,56 +4788,75 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
 
     async adminDeleteRequest(requestId: string, adminUserId: string, req?: any) {
-        const request = await this.prisma.hubRequest.findUnique({
-            where: { id: requestId },
-        });
-
-        if (!request) {
-            throw new NotFoundException('Request not found.');
-        }
-
-        // Check for active orders
-        const activeOrder = await this.prisma.hubOrder.findUnique({
-            where: { requestId: request.id },
-            select: { id: true, status: true },
-        });
-
-        if (activeOrder && ['PENDING', 'IN_PROGRESS'].includes(activeOrder.status)) {
-            throw new BadRequestException(
-                'Cannot delete request with active orders.'
-            );
-        }
-
-        await this.prisma.$transaction(async (tx) => {
-            // Delete all bids
-            await tx.hubBid.deleteMany({
-                where: { requestId: request.id },
-            });
-
-            // Delete the order if it exists
-            if (activeOrder) {
-                await tx.hubOrder.delete({
-                    where: { id: activeOrder.id },
-                });
-            }
-
-            // Delete request
-            await tx.hubRequest.delete({
+        const cancelledRequest = await this.prisma.$transaction(async (tx) => {
+            const request = await tx.hubRequest.findUnique({
                 where: { id: requestId },
             });
+
+            if (!request) {
+                throw new NotFoundException('Request not found.');
+            }
+
+            // Preserve all order and financial history.
+            const existingOrder = await tx.hubOrder.findUnique({
+                where: { requestId: request.id },
+                select: { id: true, status: true },
+            });
+
+            if (existingOrder) {
+                throw new ConflictException(
+                    'Cannot cancel this request because an associated order exists. Preserve the request and its transaction history.',
+                );
+            }
+
+            if (request.status !== RequestStatus.OPEN) {
+                throw new BadRequestException(
+                    'Only open requests without an associated order can be cancelled.',
+                );
+            }
+
+            // Conditional update protects against concurrent bid acceptance
+            // or another cancellation changing the request status.
+            const updated = await tx.hubRequest.updateMany({
+                where: {
+                    id: requestId,
+                    status: RequestStatus.OPEN,
+                },
+                data: {
+                    status: RequestStatus.CANCELLED,
+                },
+            });
+
+            if (updated.count !== 1) {
+                throw new ConflictException(
+                    'Request status changed. Refresh and try again.',
+                );
+            }
+
+            return request;
         });
 
         await this.audit.log({
             userId: adminUserId,
-            action: 'ADMIN_DELETED_REQUEST',
+            action: 'ADMIN_CANCELLED_REQUEST',
             entityType: 'HubRequest',
             entityId: requestId,
+            metadata: {
+                previousStatus: cancelledRequest.status,
+                status: RequestStatus.CANCELLED,
+                preservedBids: true,
+                preservedRelatedRecords: true,
+            },
             ipAddress: req?.ip,
             userAgent: req?.headers?.['user-agent'],
         });
 
-        return { success: true, message: 'Request deleted successfully.' };
+        return {
+            success: true,
+            message: 'Request cancelled successfully.',
+        };
     }
+
 
     // ─────────────────────────────────────────────────────────────
     // FIXED: adminListUsers
@@ -4740,34 +4933,84 @@ export class ProjecthubService {
     // ─────────────────────────────────────────────────────────────
 
     async adminToggleUserStatus(userId: string, isActive: boolean, adminUserId: string, req?: any) {
-        const user = await this.prisma.user.findUnique({
-            where: { id: userId },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                status: true,
-            },
-        });
+        const updated = await this.prisma.$transaction(async (tx) => {
+            const user = await tx.user.findUnique({
+                where: { id: userId },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    email: true,
+                    status: true,
+                },
+            });
 
-        if (!user) {
-            throw new NotFoundException('User not found.');
-        }
+            if (!user) {
+                throw new NotFoundException('User not found.');
+            }
 
-        // Use the status field instead of isActive
-        const updated = await this.prisma.user.update({
-            where: { id: userId },
-            data: {
-                status: isActive ? 'ACTIVE' : 'INACTIVE',
-            },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                status: true,
-            },
+            if (!isActive) {
+                if (userId === adminUserId) {
+                    throw new ForbiddenException('You cannot deactivate your own account.');
+                }
+
+                const memberships = await tx.membership.findMany({
+                    where: {
+                        status: 'ACTIVE',
+                        org: { isSystem: true },
+                        user: { status: 'ACTIVE' },
+                        role: {
+                            rolePermissions: {
+                                some: {
+                                    permission: {
+                                        name: SYSTEM_ADMIN_PERMISSION,
+                                        orgId: null,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    select: {
+                        userId: true,
+                        orgId: true,
+                        org: { select: { id: true, isSystem: true } },
+                        role: { select: { orgId: true } },
+                    },
+                });
+
+                const adminUserIds = new Set(
+                    memberships
+                        .filter(
+                            (membership) =>
+                                membership.org.isSystem === true &&
+                                membership.org.id === membership.orgId &&
+                                membership.role.orgId === membership.orgId,
+                        )
+                        .map((membership) => membership.userId),
+                );
+
+                if (adminUserIds.has(userId) && adminUserIds.size <= 1) {
+                    throw new ForbiddenException(
+                        'The last active System Administrator cannot be deactivated. Assign another active System Administrator first.',
+                    );
+                }
+            }
+
+            return tx.user.update({
+                where: { id: userId },
+                data: {
+                    status: isActive ? 'ACTIVE' : 'INACTIVE',
+                },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    email: true,
+                    status: true,
+                },
+            });
+        }, {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         });
 
         await this.audit.log({
@@ -4913,31 +5156,63 @@ export class ProjecthubService {
             throw new NotFoundException('Creator not found.');
         }
 
-        const updated = await this.prisma.hubCreatorProfile.update({
-            where: { id: creatorId },
-            data: {
-                ...(dto.bio !== undefined && { bio: dto.bio }),
-                ...(dto.skills !== undefined && { skills: dto.skills }),
-                ...(dto.tracks !== undefined && { tracks: dto.tracks }),
-                ...(dto.isVerified !== undefined && {
-                    isVerified: dto.isVerified,
-                    verifiedAt: dto.isVerified ? new Date() : null,
-                }),
-                ...(dto.availableForHire !== undefined && { availableForHire: dto.availableForHire }),
-                ...(dto.verificationFee !== undefined && {
-                    verificationFee: new Decimal(dto.verificationFee)
-                }),
-            },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        email: true,
+        if (
+            dto.verificationFee !== undefined &&
+            (!Number.isFinite(dto.verificationFee) || dto.verificationFee < 0)
+        ) {
+            throw new BadRequestException(
+                'Verification fee must be a valid non-negative number.',
+            );
+        }
+
+        const updated = await this.prisma.$transaction(async (tx) => {
+            const profile = await tx.hubCreatorProfile.update({
+                where: { id: creatorId },
+                data: {
+                    ...(dto.bio !== undefined && { bio: dto.bio }),
+                    ...(dto.skills !== undefined && { skills: dto.skills }),
+                    ...(dto.tracks !== undefined && { tracks: dto.tracks }),
+                    ...(dto.isVerified !== undefined && {
+                        isVerified: dto.isVerified,
+                        verifiedAt: dto.isVerified ? new Date() : null,
+                    }),
+                    ...(dto.availableForHire !== undefined && {
+                        availableForHire: dto.availableForHire,
+                    }),
+                    ...(dto.verificationFee !== undefined && {
+                        verificationFee: new Decimal(dto.verificationFee),
+                    }),
+                    ...(dto.isVerified === false && {
+                        availableForHire: false,
+                    }),
+                },
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
                     },
                 },
-            },
+            });
+
+            if (dto.isVerified === false) {
+                await tx.hubProject.updateMany({
+                    where: {
+                        creatorId,
+                        status: ProjectHubStatus.PUBLISHED,
+                    },
+                    data: {
+                        status: ProjectHubStatus.DRAFT,
+                        publishedAt: null,
+                        isFeatured: false,
+                    },
+                });
+            }
+
+            return profile;
         });
 
         await this.audit.log({
@@ -4954,7 +5229,6 @@ export class ProjecthubService {
     }
 
     async adminDeleteCreator(creatorId: string, adminUserId: string, req?: any) {
-        // Get creator
         const creator = await this.prisma.hubCreatorProfile.findUnique({
             where: { id: creatorId },
         });
@@ -4963,60 +5237,47 @@ export class ProjecthubService {
             throw new NotFoundException('Creator not found.');
         }
 
-        // Check for active listings and orders using count queries
-        const [activeListings, activeOrders] = await Promise.all([
-            this.prisma.hubProject.count({
-                where: {
-                    creatorId: creator.id,
-                    status: ProjectHubStatus.PUBLISHED
-                },
-            }),
-            this.prisma.hubOrder.count({
-                where: {
-                    creatorId: creator.id,
-                    status: { in: [OrderStatus.IN_PROGRESS, OrderStatus.PENDING] }
-                },
-            }),
-        ]);
-
-        if (activeListings > 0 || activeOrders > 0) {
-            throw new BadRequestException(
-                'Cannot delete creator with active listings or orders. Archive them first.'
-            );
-        }
-
-        // Get verification to delete
-        const verification = await this.prisma.hubCreatorVerification.findUnique({
-            where: { creatorId: creator.id },
-        });
-
         await this.prisma.$transaction(async (tx) => {
-            // Delete verification and samples
-            if (verification) {
-                await tx.hubVerificationSample.deleteMany({
-                    where: { verificationId: verification.id },
-                });
-                await tx.hubCreatorVerification.delete({
-                    where: { creatorId: creator.id },
-                });
-            }
-
-            // Delete creator profile
-            await tx.hubCreatorProfile.delete({
+            await tx.hubCreatorProfile.update({
                 where: { id: creatorId },
+                data: {
+                    isVerified: false,
+                    verifiedAt: null,
+                    availableForHire: false,
+                },
+            });
+
+            await tx.hubProject.updateMany({
+                where: {
+                    creatorId,
+                    status: ProjectHubStatus.PUBLISHED,
+                },
+                data: {
+                    status: ProjectHubStatus.DRAFT,
+                    publishedAt: null,
+                    isFeatured: false,
+                },
             });
         });
 
         await this.audit.log({
             userId: adminUserId,
-            action: 'ADMIN_DELETED_CREATOR',
+            action: 'ADMIN_DEACTIVATED_CREATOR',
             entityType: 'HubCreatorProfile',
             entityId: creatorId,
+            metadata: {
+                userAccountPreserved: true,
+                verificationHistoryPreserved: true,
+                publishedProjectsUnpublished: true,
+            },
             ipAddress: req?.ip,
             userAgent: req?.headers?.['user-agent'],
         });
 
-        return { success: true, message: 'Creator deleted successfully.' };
+        return {
+            success: true,
+            message: 'Creator profile deactivated successfully. The user account and historical records were preserved.',
+        };
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -5210,6 +5471,7 @@ export class ProjecthubService {
         return updated;
     }
 
+
     async adminDeleteProject(projectId: string, adminUserId: string, req?: any) {
         const project = await this.prisma.hubProject.findUnique({
             where: { id: projectId },
@@ -5219,46 +5481,33 @@ export class ProjecthubService {
             throw new NotFoundException('Project not found.');
         }
 
-        // Check for active orders
-        const activeOrders = await this.prisma.hubOrder.count({
-            where: {
-                projectId: project.id,
-                status: { in: [OrderStatus.PENDING, OrderStatus.IN_PROGRESS] }
+        const archived = await this.prisma.hubProject.update({
+            where: { id: projectId },
+            data: {
+                status: ProjectHubStatus.ARCHIVED,
+                isFeatured: false,
             },
-        });
-
-        if (activeOrders > 0) {
-            throw new BadRequestException(
-                'Cannot delete project with active orders. Archive it first.'
-            );
-        }
-
-        await this.prisma.$transaction(async (tx) => {
-            // Delete project files
-            await tx.hubProjectFile.deleteMany({
-                where: { projectId: project.id },
-            });
-
-            // Delete project topics
-            await tx.hubProjectTopic.deleteMany({
-                where: { projectId: project.id },
-            });
-
-            // Delete project
-            await tx.hubProject.delete({
-                where: { id: projectId },
-            });
         });
 
         await this.audit.log({
             userId: adminUserId,
-            action: 'ADMIN_DELETED_PROJECT',
+            action: 'ADMIN_ARCHIVED_PROJECT',
             entityType: 'HubProject',
             entityId: projectId,
+            metadata: {
+                previousStatus: project.status,
+                status: ProjectHubStatus.ARCHIVED,
+                preservedRelatedRecords: true,
+            },
             ipAddress: req?.ip,
             userAgent: req?.headers?.['user-agent'],
         });
 
-        return { success: true, message: 'Project deleted successfully.' };
+        return {
+            success: true,
+            message: 'Project archived successfully.',
+            project: archived,
+        };
     }
+
 }

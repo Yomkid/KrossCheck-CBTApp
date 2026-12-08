@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../config/system-permissions.config';
 // src/auth/auth.service.ts
 import {
   Injectable,
@@ -873,72 +874,104 @@ async validateOAuthUser(data: {
   // Replace existing switchActiveOrganization with this
   // --------------------------------------------------
   async switchActiveOrganization(userId: string, orgId: string, req?: any) {
-    if (!orgId) throw new BadRequestException('Organization ID is required');
+    if (!orgId) {
+      throw new BadRequestException('Organization ID is required');
+    }
 
-    // Verify membership (and include org + role)
     const membership = await this.prisma.membership.findUnique({
       where: { userId_orgId: { userId, orgId } },
-      include: { org: true, role: true },
+      include: {
+        org: true,
+        role: {
+          include: {
+            rolePermissions: {
+              include: { permission: true },
+            },
+          },
+        },
+      },
     });
 
-    if (!membership || membership.status !== 'ACTIVE') {
+    if (
+      !membership ||
+      membership.status !== 'ACTIVE' ||
+      !membership.org ||
+      !membership.role ||
+      membership.role.orgId !== membership.orgId
+    ) {
       throw new ForbiddenException(
-        'You are not an active member of this organization',
+        'You are not authorised to access this organisation',
       );
     }
 
-    // Atomic update: clear previous defaults, set this membership as default
-    await this.prisma.$transaction([
-      this.prisma.membership.updateMany({
-        where: { userId },
-        data: { isDefault: false },
-      }),
-      this.prisma.membership.update({
-        where: { id: membership.id },
-        data: { isDefault: true },
-      }),
-    ]);
+    if (membership.org.isSystem) {
+      const isSystemAdmin = membership.role.rolePermissions.some(
+        (rp) =>
+          rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+          rp.permission.orgId === null,
+      );
 
-    // (Re)build JWT payload with activeOrg and role info
-    const payload: any = { sub: userId, email: req?.user?.email ?? undefined };
-    payload.activeOrgId = orgId;
-    payload.roleId = membership.role?.id;
-    payload.roleName = membership.role?.name;
+      if (!isSystemAdmin) {
+        throw new ForbiddenException(
+          'System Platform access is restricted to authorised system administrators',
+        );
+      }
+    }
 
-    // Sign token (keep same expiry as login)
-    const accessToken = this.jwt.sign(payload, { expiresIn: '7d' });
+    // Organisation selection belongs to this session, not the user's
+    // persistent default membership.
+    const accessToken = this.jwt.sign(
+      {
+        sub: userId,
+        email: req?.user?.email ?? undefined,
+        activeOrgId: orgId,
+      },
+      { expiresIn: '7d' },
+    );
 
-    // Audit log
     await this.auditLogsService.log({
       orgId,
       userId,
       action: 'ORG_SWITCHED',
       entityType: 'Membership',
       entityId: membership.id,
-      entityName: `${membership.org?.name}`,
-      metadata: { role: membership.role?.name ?? null },
+      entityName: membership.org.name,
+      metadata: { role: membership.role.name },
       ipAddress: req?.ip ?? undefined,
       userAgent: req?.headers?.['user-agent'] ?? undefined,
       notify: false,
       mail: false,
     });
 
-    // Re-fetch memberships so we can return the fresh list (including isDefault flags)
     const memberships = await this.prisma.membership.findMany({
-      where: { userId },
-      include: { org: true, role: true },
-      orderBy: { isDefault: 'desc' }, // default first if useful
+      where: {
+        userId,
+        status: 'ACTIVE',
+      },
+      include: {
+        org: true,
+        role: true,
+      },
+      orderBy: { isDefault: 'desc' },
     });
 
-    // Also return minimal user object - helpful for frontend to update user state if needed
+    const validMemberships = memberships.filter(
+      (m) => m.role?.orgId === m.orgId,
+    );
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, firstName: true, lastName: true },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+      },
     });
 
     return {
       access_token: accessToken,
-      message: `Switched to organization ${membership.org?.name}`,
+      message: `Switched to organization ${membership.org.name}`,
       user,
       org: {
         id: membership.org.id,
@@ -946,10 +979,11 @@ async validateOAuthUser(data: {
         slug: membership.org.slug,
         isSystem: membership.org.isSystem,
       },
-      role: membership.role
-        ? { id: membership.role.id, name: membership.role.name }
-        : null,
-      memberships: memberships.map((m) => ({
+      role: {
+        id: membership.role.id,
+        name: membership.role.name,
+      },
+      memberships: validMemberships.map((m) => ({
         membershipId: m.id,
         org: {
           id: m.org.id,
@@ -958,8 +992,11 @@ async validateOAuthUser(data: {
           logo: m.org.logo,
           description: m.org.description,
           status: m.org.status,
+          isSystem: m.org.isSystem,
         },
-        role: m.role ? { id: m.role.id, name: m.role.name } : null,
+        role: m.role
+          ? { id: m.role.id, name: m.role.name }
+          : null,
         isDefault: !!m.isDefault,
         status: m.status,
       })),
@@ -967,7 +1004,7 @@ async validateOAuthUser(data: {
   }
 
   // src/auth/auth.service.ts
-  async getProfile(userId: string) {
+  async getProfile(userId: string, requestedOrgId?: string) {
     // 1️⃣ Fetch the user with memberships and roles
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -999,6 +1036,23 @@ async validateOAuthUser(data: {
       });
     }
 
+    // Only active memberships with roles belonging to their organisation are valid.
+    const activeMemberships = user.memberships.filter(
+      (m) => m.status === 'ACTIVE' && m.role?.orgId === m.orgId,
+    );
+
+    const activeMembership = requestedOrgId
+      ? activeMemberships.find((m) => m.orgId === requestedOrgId) ?? null
+      : activeMemberships.find((m) => m.isDefault) ??
+        activeMemberships[0] ??
+        null;
+
+    if (requestedOrgId && !activeMembership) {
+      throw new ForbiddenException(
+        'You do not have an active membership in the selected organisation',
+      );
+    }
+
     // 2️⃣ Helper types
     type SectorSummary = {
       id: string;
@@ -1024,10 +1078,9 @@ async validateOAuthUser(data: {
     });
     accessibleSectors.push(...systemSectors);
 
-    if (user.memberships.length > 0) {
-      const orgIds = user.memberships.map((m) => m.orgId);
+    if (activeMembership) {
       const orgSectors = await this.prisma.sector.findMany({
-        where: { orgId: { in: orgIds }, isActive: true },
+        where: { orgId: activeMembership.orgId, isActive: true },
         select: { id: true, name: true, orgId: true, type: true },
       });
       accessibleSectors.push(...orgSectors);
@@ -1038,11 +1091,12 @@ async validateOAuthUser(data: {
       where: { userId },
       include: { plan: true, invoices: true },
     });
-    const orgIds = user.memberships.map((m) => m.orgId);
-    const orgSubscriptions = await this.prisma.subscription.findMany({
-      where: { orgId: { in: orgIds } },
-      include: { plan: true, invoices: true },
-    });
+    const orgSubscriptions = activeMembership
+      ? await this.prisma.subscription.findMany({
+          where: { orgId: activeMembership.orgId },
+          include: { plan: true, invoices: true },
+        })
+      : [];
 
     const subscriptions: SubscriptionSummary[] = [
       ...userSubscriptions.map((sub) => ({
@@ -1071,12 +1125,20 @@ async validateOAuthUser(data: {
     // 5️⃣ Role-aware metrics
     let metrics = {};
 
-    const isSystemAdmin = user.memberships.some(
-      (m) => m.org?.isSystem && m.role.isSystem,
-    );
-    const isOrgAdmin = user.memberships.some(
-      (m) => !m.org?.isSystem && m.role.name.toUpperCase() === 'ADMIN',
-    );
+    const isSystemAdmin =
+      activeMembership?.org?.isSystem === true &&
+      activeMembership.role.rolePermissions.some(
+        (rp) =>
+          rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+          rp.permission.orgId === null,
+      );
+
+    const isOrgAdmin =
+      !!activeMembership &&
+      !activeMembership.org?.isSystem &&
+      ['ADMIN', 'OWNER'].includes(activeMembership.role.name.toUpperCase());
+
+    const adminOrgIds = isOrgAdmin ? [activeMembership.orgId] : [];
 
     if (isSystemAdmin) {
       // Global system metrics
@@ -1088,10 +1150,6 @@ async validateOAuthUser(data: {
       };
     } else if (isOrgAdmin) {
       // Org-level metrics
-      const adminOrgIds = user.memberships
-        .filter((m) => m.role.name.toUpperCase() === 'ADMIN')
-        .map((m) => m.orgId);
-
       metrics = {
         totalUsers: await this.prisma.membership.count({
           where: { orgId: { in: adminOrgIds } },
@@ -1116,21 +1174,29 @@ async validateOAuthUser(data: {
     }
 
     // 6️⃣ Permissions
-    const permissions: PermissionSummary[] = [];
-    const systemPermissions = await this.prisma.permission.findMany({
-      where: { orgId: null },
-      select: { id: true, name: true, orgId: true },
-    });
-    permissions.push(...systemPermissions);
+    const permissionMap = new Map<string, PermissionSummary>();
 
-    for (const m of user.memberships) {
-      const rolePerms = m.role.rolePermissions.map((rp) => ({
-        id: rp.permission.id,
-        name: rp.permission.name,
-        orgId: rp.permission.orgId,
-      }));
-      permissions.push(...rolePerms);
+    if (activeMembership) {
+      for (const rp of activeMembership.role.rolePermissions) {
+        const permission = rp.permission;
+
+        if (
+          permission.orgId !== null &&
+          permission.orgId !== activeMembership.orgId
+        ) {
+          continue;
+        }
+
+        const key = `${permission.orgId ?? 'global'}:${permission.id}`;
+        permissionMap.set(key, {
+          id: permission.id,
+          name: permission.name,
+          orgId: permission.orgId,
+        });
+      }
     }
+
+    const permissions = [...permissionMap.values()];
 
     // 7️⃣ Wallet
     const wallet = await this.prisma.wallet.findUnique({
@@ -1145,21 +1211,13 @@ async validateOAuthUser(data: {
       isSystem: boolean;
     } | null = null;
 
-    if (user.memberships.length > 0) {
-      const defaultMembership =
-        user.memberships.find((m) => m.isDefault) ??
-        user.memberships[0] ??
-        null;
-
-      // ✅ No `const` — assigns to the outer `activeOrg`
-      activeOrg = defaultMembership
-        ? {
-            id: defaultMembership.org.id,
-            name: defaultMembership.org.name,
-            slug: defaultMembership.org.slug,
-            isSystem: defaultMembership.org.isSystem,
-          }
-        : null;
+    if (activeMembership) {
+      activeOrg = {
+        id: activeMembership.org.id,
+        name: activeMembership.org.name,
+        slug: activeMembership.org.slug,
+        isSystem: activeMembership.org.isSystem,
+      };
     }
 
     // 7️⃣ Response
@@ -1177,8 +1235,8 @@ async validateOAuthUser(data: {
         referralCode: user.referralCode,
       },
       org: activeOrg, // ✅ ADD THIS
-      role: user.memberships.length > 0,
-      memberships: user.memberships.map((m) => ({
+      role: !!activeMembership,
+      memberships: activeMemberships.map((m) => ({
         org: {
           id: m.org.id,
           name: m.org.name,

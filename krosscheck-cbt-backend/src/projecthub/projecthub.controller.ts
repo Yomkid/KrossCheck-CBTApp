@@ -1,3 +1,4 @@
+import { SYSTEM_ADMIN_PERMISSION } from '../config/system-permissions.config';
 // /src/projecthub/projecthub.controller.ts
 
 import {
@@ -598,18 +599,21 @@ export class ProjecthubController {
     // ─────────────────────────────────────────────────────────────
 
     @Get('admin/creators')
+    @UseGuards(JwtAuthGuard)
     async adminListCreators(@Query() query: any, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminListCreators(query);
     }
 
     @Get('admin/creators/:id')
+    @UseGuards(JwtAuthGuard)
     async adminGetCreator(@Param('id') id: string, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminGetCreator(id);
     }
 
     @Put('admin/creators/:id')
+    @UseGuards(JwtAuthGuard)
     async adminUpdateCreator(
         @Param('id') id: string,
         @Body() dto: any,
@@ -620,6 +624,7 @@ export class ProjecthubController {
     }
 
     @Delete('admin/creators/:id')
+    @UseGuards(JwtAuthGuard)
     async adminDeleteCreator(@Param('id') id: string, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminDeleteCreator(id, req.user.id, req);
@@ -630,18 +635,21 @@ export class ProjecthubController {
     // ─────────────────────────────────────────────────────────────
 
     @Get('admin/projects')
+    @UseGuards(JwtAuthGuard)
     async adminListProjects(@Query() query: any, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminListProjects(query);
     }
 
     @Get('admin/projects/:id')
+    @UseGuards(JwtAuthGuard)
     async adminGetProject(@Param('id') id: string, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminGetProject(id);
     }
 
     @Put('admin/projects/:id')
+    @UseGuards(JwtAuthGuard)
     async adminUpdateProject(
         @Param('id') id: string,
         @Body() dto: any,
@@ -652,6 +660,7 @@ export class ProjecthubController {
     }
 
     @Delete('admin/projects/:id')
+    @UseGuards(JwtAuthGuard)
     async adminDeleteProject(@Param('id') id: string, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminDeleteProject(id, req.user.id, req);
@@ -662,18 +671,21 @@ export class ProjecthubController {
     // ─────────────────────────────────────────────────────────────
 
     @Get('admin/requests')
+    @UseGuards(JwtAuthGuard)
     async adminListRequests(@Query() query: any, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminListRequests(query);
     }
 
     @Get('admin/requests/:id')
+    @UseGuards(JwtAuthGuard)
     async adminGetRequest(@Param('id') id: string, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminGetRequest(id);
     }
 
     @Put('admin/requests/:id')
+    @UseGuards(JwtAuthGuard)
     async adminUpdateRequest(
         @Param('id') id: string,
         @Body() dto: any,
@@ -684,6 +696,7 @@ export class ProjecthubController {
     }
 
     @Delete('admin/requests/:id')
+    @UseGuards(JwtAuthGuard)
     async adminDeleteRequest(@Param('id') id: string, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminDeleteRequest(id, req.user.id, req);
@@ -694,12 +707,14 @@ export class ProjecthubController {
     // ─────────────────────────────────────────────────────────────
 
     @Get('admin/users')
+    @UseGuards(JwtAuthGuard)
     async adminListUsers(@Query() query: any, @Req() req: any) {
         await this.requireAdmin(req.user.id);
         return this.projecthubService.adminListUsers(query);
     }
 
     @Patch('admin/users/:id/toggle')
+    @UseGuards(JwtAuthGuard)
     async adminToggleUserStatus(
         @Param('id') id: string,
         @Body('isActive') isActive: boolean,
@@ -714,16 +729,38 @@ export class ProjecthubController {
     // ─────────────────────────────────────────────────────────────
 
     private async requireAdmin(userId: string) {
-        // Check if user is a system admin
         const membership = await this.prisma.membership.findFirst({
             where: {
                 userId,
+                status: 'ACTIVE',
                 org: { isSystem: true },
-                role: { isSystem: true },
+            },
+            include: {
+                org: true,
+                role: {
+                    include: {
+                        rolePermissions: {
+                            include: { permission: true },
+                        },
+                    },
+                },
             },
         });
 
-        if (!membership) {
+        const isSystemAdmin = Boolean(
+            membership &&
+            membership.role &&
+            membership.org?.id === membership.orgId &&
+            membership.org?.isSystem === true &&
+            membership.role.orgId === membership.orgId &&
+            membership.role.rolePermissions.some(
+                (rp) =>
+                    rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+                    rp.permission.orgId === null,
+            ),
+        );
+
+        if (!isSystemAdmin) {
             throw new ForbiddenException('Admin access required.');
         }
     }

@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../../audit-logs/audit-logs.service';
-import { SYSTEM_PERMISSIONS, DEFAULT_ROLE_PERMISSION_GRANTS } from '../../config/system-permissions.config';
+import {
+    SYSTEM_PERMISSIONS,
+    DEFAULT_ROLE_PERMISSION_GRANTS,
+    PLATFORM_ONLY_PERMISSION_NAMES,
+    SYSTEM_ADMIN_PERMISSION,
+} from '../../config/system-permissions.config';
 import { CreatePermissionDto } from './dto/create-permission.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 
@@ -108,11 +113,18 @@ export class PermissionsService implements OnModuleInit {
 
             // 3) Grant defaults to Owner/Admin in every org
             const orgs = await this.prisma.organization.findMany({
+                where: { isSystem: false },
                 select: { id: true, name: true }
             });
             const allSystemPerms = await this.prisma.permission.findMany({
                 where: { orgId: null },
             });
+
+            // These permissions are reserved for platform administration.
+            const tenantAssignableSystemPerms = allSystemPerms.filter(
+                permission =>
+!PLATFORM_ONLY_PERMISSION_NAMES.has(permission.name),
+            );
 
             this.logger.log(`Processing ${orgs.length} organizations...`);
 
@@ -128,15 +140,20 @@ export class PermissionsService implements OnModuleInit {
 
                 for (const role of roles) {
                     const grants = DEFAULT_ROLE_PERMISSION_GRANTS[role.name];
-                    let permsToGrant = allSystemPerms;
+                    let permsToGrant = tenantAssignableSystemPerms;
 
                     if (grants === '*') {
-                        // Grant all permissions
-                        this.logger.log(`Granting ALL permissions to role ${role.name}`);
+                        // Grant all tenant-assignable permissions, never platform-only permissions.
+                        this.logger.log(
+                            `Granting ${permsToGrant.length} tenant-assignable permissions to role ${role.name}`,
+                        );
                     } else if (Array.isArray(grants)) {
-                        // Grant specific permissions
-                        permsToGrant = allSystemPerms.filter(p => grants.includes(p.name));
-                        this.logger.log(`Granting ${permsToGrant.length} specific permissions to role ${role.name}`);
+                        permsToGrant = tenantAssignableSystemPerms.filter(
+                            permission => grants.includes(permission.name),
+                        );
+                        this.logger.log(
+                            `Granting ${permsToGrant.length} specific permissions to role ${role.name}`,
+                        );
                     }
 
                     for (const perm of permsToGrant) {
@@ -216,35 +233,81 @@ export class PermissionsService implements OnModuleInit {
     // src/permissions/permissions.service.ts
     // Add this method to automatically grant new permissions to System Admin
 
-    async assignPermissionToSystemAdmin(permissionId: string, req?: any) {
-        // Find the System Administrator role
-        const systemAdminRole = await this.prisma.role.findFirst({
-            where: {
-                name: 'System Administrator',
+    private async findSystemAdminRole() {
+        const systemOrg = await this.prisma.organization.findUnique({
+            where: { slug: 'system' },
+            select: { id: true, isSystem: true },
+        });
+
+        if (!systemOrg?.isSystem) {
+            this.logger.warn('Verified System Platform organization not found.');
+            return null;
+        }
+
+        const roles = await this.prisma.role.findMany({
+            where: { orgId: systemOrg.id },
+            include: {
+                rolePermissions: {
+                    include: { permission: true },
+                },
             },
         });
 
-        if (!systemAdminRole) {
-            this.logger.warn('System Administrator role not found, skipping auto-assignment');
+        const candidates = roles.filter(
+            role =>
+                role.orgId === systemOrg.id &&
+                role.rolePermissions.some(
+                    rp =>
+                        rp.permission.name === SYSTEM_ADMIN_PERMISSION &&
+                        rp.permission.orgId === null,
+                ),
+        );
+
+        if (candidates.length !== 1) {
+            this.logger.error(
+                `Expected exactly one verified System Admin role; found ${candidates.length}. Skipping permission assignment.`,
+            );
+            return null;
+        }
+
+        return candidates[0];
+    }
+
+    async assignPermissionToSystemAdmin(permissionId: string, req?: any) {
+        const permission = await this.prisma.permission.findUnique({
+            where: { id: permissionId },
+            select: { id: true, orgId: true },
+        });
+
+        if (!permission || permission.orgId !== null) {
+            this.logger.debug(
+                'Skipping System Admin assignment for missing or organization-specific permission.',
+            );
             return;
         }
 
-        // Assign the permission to System Admin
+        const systemAdminRole = await this.findSystemAdminRole();
+
+        if (!systemAdminRole) {
+            this.logger.warn('Verified System Admin role not found; skipping auto-assignment.');
+            return;
+        }
+
         await this.prisma.rolePermission.upsert({
             where: {
                 roleId_permissionId: {
                     roleId: systemAdminRole.id,
-                    permissionId: permissionId,
+                    permissionId: permission.id,
                 },
             },
             update: {},
             create: {
                 roleId: systemAdminRole.id,
-                permissionId: permissionId,
+                permissionId: permission.id,
             },
         });
 
-        this.logger.log(`Auto-assigned permission ${permissionId} to System Administrator role`);
+        this.logger.log(`Auto-assigned global permission ${permissionId} to System Admin.`);
     }
 
     // Update the createOrgPermission method to auto-assign to System Admin
@@ -288,7 +351,7 @@ export class PermissionsService implements OnModuleInit {
                 entityType: 'Permission',
                 entityId: created.id,
                 entityName: created.name,
-                metadata: { description: created.description, autoAssignedToSystemAdmin: true },
+                metadata: { description: created.description, autoAssignedToSystemAdmin: false },
                 ipAddress: req?.ip ?? undefined,
                 userAgent: req?.headers?.['user-agent'] ?? undefined,
                 notify: false,
@@ -309,24 +372,22 @@ export class PermissionsService implements OnModuleInit {
 
     // Add this new method to grant all permissions to System Admin
     private async grantAllPermissionsToSystemAdmin() {
-        // Find the System Administrator role
-        const systemAdminRole = await this.prisma.role.findFirst({
-            where: {
-                name: 'System Administrator',
-            },
-        });
+        const systemAdminRole = await this.findSystemAdminRole();
 
         if (!systemAdminRole) {
-            this.logger.warn('System Administrator role not found, skipping full permission grant');
+            this.logger.warn('Verified System Admin role not found; skipping global permission grant.');
             return;
         }
 
-        // Get all permissions (both system and org-specific)
-        const allPermissions = await this.prisma.permission.findMany();
+        // Only global permissions belong on the platform administrator role.
+        const allPermissions = await this.prisma.permission.findMany({
+            where: { orgId: null },
+        });
 
-        this.logger.log(`Granting ${allPermissions.length} permissions to System Administrator role...`);
+        this.logger.log(
+            `Granting ${allPermissions.length} global permissions to System Admin...`,
+        );
 
-        // Grant all permissions to System Admin
         for (const perm of allPermissions) {
             await this.prisma.rolePermission.upsert({
                 where: {
@@ -343,7 +404,9 @@ export class PermissionsService implements OnModuleInit {
             });
         }
 
-        this.logger.log(`✅ Granted ${allPermissions.length} permissions to System Administrator role`);
+        this.logger.log(
+            `Granted ${allPermissions.length} global permissions to System Admin.`,
+        );
     }
 
     // async createOrgPermission(orgId: string, userId: string, dto: CreatePermissionDto, req?: any) {
@@ -485,15 +548,37 @@ export class PermissionsService implements OnModuleInit {
     }
 
     async assignPermissionToRole(orgId: string, roleId: string, permissionId: string, userId: string, req?: any) {
+        const org = await this.prisma.organization.findUnique({
+            where: { id: orgId },
+            select: { id: true, isSystem: true },
+        });
+        if (!org) throw new NotFoundException('Organization not found');
+        if (org.isSystem) {
+            throw new ForbiddenException('Use the dedicated platform administration workflow');
+        }
+
         const role = await this.prisma.role.findUnique({ where: { id: roleId } });
-        if (!role || role.orgId !== orgId) throw new NotFoundException('Role not found in this org');
+        if (!role || role.orgId !== orgId) {
+            throw new NotFoundException('Role not found in this org');
+        }
 
         const perm = await this.prisma.permission.findUnique({ where: { id: permissionId } });
         if (!perm) throw new NotFoundException('Permission not found');
 
-        // if org-scoped, must belong to same org; if system, orgId === null
-        if (perm.orgId && perm.orgId !== orgId) {
+        if (perm.orgId !== null && perm.orgId !== orgId) {
             throw new ForbiddenException('Permission does not belong to this org');
+        }
+
+        if (PLATFORM_ONLY_PERMISSION_NAMES.has(perm.name)) {
+            throw new ForbiddenException(
+                'This permission is reserved for platform administration',
+            );
+        }
+
+        if (perm.name === 'OWNER' && role.name !== 'Owner') {
+            throw new ForbiddenException(
+                'The OWNER permission can only be assigned to the Owner role',
+            );
         }
 
         await this.prisma.rolePermission.upsert({
@@ -520,8 +605,19 @@ export class PermissionsService implements OnModuleInit {
     }
 
     async removePermissionFromRole(orgId: string, roleId: string, permissionId: string, userId: string, req?: any) {
+        const org = await this.prisma.organization.findUnique({
+            where: { id: orgId },
+            select: { id: true, isSystem: true },
+        });
+        if (!org) throw new NotFoundException('Organization not found');
+        if (org.isSystem) {
+            throw new ForbiddenException('System role permissions cannot be changed here');
+        }
+
         const role = await this.prisma.role.findUnique({ where: { id: roleId } });
-        if (!role || role.orgId !== orgId) throw new NotFoundException('Role not found in this org');
+        if (!role || role.orgId !== orgId) {
+            throw new NotFoundException('Role not found in this org');
+        }
 
         const rp = await this.prisma.rolePermission.findUnique({
             where: { roleId_permissionId: { roleId, permissionId } },

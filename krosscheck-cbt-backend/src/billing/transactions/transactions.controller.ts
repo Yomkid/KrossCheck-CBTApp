@@ -22,7 +22,7 @@ export class TransactionsController {
 
   // 📌 List transactions with filters
   @Get()
-  // @Permissions('TRANSACTION_READ')
+  @Permissions('TRANSACTION_READ')
   async list(
     @Param('orgId') orgId: string,
     @Query() query: any,
@@ -33,7 +33,7 @@ export class TransactionsController {
 
   // 📌 Get transaction statistics
   @Get('stats')
-  // @Permissions('TRANSACTION_STATS_VIEW')
+  @Permissions('TRANSACTION_STATS_VIEW')
   async getStats(
     @Param('orgId') orgId: string,
     @Query() query: any,
@@ -44,7 +44,7 @@ export class TransactionsController {
 
   // 📌 Export transactions to CSV
   @Get('export/csv')
-  // @Permissions('TRANSACTION_EXPORT')
+  @Permissions('TRANSACTION_EXPORT')
   async exportCsv(
     @Param('orgId') orgId: string,
     @Query() query: any,
@@ -60,7 +60,7 @@ export class TransactionsController {
 
   // 📌 Export transactions to Excel
   @Get('export/xlsx')
-  // @Permissions('TRANSACTION_EXPORT')
+  @Permissions('TRANSACTION_EXPORT')
   async exportXlsx(
     @Param('orgId') orgId: string,
     @Query() query: any,
@@ -76,7 +76,7 @@ export class TransactionsController {
 
   // 📌 Get single transaction details
   @Get(':invoiceId')
-  // @Permissions('TRANSACTION_READ')
+  @Permissions('TRANSACTION_READ')
   async getOne(
     @Param('orgId') orgId: string,
     @Param('invoiceId') invoiceId: string,

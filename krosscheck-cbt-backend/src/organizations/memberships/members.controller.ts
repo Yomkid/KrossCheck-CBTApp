@@ -9,8 +9,8 @@ export class MembersController {
 
   @UseGuards(JwtAuthGuard)
   @Get()
-  async list(@Param('orgId') orgId: string) {
-    return this.members.listMembers(orgId);
+  async list(@Param('orgId') orgId: string, @Req() req: any) {
+    return this.members.listMembers(orgId, req.user.id);
   }
 
   @UseGuards(JwtAuthGuard)
