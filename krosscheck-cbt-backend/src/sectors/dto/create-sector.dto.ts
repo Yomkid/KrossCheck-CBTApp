@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsEnum, IsNumber, Min, IsUUID } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsEnum, IsNumber, Min } from 'class-validator';
 import { SectorType } from '@prisma/client';
 
 // src/sectors/dto/create-sector.dto.ts
@@ -39,6 +39,6 @@ export class CreateSectorDto {
 
   // ✅ NEW
   @IsOptional()
-  @IsUUID()
-  requiredPlanId?: string;
+  @IsString()
+  requiredPlanId?: string | null;
 }
