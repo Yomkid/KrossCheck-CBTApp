@@ -8,7 +8,21 @@ import { resolveFileUrl } from '../uploads/utils/file-utils'; // Or wherever you
 export class SectorsService {
     constructor(private prisma: PrismaService) { }
 
+    private async validateRequiredPlanId(requiredPlanId?: string | null) {
+        if (requiredPlanId == null) return;
+
+        const plan = await this.prisma.plan.findUnique({
+            where: { id: requiredPlanId },
+            select: { id: true },
+        });
+
+        if (!plan) {
+            throw new BadRequestException('The selected required plan does not exist');
+        }
+    }
+
     async create(dto: CreateSectorDto) {
+        await this.validateRequiredPlanId(dto.requiredPlanId);
         return this.prisma.sector.create({
             data: {
                 ...dto,
@@ -146,6 +160,8 @@ export class SectorsService {
 
     async update(id: string, dto: UpdateSectorDto) {
         await this.findOne(id);
+        await this.validateRequiredPlanId(dto.requiredPlanId);
+
         return this.prisma.sector.update({
             where: { id },
             data: dto,
