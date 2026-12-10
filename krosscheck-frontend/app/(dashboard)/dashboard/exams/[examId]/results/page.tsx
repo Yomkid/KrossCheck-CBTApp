@@ -91,7 +91,7 @@ export default function ExamResultsPage() {
     }
   };
 
-  const handleExport = async (format: 'csv' | 'pdf') => {
+  const handleExport = async (format: 'csv') => {
     try {
       setExporting(true);
       const blob = await resultsService.exportResults(activeOrg?.id, examId, format);
@@ -217,9 +217,6 @@ export default function ExamResultsPage() {
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => handleExport('csv')}>
                 Export as CSV
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleExport('pdf')}>
-                Export as PDF
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

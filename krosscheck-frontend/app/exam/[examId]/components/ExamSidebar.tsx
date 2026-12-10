@@ -2,10 +2,10 @@ import { Button } from '@/components/ui/button';
 import { Icons } from '@/components/icons';
 import { ChevronLeft, ChevronRight, BookOpen } from 'lucide-react';
 import Image from 'next/image';
-import { User } from '@/types';
+import type { UserProfile } from '@/types/auth';
 
 interface ExamSidebarProps {
-    user: User;
+    user: UserProfile;
     examTitle: string;
     subject: string;
     isOpen: boolean;
@@ -45,10 +45,10 @@ export function ExamSidebar({
               ${isOpen ? 'space-x-3 justify-start' : 'justify-center'}
             `}
                     >
-                        {user?.image ? (
+                        {user?.avatar ? (
                             <Image
-                                src={user.image}
-                                alt={`${user.firstName} ${user.lastName}`}
+                                src={user.avatar}
+                                alt={`${user.firstName ?? ""} ${user.lastName ?? ""}`}
                                 width={40}
                                 height={40}
                                 className="rounded-full object-cover flex-shrink-0"
@@ -64,9 +64,9 @@ export function ExamSidebar({
                         {isOpen && (
                             <div>
                                 <h3 className="font-semibold text-slate-800">
-                                    {user?.firstName} {user?.lastName}
+                                    {user?.firstName ?? user?.name} {user?.lastName ?? ""}
                                 </h3>
-                                <p className="text-xs text-slate-600">Student ID: {user?.studentId ?? 'N/A'}</p>
+                                <p className="text-xs text-slate-600">Email: {user?.email ?? ''}</p>
                             </div>
                         )}
                     </div>

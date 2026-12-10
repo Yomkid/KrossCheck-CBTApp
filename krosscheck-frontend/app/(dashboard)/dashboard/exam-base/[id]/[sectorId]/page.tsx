@@ -1,13 +1,14 @@
 import SectorExamManager from "../../sector-exam/components/SectorExamManager";
 
 interface Props {
-  params: {
+  params: Promise<{
+    id: string;
     sectorId: string;
-  };
+  }>;
 }
 
-export default function SectorPage({ params }: Props) {
-  const { sectorId } = params;
+export default async function SectorPage({ params }: Props) {
+  const { sectorId } = await params;
 
   return (
     <div className="p-8">

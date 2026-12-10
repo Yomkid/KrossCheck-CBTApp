@@ -1,5 +1,7 @@
 // services/feedbackService.ts
 import apiClient from '@/lib/api/client';
+import { Bug, Zap, Lightbulb, MessageSquare } from 'lucide-react';
+import { createElement, type ReactNode } from 'react';
 
 export interface FeedbackItem {
   id: string;
@@ -57,14 +59,63 @@ export interface SubmitFeedbackData {
 }
 
 class FeedbackService {
-  exportFeedback(params: any) {
-      throw new Error('Method not implemented.');
+  /**
+   * Export filtered feedback as a CSV Blob (admin only).
+   */
+  async exportFeedback(params?: {
+    category?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+    search?: string;
+  }): Promise<Blob> {
+    try {
+      const response = await apiClient.get('/feedback/export/csv', {
+        params,
+        responseType: 'blob',
+      });
+
+      return response.data as Blob;
+    } catch (error) {
+      console.error('Failed to export feedback:', error);
+      throw error;
+    }
   }
-  bulkUpdateFeedback(selectedFeedback: string[], status: string) {
-      throw new Error('Method not implemented.');
+
+  /**
+   * Bulk update feedback status (admin only).
+   */
+  async bulkUpdateFeedback(
+    selectedFeedback: string[],
+    status: string,
+  ): Promise<{ message: string; updatedCount: number }> {
+    try {
+      const response = await apiClient.post('/feedback/bulk/update', {
+        ids: selectedFeedback,
+        status,
+      });
+
+      return response.data;
+    } catch (error) {
+      console.error('Failed to bulk update feedback:', error);
+      throw error;
+    }
   }
-  getCategoryIcon(category: string): import("react").ReactNode {
-      throw new Error('Method not implemented.');
+
+  /**
+   * Get the icon for a feedback category.
+   */
+  getCategoryIcon(category: string): ReactNode {
+    switch (category) {
+      case 'bug':
+        return createElement(Bug, { className: 'h-4 w-4 text-red-600' });
+      case 'feature':
+        return createElement(Zap, { className: 'h-4 w-4 text-purple-600' });
+      case 'improvement':
+        return createElement(Lightbulb, { className: 'h-4 w-4 text-yellow-600' });
+      default:
+        return createElement(MessageSquare, { className: 'h-4 w-4 text-blue-600' });
+    }
   }
   /**
    * Submit feedback from user (public endpoint)

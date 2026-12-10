@@ -10,7 +10,7 @@ import { RequestCard } from '@/components/projecthub/RequestCard'
 import { EmptyState } from '@/components/projecthub/EmptyState'
 import { MarketplaceFilters } from '@/components/projecthub/MarketplaceFilters'
 import { projecthubService } from '@/lib/services/projecthub.service'
-import type { HubRequest } from '@/types/projecthub'
+import type { HubRequest } from '@/lib/services/projecthub.service'
 
 export default function JobFeedContent() {
   const searchParams = useSearchParams()

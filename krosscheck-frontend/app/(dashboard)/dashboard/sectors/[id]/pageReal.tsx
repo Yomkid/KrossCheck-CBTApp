@@ -392,8 +392,7 @@ export default function SectorDetailPage() {
             onPaymentRedirect: (url, reference) => {
               console.log('Redirecting to payment:', url);
             },
-            onPaymentSuccess: (result) => {
-              console.log('Payment successful:', result);
+            onFreeActivation: () => {
               setAccessCheck(prev => prev ? { ...prev, hasAccess: true } : {
                 hasAccess: true,
                 reason: 'Subscription activated',

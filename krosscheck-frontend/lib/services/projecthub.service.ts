@@ -1,5 +1,6 @@
 // /src/lib/api/services/projecthub.service.ts
 import apiClient from '@/lib/api/client'
+import type { AnalyticsData } from '@/types/projecthub-analytics'
 
 // ============================================================
 // ENUMS & CONSTANTS

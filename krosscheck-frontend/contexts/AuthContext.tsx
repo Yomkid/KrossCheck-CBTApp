@@ -37,6 +37,26 @@ interface Membership {
   isDefault?: boolean
 }
 
+export interface ManagementContext {
+  scope: 'platform' | 'organization'
+  organization: {
+    id: string
+    name: string
+    slug: string
+    isSystem: boolean
+  }
+  membership: {
+    roleId: string
+    roleName: string
+  }
+  access: {
+    canAccessManagement: boolean
+    isSystemAdmin: boolean
+    sections: Record<string, boolean>
+    permissions: string[]
+  }
+}
+
 interface AuthContextType {
   user: UserProfile | null
   org: {
@@ -51,6 +71,9 @@ interface AuthContextType {
   // Flat array of permission name strings derived from auth/me permissions array.
   // e.g. ['MENU_SYSTEM_CREATE', 'MENU_ORG_UPDATE', ...]
   permissions: string[]
+  managementContext: ManagementContext | null
+  managementContextLoading: boolean
+  refreshManagementContext: () => Promise<void>
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
   signup: (userData: any) => Promise<void>
@@ -79,6 +102,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [menus, setMenus] = useState<MenusResponse>(EMPTY_MENUS)
   // Flat permission name strings — populated from auth/me permissions array
   const [permissions, setPermissions] = useState<string[]>([])
+  const [managementContext, setManagementContext] = useState<ManagementContext | null>(null)
+  const [managementContextLoading, setManagementContextLoading] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [showPhoneModal, setShowPhoneModal] = useState(false)
   const [phoneModalSkipped, setPhoneModalSkipped] = useState(false)
@@ -211,6 +236,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return !user.phone || user.phone.trim() === ''
   }, [user, phoneModalSkipped])
 
+  // ── Management access context ─────────────────────────────────────────────
+  // The backend is the authority for management access.
+  // A 403 is expected for ordinary learners and must not affect authentication.
+
+  const refreshManagementContext = async () => {
+    const token = localStorage.getItem('auth_token')
+
+    if (!token) {
+      setManagementContext(null)
+      setManagementContextLoading(false)
+      return
+    }
+
+    setManagementContextLoading(true)
+
+    try {
+      const response = await apiClient.get('/management/context')
+      const payload = response.data?.data ?? response.data
+
+      if (
+        payload?.access?.canAccessManagement === true &&
+        payload?.organization?.id &&
+        payload?.access?.sections
+      ) {
+        setManagementContext(payload as ManagementContext)
+      } else {
+        setManagementContext(null)
+      }
+    } catch (error: any) {
+      setManagementContext(null)
+
+      if (error.response?.status !== 403) {
+        console.error('Failed to fetch management context:', error)
+      }
+    } finally {
+      setManagementContextLoading(false)
+    }
+  }
+
   // ── refreshProfile ─────────────────────────────────────────────────────────
 
   const refreshProfile = async () => {
@@ -225,6 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       await refreshMenus()
+      await refreshManagementContext()
     } catch (err: any) {
       if (err.response?.status === 401) logout()
       else console.error('Failed to refresh profile:', err)
@@ -253,6 +318,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       await refreshMenus()
+      await refreshManagementContext()
     } catch (error) {
       authService.clearAuthData()
 
@@ -262,6 +328,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setMemberships([])
       setMenus(EMPTY_MENUS)
       setPermissions([])
+      setManagementContext(null)
 
       localStorage.removeItem('user_data')
       localStorage.removeItem('org_data')
@@ -299,6 +366,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const switchOrg = async (orgId: string) => {
     setIsLoading(true)
+    setManagementContext(null)
     try {
       const res = await apiClient.post(`/auth/switch-org/${orgId}`)
       if (res.data?.access_token) {
@@ -397,6 +465,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setMemberships([])
       setMenus(EMPTY_MENUS)
       setPermissions([])
+      setManagementContext(null)
       authService.clearAuthData()
     }
     localStorage.removeItem('auth_me_wallet')
@@ -431,6 +500,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         memberships,
         menus,
         permissions,
+        managementContext,
+        managementContextLoading,
+        refreshManagementContext,
         isLoading,
         login,
         signup,

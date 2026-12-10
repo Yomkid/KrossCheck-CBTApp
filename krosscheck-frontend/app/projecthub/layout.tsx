@@ -48,8 +48,7 @@ export default function ProjectHubLayout({
 
             {/* Desktop Navigation + Mobile Drawer */}
             <NavHeader
-              isOpen={menuOpen}
-              onClose={() => setMenuOpen(false)}
+              onMenuClick={() => setMenuOpen(false)}
             />
 
             {/* Main Content */}

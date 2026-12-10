@@ -20,9 +20,9 @@ export default function RegisterOrganizationPage() {
 
   useEffect(() => {
     subscriptionService
-      .getPlans('PLATFORM_ORG')
+      .getPlansByProduct('PLATFORM_ORG')
       .then((data) => {
-        const sorted = data.sort((a, b) => a.price - b.price)
+        const sorted = data.sort((a, b) => Number(a.price) - Number(b.price))
         setPlans(sorted)
         if (sorted.length > 0) setSelectedPlanId(sorted[0].id)
       })

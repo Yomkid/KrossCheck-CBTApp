@@ -59,7 +59,7 @@ export function PlanCard({
         </CardDescription>
         <div className="mt-4">
           <span className="text-3xl font-bold">
-            {formatCurrency(plan.price)}
+            {formatCurrency(Number(plan.price))}
           </span>
           <span className="text-muted-foreground ml-2">
             {getBillingCycleText(plan.billingCycle)}

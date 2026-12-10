@@ -46,9 +46,12 @@ export function QuestionGrid({
             {/* Grid of Questions */}
             <div>
                 <div className="grid grid-cols-5 gap-1">
-                    {questions.map((_, index) => (
+                    {questions.map((question, index) => {
+                        const questionId = question.questionId ?? question.id ?? String(index);
+
+                        return (
                         <button
-                            key={index}
+                            key={questionId}
                             onClick={() => onQuestionSelect(index)}
                             className={`
                 h-10 w-10 rounded-lg flex items-center justify-center text-sm font-medium transition-all
@@ -58,12 +61,13 @@ export function QuestionGrid({
                                         ? 'bg-green-100 text-green-800 border border-green-300'
                                         : 'bg-white text-slate-700 border border-slate-300 hover:border-blue-400'
                                 }
-                ${flaggedQuestions[index] ? 'ring-2 ring-yellow-400' : ''}
+                ${flaggedQuestions[questionId] ? 'ring-2 ring-yellow-400' : ''}
               `}
                         >
                             {index + 1}
                         </button>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
 

@@ -105,6 +105,8 @@ export class OrganizationsController {
   //   return this.orgService.switchActiveOrganization(userId, orgId);
   // }
 
+  @UseGuards(JwtAuthGuard, OrgContextGuard, PermissionsGuard)
+  @Permissions('EXAM_READ')
   @Get(':orgId/stats')
   async getDashboardStats(@Param('orgId') orgId: string) {
     return this.orgService.getDashboardStats(orgId);

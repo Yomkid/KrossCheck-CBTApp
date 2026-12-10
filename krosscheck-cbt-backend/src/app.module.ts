@@ -43,6 +43,7 @@ import { ElearningModule } from './elearning/elearning.module';
 
 import { ActivitiesModule } from './activities/activities.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { ManagementModule } from './management/management.module';
 
 import { UnifiedNotificationsModule } from './unifiednotification/notifications.module';
 import { AcademicRecordsModule } from './academic-records/academic-records.module';
@@ -98,6 +99,7 @@ import { SubscriptionProductsModule } from './billing/subscriptions/subscription
 
 
     AnalyticsModule,
+    ManagementModule,
     ActivitiesModule,
 
     UnifiedNotificationsModule,

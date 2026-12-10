@@ -233,8 +233,8 @@ export default function OrganizationsLandingPage() {
 
   useEffect(() => {
     subscriptionService
-      .getPlans('PLATFORM_ORG')
-      .then((data) => setPlans(data.sort((a, b) => a.price - b.price)))
+      .getPlansByProduct('PLATFORM_ORG')
+      .then((data) => setPlans(data.sort((a, b) => Number(a.price) - Number(b.price))))
       .catch((err) => setPlansError(err.response?.data?.message || 'Plans are temporarily unavailable'))
       .finally(() => setPlansLoading(false))
   }, [])

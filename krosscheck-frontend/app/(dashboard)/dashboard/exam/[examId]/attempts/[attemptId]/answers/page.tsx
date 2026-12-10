@@ -79,7 +79,7 @@ export default function AttemptAnswersPage() {
       // Load questions for context
       if (attemptData.examId) {
         const questionsData = await questionsService.list(activeOrg?.id, {});
-        setQuestions(questionsData);
+        setQuestions(questionsData.items);
       }
     } catch (error: any) {
       console.error('Error loading data:', error);

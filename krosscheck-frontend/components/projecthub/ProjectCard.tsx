@@ -6,7 +6,7 @@ import { CategoryBadge } from './CategoryBadge'
 import { CreatorAvatar } from './CreatorAvatar'
 import { StarRating } from './StarRating'
 import { cn, formatCurrency } from '@/lib/utils/projecthub'
-import type { HubProject } from '@/types/projecthub'
+import type { HubProject } from '@/lib/services/projecthub.service'
 
 const CATEGORY_ICONS = {
   ACADEMIC: BookOpen,

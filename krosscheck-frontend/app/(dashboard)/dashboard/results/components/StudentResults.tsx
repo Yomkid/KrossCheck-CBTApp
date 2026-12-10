@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { resultsService, UserResult, UserResultsSummary, ExamResult } from '@/lib/services/results.service';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, TrendingUp, Trophy, Activity, Clock, Award, Target, BarChart3, FileText, User } from 'lucide-react';
+import { Loader2, TrendingUp, Trophy, Activity, Award, Target, BarChart3, FileText, User } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } from 'recharts';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -106,14 +106,14 @@ export default function StudentResults() {
         if (isUserResult(result)) {
             return result.percentage || 0;
         } else if (isExamResult(result)) {
-            return result.score || 0;
+            return result.percentage || 0;
         }
         return 0;
     };
 
     const getCompletedDate = (result: UserResult | ExamResult): string => {
         if (isUserResult(result)) {
-            return result.completedAt || result.createdAt || new Date().toISOString();
+            return result.completedAt;
         } else if (isExamResult(result)) {
             return result.createdAt || new Date().toISOString();
         }
@@ -124,7 +124,7 @@ export default function StudentResults() {
         if (isUserResult(result)) {
             return result.passed || false;
         } else if (isExamResult(result)) {
-            return (result.score || 0) >= (result.attempt?.exam?.passingScore || 70);
+            return result.passed;
         }
         return false;
     };
@@ -156,19 +156,9 @@ export default function StudentResults() {
         return 'N/A';
     };
 
-    const getTimeSpent = (result: UserResult | ExamResult): string => {
-        if (isUserResult(result) && result.timeSpent) {
-            return `${Math.round(result.timeSpent)} min`;
-        }
-        return 'N/A';
-    };
+    const getTimeSpent = (_result: UserResult | ExamResult): string => 'N/A';
 
-    const getRank = (result: UserResult | ExamResult): string => {
-        if (isUserResult(result) && result.rank) {
-            return `#${result.rank}`;
-        }
-        return 'N/A';
-    };
+    const getRank = (_result: UserResult | ExamResult): string => 'N/A';
 
     const handleRowClick = (result: UserResult | ExamResult) => {
         setSelectedResult(result);
@@ -194,17 +184,11 @@ export default function StudentResults() {
 
     // Calculate summary from results with safe defaults
     const calculatedSummary = {
-        totalExamsTaken: results.length,
-        totalPassed: results.filter(r => isPassed(r)).length,
-        totalFailed: results.filter(r => !isPassed(r)).length,
+        totalExamsTaken: summary?.totalExams ?? results.length,
+        totalPassed: summary?.passedExams ?? results.filter(r => isPassed(r)).length,
+        totalFailed: summary?.failedExams ?? results.filter(r => !isPassed(r)).length,
         averageScore: results.length ? results.reduce((sum, r) => sum + getPercentage(r), 0) / results.length : 0,
-        overallPassRate: results.length ? (results.filter(r => isPassed(r)).length / results.length) * 100 : 0,
-        totalTimeSpent: results.reduce((sum, r) => {
-            if (isUserResult(r) && r.timeSpent) {
-                return sum + r.timeSpent;
-            }
-            return sum;
-        }, 0),
+        overallPassRate: summary?.passRate ?? (results.length ? (results.filter(r => isPassed(r)).length / results.length) * 100 : 0),
         recentResults: results.slice(0, 5),
         strengths: [],
         weaknesses: []
@@ -212,15 +196,11 @@ export default function StudentResults() {
 
     // Safe display summary with nullish coalescing
     const displaySummary = {
-        totalExamsTaken: summary?.totalExamsTaken ?? calculatedSummary.totalExamsTaken,
-        totalPassed: summary?.totalPassed ?? calculatedSummary.totalPassed,
-        totalFailed: summary?.totalFailed ?? calculatedSummary.totalFailed,
+        totalExamsTaken: summary?.totalExams ?? calculatedSummary.totalExamsTaken,
+        totalPassed: summary?.passedExams ?? calculatedSummary.totalPassed,
+        totalFailed: summary?.failedExams ?? calculatedSummary.totalFailed,
         averageScore: summary?.averageScore ?? calculatedSummary.averageScore,
-        overallPassRate: summary?.overallPassRate ?? calculatedSummary.overallPassRate,
-        totalTimeSpent: summary?.totalTimeSpent ?? calculatedSummary.totalTimeSpent,
-        recentResults: summary?.recentResults ?? calculatedSummary.recentResults,
-        strengths: summary?.strengths ?? calculatedSummary.strengths,
-        weaknesses: summary?.weaknesses ?? calculatedSummary.weaknesses
+        overallPassRate: summary?.passRate ?? calculatedSummary.overallPassRate
     };
 
     // Prepare data for charts
@@ -338,21 +318,6 @@ export default function StudentResults() {
                             </CardContent>
                         </Card>
 
-                        <Card>
-                            <CardContent className="p-4 sm:p-6">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-full bg-purple-50 flex items-center justify-center">
-                                        <Clock className="h-5 w-5 text-purple-600" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm text-muted-foreground">Study Time</p>
-                                        <p className="text-xl sm:text-2xl font-semibold">
-                                            {Math.round((displaySummary.totalTimeSpent || 0) / 60)}h
-                                        </p>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
                     </div>
 
                     {/* Charts Grid */}

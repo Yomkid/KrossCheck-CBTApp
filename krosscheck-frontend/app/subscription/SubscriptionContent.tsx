@@ -105,80 +105,28 @@ export default function SubscriptionPage() {
         type: subscriptionType
       });
 
-      // Call subscription service
-      const response = await subscriptionService.subscribeToSector(
-        sectorId || '', // If no sectorId, it's an org-wide subscription
+      // The service handles Paystack's full-page redirect.
+      await subscriptionService.subscribeToSector(
+        sectorId || '',
         selectedPlan,
         subscriptionType,
         {
-          onPaymentRedirect: (url, reference) => {
-            console.log('🔄 Opening payment window:', { url, reference });
-
-            // Open payment window
-            const width = 500;
-            const height = 700;
-            const left = (screen.width - width) / 2;
-            const top = (screen.height - height) / 2;
-
-            const windowFeatures = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`;
-
-            const popup = window.open(url, 'PaystackPayment', windowFeatures);
-            setPaymentWindow(popup);
-
-            toast({
-              title: 'Payment window opened',
-              description: 'Please complete your payment in the popup window',
-            });
+          returnPath: returnUrl,
+          onPaymentRedirect: (_url, reference) => {
+            console.log('Redirecting to Paystack:', reference);
           },
-          onPaymentSuccess: (result) => {
-            console.log('✅ Payment successful:', result);
-
+          onFreeActivation: () => {
             toast({
               title: 'Success!',
-              description: result.message || 'Subscription activated successfully',
+              description: 'Free subscription activated',
             });
-
-            // Close payment window if still open
-            if (paymentWindow && !paymentWindow.closed) {
-              paymentWindow.close();
-            }
-
-            // Redirect after success
-            setTimeout(() => {
-              router.push(returnUrl);
-            }, 2000);
+            router.push(returnUrl);
           },
-          onPaymentError: (error) => {
-            console.error('❌ Payment error:', error);
-
-            toast({
-              title: 'Payment failed',
-              description: error,
-              variant: 'destructive',
-            });
+          onPaymentError: (message) => {
+            console.error('Payment error:', message);
           },
-          onPaymentPending: (reference) => {
-            console.log('⏳ Payment pending:', reference);
-
-            toast({
-              title: 'Processing payment',
-              description: 'Your payment is being processed. This may take a few moments.',
-            });
-          }
         }
       );
-
-      // Handle free subscription (no payment)
-      if (!response.payment && response.subscription?.status === 'ACTIVE') {
-        toast({
-          title: 'Success!',
-          description: 'Free subscription activated',
-        });
-
-        setTimeout(() => {
-          router.push(returnUrl);
-        }, 1500);
-      }
 
     } catch (err: any) {
       console.error('❌ Subscription error:', err);

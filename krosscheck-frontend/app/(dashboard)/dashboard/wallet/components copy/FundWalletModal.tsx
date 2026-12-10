@@ -42,6 +42,7 @@ export function FundWalletModal({ wallet, onClose, onSuccess }: FundWalletModalP
     try {
       const response = await walletService.fundWallet({
         amount: parseFloat(fundAmount),
+        callbackUrl: `${window.location.origin}/dashboard/wallet/funding-complete`,
       });
       
       // Redirect to Paystack payment page

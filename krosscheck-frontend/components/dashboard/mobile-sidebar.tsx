@@ -46,7 +46,12 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const pathname = usePathname()
 
   // ✅ Read structured menu buckets directly
-  const { org: activeOrg, menus, isLoading: authLoading } = useAuth()
+  const {
+    org: activeOrg,
+    menus,
+    managementContext,
+    isLoading: authLoading,
+  } = useAuth()
 
   const [expandedMenus, setExpandedMenus] = useState<MenuState>({})
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false)
@@ -174,6 +179,24 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
               </div>
             ) : (
               <ul className="flex flex-col gap-y-1 w-full">
+                {managementContext?.access.canAccessManagement && (
+                  <li className="w-full">
+                    <Link
+                      href="/dashboard/management"
+                      onClick={onClose}
+                      className={cn(
+                        'group flex w-full items-center gap-x-3 rounded-md p-3 text-base font-medium transition-colors',
+                        isActive('/dashboard/management')
+                          ? 'bg-blue-50 text-blue-600'
+                          : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                      )}
+                    >
+                      <Shield className="h-6 w-6 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                      <span className="flex-1 truncate">Management</span>
+                    </Link>
+                  </li>
+                )}
+
 
                 {/* 1. Global menus */}
                 {globalMenus.length > 0 && (

@@ -14,7 +14,6 @@ import {
   Eye,
   EyeOff,
   Clock,
-  Monitor,
   Smartphone,
   Laptop
 } from 'lucide-react'

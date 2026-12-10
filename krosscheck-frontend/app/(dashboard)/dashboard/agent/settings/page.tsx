@@ -8,7 +8,7 @@ import { agentService, UpdateAgentDto } from '@/lib/services/agent.service';
 
 export default function AgentSettings() {
   const router = useRouter();
-  const { profile, isApproved, isLoading: profileLoading, refetch } = useAgent();
+  const { agentProfile: profile, isApproved, isLoading: profileLoading, refetch } = useAgent();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);

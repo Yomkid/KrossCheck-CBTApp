@@ -45,6 +45,15 @@ export interface SubscriptionResponse {
     } | null;
 }
 
+export interface SubscribeOptions {
+    onPaymentRedirect?: (url: string, reference: string) => void;
+    onPaymentError?: (error: string) => void;
+    onFreeActivation?: () => void;
+    returnPath?: string;
+}
+
+export type { Plan, PlanEntitlement } from '@/types/plans';
+
 export interface PaymentVerificationResult {
     message: string;
     status: 'verified' | 'already_verified' | 'failed' | 'processing' | 'completed';
@@ -285,13 +294,10 @@ export class SubscriptionService {
         sectorId: string,
         planId: string,
         subscriptionType: 'user' | 'org' = 'user',
-        options: {
-            onPaymentError?: (error: string) => void;
-            onFreeActivation?: () => void;
-        } = {}
-    ): Promise<void> {
+        options: SubscribeOptions = {}
+    ): Promise<SubscriptionResponse> {
         try {
-            const { data } = await apiClient.post(
+            const { data } = await apiClient.post<SubscriptionResponse>(
                 '/subscriptions',
                 { sectorId, planId, subscriptionType },
                 { withCredentials: true }
@@ -300,20 +306,32 @@ export class SubscriptionService {
             // Free plan — no payment needed
             if (!data.payment && data.subscription?.status === 'ACTIVE') {
                 options.onFreeActivation?.();
-                return;
+                return data;
             }
 
             if (data.payment?.authorization_url) {
-                // Persist where to come back to — survives the full navigation away
+                const requestedReturnPath = options.returnPath;
+                const returnPath =
+                    requestedReturnPath?.startsWith('/')
+                        ? requestedReturnPath
+                        : window.location.pathname;
+
                 sessionStorage.setItem('pendingPayment', JSON.stringify({
                     reference: data.payment.reference,
-                    returnPath: window.location.pathname,
+                    returnPath,
                     sectorId,
                 }));
 
-                // Full-page redirect — no popup blocker can touch this
+                options.onPaymentRedirect?.(
+                    data.payment.authorization_url,
+                    data.payment.reference
+                );
+
+                // Full-page redirect — no popup blocker can touch this.
                 window.location.assign(data.payment.authorization_url);
             }
+
+            return data;
         } catch (error: any) {
             const msg = error.response?.data?.message || 'Failed to subscribe to sector';
             options.onPaymentError?.(msg);
@@ -326,11 +344,8 @@ export class SubscriptionService {
      */
     async subscribeToOrgFeatures(
         planId: string,
-        options: {
-            onPaymentError?: (error: string) => void;
-            onFreeActivation?: () => void;
-        } = {}
-    ): Promise<void> {
+        options: SubscribeOptions = {}
+    ): Promise<SubscriptionResponse> {
         return this.subscribeToSector(
             '', // No sector for org subscriptions
             planId,

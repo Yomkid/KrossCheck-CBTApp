@@ -215,7 +215,7 @@ export function ContentCreator({ onSave, onCancel, initial, contentId }: Content
         body: body, // This should already be the EditorJS object
         featuredImage: featuredImage || undefined,
         contentType: 'rich_text',
-        status: publish ? 'PUBLISHED' : 'DRAFT'
+        status: publish ? ('PUBLISHED' as const) : ('DRAFT' as const)
       };
 
       console.log('📦 Saving payload:', {

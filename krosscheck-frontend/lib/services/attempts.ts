@@ -1,10 +1,12 @@
-import { Exam, ExamAttempt, ExamQuestion, ExamAnswer } from '../types';
+import type { Exam } from './exams.service';
+import type { ExamAttempt } from './attempts.service';
+import type { ExamQuestion } from './exam-questions.service';
 
 export interface StartAttemptResponse {
     id: string;
     examId: string;
     userId: string;
-    status: 'IN_PROGRESS' | 'COMPLETED';
+    status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
     startedAt: string;
     submittedAt?: string;
 }
@@ -15,7 +17,6 @@ export interface ExamWithDetails extends Exam {
     questions: ExamQuestion[];
     duration: number;
     totalQuestions: number;
-    maxAttempts?: number;
     status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 }
 

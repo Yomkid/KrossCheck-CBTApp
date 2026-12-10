@@ -15,6 +15,7 @@ import { ExamHeader } from './components/ExamHeader'
 import { ExamSidebar } from './components/ExamSidebar'
 import { QuestionCard } from './components/QuestionCard'
 import { QuestionGrid } from './components/QuestionGrid'
+import type { Question } from '@/hooks/useExamAttempt'
 import { SubmitConfirmation } from './components/SubmitConfirmation'
 
 export default function ExamPage() {
@@ -98,8 +99,16 @@ export default function ExamPage() {
   }
 
   const currentQuestionData = examData.questions?.[currentQuestion]
-  if (!currentQuestionData) {
+  if (!currentQuestionData?.question) {
     return null
+  }
+
+  const questionForCard: Question = {
+    id: currentQuestionData.questionId,
+    text: currentQuestionData.question.text,
+    options: Object.values(currentQuestionData.question.options ?? {}),
+    selectedAnswer: answers[currentQuestionData.questionId] ?? null,
+    flagged: Boolean(flaggedQuestions[currentQuestionData.questionId]),
   }
 
   return (
@@ -109,9 +118,9 @@ export default function ExamPage() {
         timeLeft={timeLeft}
         currentQuestion={currentQuestion}
         totalQuestions={examData.totalQuestions}
-        isFlagged={flaggedQuestions[currentQuestionData.id]}
+        isFlagged={flaggedQuestions[currentQuestionData.questionId]}
         onToggleSidebar={() => setIsMobileSidebarOpen(v => !v)}
-        onFlagQuestion={() => handleFlagQuestion(currentQuestionData.id)}
+        onFlagQuestion={() => handleFlagQuestion(currentQuestionData.questionId)}
         isMobile
         isSidebarOpen={isMobileSidebarOpen}
       />
@@ -141,9 +150,9 @@ export default function ExamPage() {
           timeLeft={timeLeft}
           currentQuestion={currentQuestion}
           totalQuestions={examData.totalQuestions}
-          isFlagged={flaggedQuestions[currentQuestionData.id]}
+          isFlagged={flaggedQuestions[currentQuestionData.questionId]}
           onToggleSidebar={() => setIsDesktopSidebarOpen(v => !v)}
-          onFlagQuestion={() => handleFlagQuestion(currentQuestionData.id)}
+          onFlagQuestion={() => handleFlagQuestion(currentQuestionData.questionId)}
         />
 
         {/* Question & Grid side by side */}
@@ -153,12 +162,12 @@ export default function ExamPage() {
             <div className="lg:col-span-2 flex flex-col space-y-6">
               <div className="relative w-full flex-1 group overflow-hidden">
                 <QuestionCard
-                  question={currentQuestionData}
+                  question={questionForCard}
                   questionIndex={currentQuestion}
                   totalQuestions={examData.totalQuestions}
-                  selectedAnswer={answers[currentQuestionData.id] ?? null}
+                  selectedAnswer={answers[currentQuestionData.questionId] ?? null}
                   onAnswerSelect={(optionIndex) =>
-                    handleAnswerSelect(currentQuestionData.id, optionIndex)
+                    handleAnswerSelect(currentQuestionData.questionId, optionIndex)
                   }
                   direction={direction}
                 />

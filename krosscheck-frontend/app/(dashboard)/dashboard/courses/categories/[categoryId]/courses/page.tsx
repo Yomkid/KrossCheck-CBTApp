@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
-import { courseCategoriesService, CourseCategory } from '@/lib/services/course-categories.service'
+import { courseCategoriesService, CourseCategory, CourseCategoryCourse } from '@/lib/services/course-categories.service'
 import { coursesService, Course, CourseFilterDto } from '@/lib/services/courses.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,7 +28,7 @@ export default function CategoryCoursesPage() {
   const { toast } = useToast()
 
   const [category, setCategory] = useState<CourseCategory | null>(null)
-  const [courses, setCourses] = useState<Course[]>([])
+  const [courses, setCourses] = useState<CourseCategoryCourse[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [addDialogOpen, setAddDialogOpen] = useState(false)
@@ -161,7 +161,7 @@ export default function CategoryCoursesPage() {
                     )}
                     <span className="flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
-                      {course.currentEnrollments}
+                      {course.totalStudents}
                     </span>
                     <Badge variant="outline" className="text-xs">{course.status}</Badge>
                   </div>

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { Clock, Users, Banknote, ChevronRight, FileText, Code2, Layers } from 'lucide-react'
 import { CategoryBadge } from './CategoryBadge'
 import { cn, formatCurrency, daysUntil, timeAgo } from '@/lib/utils/projecthub'
-import type { HubRequest } from '@/types/projecthub'
+import type { HubRequest } from '@/lib/services/projecthub.service'
 
 interface RequestCardProps {
   request: HubRequest

@@ -96,11 +96,8 @@ export default function CoursesListPage() {
         limit: pageSize,
       }
       const data = await coursesService.list(activeOrg.id, query)
-      // handle both {items, total} and {data, meta} shapes gracefully
-      const items = data.items ?? (data as any).data ?? []
-      const totalCount = data.total ?? (data as any).meta?.total ?? 0
-      setCourses(items)
-      setTotal(totalCount)
+      setCourses(data.data)
+      setTotal(data.meta.total)
     } catch (err: any) {
       console.error(err)
       setError(err.message || 'Failed to load courses')

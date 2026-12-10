@@ -3,7 +3,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   ChevronRight, CheckCircle2, RefreshCw, AlertTriangle,
@@ -215,7 +215,8 @@ function MilestoneList({
 }
 
 // ─── Main Page ─────────────────────────────────────────────────
-export default function OrderDetailPage({ params }: { params: { id: string } }) {
+export default function OrderDetailPage() {
+  const { id } = useParams<{ id: string }> ()
   const router = useRouter()
   const { user, isLoading } = useAuth()
   const { isAuthenticated } = useAuthGuard()
@@ -250,9 +251,9 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   // Check authentication
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.push('/login?redirect=/projecthub/orders/' + params.id)
+      router.push('/login?redirect=/projecthub/orders/' + id)
     }
-  }, [isAuthenticated, isLoading, router, params.id])
+  }, [isAuthenticated, isLoading, router, id])
 
   // Load order data
   useEffect(() => {
@@ -263,13 +264,13 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         setLoading(true)
         setError(null)
 
-        const orderData = await projecthubService.orders.getOne(params.id)
+        const orderData = await projecthubService.orders.getOne(id)
         setOrder(orderData)
 
         // Load messages if thread exists
         if (orderData.threadId) {
           try {
-            const msgData = await projecthubService.messages.list(params.id)
+            const msgData = await projecthubService.messages.list(id)
             setMessages(msgData.messages)
           } catch (msgErr) {
             console.error('Failed to load messages:', msgErr)
@@ -286,12 +287,12 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     }
 
     fetchOrder()
-  }, [params.id, isAuthenticated])
+  }, [id, isAuthenticated])
 
   // Refresh order data
   const refreshOrder = async () => {
     try {
-      const updated = await projecthubService.orders.getOne(params.id)
+      const updated = await projecthubService.orders.getOne(id)
       setOrder(updated)
     } catch (error) {
       console.error('Failed to refresh order:', error)
@@ -357,7 +358,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
     setSending(true)
     try {
       const newMsg = await projecthubService.messages.send(
-        params.id,
+        id,
         input.trim(),
         undefined
       )

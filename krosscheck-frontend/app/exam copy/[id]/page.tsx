@@ -222,9 +222,9 @@ export default function ExamPage() {
     `}
             >
               {/* Avatar */}
-              {user?.image ? (
+              {user?.avatar ? (
                 <Image
-                  src={user.image}
+                  src={user.avatar}
                   alt={`${user.firstName} ${user.lastName}`}
                   className="h-10 w-10 rounded-full object-cover flex-shrink-0"
                 />
@@ -242,7 +242,7 @@ export default function ExamPage() {
                   <h3 className="font-semibold text-slate-800">
                     {user?.firstName} {user?.lastName}
                   </h3>
-                  <p className="text-xs text-slate-600">Student ID: {user?.studentId ?? 'N/A'}</p>
+                  <p className="text-xs text-slate-600">Email: {user?.email ?? ''}</p>
                 </div>
               )}
             </div>

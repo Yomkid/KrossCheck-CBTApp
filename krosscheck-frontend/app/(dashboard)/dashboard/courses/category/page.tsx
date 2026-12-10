@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { courseCategoriesService, CourseCategory, CategoryFilterDto } from '@/lib/services/course-categories.service'
+import { courseCategoriesService, CourseCategory, CategoryFilterDto, type CategoryTreeItem as CategoryTreeNode } from '@/lib/services/course-categories.service'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
@@ -250,10 +250,10 @@ function CategoryTreeItem({
   onEdit,
   onDelete,
 }: {
-  category: CourseCategory & { children?: CourseCategory[] }
+  category: CategoryTreeNode
   level?: number
-  onEdit: (category: CourseCategory) => void
-  onDelete: (category: CourseCategory) => void
+  onEdit: (category: CategoryTreeNode) => void
+  onDelete: (category: CategoryTreeNode) => void
 }) {
   const [expanded, setExpanded] = useState(level < 2)
   const hasChildren = category.children && category.children.length > 0
@@ -323,7 +323,7 @@ export default function CategoriesListPage() {
   const { org: activeOrg } = useAuth()
   const { toast } = useToast()
 
-  const [categories, setCategories] = useState<CourseCategory[]>([])
+  const [categories, setCategories] = useState<CategoryTreeNode[]>([])
   const [flatCategories, setFlatCategories] = useState<CourseCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -365,10 +365,8 @@ export default function CategoriesListPage() {
           limit: pageSize,
         }
         const data = await courseCategoriesService.list(activeOrg.id, query)
-        const items = (data as any).data ?? data.items ?? []
-        const totalCount = (data as any).meta?.total ?? data.total ?? 0
-        setFlatCategories(items)
-        setTotal(totalCount)
+        setFlatCategories(data.data)
+        setTotal(data.meta.total)
       }
     } catch (err: any) {
       console.error(err)
@@ -388,14 +386,34 @@ export default function CategoriesListPage() {
     setDialogOpen(true)
   }
 
-  const handleEdit = (category: CourseCategory) => {
-    setEditingCategory(category)
-    setDialogOpen(true)
+  const handleEdit = async (category: CourseCategory | CategoryTreeNode) => {
+    if (!activeOrg?.id) return
+    try {
+      const fullCategory = await courseCategoriesService.getOne(category.id, activeOrg.id)
+      setEditingCategory(fullCategory)
+      setDialogOpen(true)
+    } catch (err: any) {
+      toast({
+        title: 'Unable to load category',
+        description: err.message || 'Please try again',
+        variant: 'destructive',
+      })
+    }
   }
 
-  const handleDeleteRequest = (category: CourseCategory) => {
-    setCategoryToDelete(category)
-    setDeleteDialogOpen(true)
+  const handleDeleteRequest = async (category: CourseCategory | CategoryTreeNode) => {
+    if (!activeOrg?.id) return
+    try {
+      const fullCategory = await courseCategoriesService.getOne(category.id, activeOrg.id)
+      setCategoryToDelete(fullCategory)
+      setDeleteDialogOpen(true)
+    } catch (err: any) {
+      toast({
+        title: 'Unable to load category',
+        description: err.message || 'Please try again',
+        variant: 'destructive',
+      })
+    }
   }
 
   const handleDeleteConfirm = async () => {

@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { DashboardService } from '@/lib/services/dashboard.service';
+
 import { ContinueLearningItem } from '@/types/dashboard.types';
 import { BookOpenCheck, PlayCircle, Target, ArrowRight, ChevronRight, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -104,26 +103,9 @@ function RowSkeleton() {
 
 // ── Main ──────────────────────────────────────────────────────
 export default function ContinueLearningSection() {
-  const [items,   setItems]   = useState<ContinueLearningItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await DashboardService.getContinueLearning();
-        setItems(data || []);
-      } catch {
-        setItems([
-          { id: '1', title: 'JAMB CBT Simulation - Physics',     type: 'EXAM',       progress: 65, lastAccessed: '2 hours ago', route: '/dashboard/simulator/physics'      },
-          { id: '2', title: 'WAEC Mathematics Practice',          type: 'PRACTICE',   progress: 40, lastAccessed: 'Yesterday',   route: '/dashboard/practice/mathematics'   },
-          { id: '3', title: 'Introduction to Organic Chemistry',  type: 'VIDEO',      progress: 20, lastAccessed: '3 days ago',  route: '/dashboard/tutorials/chemistry'    },
-          { id: '4', title: 'English Language Crosscheck',        type: 'CROSSCHECK', progress: 88, lastAccessed: '1 week ago',  route: '/dashboard/crosscheck/english'     },
-        ]);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+  // No continue-learning endpoint is currently exposed by the dashboard API.
+  const items: ContinueLearningItem[] = [];
+  const loading = false;
 
   return (
     <div

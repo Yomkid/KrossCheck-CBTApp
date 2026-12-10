@@ -19,11 +19,11 @@ export default function CreatorUpgradePage() {
 
     useEffect(() => {
         Promise.all([
-            subscriptionService.getPlans('PROJECTHUB_CREATOR'),
+            subscriptionService.getPlansByProduct('PROJECTHUB_CREATOR'),
             subscriptionService.getMine().catch(() => ({ allSubscriptions: [] })),
         ])
             .then(([planData, subData]: [Plan[], any]) => {
-                setPlans(planData.sort((a, b) => a.price - b.price))
+                setPlans(planData.sort((a, b) => Number(a.price) - Number(b.price)))
                 const active = (subData.allSubscriptions ?? []).find(
                     (s: any) => s.plan?.code?.startsWith('PH_'),
                 )
@@ -77,7 +77,7 @@ export default function CreatorUpgradePage() {
                     const commissionRate = getEntitlementValue(plan, 'commissionRate', 20)
                     const maxActiveListings = getEntitlementValue<number | null>(plan, 'maxActiveListings', 5)
                     const bidsPerMonth = getEntitlementValue<number | null>(plan, 'bidsPerMonth', 10)
-                    const featuredCredits = getEntitlementValue(plan, 'featuredCreditsPerMonth', 0)
+                    const featuredCredits = getEntitlementValue<number>(plan, 'featuredCreditsPerMonth', 0)
                     const isFree = plan.price === 0
                     const isPopular = plan.code === 'PH_PRO'
                     const isCurrent = plan.code === currentPlanCode

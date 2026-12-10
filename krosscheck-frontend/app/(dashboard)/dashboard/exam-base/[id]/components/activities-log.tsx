@@ -1,80 +1,54 @@
-// components/sectors/activities-log.tsx
 'use client';
 
 import React from 'react';
-import { Calendar, User, FileText, Plus, Trash2, UserPlus, CreditCard } from 'lucide-react';
-
-interface Activity {
-  id: string;
-  type: 'exam_added' | 'exam_removed' | 'subscription' | 'user_joined';
-  description: string;
-  user: {
-    name: string;
-    email: string;
-  };
-  createdAt: string;
-  metadata?: Record<string, any>;
-}
+import { Calendar, FileText, Play, CheckCircle2, BookOpen } from 'lucide-react';
+import type { Activity } from '@/types/activity';
 
 interface ActivitiesLogProps {
   activities: Activity[];
 }
 
 export function ActivitiesLog({ activities }: ActivitiesLogProps) {
-  const getActivityIcon = (type: Activity['type']) => {
-    switch (type) {
-      case 'exam_added':
-        return <Plus className="h-4 w-4 text-green-500" />;
-      case 'exam_removed':
-        return <Trash2 className="h-4 w-4 text-red-500" />;
-      case 'subscription':
-        return <CreditCard className="h-4 w-4 text-blue-500" />;
-      case 'user_joined':
-        return <UserPlus className="h-4 w-4 text-purple-500" />;
-      default:
-        return <FileText className="h-4 w-4 text-gray-500" />;
-    }
-  };
-
-  const getActivityDescription = (activity: Activity) => {
+  const getActivityDetails = (activity: Activity) => {
     switch (activity.type) {
-      case 'exam_added':
-        return `added exam "${activity.metadata?.examTitle || 'an exam'}"`;
-      case 'exam_removed':
-        return `removed exam "${activity.metadata?.examTitle || 'an exam'}"`;
-      case 'subscription':
-        return 'subscribed to the sector';
-      case 'user_joined':
-        return 'joined the sector';
-      default:
-        return activity.description;
+      case 'EXAM_STARTED':
+        return {
+          icon: <Play className="h-4 w-4 text-blue-500" />,
+          description: `started exam "${activity.exam.title}"`,
+        };
+      case 'EXAM_COMPLETED':
+        return {
+          icon: <CheckCircle2 className="h-4 w-4 text-green-500" />,
+          description: `completed exam "${activity.exam.title}"`,
+        };
+      case 'COURSE_ENROLLMENT':
+        return {
+          icon: <BookOpen className="h-4 w-4 text-purple-500" />,
+          description: 'enrolled in a course',
+        };
     }
   };
 
-  const formatTime = (dateString: string) => {
-    return new Date(dateString).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
+  const formatDate = (date: Date) => {
+    const parsedDate = new Date(date);
     const now = new Date();
-    const diffInHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
-    
-    if (diffInHours < 24) {
-      if (diffInHours < 1) {
-        const minutes = Math.floor(diffInHours * 60);
-        return `${minutes} minute${minutes !== 1 ? 's' : ''} ago`;
-      }
-      return `${Math.floor(diffInHours)} hour${Math.floor(diffInHours) !== 1 ? 's' : ''} ago`;
+    const diffInMinutes = Math.floor(
+      (now.getTime() - parsedDate.getTime()) / (1000 * 60)
+    );
+
+    if (diffInMinutes < 60) {
+      return `${Math.max(0, diffInMinutes)} minute${diffInMinutes !== 1 ? 's' : ''} ago`;
     }
-    
-    return date.toLocaleDateString('en-US', {
+
+    const diffInHours = Math.floor(diffInMinutes / 60);
+    if (diffInHours < 24) {
+      return `${diffInHours} hour${diffInHours !== 1 ? 's' : ''} ago`;
+    }
+
+    return parsedDate.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
-      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+      year: parsedDate.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
     });
   };
 
@@ -89,29 +63,36 @@ export function ActivitiesLog({ activities }: ActivitiesLogProps) {
 
   return (
     <div className="space-y-4">
-      {activities.map((activity, index) => (
-        <div key={activity.id} className="flex gap-4">
-          <div className="flex flex-col items-center">
-            <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
-              {getActivityIcon(activity.type)}
+      {activities.map((activity, index) => {
+        const details = getActivityDetails(activity);
+        const fullName = [activity.user.firstName, activity.user.lastName]
+          .filter(Boolean)
+          .join(' ') || activity.user.email;
+
+        return (
+          <div key={activity.id} className="flex gap-4">
+            <div className="flex flex-col items-center">
+              <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
+                {details.icon}
+              </div>
+              {index < activities.length - 1 && (
+                <div className="w-0.5 h-4 bg-gray-200 mt-1" />
+              )}
             </div>
-            {index < activities.length - 1 && (
-              <div className="w-0.5 h-4 bg-gray-200 mt-1" />
-            )}
+
+            <div className="flex-1 pb-4">
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <span className="font-medium text-gray-900">{fullName}</span>
+                <span className="text-gray-600">{details.description}</span>
+              </div>
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <Calendar className="h-3 w-3" />
+                <span>{formatDate(activity.timestamp)}</span>
+              </div>
+            </div>
           </div>
-          
-          <div className="flex-1 pb-4">
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="font-medium text-gray-900">{activity.user.name}</span>
-              <span className="text-gray-600">{getActivityDescription(activity)}</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm text-gray-500">
-              <Calendar className="h-3 w-3" />
-              <span>{formatDate(activity.createdAt)}</span>
-            </div>
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
