@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Eye, Check, X } from 'lucide-react'
 import type { OutputData } from '@editorjs/editorjs'
+import type { ElementType } from 'react'
 
 type QuestionType = 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 'OPEN_ENDED'
 type Difficulty = 'EASY' | 'MEDIUM' | 'HARD'
@@ -61,8 +62,8 @@ const renderEditorContent = (data: OutputData | undefined) => {
           )
         }
         if (block.type === 'header') {
-          const level = block.data?.level || 3
-          const Tag = `h${level}` as keyof JSX.IntrinsicElements
+          const level = Math.min(6, Math.max(1, Number(block.data?.level) || 3))
+          const Tag = `h${level}` as ElementType
           return (
             <Tag key={index} className={`font-bold ${level === 1 ? 'text-2xl' : level === 2 ? 'text-xl' : 'text-lg'}`}>
               {block.data?.text}

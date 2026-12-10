@@ -14,6 +14,8 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { Permissions } from '../../auth/decorators/permissions.decorator';
 import { AdminWalletService } from './admin-wallet.service';
 import { AdminManualOperationsService } from './admin-manual-operations.service';
 import { AdminTransactionExportService } from './admin-transaction-export.service';
@@ -22,7 +24,8 @@ import { TransactionStatus, TransactionCategory, WalletStatus } from '@prisma/cl
 // import { Roles } from '../auth/decorators/roles.decorator';
 
 @Controller('admin/wallet')
-@UseGuards(JwtAuthGuard) // Add RolesGuard in production
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Permissions('SYSTEM_ADMIN')
 // @UseGuards(JwtAuthGuard, RolesGuard)
 export class AdminWalletController {
     constructor(

@@ -3,7 +3,8 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { servicesService, ServiceIconConfig } from '@/lib/services/services.service';
+import { servicesService } from '@/lib/services/services.service';
+import type { ServiceIconConfig } from '@/lib/types/services';
 import { cn } from '@/lib/utils';
 
 interface ServiceIconProps {

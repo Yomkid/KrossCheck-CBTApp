@@ -387,8 +387,8 @@ export default function ProfilePage() {
                                                 <div className="space-y-4">
                                                     {memberships.map((membership) => (
                                                         <div
-                                                            key={membership.orgId}
-                                                            className={`flex items-center justify-between rounded-lg p-4 ${membership.orgId === org?.id
+                                                            key={membership.org.id}
+                                                            className={`flex items-center justify-between rounded-lg p-4 ${membership.org.id === org?.id
                                                                 ? 'bg-indigo-50 border border-indigo-200'
                                                                 : 'bg-gray-50'
                                                                 }`}
@@ -396,7 +396,7 @@ export default function ProfilePage() {
                                                             <div className="flex items-center gap-3">
                                                                 <Building className="h-5 w-5 text-gray-400" />
                                                                 <div>
-                                                                    <p className="font-medium text-gray-900">{membership.orgName}</p>
+                                                                    <p className="font-medium text-gray-900">{membership.org.name}</p>
                                                                     <p className="text-sm text-gray-500 capitalize">
                                                                         {/* FIX: Handle role object properly */}
                                                                         {typeof membership.role === 'string'
@@ -412,7 +412,7 @@ export default function ProfilePage() {
                                                                         Default
                                                                     </span>
                                                                 )}
-                                                                {membership.orgId === org?.id && (
+                                                                {membership.org.id === org?.id && (
                                                                     <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800">
                                                                         Current
                                                                     </span>
@@ -443,8 +443,8 @@ export default function ProfilePage() {
                                             <div className="text-sm text-yellow-700 space-y-1">
                                                 <p>Memberships count: {memberships.length}</p>
                                                 {memberships.map((m, index) => (
-                                                    <p key={m.orgId}>
-                                                        Org {index + 1}: {m.orgName} - Role type: {typeof m.role} - Role value: {JSON.stringify(m.role)}
+                                                    <p key={m.org.id}>
+                                                        Org {index + 1}: {m.org.name} - Role type: {typeof m.role} - Role value: {JSON.stringify(m.role)}
                                                     </p>
                                                 ))}
                                             </div>

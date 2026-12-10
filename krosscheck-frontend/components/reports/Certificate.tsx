@@ -24,7 +24,7 @@ const getPercentage = (result: UserResult | ExamResult): number => {
 };
 
 const getCompletedDate = (result: UserResult | ExamResult): string => {
-  if (isUserResult(result)) return result.completedAt || result.createdAt || new Date().toISOString();
+  if (isUserResult(result)) return result.completedAt;
   return (result as ExamResult).createdAt || new Date().toISOString();
 };
 

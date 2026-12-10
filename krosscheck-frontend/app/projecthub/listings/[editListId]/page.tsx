@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import {
   ChevronRight, Plus, X, Save, Eye,
   ToggleLeft, ToggleRight, Trash2, AlertTriangle,
@@ -33,7 +33,8 @@ interface PageProps {
   }
 }
 
-export default function EditListingPage({ params }: PageProps) {
+export default function EditListingPage() {
+  const { editListId } = useParams<{ editListId: string }> ()
   const router = useRouter()
   const { user, isLoading } = useAuth()
   const { isAuthenticated } = useAuthGuard()
@@ -65,9 +66,9 @@ export default function EditListingPage({ params }: PageProps) {
   // Check authentication
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.push('/login?redirect=/projecthub/listings/' + params.id + '/edit')
+      router.push('/login?redirect=/projecthub/listings/' + editListId + '/edit')
     }
-  }, [isAuthenticated, isLoading, router, params.id])
+  }, [isAuthenticated, isLoading, router, editListId])
 
   // Load project
   useEffect(() => {
@@ -80,7 +81,7 @@ export default function EditListingPage({ params }: PageProps) {
         
         // First, get user's listings to find the project
         const listings = await projecthubService.projects.getMine()
-        const found = listings.find(p => p.id === params.id)
+        const found = listings.find(p => p.id === editListId)
         
         if (!found) {
           setError('Listing not found or you do not have permission to edit it.')
@@ -89,7 +90,7 @@ export default function EditListingPage({ params }: PageProps) {
         }
         
         // Get full project details
-        const fullProject = await projecthubService.projects.getOne(params.id) as HubProject
+        const fullProject = await projecthubService.projects.getOne(editListId) as HubProject
         setProject(fullProject)
         
         // Populate form
@@ -117,7 +118,7 @@ export default function EditListingPage({ params }: PageProps) {
     }
 
     fetchProject()
-  }, [params.id, isAuthenticated])
+  }, [editListId, isAuthenticated])
 
   function setField<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm(p => ({ ...p, [key]: value }))
@@ -173,11 +174,11 @@ export default function EditListingPage({ params }: PageProps) {
       }
 
       // Update project
-      await projecthubService.projects.update(params.id, updateData)
+      await projecthubService.projects.update(editListId, updateData)
 
       // Handle publish/unpublish if specified
       if (publish !== undefined) {
-        await projecthubService.projects.publish(params.id, publish)
+        await projecthubService.projects.publish(editListId, publish)
       }
 
       router.push('/projecthub/listings')
@@ -195,7 +196,7 @@ export default function EditListingPage({ params }: PageProps) {
     try {
       // Note: You may need to add a delete method to your service
       // For now, we'll unpublish and redirect
-      await projecthubService.projects.publish(params.id, false)
+      await projecthubService.projects.publish(editListId, false)
       // Then you would call a delete endpoint if available
       
       router.push('/projecthub/listings')

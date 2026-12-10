@@ -1,185 +1,445 @@
 // src/analytics/analytics.service.ts
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SectorAnalyticsDto, ExamStatDto } from './dto/sector-analytics.dto';
 import { ExamAnalyticsDto, QuestionStatDto } from './dto/exam-analytics.dto';
-import { UserAnalyticsDto, ExamPerformanceDto, RecentAttemptDto } from './dto/user-analytics.dto';
+import {
+  UserAnalyticsDto,
+  ExamPerformanceDto,
+  RecentAttemptDto,
+} from './dto/user-analytics.dto';
+
+const SYSTEM_ADMIN_PERMISSION = 'SYSTEM_ADMIN';
+const ORG_ANALYTICS_PERMISSION = 'ANALYTICS_VIEW';
 
 @Injectable()
 export class AnalyticsService {
   constructor(private prisma: PrismaService) {}
 
-  async getSectorAnalytics(sectorId: string): Promise<SectorAnalyticsDto> {
+  /**
+   * Resolve authorization from the authenticated user's active organization.
+   * No role-name checks are used. A platform administrator must hold the
+   * global SYSTEM_ADMIN permission through an active System Platform membership.
+   */
+  private async resolveAccess(request: any) {
+    const userId = request?.user?.id;
+    if (!userId) {
+      throw new ForbiddenException('Authenticated user required');
+    }
+
+    const requestedOrgId =
+      typeof request?.user?.activeOrgId === 'string'
+        ? request.user.activeOrgId
+        : null;
+    let activeOrgId: string | null = requestedOrgId;
+
+    // Match getProfile(): prefer the default active membership, then the
+    // first valid active membership when the JWT has no selected org.
+    const memberships = await this.prisma.membership.findMany({
+      where: {
+        userId,
+        status: 'ACTIVE',
+        ...(requestedOrgId ? { orgId: requestedOrgId } : {}),
+      },
+      orderBy: { isDefault: 'desc' },
+      include: {
+        org: true,
+        role: {
+          include: {
+            rolePermissions: {
+              include: { permission: true },
+            },
+          },
+        },
+      },
+    });
+
+    const membership = requestedOrgId
+      ? memberships.find((item) => item.orgId === requestedOrgId) ?? null
+      : memberships.find(
+          (item) =>
+            item.org?.id === item.orgId &&
+            item.role?.orgId === item.orgId,
+        ) ?? null;
+
+    if (!membership) {
+      if (requestedOrgId) {
+        throw new ForbiddenException('Invalid active organization membership');
+      }
+
+      return {
+        userId,
+        activeOrgId: null as string | null,
+        isSystemAdmin: false,
+        canManageAnalytics: false,
+      };
+    }
+
+    activeOrgId = membership.orgId;
+
+    if (
+      membership.org?.id !== activeOrgId ||
+      membership.role?.orgId !== activeOrgId
+    ) {
+      throw new ForbiddenException('Invalid active organization membership');
+    }
+
+    const assignments = membership.role.rolePermissions ?? [];
+
+    const isSystemAdmin = Boolean(
+      membership.org.isSystem &&
+      assignments.some(
+        (rp) =>
+          rp.permission?.name === SYSTEM_ADMIN_PERMISSION &&
+          rp.permission?.orgId === null,
+      ),
+    );
+
+    if (membership.org.isSystem && !isSystemAdmin) {
+      throw new ForbiddenException('System Administrator access required');
+    }
+
+    const canManageAnalytics =
+      isSystemAdmin ||
+      (!membership.org.isSystem &&
+        assignments.some(
+          (rp) =>
+            rp.permission?.name === ORG_ANALYTICS_PERMISSION &&
+            (rp.permission?.orgId === null ||
+              rp.permission?.orgId === activeOrgId),
+        ));
+
+    return {
+      userId,
+      activeOrgId,
+      isSystemAdmin,
+      canManageAnalytics,
+    };
+  }
+
+  /**
+   * Scope aggregate attempts to the active tenant's members.
+   * System administrators can inspect platform-wide aggregates.
+   * Ordinary learners can only inspect their own attempts.
+   */
+  private async attemptScope(
+    access: any,
+  ): Promise<Prisma.ExamAttemptWhereInput> {
+    if (access.isSystemAdmin) {
+      return {};
+    }
+
+    if (access.canManageAnalytics && access.activeOrgId) {
+      const memberships = await this.prisma.membership.findMany({
+        where: {
+          orgId: access.activeOrgId,
+          status: 'ACTIVE',
+        },
+        select: {
+          userId: true,
+          org: { select: { id: true } },
+          role: { select: { orgId: true } },
+        },
+      });
+
+      const validUserIds = memberships
+        .filter(
+          (membership) =>
+            membership.org?.id === access.activeOrgId &&
+            membership.role?.orgId === access.activeOrgId,
+        )
+        .map((membership) => membership.userId);
+
+      return {
+        userId: {
+          in: validUserIds,
+        },
+      };
+    }
+
+    return { userId: access.userId };
+  }
+
+  private assertResourceOrganization(
+    resourceOrgId: string | null,
+    access: any,
+  ) {
+    if (access.isSystemAdmin) {
+      return;
+    }
+
+    if (
+      resourceOrgId &&
+      resourceOrgId !== access.activeOrgId
+    ) {
+      throw new ForbiddenException(
+        'This resource does not belong to your active organization',
+      );
+    }
+  }
+
+  async getSectorAnalytics(
+    sectorId: string,
+    request: any,
+  ): Promise<SectorAnalyticsDto> {
+    const access = await this.resolveAccess(request);
+
     const sector = await this.prisma.sector.findUnique({
       where: { id: sectorId },
       include: {
         sectorExams: {
           include: {
-            exam: {
-              include: {
-                attempts: {
-                  where: {
-                    status: 'COMPLETED'
-                  },
-                  include: {
-                    result: true,
-                    user: {
-                      select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+            exam: true,
+          },
+        },
+      },
     });
 
     if (!sector) {
       throw new NotFoundException('Sector not found');
     }
 
-    // Calculate sector analytics
-    let totalExams = sector.sectorExams.length;
+    this.assertResourceOrganization(sector.orgId, access);
+
+    const examStats: ExamStatDto[] = [];
     let totalAttempts = 0;
     let totalPassed = 0;
     let totalScore = 0;
-    const examStats: ExamStatDto[] = [];
 
-    for (const se of sector.sectorExams) {
-      const examAttempts = se.exam.attempts;
-      const examPassed = examAttempts.filter(a => a.result?.passed).length;
-      
-      examStats.push({
-        examId: se.exam.id,
-        examTitle: se.exam.title,
-        attempts: examAttempts.length,
-        passed: examPassed,
-        passRate: examAttempts.length > 0 ? (examPassed / examAttempts.length) * 100 : 0
+    // Resolve the attempt scope once instead of querying memberships per exam.
+    const attemptScope = await this.attemptScope(access);
+
+    for (const sectorExam of sector.sectorExams) {
+      const exam = sectorExam.exam;
+
+      // Do not mix tenant-owned exams into another organization's analytics.
+      if (
+        !access.isSystemAdmin &&
+        (
+          (access.canManageAnalytics && exam.orgId !== access.activeOrgId) ||
+          (exam.orgId !== null && exam.orgId !== access.activeOrgId)
+        )
+      ) {
+        continue;
+      }
+
+      const attempts = await this.prisma.examAttempt.findMany({
+        where: {
+          examId: exam.id,
+          status: 'COMPLETED',
+          ...attemptScope,
+        },
+        include: { result: true },
       });
 
-      totalAttempts += examAttempts.length;
-      totalPassed += examPassed;
-      
-      examAttempts.forEach(attempt => {
-        if (attempt.result?.percentage) {
+      const passed = attempts.filter((attempt) => attempt.result?.passed).length;
+
+      examStats.push({
+        examId: exam.id,
+        examTitle: exam.title,
+        attempts: attempts.length,
+        passed,
+        passRate:
+          attempts.length > 0 ? (passed / attempts.length) * 100 : 0,
+      });
+
+      totalAttempts += attempts.length;
+      totalPassed += passed;
+
+      for (const attempt of attempts) {
+        if (attempt.result?.percentage != null) {
           totalScore += attempt.result.percentage;
         }
-      });
+      }
     }
 
-    const averageScore = totalAttempts > 0 ? totalScore / totalAttempts : 0;
-    const passRate = totalAttempts > 0 ? (totalPassed / totalAttempts) * 100 : 0;
+    const averageScore =
+      totalAttempts > 0 ? totalScore / totalAttempts : 0;
+    const passRate =
+      totalAttempts > 0 ? (totalPassed / totalAttempts) * 100 : 0;
 
     return {
       sectorId,
       sectorName: sector.name,
-      totalExams,
+      totalExams: examStats.length,
       totalAttempts,
       totalPassed,
       averageScore: Math.round(averageScore * 100) / 100,
       passRate: Math.round(passRate * 100) / 100,
       examStats,
-      lastUpdated: new Date()
+      lastUpdated: new Date(),
     };
   }
 
-  async getExamAnalytics(examId: string): Promise<ExamAnalyticsDto> {
+  async getExamAnalytics(
+    examId: string,
+    request: any,
+  ): Promise<ExamAnalyticsDto> {
+    const access = await this.resolveAccess(request);
+
     const exam = await this.prisma.exam.findUnique({
       where: { id: examId },
-      include: {
-        attempts: {
-          where: {
-            status: 'COMPLETED'
-          },
-          include: {
-            result: true,
-            answers: {
-              include: {
-                question: true
-              }
-            }
-          }
-        }
-      }
+      select: {
+        id: true,
+        orgId: true,
+        title: true,
+      },
     });
 
     if (!exam) {
       throw new NotFoundException('Exam not found');
     }
 
-    // Question-level analytics
+    this.assertResourceOrganization(exam.orgId, access);
+
+    if (
+      access.canManageAnalytics &&
+      !access.isSystemAdmin &&
+      exam.orgId !== access.activeOrgId
+    ) {
+      throw new ForbiddenException(
+        'Organization managers can only view analytics for their own organization exams',
+      );
+    }
+
+    const attempts = await this.prisma.examAttempt.findMany({
+      where: {
+        examId,
+        status: 'COMPLETED',
+        ...(await this.attemptScope(access)),
+      },
+      include: {
+        result: true,
+        answers: {
+          include: { question: true },
+        },
+      },
+    });
+
     const questionStats: Record<string, QuestionStatDto> = {};
     let totalScore = 0;
 
-    exam.attempts.forEach(attempt => {
-      if (attempt.result?.score) {
+    for (const attempt of attempts) {
+      if (attempt.result?.score != null) {
         totalScore += attempt.result.score;
       }
 
-      attempt.answers.forEach(answer => {
+      for (const answer of attempt.answers) {
         const questionId = answer.questionId;
+
         if (!questionStats[questionId]) {
           questionStats[questionId] = {
             questionId,
             questionText: answer.question.text,
             totalAttempts: 0,
             correctAttempts: 0,
-            correctPercentage: 0
+            correctPercentage: 0,
           };
         }
+
         questionStats[questionId].totalAttempts++;
+
         if (answer.isCorrect) {
           questionStats[questionId].correctAttempts++;
         }
-      });
-    });
+      }
+    }
 
-    const averageScore = exam.attempts.length > 0 
-      ? totalScore / exam.attempts.length 
-      : 0;
-
-    // Calculate percentages
-    const questionAnalytics = Object.values(questionStats).map(q => ({
-      ...q,
-      correctPercentage: q.totalAttempts > 0 
-        ? (q.correctAttempts / q.totalAttempts) * 100 
-        : 0
+    const questionAnalytics = Object.values(questionStats).map((question) => ({
+      ...question,
+      correctPercentage:
+        question.totalAttempts > 0
+          ? (question.correctAttempts / question.totalAttempts) * 100
+          : 0,
     }));
+
+    const passed = attempts.filter((attempt) => attempt.result?.passed).length;
 
     return {
       examId,
       examTitle: exam.title,
-      totalAttempts: exam.attempts.length,
-      averageScore: Math.round(averageScore * 100) / 100,
-      passRate: exam.attempts.length > 0 
-        ? (exam.attempts.filter(a => a.result?.passed).length / exam.attempts.length) * 100 
-        : 0,
-      questionAnalytics
+      totalAttempts: attempts.length,
+      averageScore:
+        attempts.length > 0
+          ? Math.round((totalScore / attempts.length) * 100) / 100
+          : 0,
+      passRate:
+        attempts.length > 0 ? (passed / attempts.length) * 100 : 0,
+      questionAnalytics,
     };
   }
 
-  async getUserAnalytics(userId: string): Promise<UserAnalyticsDto> {
+  async getUserAnalytics(
+    userId: string,
+    request: any,
+  ): Promise<UserAnalyticsDto> {
+    const access = await this.resolveAccess(request);
+
+    if (userId !== access.userId && !access.canManageAnalytics) {
+      throw new ForbiddenException(
+        'You can only view your own analytics',
+      );
+    }
+
+    if (userId !== access.userId && access.activeOrgId) {
+      const targetMembership = await this.prisma.membership.findFirst({
+        where: {
+          userId,
+          orgId: access.activeOrgId,
+          status: 'ACTIVE',
+        },
+        select: {
+          id: true,
+          org: { select: { id: true } },
+          role: { select: { orgId: true } },
+        },
+      });
+
+      const hasValidTargetMembership =
+        targetMembership?.org?.id === access.activeOrgId &&
+        targetMembership?.role?.orgId === access.activeOrgId;
+
+      if (!hasValidTargetMembership && !access.isSystemAdmin) {
+        throw new ForbiddenException(
+          'This user is not an active member of your organization',
+        );
+      }
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
         examAttempts: {
           where: {
-            status: 'COMPLETED'
+            status: 'COMPLETED',
+            ...(access.isSystemAdmin
+              ? {}
+              : access.activeOrgId
+                ? {
+                    exam:
+                      userId !== access.userId && access.canManageAnalytics
+                        ? { orgId: access.activeOrgId }
+                        : {
+                            OR: [
+                              { orgId: access.activeOrgId },
+                              { orgId: null },
+                            ],
+                          },
+                  }
+                : {}),
           },
           include: {
             exam: true,
-            result: true
+            result: true,
           },
-          orderBy: {
-            completedAt: 'desc'
-          }
-        }
-      }
+          orderBy: { completedAt: 'desc' },
+        },
+      },
     });
 
     if (!user) {
@@ -187,49 +447,57 @@ export class AnalyticsService {
     }
 
     const attempts = user.examAttempts;
-    const passedAttempts = attempts.filter(a => a.result?.passed);
-    
-    // Calculate per-exam stats
+    const passedAttempts = attempts.filter((attempt) => attempt.result?.passed);
     const examStats: Record<string, ExamPerformanceDto> = {};
-    
-    attempts.forEach(attempt => {
+
+    for (const attempt of attempts) {
       const examId = attempt.examId;
+
       if (!examStats[examId]) {
         examStats[examId] = {
           examId,
           examTitle: attempt.exam.title,
           attempts: 0,
           passed: 0,
-          bestScore: 0
+          bestScore: 0,
         };
       }
+
       examStats[examId].attempts++;
+
       if (attempt.result?.passed) {
         examStats[examId].passed++;
       }
-      if (attempt.result?.percentage && attempt.result.percentage > examStats[examId].bestScore) {
+
+      if (
+        attempt.result?.percentage != null &&
+        attempt.result.percentage > examStats[examId].bestScore
+      ) {
         examStats[examId].bestScore = attempt.result.percentage;
       }
-    });
+    }
 
-    const recentAttempts: RecentAttemptDto[] = attempts.slice(0, 10).map(a => ({
-      examId: a.examId,
-      examTitle: a.exam.title,
-      score: a.result?.score || 0,
-      percentage: a.result?.percentage || 0,
-      passed: a.result?.passed || false,
-      completedAt: a.completedAt || new Date()
-    }));
+    const recentAttempts: RecentAttemptDto[] = attempts
+      .slice(0, 10)
+      .map((attempt) => ({
+        examId: attempt.examId,
+        examTitle: attempt.exam.title,
+        score: attempt.result?.score ?? 0,
+        percentage: attempt.result?.percentage ?? 0,
+        passed: attempt.result?.passed ?? false,
+        completedAt: attempt.completedAt ?? new Date(),
+      }));
 
     return {
       userId,
       totalExamsTaken: attempts.length,
       totalExamsPassed: passedAttempts.length,
-      passRate: attempts.length > 0 
-        ? (passedAttempts.length / attempts.length) * 100 
-        : 0,
+      passRate:
+        attempts.length > 0
+          ? (passedAttempts.length / attempts.length) * 100
+          : 0,
       recentAttempts,
-      examPerformance: Object.values(examStats)
+      examPerformance: Object.values(examStats),
     };
   }
 }

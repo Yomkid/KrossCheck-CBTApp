@@ -47,7 +47,8 @@ import { AddExamModal } from './components/add-exam-modal';
 import { ExamsList } from './components/exam-list';
 import { ActivitiesLog } from './components/activities-log';
 import { AnalyticsDashboard } from './components/analytics-dashboard';
-import { Activity, AnalyticsData } from '@/types/sector-exams';
+import type { Activity } from '@/types/activity';
+import type { SectorAnalytics } from '@/types/analytics';
 import { ReferralButtonForCurrentUser } from '@/components/referral/ReferralButtonForCurrentUser';
 
 export default function SectorDetailPage() {
@@ -62,7 +63,7 @@ export default function SectorDetailPage() {
   const [sector, setSector] = useState<Sector | null>(null);
   const [sectorExams, setSectorExams] = useState<SectorExam[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
-  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analytics, setAnalytics] = useState<SectorAnalytics | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [examsLoading, setExamsLoading] = useState(false);
@@ -128,10 +129,10 @@ export default function SectorDetailPage() {
     try {
       setActivitiesLoading(true);
       const activitiesData = await activitiesService.getSectorActivities(sectorId);
-      setActivities(activitiesData);
+      setActivities(activitiesData.data);
     } catch (error) {
       console.error('Failed to fetch activities:', error);
-      setActivities(getMockActivities());
+      setActivities([]);
     } finally {
       setActivitiesLoading(false);
     }
@@ -144,59 +145,13 @@ export default function SectorDetailPage() {
       setAnalytics(analyticsData);
     } catch (error) {
       console.error('Failed to fetch analytics:', error);
-      setAnalytics(getMockAnalytics());
+      setAnalytics(null);
     } finally {
       setAnalyticsLoading(false);
     }
   };
 
-  const getMockActivities = (): Activity[] => {
-    return [
-      {
-        id: '1',
-        type: 'exam_added',
-        description: 'added a new exam',
-        user: { name: 'John Doe', email: 'john@example.com' },
-        createdAt: new Date().toISOString(),
-        metadata: { examTitle: 'JavaScript Fundamentals' }
-      },
-      {
-        id: '2',
-        type: 'subscription',
-        description: 'subscribed to the sector',
-        user: { name: 'Jane Smith', email: 'jane@example.com' },
-        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-      },
-      {
-        id: '3',
-        type: 'user_joined',
-        description: 'joined the sector',
-        user: { name: 'Mike Johnson', email: 'mike@example.com' },
-        createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-      }
-    ];
-  };
 
-  const getMockAnalytics = (): AnalyticsData => {
-    return {
-      totalSubscribers: sector?.subscriberCount || 45,
-      totalExams: sector?.examCount || 8,
-      totalAttempts: 145,
-      averageScore: 76,
-      completionRate: 68,
-      recentGrowth: 12,
-      performanceData: [
-        { examTitle: 'JavaScript Fundamentals', averageScore: 82, completionRate: 75 },
-        { examTitle: 'React Advanced', averageScore: 71, completionRate: 62 },
-        { examTitle: 'Node.js Basics', averageScore: 79, completionRate: 68 },
-      ],
-      growthData: [
-        { date: 'Jan', subscribers: 35 },
-        { date: 'Feb', subscribers: 42 },
-        { date: 'Mar', subscribers: 45 },
-      ]
-    };
-  };
 
   const handleRemoveExam = async (sectorExamId: string) => {
     if (!confirm('Are you sure you want to remove this exam from the sector?')) {
@@ -282,8 +237,7 @@ export default function SectorDetailPage() {
             onPaymentRedirect: (url, reference) => {
               console.log('Redirecting to payment:', url);
             },
-            onPaymentSuccess: (result) => {
-              console.log('Payment successful:', result);
+            onFreeActivation: () => {
               setAccessCheck(prev => prev ? { ...prev, hasAccess: true } : {
                 hasAccess: true,
                 reason: 'Subscription activated',

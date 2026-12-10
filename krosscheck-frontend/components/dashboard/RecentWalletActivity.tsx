@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DashboardService } from '@/lib/services/dashboard.service';
+import { walletService } from '@/lib/services/wallet.service';
 import { WalletActivity } from '@/types/dashboard.types';
 import { ArrowUpRight, ArrowDownLeft, Wallet, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -60,14 +60,18 @@ export default function RecentWalletActivity() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await DashboardService.getWalletActivity();
-        setActivities(data || []);
+        const transactions = await walletService.getTransactions(5);
+        setActivities(
+          transactions.map((tx) => ({
+            id: tx.id,
+            description: tx.narration || tx.category.replaceAll('_', ' '),
+            amount: tx.amount,
+            type: tx.type,
+            date: new Date(tx.createdAt).toLocaleString(),
+          }))
+        );
       } catch {
-        setActivities([
-          { id: '1', description: 'JAMB Pin Purchase',  amount: -3500,  type: 'DEBIT',  date: 'Today'     },
-          { id: '2', description: 'Wallet Funding',      amount: 10000, type: 'CREDIT', date: 'Yesterday' },
-          { id: '3', description: 'WAEC Subscription',  amount: -5000,  type: 'DEBIT',  date: '2 days ago'},
-        ]);
+        setActivities([]);
       } finally {
         setLoading(false);
       }

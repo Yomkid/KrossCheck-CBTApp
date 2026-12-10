@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import {
   ChevronRight, TrendingUp, Lightbulb, ArrowRight,
   Package, Briefcase, BookOpen, Code2, Layers,
@@ -18,7 +18,7 @@ import { EmptyState } from '@/components/projecthub/EmptyState'
 import { projecthubService } from '@/lib/services/projecthub.service'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils/projecthub'
-import type { HubTopic, HubProject, HubRequest } from '@/types/projecthub'
+import type { HubTopic, HubProject, HubRequest } from '@/lib/services/projecthub.service'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 
 const CATEGORY_ICON = { ACADEMIC: BookOpen, PRACTICAL: Code2, HYBRID: Layers }
@@ -37,7 +37,8 @@ interface PageProps {
   }
 }
 
-export default function TopicDetailPage({ params }: PageProps) {
+export default function TopicDetailPage() {
+  const { id } = useParams<{ id: string }> ()
   const router = useRouter()
   const { user } = useAuth()
   const { isAuthenticated } = useAuthGuard()
@@ -57,7 +58,7 @@ export default function TopicDetailPage({ params }: PageProps) {
         setError(null)
 
         // Get topic details
-        const topicData = await projecthubService.topics.getOne(params.id)
+        const topicData = await projecthubService.topics.getOne(id)
         setTopic(topicData)
 
         // Get projects for this topic (from the topic's projects relation)
@@ -75,7 +76,7 @@ export default function TopicDetailPage({ params }: PageProps) {
         const feedData = await projecthubService.requests.feed({
           limit: 20,
         })
-        const topicRequests = feedData.items.filter(r => r.topicId === params.id)
+        const topicRequests = feedData.items.filter(r => r.topicId === id)
         setRequests(topicRequests.slice(0, 6))
 
         // Get related topics (trending topics in same category)
@@ -84,7 +85,7 @@ export default function TopicDetailPage({ params }: PageProps) {
           isTrending: true,
           limit: 6,
         })
-        setRelatedTopics(topicsData.items.filter(t => t.id !== params.id).slice(0, 4))
+        setRelatedTopics(topicsData.items.filter(t => t.id !== id).slice(0, 4))
 
       } catch (err: any) {
         console.error('Failed to fetch topic:', err)
@@ -95,7 +96,7 @@ export default function TopicDetailPage({ params }: PageProps) {
     }
 
     fetchTopic()
-  }, [params.id])
+  }, [id])
 
   // Loading state
   if (loading) {

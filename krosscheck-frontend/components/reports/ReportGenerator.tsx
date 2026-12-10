@@ -56,7 +56,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({
   const certificateTitle = `KrossCheck Certificate - ${getExamTitle(result)}`;
 
   const handlePrintReport = useReactToPrint({
-    content: () => reportRef.current,
+    contentRef: reportRef,
     documentTitle: reportTitle,
     onBeforePrint: () => {
       setIsGenerating(true);
@@ -77,7 +77,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({
   });
 
   const handlePrintCertificate = useReactToPrint({
-    content: () => certificateRef.current,
+    contentRef: certificateRef,
     documentTitle: certificateTitle,
     onBeforePrint: () => {
       setIsGenerating(true);
@@ -183,7 +183,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({
             <p className="text-sm text-gray-600">Completion Date</p>
             <p className="font-semibold">
               {isUserResult(result) 
-                ? new Date(result.completedAt || result.createdAt).toLocaleDateString()
+                ? new Date(result.completedAt).toLocaleDateString()
                 : new Date(result.createdAt).toLocaleDateString()
               }
             </p>
@@ -249,7 +249,7 @@ export const ReportGenerator: React.FC<ReportGeneratorProps> = ({
           </p>
           <p className="text-lg text-gray-500 mt-4">
             on {isUserResult(result) 
-              ? new Date(result.completedAt || result.createdAt).toLocaleDateString()
+              ? new Date(result.completedAt).toLocaleDateString()
               : new Date(result.createdAt).toLocaleDateString()
             }
           </p>

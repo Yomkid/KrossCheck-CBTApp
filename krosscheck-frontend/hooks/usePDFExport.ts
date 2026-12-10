@@ -6,9 +6,8 @@ export const usePDFExport = () => {
   const componentRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = useReactToPrint({
-    content: () => componentRef.current,
+    contentRef: componentRef,
     documentTitle: 'KrossCheck Report',
-    removeAfterPrint: true,
     pageStyle: `
       @page {
         size: A4;

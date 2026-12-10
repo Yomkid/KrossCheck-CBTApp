@@ -6,7 +6,7 @@ import { CategoryBadge } from './CategoryBadge'
 import { CreatorAvatar } from './CreatorAvatar'
 import { StarRating } from './StarRating'
 import { cn, formatCurrency } from '@/lib/utils/projecthub'
-import type { HubProject } from '@/types/projecthub'
+import type { HubProject } from '@/lib/services/projecthub.service'
 
 const CATEGORY_ICONS = {
   ACADEMIC: BookOpen,
@@ -86,7 +86,7 @@ export function CompactProjectCard({ project, className }: ProjectCardProps) {
           <span className="text-sm font-bold text-foreground">{formatCurrency(project.price)}</span>
           <div className="flex items-center gap-2">
             {project.averageRating && (
-              <StarRating rating={project.averageRating} reviews={project.totalReviews} showCount={false} size="sm" />
+              <StarRating rating={project.averageRating} reviews={project.totalReviews} showCount={false} />
             )}
             <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
               <Download className="h-3 w-3" />

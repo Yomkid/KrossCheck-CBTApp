@@ -2,7 +2,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   ArrowLeft, BookOpen, Code2, Layers, Download, Star,
@@ -40,7 +40,8 @@ interface PageProps {
   }
 }
 
-export default function ProjectDetailPage({ params }: PageProps) {
+export default function ProjectDetailPage() {
+  const { slug } = useParams<{ slug: string }> ()
   const router = useRouter()
   const { user } = useAuth()
   const { isAuthenticated } = useAuthGuard()
@@ -67,7 +68,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
         })
 
         // Find project by slug
-        const found = response.items.find(p => p.slug === params.slug)
+        const found = response.items.find(p => p.slug === slug)
 
         if (!found) {
           setError('Project not found')
@@ -98,14 +99,14 @@ export default function ProjectDetailPage({ params }: PageProps) {
     }
 
     fetchProject()
-  }, [params.slug])
+  }, [slug])
 
 
 
   // Update the handleBuyNow function
   const handleBuyNow = async () => {
     if (!isAuthenticated) {
-      router.push(`/login?redirect=/projecthub/projects/${params.slug}`)
+      router.push(`/login?redirect=/projecthub/projects/${slug}`)
       return
     }
 

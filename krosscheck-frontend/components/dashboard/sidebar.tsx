@@ -46,7 +46,12 @@ export function DashboardSidebar() {
   const pathname = usePathname()
 
   // ✅ Read structured menu buckets directly — no splitting, no isSystem guessing
-  const { org: activeOrg, menus, isLoading: authLoading } = useAuth()
+  const {
+    org: activeOrg,
+    menus,
+    managementContext,
+    isLoading: authLoading,
+  } = useAuth()
 
   const [expandedMenus, setExpandedMenus] = useState<MenuState>({})
   const [isHovering, setIsHovering] = useState(false)
@@ -188,6 +193,23 @@ export function DashboardSidebar() {
           style={{ scrollbarWidth: 'thin', scrollbarColor: '#cbd5e1 transparent' }}
         >
           <ul className="flex flex-col gap-y-1 w-full">
+            {managementContext?.access.canAccessManagement && (
+              <li className="w-full border-b border-slate-100 pb-1">
+                <Link
+                  href="/dashboard/management"
+                  className={cn(
+                    'group flex w-full items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors',
+                    isActive('/dashboard/management')
+                      ? 'bg-blue-50 text-blue-600'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-blue-600'
+                  )}
+                >
+                  <Shield className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                  <span className="flex-1 truncate">Management</span>
+                </Link>
+              </li>
+            )}
+
 
             {/* 1. Global menus — visible to every logged-in user */}
             {globalMenus.length > 0 && (

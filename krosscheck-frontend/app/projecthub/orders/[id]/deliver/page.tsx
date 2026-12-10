@@ -3,7 +3,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   ChevronRight, Upload, FileText, Package, Code2,
@@ -40,7 +40,8 @@ interface DeliverableFile extends DeliverableFileInput {
   id: string
 }
 
-export default function SubmitDeliverablePage({ params }: { params: { id: string } }) {
+export default function SubmitDeliverablePage() {
+  const { id } = useParams<{ id: string }> ()
   const router = useRouter()
   const { user, isLoading } = useAuth()
   const { isAuthenticated } = useAuthGuard()
@@ -62,7 +63,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
     const fetchOrder = async () => {
       try {
         setLoading(true)
-        const orderData = await projecthubService.orders.getOne(params.id)
+        const orderData = await projecthubService.orders.getOne(id)
         setOrder(orderData)
         
         // Verify user is the creator
@@ -83,7 +84,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
     }
 
     fetchOrder()
-  }, [params.id, isAuthenticated, user?.id])
+  }, [id, isAuthenticated, user?.id])
 
   // Add a new file field
   const addFile = () => {
@@ -119,14 +120,14 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
     setError(null)
 
     try {
-      await projecthubService.orders.submitDeliverable(params.id, {
+      await projecthubService.orders.submitDeliverable(id, {
         files: files.map(({ id, ...rest }) => rest),
         note: note.trim() || undefined,
       })
 
       setSuccess(true)
       setTimeout(() => {
-        router.push(`/projecthub/orders/${params.id}`)
+        router.push(`/projecthub/orders/${id}`)
       }, 2000)
     } catch (err: any) {
       console.error('Failed to submit deliverables:', err)
@@ -166,7 +167,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
         </p>
         <div className="flex flex-col gap-2">
           <Button asChild>
-            <Link href={`/projecthub/orders/${params.id}`}>
+            <Link href={`/projecthub/orders/${id}`}>
               Go to order
             </Link>
           </Button>
@@ -188,7 +189,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
         <h2 className="text-lg font-semibold text-foreground mb-2">Cannot submit deliverables</h2>
         <p className="text-sm text-muted-foreground mb-4">{error || 'Unable to load order.'}</p>
         <Button asChild>
-          <Link href={`/projecthub/orders/${params.id}`}>Back to order</Link>
+          <Link href={`/projecthub/orders/${id}`}>Back to order</Link>
         </Button>
       </div>
     )
@@ -202,7 +203,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
       <nav className="flex items-center gap-1 text-xs text-muted-foreground">
         <Link href="/projecthub/orders" className="hover:text-foreground">My orders</Link>
         <ChevronRight className="h-3 w-3" />
-        <Link href={`/projecthub/orders/${params.id}`} className="hover:text-foreground line-clamp-1">
+        <Link href={`/projecthub/orders/${id}`} className="hover:text-foreground line-clamp-1">
           {title}
         </Link>
         <ChevronRight className="h-3 w-3" />
@@ -213,7 +214,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
       <div>
         <div className="flex items-center gap-2 mb-2">
           <Button variant="ghost" size="sm" asChild className="px-2">
-            <Link href={`/projecthub/orders/${params.id}`}>
+            <Link href={`/projecthub/orders/${id}`}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -381,7 +382,7 @@ export default function SubmitDeliverablePage({ params }: { params: { id: string
             )}
           </Button>
           <Button type="button" variant="outline" asChild>
-            <Link href={`/projecthub/orders/${params.id}`}>Cancel</Link>
+            <Link href={`/projecthub/orders/${id}`}>Cancel</Link>
           </Button>
         </div>
 

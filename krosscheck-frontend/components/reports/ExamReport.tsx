@@ -42,19 +42,13 @@ const isPassed = (result: UserResult | ExamResult): boolean => {
 };
 
 const getCompletedDate = (result: UserResult | ExamResult): string => {
-  if (isUserResult(result)) return result.completedAt || result.createdAt || new Date().toISOString();
+  if (isUserResult(result)) return result.completedAt;
   return (result as ExamResult).createdAt || new Date().toISOString();
 };
 
-const getTimeSpent = (result: UserResult | ExamResult): string => {
-  if (isUserResult(result) && result.timeSpent) return `${Math.round(result.timeSpent)} min`;
-  return 'N/A';
-};
+const getTimeSpent = (_result: UserResult | ExamResult): string => 'N/A';
 
-const getRank = (result: UserResult | ExamResult): string => {
-  if (isUserResult(result) && result.rank) return `#${result.rank}`;
-  return 'N/A';
-};
+const getRank = (_result: UserResult | ExamResult): string => 'N/A';
 
 export const ExamReport = React.forwardRef<HTMLDivElement, ExamReportProps>(
   ({ result, userDetails, detailedAnalysis }, ref) => {

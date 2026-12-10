@@ -82,7 +82,7 @@ export const CertificateGenerator: React.FC<CertificateGeneratorProps> = ({
           <Award className="h-12 w-12 mx-auto mb-3 text-green-600" />
           <h3 className="text-lg font-semibold mb-2">Certificate of Completion</h3>
           <p className="text-muted-foreground mb-4">
-            Congratulations! You passed {getExamTitle(result)} with a score of {getScore().toFixed(1)}%
+            Congratulations! You passed {getExamTitle(result)} with a score of {getScore(result).toFixed(1)}%
           </p>
           <Button
             onClick={handleDownloadCertificate}

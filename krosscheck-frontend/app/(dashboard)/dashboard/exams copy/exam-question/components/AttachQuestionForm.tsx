@@ -65,16 +65,7 @@ export function AttachQuestionForm({ orgId, examId, onSubmit, onCancel }: Attach
 
       const response = await questionsService.list(orgId, {});
 
-      let questionsArray = [];
-
-      if (Array.isArray(response)) {
-        questionsArray = response;
-      } else if (response && typeof response === 'object') {
-        if (Array.isArray(response.items)) questionsArray = response.items;
-        else if (Array.isArray(response.data)) questionsArray = response.data;
-        else if (Array.isArray(response.questions)) questionsArray = response.questions;
-        else questionsArray = Object.values(response).find(val => Array.isArray(val)) || [];
-      }
+      const questionsArray = response.items;
 
       const formattedQuestions: QuestionWithSelection[] = questionsArray.map((q: any) => ({
         id: q.id,

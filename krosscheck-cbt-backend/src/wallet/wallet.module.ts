@@ -1,3 +1,4 @@
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
 // wallet/wallet.module.ts
 import { Module } from '@nestjs/common'
 import { HttpModule } from '@nestjs/axios'  // ← ADD THIS
@@ -37,6 +38,7 @@ import { AdminWalletController } from './admin/admin-wallet.controller'
     AdminWalletService,
     AdminManualOperationsService,
     AdminTransactionExportService,
+    PermissionsGuard,
   ],
   exports: [
     WalletService,

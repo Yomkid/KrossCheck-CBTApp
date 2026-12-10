@@ -9,8 +9,8 @@ import { UserResult, ExamResult } from '@/lib/services/results.service';
 interface PrintComponentsProps {
   result: UserResult | ExamResult;
   userDetails: any;
-  onReportReady?: (ref: React.RefObject<HTMLDivElement>) => void;
-  onCertificateReady?: (ref: React.RefObject<HTMLDivElement>) => void;
+  onReportReady?: (ref: React.RefObject<HTMLDivElement | null>) => void;
+  onCertificateReady?: (ref: React.RefObject<HTMLDivElement | null>) => void;
 }
 
 export const PrintComponents: React.FC<PrintComponentsProps> = ({

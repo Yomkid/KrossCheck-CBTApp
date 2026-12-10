@@ -136,13 +136,9 @@ export const SectorCard: React.FC<Props> = ({
             setPaymentStatus('redirecting');
             setPaymentMessage('Opening payment gateway...');
           },
-          onPaymentPending: (reference) => {
-            setPaymentStatus('processing');
-            setPaymentMessage('Payment pending...');
-          },
-          onPaymentSuccess: (result) => {
+          onFreeActivation: () => {
             setPaymentStatus('success');
-            setPaymentMessage(result.message);
+            setPaymentMessage('Subscription activated successfully.');
             setSubscribed(true);
             onSubscriptionChange?.();
           },

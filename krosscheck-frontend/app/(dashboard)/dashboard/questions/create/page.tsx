@@ -347,7 +347,7 @@ export default function QuestionFormPage() {
             value: parseEditor((value as any).value),
           }))
           setOptions(converted)
-          setCorrectAnswer(q.correctAnswer || '')
+          setCorrectAnswer(Array.isArray(q.correctAnswer) ? (q.correctAnswer[0] ?? '') : (q.correctAnswer ?? ''))
         }
       })
       .catch((err) => {
