@@ -1,5 +1,6 @@
 // src/analytics/analytics.service.ts
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -60,12 +61,11 @@ export class AnalyticsService {
     });
 
     const membership = requestedOrgId
-      ? memberships.find((item) => item.orgId === requestedOrgId) ?? null
-      : memberships.find(
+      ? (memberships.find((item) => item.orgId === requestedOrgId) ?? null)
+      : (memberships.find(
           (item) =>
-            item.org?.id === item.orgId &&
-            item.role?.orgId === item.orgId,
-        ) ?? null;
+            item.org?.id === item.orgId && item.role?.orgId === item.orgId,
+        ) ?? null);
 
     if (!membership) {
       if (requestedOrgId) {
@@ -93,11 +93,11 @@ export class AnalyticsService {
 
     const isSystemAdmin = Boolean(
       membership.org.isSystem &&
-      assignments.some(
-        (rp) =>
-          rp.permission?.name === SYSTEM_ADMIN_PERMISSION &&
-          rp.permission?.orgId === null,
-      ),
+        assignments.some(
+          (rp) =>
+            rp.permission?.name === SYSTEM_ADMIN_PERMISSION &&
+            rp.permission?.orgId === null,
+        ),
     );
 
     if (membership.org.isSystem && !isSystemAdmin) {
@@ -173,10 +173,7 @@ export class AnalyticsService {
       return;
     }
 
-    if (
-      resourceOrgId &&
-      resourceOrgId !== access.activeOrgId
-    ) {
+    if (resourceOrgId && resourceOrgId !== access.activeOrgId) {
       throw new ForbiddenException(
         'This resource does not belong to your active organization',
       );
@@ -220,10 +217,8 @@ export class AnalyticsService {
       // Do not mix tenant-owned exams into another organization's analytics.
       if (
         !access.isSystemAdmin &&
-        (
-          (access.canManageAnalytics && exam.orgId !== access.activeOrgId) ||
-          (exam.orgId !== null && exam.orgId !== access.activeOrgId)
-        )
+        ((access.canManageAnalytics && exam.orgId !== access.activeOrgId) ||
+          (exam.orgId !== null && exam.orgId !== access.activeOrgId))
       ) {
         continue;
       }
@@ -237,15 +232,16 @@ export class AnalyticsService {
         include: { result: true },
       });
 
-      const passed = attempts.filter((attempt) => attempt.result?.passed).length;
+      const passed = attempts.filter(
+        (attempt) => attempt.result?.passed,
+      ).length;
 
       examStats.push({
         examId: exam.id,
         examTitle: exam.title,
         attempts: attempts.length,
         passed,
-        passRate:
-          attempts.length > 0 ? (passed / attempts.length) * 100 : 0,
+        passRate: attempts.length > 0 ? (passed / attempts.length) * 100 : 0,
       });
 
       totalAttempts += attempts.length;
@@ -258,8 +254,7 @@ export class AnalyticsService {
       }
     }
 
-    const averageScore =
-      totalAttempts > 0 ? totalScore / totalAttempts : 0;
+    const averageScore = totalAttempts > 0 ? totalScore / totalAttempts : 0;
     const passRate =
       totalAttempts > 0 ? (totalPassed / totalAttempts) * 100 : 0;
 
@@ -368,8 +363,7 @@ export class AnalyticsService {
         attempts.length > 0
           ? Math.round((totalScore / attempts.length) * 100) / 100
           : 0,
-      passRate:
-        attempts.length > 0 ? (passed / attempts.length) * 100 : 0,
+      passRate: attempts.length > 0 ? (passed / attempts.length) * 100 : 0,
       questionAnalytics,
     };
   }
@@ -381,9 +375,7 @@ export class AnalyticsService {
     const access = await this.resolveAccess(request);
 
     if (userId !== access.userId && !access.canManageAnalytics) {
-      throw new ForbiddenException(
-        'You can only view your own analytics',
-      );
+      throw new ForbiddenException('You can only view your own analytics');
     }
 
     if (userId !== access.userId && access.activeOrgId) {
@@ -498,6 +490,224 @@ export class AnalyticsService {
           : 0,
       recentAttempts,
       examPerformance: Object.values(examStats),
+    };
+  }
+
+  /**
+   * Permission-scoped dashboard overview.
+   * Platform admins see platform data, analytics managers see their tenant,
+   * and ordinary users see only their own learning data.
+   */
+  async getDashboardOverview(
+    request: any,
+    filters: {
+      startDate?: string;
+      endDate?: string;
+    } = {},
+  ) {
+    const access = await this.resolveAccess(request);
+
+    const parseDate = (value: string | undefined, endOfDay = false) => {
+      if (!value) return undefined;
+
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        throw new BadRequestException(`Invalid date filter: ${value}`);
+      }
+
+      if (endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        date.setUTCHours(23, 59, 59, 999);
+      }
+
+      return date;
+    };
+
+    const startDate = parseDate(filters.startDate);
+    const endDate = parseDate(filters.endDate, true);
+
+    if (startDate && endDate && startDate > endDate) {
+      throw new BadRequestException('startDate must not be after endDate');
+    }
+
+    const dateFilter = {
+      ...(startDate || endDate
+        ? {
+            createdAt: {
+              ...(startDate ? { gte: startDate } : {}),
+              ...(endDate ? { lte: endDate } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const isPlatform = access.isSystemAdmin;
+    const isTenantManager =
+      !isPlatform && access.canManageAnalytics && !!access.activeOrgId;
+
+    const membershipWhere: Prisma.MembershipWhereInput = isPlatform
+      ? { status: 'ACTIVE' }
+      : isTenantManager
+        ? { orgId: access.activeOrgId as string, status: 'ACTIVE' }
+        : { userId: access.userId, status: 'ACTIVE' };
+
+    const subscriptionWhere: Prisma.SubscriptionWhereInput = isPlatform
+      ? {}
+      : isTenantManager
+        ? { orgId: access.activeOrgId }
+        : { userId: access.userId };
+
+    const examWhere: Prisma.ExamWhereInput = isPlatform
+      ? {}
+      : isTenantManager
+        ? { orgId: access.activeOrgId }
+        : { attempts: { some: { userId: access.userId } } };
+
+    const attemptWhere = await this.attemptScope(access);
+
+    if (isTenantManager) {
+      attemptWhere.exam = { orgId: access.activeOrgId };
+    }
+
+    const resultWhere: Prisma.ExamResultWhereInput = {
+      attempt: attemptWhere,
+      ...dateFilter,
+    };
+
+    const paymentScope: Prisma.SubscriptionWhereInput = isPlatform
+      ? {}
+      : isTenantManager
+        ? { orgId: access.activeOrgId }
+        : { userId: access.userId };
+
+    const paymentWhere: Prisma.PaymentWhereInput = {
+      status: 'COMPLETED',
+      paidAt: {
+        ...(startDate ? { gte: startDate } : {}),
+        ...(endDate ? { lte: endDate } : {}),
+      },
+      invoice: {
+        is: {
+          subscription: {
+            is: paymentScope,
+          },
+        },
+      },
+    };
+
+    const activityWhere: Prisma.AuditLogWhereInput = isPlatform
+      ? {}
+      : isTenantManager
+        ? { orgId: access.activeOrgId }
+        : { userId: access.userId };
+
+    const [
+      totalUsers,
+      totalOrganizations,
+      totalExams,
+      totalAttempts,
+      totalSubscriptions,
+      totalResults,
+      passedResults,
+      averageResult,
+      payments,
+      recentActivity,
+    ] = await Promise.all([
+      this.prisma.user.count({
+        where: { memberships: { some: membershipWhere } },
+      }),
+      isPlatform
+        ? this.prisma.organization.count({ where: { deletedAt: null } })
+        : Promise.resolve(isTenantManager ? 1 : 0),
+      this.prisma.exam.count({ where: examWhere }),
+      this.prisma.examAttempt.count({
+        where: { ...attemptWhere, ...dateFilter },
+      }),
+      this.prisma.subscription.count({
+        where: subscriptionWhere,
+      }),
+      this.prisma.examResult.count({ where: resultWhere }),
+      this.prisma.examResult.count({
+        where: { ...resultWhere, passed: true },
+      }),
+      this.prisma.examResult.aggregate({
+        where: resultWhere,
+        _avg: { percentage: true },
+      }),
+      this.prisma.payment.findMany({
+        where: paymentWhere,
+        select: {
+          amount: true,
+          invoice: { select: { currency: true } },
+        },
+      }),
+      this.prisma.auditLog.findMany({
+        where: {
+          ...activityWhere,
+          ...(startDate || endDate
+            ? {
+                createdAt: {
+                  ...(startDate ? { gte: startDate } : {}),
+                  ...(endDate ? { lte: endDate } : {}),
+                },
+              }
+            : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          createdAt: true,
+          user: {
+            select: { firstName: true, lastName: true, email: true },
+          },
+        },
+      }),
+    ]);
+
+    const revenueByCurrency: Record<string, number> = {};
+    for (const payment of payments) {
+      const currency = payment.invoice.currency || 'UNKNOWN';
+      revenueByCurrency[currency] =
+        (revenueByCurrency[currency] || 0) + Number(payment.amount);
+    }
+
+    const revenue = Object.entries(revenueByCurrency).map(
+      ([currency, amount]) => ({
+        currency,
+        amount: Number(amount.toFixed(2)),
+      }),
+    );
+
+    return {
+      scope: isPlatform
+        ? 'PLATFORM'
+        : isTenantManager
+          ? 'ORGANIZATION'
+          : 'PERSONAL',
+      filters: {
+        startDate: startDate?.toISOString() ?? null,
+        endDate: endDate?.toISOString() ?? null,
+      },
+      metrics: {
+        totalUsers,
+        totalOrganizations,
+        totalExams,
+        totalAttempts,
+        totalSubscriptions,
+        totalResults,
+        passedResults,
+        failedResults: totalResults - passedResults,
+        passRate:
+          totalResults > 0
+            ? Number(((passedResults / totalResults) * 100).toFixed(2))
+            : 0,
+        averageScore: Number((averageResult._avg.percentage ?? 0).toFixed(2)),
+        revenue,
+      },
+      recentActivity,
     };
   }
 }

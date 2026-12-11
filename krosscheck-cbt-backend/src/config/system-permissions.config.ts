@@ -63,6 +63,7 @@ export const SYSTEM_PERMISSIONS: {
   { name: 'FEEDBACK_MANAGE', platformOnly: true, description: 'Manage feedback (update status, delete)' },
   { name: 'FEEDBACK_EXPORT', platformOnly: true, description: 'Export feedback data' },
   { name: 'FEEDBACK_STATS_VIEW', platformOnly: true, description: 'View feedback statistics' },
+  { name: 'PAST_QUESTIONS_REVIEW', platformOnly: true, description: 'Review and moderate submitted past questions' },
   { name: 'AGENT_MANAGE', description: 'Manage agents' },
   { name: 'AGENT_APPROVE', description: 'Approve agent applications' },
   { name: 'AGENT_VIEW', description: 'View agent details' },

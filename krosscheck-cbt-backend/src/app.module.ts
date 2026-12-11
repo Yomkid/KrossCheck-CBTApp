@@ -1,4 +1,4 @@
-﻿import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
+import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
 // import { SentryModule } from './sentry/sentry.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
@@ -43,6 +43,7 @@ import { ElearningModule } from './elearning/elearning.module';
 
 import { ActivitiesModule } from './activities/activities.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { ManagementModule } from './management/management.module';
 
 import { UnifiedNotificationsModule } from './unifiednotification/notifications.module';
@@ -99,6 +100,7 @@ import { SubscriptionProductsModule } from './billing/subscriptions/subscription
 
 
     AnalyticsModule,
+    DashboardModule,
     ManagementModule,
     ActivitiesModule,
 

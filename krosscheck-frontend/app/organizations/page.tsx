@@ -1,10 +1,12 @@
-// /src/app/organizations/page.tsx
-
 'use client'
+
+
+
+import { IBM_Plex_Serif, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+// /src/app/organizations/page.tsx
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { IBM_Plex_Serif, IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google'
 import {
   ClipboardCheck,
   BookOpenCheck,

@@ -1,6 +1,9 @@
+import { Geist } from "next/font/google";
+
+const geist = Geist({ subsets: ["latin"] });
+
 // app/layout.tsx
 import type { Metadata, Viewport } from 'next';
-import { Geist } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { Toaster } from '@/components/ui/toaster';
