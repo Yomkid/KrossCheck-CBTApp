@@ -28,6 +28,9 @@ const MANAGEMENT_SECTIONS: Record<string, ManagementSectionConfig> = {
     ],
     platformOnly: true,
   },
+  questions: {
+    permissions: ['QUESTION_READ', 'QUESTION_CREATE', 'QUESTION_UPDATE', 'QUESTION_DELETE'],
+  },
   academic: {
     permissions: [
       'ACADEMIC_READ',
@@ -39,6 +42,7 @@ const MANAGEMENT_SECTIONS: Record<string, ManagementSectionConfig> = {
   },
   exams: {
     permissions: [
+      'EXAM_READ',
       'EXAM_CREATE',
       'EXAM_UPDATE',
       'EXAM_DELETE',
@@ -51,6 +55,7 @@ const MANAGEMENT_SECTIONS: Record<string, ManagementSectionConfig> = {
   },
   courses: {
     permissions: [
+      'COURSE_READ',
       'COURSE_CREATE',
       'COURSE_UPDATE',
       'COURSE_DELETE',
@@ -77,10 +82,19 @@ const MANAGEMENT_SECTIONS: Record<string, ManagementSectionConfig> = {
   },
   projecthub: {
     permissions: [
+      'PROJECTHUB_READ',
       'PROJECTHUB_MANAGE',
       'PROJECTHUB_VERIFY',
       'PROJECTHUB_REVIEW',
     ],
+  },
+  feedback: {
+    permissions: ['FEEDBACK_READ', 'FEEDBACK_MANAGE', 'FEEDBACK_STATS_VIEW'],
+    platformOnly: true,
+  },
+  pastQuestions: {
+    permissions: ['PAST_QUESTIONS_REVIEW'],
+    platformOnly: true,
   },
   reports: {
     permissions: ['TRANSACTION_EXPORT', 'EXAM_EXPORT'],

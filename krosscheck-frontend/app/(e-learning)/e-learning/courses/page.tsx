@@ -1,3 +1,4 @@
+import { geistSans } from "@/app/fonts";
 // app/(e-learning)/e-learning/courses/page.tsx
 'use client'
 

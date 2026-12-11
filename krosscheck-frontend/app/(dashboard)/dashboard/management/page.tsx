@@ -12,6 +12,12 @@ import {
   ShieldCheck,
   ArrowRight,
   Building2,
+  MessageSquare,
+  FileCheck,
+  BriefcaseBusiness,
+  FileBarChart,
+  ReceiptText,
+  FileQuestion,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -45,6 +51,13 @@ const managementCards = [
     icon: ClipboardList,
   },
   {
+    key: 'questions',
+    title: 'Question Bank',
+    description: 'Create, maintain and review examination questions.',
+    href: '/dashboard/questions',
+    icon: FileQuestion,
+  },
+  {
     key: 'courses',
     title: 'Courses',
     description: 'Manage courses and course content.',
@@ -59,11 +72,60 @@ const managementCards = [
     icon: Wallet,
   },
   {
+    key: 'subscriptions',
+    title: 'Subscriptions and Billing',
+    description: 'Review plans, subscriptions and billing records.',
+    href: '/dashboard/billing/subscriptions',
+    icon: ReceiptText,
+  },
+  {
     key: 'agents',
     title: 'Agent Management',
     description: 'Manage agent operations and administration.',
     href: '/dashboard/agent/admin',
     icon: UserCog,
+  },
+  {
+    key: 'organizations',
+    title: 'Platform Organizations',
+    description: 'Review and administer organizations across KrossCheck.',
+    href: '/dashboard/organizations',
+    icon: Building2,
+  },
+  {
+    key: 'crosscheck',
+    title: 'CrossCheck Administration',
+    description: 'Manage platform-level CrossCheck operations.',
+    href: '/dashboard/crosscheck/admin',
+    icon: ShieldCheck,
+  },
+  {
+    key: 'projecthub',
+    title: 'ProjectHub Administration',
+    description: 'Review creators, verifications, marketplace activity and disputes.',
+    href: '/projecthub/admin',
+    icon: BriefcaseBusiness,
+  },
+  {
+    key: 'feedback',
+    title: 'User Feedback',
+    description: 'Review and manage feedback submitted by KrossCheck users.',
+    href: '/dashboard/feedback',
+    icon: MessageSquare,
+  },
+  {
+    key: 'pastQuestions',
+    title: 'Past Question Review',
+    description: 'Review submissions and moderate the past-question library.',
+    href: '/dashboard/admin/past-questions',
+    icon: FileCheck,
+  },
+  {
+    key: 'reports',
+    title: 'Reports and Exports',
+    description: 'Access permitted transaction and examination reports.',
+    href: '/dashboard/transactions',
+    icon: FileBarChart,
   },
 ]
 
