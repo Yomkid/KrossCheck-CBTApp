@@ -12,3 +12,8 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Local backups and archives
+*.bak
+*.zip
+!package-lock.json
